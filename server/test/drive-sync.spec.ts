@@ -6,6 +6,7 @@ import { DriveClient, MULTIPART_LIMIT } from '../src/drive/client.js';
 import { Exclusions } from '../src/drive/local.js';
 import { conflictPath } from '../src/drive/remote.js';
 import { SyncEngine } from '../src/drive/sync.js';
+import { LocalTrash } from '../src/drive/trash.js';
 import { watchFolder } from '../src/live/watcher.js';
 import { FakeDrive } from './fake-drive.js';
 import { FAKE } from './fake-google.js';
@@ -32,9 +33,10 @@ afterEach(() => {
 });
 
 /** One computer: a notebook folder, its sync state, and the engine. */
-function computer(name = 'pc', { exclude = [] as string[], maxBytes = 10 * 1024 * 1024, appFiles = [] as string[], localScanEveryMs = undefined as number | undefined } = {}) {
+function computer(name = 'pc', { exclude = [] as string[], maxBytes = 10 * 1024 * 1024, appFiles = [] as string[], localScanEveryMs = undefined as number | undefined, maxDeletes = 20 } = {}) {
   const root = join(base, name, 'Garden Journal');
   mkdirSync(root, { recursive: true });
+  const trash = new LocalTrash(join(base, name, 'state', 'notebook-state', 'default', 'drive-trash'), () => WHEN);
   const client = new DriveClient(drive.grant(), { fetcher: drive.fetch, endpoints: FAKE, sleep: async (ms) => void sleeps.push(ms), random: () => 0.5 });
   const make = () =>
     new SyncEngine(client, {
@@ -43,6 +45,8 @@ function computer(name = 'pc', { exclude = [] as string[], maxBytes = 10 * 1024 
       statePath: join(base, name, 'state', 'drive-sync.json'),
       exclusions: new Exclusions(exclude, root, appFiles.map((f) => join(root, f))),
       localScanEveryMs,
+      trash,
+      maxDeletes,
       maxBytes,
       log: (m) => logged.push(m),
       now: () => WHEN,
@@ -53,6 +57,7 @@ function computer(name = 'pc', { exclude = [] as string[], maxBytes = 10 * 1024 
   return {
     root,
     client,
+    trash,
     get engine() {
       return engine;
     },
@@ -446,5 +451,126 @@ describe('with the folder watcher', () => {
     pc.write('Welcome.md', 'hi');
     await pc.sync();
     expect(drive.remotePaths()).toEqual(['Welcome.md']);
+  });
+});
+
+describe('deletes that could lose work', () => {
+  it('puts notes removed because of Drive in the local trash, from where they can be restored', async () => {
+    const pc = computer('pc');
+    pc.write('Old/a.md', 'a');
+    pc.write('Old/b.md', 'b');
+    pc.write('Keep.md', 'keep');
+    await pc.sync();
+    drive.remoteTrash('Old');
+    const result = await pc.sync();
+    expect(result.deletedLocal).toBe(2);
+    expect(pc.files()).toEqual(['Keep.md']);
+    const removed = pc.trash.list();
+    expect(removed.map((r) => r.path)).toEqual(['Old/a.md', 'Old/b.md']);
+    expect(readFileSync(join(pc.trash.dir, removed[0]!.id), 'utf8')).toBe('a');
+    expect(pc.trash.dir.startsWith(pc.root)).toBe(false); // outside the notebook
+    expect(pc.trash.restore(pc.root, removed[0]!.id)).toBe('Old/a.md');
+    expect(pc.read('Old/a.md')).toBe('a');
+    await pc.sync(false, null);
+    expect(drive.remotePaths()).toEqual(['Keep.md', 'Old/a.md']);
+    // Refuses anything but its own entries.
+    for (const id of ['../x', `${removed[1]!.id.split('/')[0]}/../../escape.md`, 'not-a-stamp/a.md', 42]) expect(() => pc.trash.restore(pc.root, id)).toThrow();
+  });
+
+  it('asks before removing many notes here because they went from Drive, and keeps them if told to', async () => {
+    const pc = computer('pc');
+    for (let i = 0; i < 25; i++) pc.write(`Old/${i}.md`, `note ${i}`);
+    await pc.sync();
+    drive.remoteTrash('Old');
+    let result = await pc.sync();
+    expect(result.deletedLocal).toBe(0);
+    expect(pc.files()).toHaveLength(25);
+    expect(pc.engine.state.pending.local).toHaveLength(25);
+    pc.engine.decide('local', false); // keep them
+    result = await pc.sync();
+    expect(pc.files()).toHaveLength(25);
+    expect(drive.remotePaths()).toHaveLength(25); // uploaded again
+    expect(pc.engine.state.pending).toEqual({});
+  });
+
+  it('removes them, into the local trash, once allowed', async () => {
+    const pc = computer('pc');
+    for (let i = 0; i < 25; i++) pc.write(`Old/${i}.md`, `note ${i}`);
+    await pc.sync();
+    drive.remoteTrash('Old');
+    await pc.sync();
+    pc.engine.decide('local', true);
+    const result = await pc.sync();
+    expect(result.deletedLocal).toBe(25);
+    expect(pc.files()).toEqual([]);
+    expect(pc.trash.list()).toHaveLength(25);
+  });
+
+  it('asks before trashing many files in Drive because the notebook folder was emptied', async () => {
+    const pc = computer('pc');
+    for (let i = 0; i < 25; i++) pc.write(`Notes/${i}.md`, `note ${i}`);
+    await pc.sync();
+    pc.remove('Notes');
+    await pc.sync();
+    expect(drive.remotePaths()).toHaveLength(25);
+    expect(pc.engine.state.pending.remote).toHaveLength(25);
+    pc.engine.decide('remote', false); // keep them: they come back here
+    await pc.sync();
+    expect(pc.files()).toHaveLength(25);
+
+    pc.remove('Notes');
+    await pc.sync();
+    pc.engine.decide('remote', true);
+    const result = await pc.sync();
+    expect(result.trashedRemote).toBe(25);
+    expect(drive.remotePaths()).toEqual([]);
+  });
+
+  it('counts more than a tenth of the notebook as many, and a few as not', async () => {
+    const pc = computer('pc');
+    for (let i = 0; i < 60; i++) pc.write(`n${i}.md`, `${i}`);
+    await pc.sync();
+    for (let i = 0; i < 4; i++) pc.remove(`n${i}.md`);
+    expect((await pc.sync()).trashedRemote).toBe(4);
+    for (let i = 4; i < 11; i++) pc.remove(`n${i}.md`);
+    expect((await pc.sync()).trashedRemote).toBe(0);
+    expect(pc.engine.state.pending.remote).toHaveLength(7);
+  });
+});
+
+describe('names that clash', () => {
+  it('skips a Drive file and folder of the same name instead of failing every sync', async () => {
+    const pc = computer('pc', { maxDeletes: 20 });
+    pc.write('Welcome.md', 'hi');
+    await pc.sync();
+    drive.remoteWrite('Notes', 'a file called Notes');
+    drive.remoteWrite('Notes/inner.md', 'in a folder called Notes');
+    await pc.sync(true);
+    await pc.sync(true);
+    expect(pc.engine.skipped.duplicates.size).toBe(1);
+    expect(pc.files().filter((p) => p.startsWith('Notes'))).toHaveLength(1);
+  });
+
+  it('skips a Drive folder where a file of that name is here, and goes on', async () => {
+    const pc = computer('pc');
+    await pc.sync();
+    pc.write('Plans', 'a file here');
+    drive.remoteWrite('Plans/garden.md', 'a folder in Drive');
+    drive.remoteWrite('Other.md', 'other');
+    await pc.sync(true);
+    expect([...pc.engine.skipped.clashes]).toContain('Plans/garden.md');
+    expect(pc.read('Other.md')).toBe('other');
+    expect(pc.read('Plans')).toBe('a file here');
+  });
+
+  it('numbers a conflict copy whose name is already taken in Drive', async () => {
+    const pc = computer('pc');
+    pc.write('Tasks.md', 'one');
+    await pc.sync();
+    drive.remoteWrite('Tasks (conflict from Drive 2026-03-14 09-30).md', 'made elsewhere');
+    pc.write('Tasks.md', 'here');
+    drive.remoteWrite('Tasks.md', 'there');
+    const result = await pc.sync();
+    expect(result.conflicts[0]!.copy).toBe('Tasks (conflict from Drive 2026-03-14 09-30 2).md');
   });
 });

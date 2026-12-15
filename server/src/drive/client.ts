@@ -82,6 +82,8 @@ export class DriveClient {
   private readonly random: () => number;
   /** Requests made, for the status and the tests. */
   requests = 0;
+  /** When it is aborted (Drive disconnected), the next request throws instead of going out. */
+  signal: AbortSignal | undefined;
 
   constructor(
     private readonly tokens: Tokens,
@@ -102,13 +104,15 @@ export class DriveClient {
   private async request(url: string, init: RequestInit = {}, ok: (status: number) => boolean = (s) => s >= 200 && s < 300): Promise<Response> {
     let renewed = false;
     for (let attempt = 0; ; attempt++) {
+      if (this.signal?.aborted) throw new DriveApiError('The sync was stopped.', 409);
       const headers = new Headers(init.headers);
       headers.set('Authorization', `Bearer ${await this.tokens.get()}`);
       this.requests++;
       let res: Response | null = null;
       try {
-        res = await this.fetcher(url, { ...init, headers });
+        res = await this.fetcher(url, { ...init, headers, signal: this.signal });
       } catch {
+        if (this.signal?.aborted) throw new DriveApiError('The sync was stopped.', 409);
         res = null; // the network: try again
       }
       if (res && ok(res.status)) return res;
@@ -142,6 +146,13 @@ export class DriveClient {
     const q = `name = '${escapeQuery(name)}' and mimeType = '${FOLDER}' and 'root' in parents and trashed = false`;
     const res = await this.json<{ files?: DriveFile[] }>(`${this.api}/files?${new URLSearchParams({ q, fields: `files(${FIELDS})`, pageSize: '10', orderBy: 'createdTime' })}`);
     return res.files?.[0] ?? null;
+  }
+
+  /** Whether a folder has something of this name in it. */
+  async hasChild(parentId: string, name: string): Promise<boolean> {
+    const q = `name = '${escapeQuery(name)}' and '${escapeQuery(parentId)}' in parents and trashed = false`;
+    const res = await this.json<{ files?: DriveFile[] }>(`${this.api}/files?${new URLSearchParams({ q, fields: 'files(id)', pageSize: '1' })}`);
+    return (res.files?.length ?? 0) > 0;
   }
 
   async getFile(id: string): Promise<DriveFile | null> {

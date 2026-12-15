@@ -25,6 +25,9 @@ export interface ConflictRecord {
   at: string;
 }
 
+/** Which way deletes go: `local` removes files here (as in Drive), `remote` trashes them in Drive. */
+export type Direction = 'local' | 'remote';
+
 interface Stored {
   version: 1;
   /** The notebook this belongs to: another notebook starts afresh. */
@@ -38,6 +41,10 @@ interface Stored {
   lastSync: string | null;
   /** When both sides were last listed in full (ms since 1970). */
   lastFull: number;
+  /** Deletes held back because there were too many, waiting for the person. */
+  pending: Partial<Record<Direction, string[]>>;
+  /** The person allowed the held deletes: the next sync does them. */
+  allowed: Partial<Record<Direction, boolean>>;
 }
 
 /** How many conflicts the panel lists. */
@@ -52,6 +59,8 @@ export class SyncState {
   conflicts: ConflictRecord[] = [];
   lastSync: string | null = null;
   lastFull = 0;
+  pending: Partial<Record<Direction, string[]>> = {};
+  allowed: Partial<Record<Direction, boolean>> = {};
 
   constructor(
     readonly path: string,
@@ -74,6 +83,11 @@ export class SyncState {
     this.conflicts = Array.isArray(raw.conflicts) ? raw.conflicts.slice(-KEEP_CONFLICTS) : [];
     this.lastSync = typeof raw.lastSync === 'string' ? raw.lastSync : null;
     this.lastFull = Number(raw.lastFull) || 0;
+    for (const d of ['local', 'remote'] as const) {
+      const list = raw.pending?.[d];
+      if (Array.isArray(list)) this.pending[d] = list.filter((p): p is string => typeof p === 'string');
+      if (raw.allowed?.[d] === true) this.allowed[d] = true;
+    }
   }
 
   /** Forget everything about Drive (its folder went): the next sync starts afresh. */
@@ -81,6 +95,8 @@ export class SyncState {
     this.folderId = null;
     this.pageToken = null;
     this.lastFull = 0;
+    this.pending = {};
+    this.allowed = {};
     this.folders.clear();
     this.files.clear();
   }
@@ -101,6 +117,8 @@ export class SyncState {
       conflicts: this.conflicts,
       lastSync: this.lastSync,
       lastFull: this.lastFull,
+      pending: this.pending,
+      allowed: this.allowed,
     };
     mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
     writeFileAtomic(this.path, JSON.stringify(stored), { mode: 0o600 });

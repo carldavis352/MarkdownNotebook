@@ -5,7 +5,8 @@ import type { DriveConnection } from './connection.js';
 import { defaultLog, DriveProblem, type Log } from './google.js';
 import { Exclusions } from './local.js';
 import { SyncEngine, type PassResult } from './sync.js';
-import type { ConflictRecord } from './syncState.js';
+import type { ConflictRecord, Direction } from './syncState.js';
+import { LocalTrash, type TrashedFile } from './trash.js';
 
 /**
  * When the sync runs: every `drive.intervalSeconds`, a few seconds after a change is saved, and
@@ -21,7 +22,14 @@ export interface SyncStatus {
   last: Omit<PassResult, 'conflicts' | 'changedLocal'> | null;
   /** Files that changed on both sides, newest last, with where Drive's version was saved. */
   conflicts: ConflictRecord[];
-  skipped: { tooLarge: string[]; badNames: string[]; duplicates: string[]; native: number; failed: string[] };
+  skipped: { tooLarge: string[]; badNames: string[]; duplicates: string[]; native: number; failed: string[]; clashes: string[] };
+  /**
+   * Deletes held back because there were many, waiting for the person: `local` would remove files
+   * here (as in Drive), `remote` would trash them in Drive (as here). Up to 100 paths each.
+   */
+  waiting: { direction: Direction; count: number; paths: string[] }[];
+  /** Files the sync removed here, newest first: in the local trash for 30 days. */
+  removed: TrashedFile[];
 }
 
 export interface RunnerOptions {
@@ -35,6 +43,8 @@ export interface RunnerOptions {
 }
 
 const MAX_BACKOFF_MS = 30 * 60_000;
+/** "Sync now" no more often than this. */
+const MANUAL_GAP_MS = 10_000;
 const LIST_LIMIT = 100;
 
 export class DriveSync {
@@ -51,6 +61,10 @@ export class DriveSync {
   /** Paths changed here since the last sync; null when a change didn't say which (look at everything). */
   private hints: Set<string> | null = new Set();
   private isWatching: () => boolean = () => false;
+  /** Stops the running sync between two requests to Google (on disconnect). */
+  private abort: AbortController | null = null;
+  private lastManual = 0;
+  private readonly trash: LocalTrash;
 
   constructor(
     private readonly config: Config,
@@ -58,7 +72,19 @@ export class DriveSync {
     private readonly options: RunnerOptions = {},
   ) {
     this.log = options.log ?? defaultLog;
-    connection.onChange = (connected) => (connected ? this.start() : this.stop());
+    // `notebook-state/default`: one notebook now; one folder each when there are several.
+    this.trash = new LocalTrash(join(dirname(config.drive.tokenPath), 'notebook-state', 'default', 'drive-trash'), options.now);
+    connection.onChange = async (connected) => {
+      if (connected) this.start();
+      else await this.halt();
+    };
+  }
+
+  /** Stop, and wait for a sync that is running to give up (it stops at its next request to Google). */
+  async halt(): Promise<void> {
+    this.stop();
+    this.abort?.abort();
+    await this.running?.catch(() => undefined);
   }
 
   /** Begin syncing, if Drive is connected and the notebook is there. */
@@ -100,6 +126,50 @@ export class DriveSync {
     this.nudgeTimer.unref();
   }
 
+  /**
+   * "Sync now" from the panel: refused (null) within ten seconds of the last one, or when one is
+   * running with another already waiting behind it.
+   */
+  async requestNow(): Promise<SyncStatus | null> {
+    if (!this.connection.connected()) throw new DriveProblem('Google Drive is not connected.', 409);
+    const now = Date.now();
+    if (now - this.lastManual < MANUAL_GAP_MS || (this.running && this.again)) return null;
+    this.lastManual = now;
+    return this.syncNow();
+  }
+
+  /** Allow the held deletes in one direction (the next sync does them), or keep the files. */
+  async decide(direction: unknown, allow: unknown): Promise<void> {
+    if ((direction !== 'local' && direction !== 'remote') || typeof allow !== 'boolean') throw new DriveProblem('Say which deletes, and whether to allow them.');
+    await this.running?.catch(() => undefined);
+    const engine = this.engineOrNull();
+    if (!engine?.state.pending[direction]) throw new DriveProblem('Nothing is waiting for that any more.', 409);
+    engine.decide(direction, allow);
+    this.log(allow ? `allowed: the held deletes (${direction === 'local' ? 'here' : 'in Google Drive'})` : `kept: the files the held deletes would have removed`);
+    void this.syncNow().catch(() => undefined);
+  }
+
+  /** Put a file the sync removed back in the notebook. Returns where it went. */
+  restore(id: unknown): string {
+    const root = this.config.notesRoot;
+    if (!root || notesState(this.config) !== 'ready') throw new DriveProblem('The notes folder is not available.', 503);
+    const path = this.trash.restore(root, id);
+    this.log(`restored from the local trash: ${path}`);
+    this.hint([path]);
+    this.options.onLocalChange?.([path]);
+    return path;
+  }
+
+  /** The engine, made if Drive is connected (so the panel can show what is waiting). */
+  private engineOrNull(): SyncEngine | null {
+    if (this.engine) return this.engine;
+    const root = this.config.notesRoot;
+    const tokens = this.connection.tokens();
+    if (!root || !tokens) return null;
+    this.engine = this.makeEngine(root, tokens);
+    return this.engine;
+  }
+
   /** Sync now; resolves when it (and any it had to wait for) is done. */
   async syncNow(): Promise<SyncStatus> {
     if (!this.connection.connected()) throw new DriveProblem('Google Drive is not connected.', 409);
@@ -132,7 +202,15 @@ export class DriveSync {
         duplicates: list(engine?.skipped.duplicates),
         native: engine?.skipped.native.size ?? 0,
         failed: list(engine?.skipped.failed),
+        clashes: list(engine?.skipped.clashes),
       },
+      waiting: engine
+        ? (['local', 'remote'] as const).flatMap((direction) => {
+            const paths = engine.state.pending[direction];
+            return paths ? [{ direction, count: paths.length, paths: paths.slice(0, LIST_LIMIT) }] : [];
+          })
+        : [],
+      removed: this.trash.list(LIST_LIMIT),
     };
   }
 
@@ -155,8 +233,9 @@ export class DriveSync {
       const hints = this.hints;
       this.hints = new Set();
       let result;
+      this.abort = new AbortController();
       try {
-        result = await this.engine.pass({ hints: this.isWatching() ? hints : null });
+        result = await this.engine.pass({ hints: this.isWatching() ? hints : null, signal: this.abort.signal });
       } catch (err) {
         // Not looked at after all: keep them for the next try.
         if (hints === null) this.hints = null;
@@ -174,6 +253,10 @@ export class DriveSync {
         .map(([what, n]) => `${what} ${n}`);
       if (did.length || counts.full) this.log(`synced${counts.full ? ' (full)' : ''}${did.length ? `: ${did.join(', ')}` : ''}`);
     } catch (err) {
+      if (this.abort?.signal.aborted) {
+        this.log('sync stopped: Google Drive was disconnected');
+        return;
+      }
       this.failures++;
       this.lastError = err instanceof DriveProblem ? err.message : 'The sync stopped part way. The server log has the details.';
       if (err instanceof DriveProblem && (err.googleStatus === 401 || err.reason === 'invalid_grant')) this.connection.setProblem(err.message);
@@ -189,6 +272,8 @@ export class DriveSync {
       folderName: drive.folderName,
       statePath: join(dirname(drive.tokenPath), 'drive-sync.json'),
       exclusions: new Exclusions(drive.exclude, root, [this.config.historyGitDir, this.config.historyBackupPath]),
+      trash: this.trash,
+      maxDeletes: drive.maxDeletesPerPass,
       maxBytes: drive.maxFileMB * 1024 * 1024,
       log: this.log,
       now: this.options.now,

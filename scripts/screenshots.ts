@@ -1,6 +1,6 @@
 // Takes the pictures in docs/images (npm run docs:screenshots) from the invented demo notebook.
 // Needs a build, and Edge or Chrome (SCREENSHOT_BROWSER=chrome); no browser is downloaded.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Page } from 'playwright-core';
@@ -9,12 +9,13 @@ import { DEMO_NOTEBOOK, startDemo } from './demo.ts';
 const out = resolve(fileURLToPath(import.meta.url), '../../docs/images');
 mkdirSync(out, { recursive: true });
 
-const demo = await startDemo();
+// MARKDOWN_NOTEBOOK_PORT runs the demo on another port, beside a dev server on 8871.
+const demo = await startDemo({ port: Number(process.env.MARKDOWN_NOTEBOOK_PORT) || 8871 });
 const browser = await chromium.launch({ channel: process.env.SCREENSHOT_BROWSER ?? 'msedge' });
 
 /** A fresh browser profile each time, so no remembered mode or open folders carry over. */
-async function fresh(): Promise<Page> {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
+async function fresh(colorScheme: 'light' | 'dark' = 'light'): Promise<Page> {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme });
   return context.newPage();
 }
 
@@ -27,8 +28,8 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 /** Open a note in one of the three views. */
-async function openNote(path: string, mode: 'Preview' | 'Live' | 'Source'): Promise<Page> {
-  const page = await fresh();
+async function openNote(path: string, mode: 'Preview' | 'Live' | 'Source', colorScheme: 'light' | 'dark' = 'light'): Promise<Page> {
+  const page = await fresh(colorScheme);
   await page.goto(`${demo.base}/?note=${encodeURIComponent(path)}`);
   await page.getByRole('button', { name: mode, exact: true }).click();
   if (mode === 'Preview') await page.getByTestId('preview').waitFor();
@@ -114,6 +115,18 @@ try {
   await page.keyboard.type('seed');
   await page.getByTestId('quick-open').locator('mark').first().waitFor();
   await shot(page, 'quick-open');
+
+  // A note changed by another program while it has unsaved edits here. (Saves are held back, so
+  // the edit stays unsaved.)
+  page = await openNote('Garden Journal/Spring planting.md', 'Live', 'dark');
+  await page.route('**/api/notes/**', (route) => (route.request().method() === 'PUT' ? route.abort() : route.continue()));
+  await page.locator('.cm-line', { hasText: 'The beds dried out' }).click();
+  await page.keyboard.press('Home');
+  await page.keyboard.type('Watered on Sunday. ');
+  const spring = join(demo.notes, 'Garden Journal', 'Spring planting.md');
+  writeFileSync(spring, readFileSync(spring, 'utf8').replace('the sunflowers', 'the sunflowers and beans'));
+  await page.getByText('This note changed outside this window').waitFor();
+  await shot(page, 'changed-elsewhere');
 } finally {
   await browser.close();
   await demo.stop();

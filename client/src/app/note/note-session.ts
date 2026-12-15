@@ -1,4 +1,5 @@
 import { ApiError, type NotebookApi, type Note } from '../api/notebook-api';
+import type { DraftStore } from './drafts';
 
 /**
  * One open note and its saving, without Angular so it can be tested on its own.
@@ -7,6 +8,11 @@ import { ApiError, type NotebookApi, type Note } from '../api/notebook-api';
  * `saveNow` (Ctrl+S), and before the note is closed (`flush`). Each save sends the hash of the
  * text it replaces. If the file changed elsewhere meanwhile the server refuses it, and the session
  * stops in the `conflict` state until the person chooses: reload the file, or keep their text.
+ *
+ * When the file changes on disk (`check`, called when the server says so), a note with nothing
+ * unsaved simply shows the new text; one with unsaved edits goes to `conflict` at once, before a
+ * save is even tried. Unsaved text is also kept as a draft in the browser (`DraftStore`) until it
+ * is saved, and `restoreDraft` puts it back after a reload.
  */
 
 export type SaveState = 'saved' | 'unsaved' | 'saving' | 'conflict' | 'error' | 'gone';
@@ -20,6 +26,10 @@ export interface SessionEvents {
 
 type Api = Pick<NotebookApi, 'save' | 'read'>;
 
+const NO_DRAFTS: DraftStore = { get: () => null, set: () => undefined, clear: () => undefined };
+/** How long typing must pause before the draft is written to the browser's storage. */
+const DRAFT_DELAY_MS = 250;
+
 export class NoteSession {
   private saved: Note;
   private current: string;
@@ -28,12 +38,14 @@ export class NoteSession {
   private status: SaveState = 'saved';
   /** The server's hash when it refused a save, for "keep mine". */
   private theirHash = '';
+  private draftTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     note: Note,
     private readonly api: Api,
     private readonly events: SessionEvents,
     private readonly delayMs = 800,
+    private readonly drafts: DraftStore = NO_DRAFTS,
   ) {
     this.saved = note;
     this.current = note.content;
@@ -60,6 +72,7 @@ export class NoteSession {
   edit(text: string): void {
     if (text === this.current) return;
     this.current = text;
+    this.keepDraft();
     if (this.status === 'conflict' || this.status === 'gone') return; // waiting for a choice
     this.set(this.dirty ? 'unsaved' : 'saved');
     this.schedule();
@@ -90,6 +103,7 @@ export class NoteSession {
     this.set('saving');
     try {
       this.saved = await this.api.save(this.saved.path, text, baseHash, keepalive);
+      if (!this.dirty) this.dropDraft();
       this.set(this.dirty ? 'unsaved' : 'saved');
     } catch (err) {
       if (err instanceof ApiError && err.code === 'CONFLICT') {
@@ -121,20 +135,105 @@ export class NoteSession {
 
   /** After a conflict: drop this text and show the file as it is now. */
   async reload(): Promise<void> {
-    const note = await this.api.read(this.saved.path);
+    this.show(await this.api.read(this.saved.path));
+  }
+
+  private show(note: Note): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
     this.saved = note;
     this.current = note.content;
+    this.dropDraft();
     this.events.replaced(note.content);
     this.set('saved');
   }
 
+  /**
+   * The file may have changed on disk (another tab, another program, a sync). With nothing
+   * unsaved, show the file's text; with unsaved edits, stop and ask, as a refused save would.
+   */
+  async check(): Promise<void> {
+    while (this.inFlight) await this.inFlight;
+    let note: Note;
+    try {
+      note = await this.api.read(this.saved.path);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'NOT_FOUND') {
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = null;
+        this.set('gone', 'This note was deleted or moved outside this window.');
+      }
+      return;
+    }
+    if (this.inFlight) return; // a save started meanwhile; its answer is newer than this read
+    if (note.hash === this.saved.hash && this.status !== 'gone') return;
+    if (note.content === this.current) {
+      this.saved = note;
+      this.dropDraft();
+      this.set('saved');
+    } else if (!this.dirty && this.status !== 'conflict') {
+      this.show(note);
+    } else {
+      if (this.timer) clearTimeout(this.timer);
+      this.timer = null;
+      this.theirHash = note.hash;
+      this.set('conflict');
+    }
+  }
+
+  /**
+   * Put back text typed here before a reload that never reached the file. If the file has not
+   * changed since, the draft is the note's text again and is saved; if it has, it is a conflict.
+   */
+  restoreDraft(): boolean {
+    const draft = this.drafts.get(this.saved.path);
+    if (!draft) return false;
+    if (draft.text === this.saved.content) {
+      this.dropDraft();
+      return false;
+    }
+    this.current = draft.text;
+    this.events.replaced(draft.text);
+    if (draft.baseHash === this.saved.hash) {
+      this.set('unsaved');
+      this.schedule();
+    } else {
+      this.theirHash = this.saved.hash;
+      this.set('conflict', 'draft');
+    }
+    return true;
+  }
+
+  private keepDraft(): void {
+    if (this.draftTimer) clearTimeout(this.draftTimer);
+    this.draftTimer = setTimeout(() => this.writeDraft(), DRAFT_DELAY_MS);
+  }
+
+  /** Write the draft now (the page is closing), or drop it if there is nothing unsaved. */
+  writeDraft(): void {
+    if (this.draftTimer) clearTimeout(this.draftTimer);
+    this.draftTimer = null;
+    if (this.dirty) this.drafts.set(this.saved.path, { text: this.current, baseHash: this.saved.hash, savedAt: Date.now() });
+    else this.drafts.clear(this.saved.path);
+  }
+
+  private dropDraft(): void {
+    if (this.draftTimer) clearTimeout(this.draftTimer);
+    this.draftTimer = null;
+    this.drafts.clear(this.saved.path);
+  }
+
   /** The note was renamed or moved (by this app); its text is unchanged. */
   moved(path: string): void {
+    const draft = this.drafts.get(this.saved.path);
+    this.drafts.clear(this.saved.path);
     this.saved = { ...this.saved, path };
+    if (draft) this.drafts.set(path, draft);
   }
 
   dispose(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    if (this.draftTimer) this.writeDraft();
   }
 }

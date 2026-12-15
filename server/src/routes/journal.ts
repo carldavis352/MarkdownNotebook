@@ -3,7 +3,7 @@ import type { Config } from '../config.js';
 import { createNote, readNote, type Note } from '../notes/notes.js';
 import { NotebookError } from '../notes/paths.js';
 import { dailyPath, DAILY_TEMPLATE, fromTemplate, isDay, listTemplates, readTemplate } from '../notes/templates.js';
-import { rootHandler, text } from './notebook.js';
+import { changed, rootHandler, text } from './notebook.js';
 
 /**
  * Daily notes and templates.
@@ -50,7 +50,9 @@ export function journalRouter(config: Config, now: () => Date = () => new Date()
       }
       const content = readTemplate(root, config.templatesFolder, DAILY_TEMPLATE) === null ? '' : fromTemplate(root, config.templatesFolder, DAILY_TEMPLATE, path, now(), date);
       try {
-        res.status(201).json({ note: createNote(root, path, content, { makeFolders: true }), created: true });
+        const note = createNote(root, path, content, { makeFolders: true });
+        changed(res, [note.path]);
+        res.status(201).json({ note, created: true });
       } catch (err) {
         // Made a moment ago by another tab: open that one.
         const made = err instanceof NotebookError && err.code === 'EXISTS' ? open() : null;

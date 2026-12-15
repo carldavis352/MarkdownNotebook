@@ -1,4 +1,5 @@
 import { closeSync, fsyncSync, openSync, renameSync, rmSync, writeSync } from 'node:fs';
+import { registerWrite } from '../live/writeRegistry.js';
 
 /**
  * Write a file so that anyone reading it (another editor, a sync client, this app after a crash)
@@ -30,9 +31,12 @@ export function writeFileAtomic(path: string, text: string): void {
   // A dot first, so the tree and other editors treat it as hidden while it exists.
   const slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
   const temp = `${path.slice(0, slash + 1)}.${path.slice(slash + 1)}${TEMP_MARK}${process.pid}-${counter++}`;
+  const bytes = Buffer.from(text, 'utf8');
+  // So the folder watcher knows this change is the app's own, not someone else's.
+  registerWrite(path, bytes);
   let fd: number | undefined = openSync(temp, 'wx');
   try {
-    writeSync(fd, Buffer.from(text, 'utf8'));
+    writeSync(fd, bytes);
     fsyncSync(fd);
     closeSync(fd);
     fd = undefined;

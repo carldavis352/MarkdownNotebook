@@ -1,6 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { NotebookApi, type Settings, type Template, type TreeFolder } from './api/notebook-api';
 import { dailyPath } from './daily/dates';
+import { LiveChanges, movedTo, type Heard } from './live/live-changes';
 import { noteHref } from './note-link';
 import { join, movedPath, nameOf, parentOf } from './tree/tree-model';
 
@@ -22,6 +23,11 @@ export class NotebookService {
   readonly templates = signal<Template[]>([]);
   /** The find-or-create box (Ctrl+O) is showing. */
   readonly finderOpen = signal(false);
+  /** The latest change made elsewhere (another tab, another program); the open note checks it. */
+  readonly heard = signal<{ heard: Heard; seq: number } | null>(null);
+  private readonly live = new LiveChanges((h) => this.onHeard(h));
+  private heardSeq = 0;
+  private treeTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Set by the open note: save whatever is pending before a change could affect it. */
   flushOpen: () => Promise<void> = async () => undefined;
@@ -52,6 +58,24 @@ export class NotebookService {
       this.fail(err);
     }
     await this.refresh();
+    this.live.start();
+  }
+
+  /** A change made elsewhere: follow a move of the open note, re-read the tree, tell the note. */
+  private onHeard(heard: Heard): void {
+    const open = this.openPath();
+    const to = open && heard.kind === 'change' ? movedTo(heard.change, open) : null;
+    if (open && to) {
+      this.moves.set(open, to);
+      this.open(to, { replace: true });
+    }
+    this.heard.set({ heard, seq: ++this.heardSeq });
+    // A sync program brings changes in bursts: one re-read for the lot.
+    if (this.treeTimer) clearTimeout(this.treeTimer);
+    this.treeTimer = setTimeout(() => {
+      this.treeTimer = null;
+      void this.refresh();
+    }, 150);
   }
 
   open(path: string | null, { replace = false } = {}): void {

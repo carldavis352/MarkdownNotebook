@@ -9,6 +9,8 @@ import { toggleTask } from '../markdown/tasks';
 import { NotebookService } from '../notebook.service';
 import { PropertiesPanelComponent } from '../properties/properties-panel';
 import { noteTitle, parentOf } from '../tree/tree-model';
+import { touches } from '../live/live-changes';
+import { localDrafts } from './drafts';
 import { NoteSession, type SaveState } from './note-session';
 import { linkTarget } from './links';
 
@@ -70,6 +72,16 @@ export class NoteViewComponent {
       const path = this.notebook.openPath();
       untracked(() => void this.show(path));
     });
+    // Changed in another tab or another program: show the new text, or say it conflicts.
+    effect(() => {
+      const heard = this.notebook.heard()?.heard;
+      untracked(() => {
+        const session = this.session;
+        // Not while it is being moved to the path another tab gave it.
+        if (!heard || !session || this.notebook.openPath() !== session.path) return;
+        if (heard.kind === 'everything' || touches(heard.change, session.path)) void session.check();
+      });
+    });
     inject(DestroyRef).onDestroy(() => {
       void this.session?.flush();
       this.session?.dispose();
@@ -98,19 +110,28 @@ export class NoteViewComponent {
     try {
       const note = await this.notebook.api.read(path);
       if (load !== this.loads) return;
-      this.session = new NoteSession(note, this.notebook.api, {
-        state: (state, message) => {
-          this.state.set(state);
-          this.message.set(message ?? '');
+      this.session = new NoteSession(
+        note,
+        this.notebook.api,
+        {
+          state: (state, message) => {
+            this.state.set(state);
+            this.message.set(message ?? '');
+          },
+          replaced: (text) => {
+            this.text.set(text);
+            this.editorText.set(text);
+          },
         },
-        replaced: (text) => {
-          this.text.set(text);
-          this.editorText.set(text);
-        },
-      });
+        undefined,
+        localDrafts,
+      );
       this.text.set(note.content);
       this.editorText.set(note.content);
       this.state.set('saved');
+      this.message.set('');
+      // Text typed here before a reload, that never reached the file.
+      this.session.restoreDraft();
     } catch (err) {
       if (load !== this.loads) return;
       this.loadError.set(err instanceof ApiError && err.code === 'NOT_FOUND' ? 'This note is not there any more.' : err instanceof Error ? err.message : String(err));
@@ -185,6 +206,8 @@ export class NoteViewComponent {
   }
 
   onLeave(): void {
+    // The draft stays in the browser in case the last save can't finish.
+    this.session?.writeDraft();
     // `keepalive` lets the last save finish after the page has gone.
     if (this.session?.dirty) void this.session.flush(true);
   }

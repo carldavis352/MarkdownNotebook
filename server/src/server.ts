@@ -3,6 +3,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appVersion, createApp } from './app.js';
 import { configPath, ConfigError, loadConfig, notesState, portFromEnv, type Config } from './config.js';
+import { ChangeHub } from './live/events.js';
+import { watchFolder } from './live/watcher.js';
+import { notesChanged } from './notes/search.js';
 
 /** Markdown Notebook's entry point. Where its settings come from: see `config.ts`. */
 
@@ -36,7 +39,18 @@ function main(): void {
     else log('the web app is not built (npm run build); only the API is served');
   }
 
-  const app = createApp(config);
+  const hub = new ChangeHub();
+  const app = createApp(config, appVersion(), hub);
+  // Changes made outside the app (another editor, a sync program) reach the open pages too.
+  if (config.notesRoot) {
+    watchFolder(config.notesRoot, {
+      onChange: (paths) => {
+        log(`${paths.length} change${paths.length === 1 ? '' : 's'} from outside the app`);
+        notesChanged();
+        hub.publish({ paths, origin: null });
+      },
+    });
+  }
   for (const bind of config.bind) {
     const server = app.listen(config.port, bind, () => log(`open http://${bind.includes(':') ? `[${bind}]` : bind}:${config.port}`));
     server.on('error', (err: NodeJS.ErrnoException) => {

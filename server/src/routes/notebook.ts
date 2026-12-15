@@ -1,6 +1,7 @@
 import { basename } from 'node:path';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { notesState, type Config } from '../config.js';
+import type { Changed } from '../live/events.js';
 import { createFolder, deleteFolder, moveFolder, readTree } from '../notes/folders.js';
 import { createNote, deleteNote, freeNoteName, moveNote, readNote, saveNote } from '../notes/notes.js';
 import { NotebookError } from '../notes/paths.js';
@@ -35,6 +36,11 @@ export function text(body: unknown, key: string, { optional = false } = {}): str
   return value;
 }
 
+/** Say what a request changed, for the other open pages (see `live/events.ts`). */
+export function changed(res: Response, paths: string[], moves?: Changed['moves']): void {
+  res.locals['changed'] = moves ? { paths, moves } : { paths };
+}
+
 export type Handler = (req: Request, res: Response, root: string) => void;
 
 /** Wraps a handler so it runs with the notes folder, or answers that there isn't one right now. */
@@ -66,7 +72,10 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
   router.post(
     '/notes/move',
     withRoot((req, res, root) => {
-      res.json(moveNote(root, text(req.body, 'from'), text(req.body, 'to')));
+      const from = text(req.body, 'from');
+      const note = moveNote(root, from, text(req.body, 'to'));
+      changed(res, [from, note.path], [{ from, to: note.path }]);
+      res.json(note);
     }),
   );
 
@@ -77,7 +86,9 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
       const path = typeof body?.['path'] === 'string' ? body['path'] : freeNoteName(root, text(body, 'folder'));
       const template = text(body, 'template', { optional: true });
       const content = template ? fromTemplate(root, config.templatesFolder, template, path, now()) : text(body, 'content', { optional: true });
-      res.status(201).json(createNote(root, path, content, { makeFolders: body?.['makeFolders'] === true }));
+      const note = createNote(root, path, content, { makeFolders: body?.['makeFolders'] === true });
+      changed(res, [note.path]);
+      res.status(201).json(note);
     }),
   );
 
@@ -91,14 +102,18 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
   router.put(
     '/notes/*path',
     withRoot((req, res, root) => {
-      res.json(saveNote(root, urlPath(req), text(req.body, 'content'), text(req.body, 'baseHash')));
+      const note = saveNote(root, urlPath(req), text(req.body, 'content'), text(req.body, 'baseHash'));
+      changed(res, [note.path]);
+      res.json(note);
     }),
   );
 
   router.delete(
     '/notes/*path',
     withRoot((req, res, root) => {
-      deleteNote(root, urlPath(req));
+      const path = urlPath(req);
+      deleteNote(root, path);
+      changed(res, [path]);
       res.status(204).end();
     }),
   );
@@ -106,8 +121,10 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
   router.post(
     '/folders/move',
     withRoot((req, res, root) => {
+      const from = text(req.body, 'from');
       const to = text(req.body, 'to');
-      moveFolder(root, text(req.body, 'from'), to);
+      moveFolder(root, from, to);
+      changed(res, [from, to], [{ from, to }]);
       res.json({ path: to });
     }),
   );
@@ -117,6 +134,7 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
     withRoot((req, res, root) => {
       const path = text(req.body, 'path');
       createFolder(root, path);
+      changed(res, [path]);
       res.status(201).json({ path });
     }),
   );
@@ -125,7 +143,9 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
     '/folders/*path',
     withRoot((req, res, root) => {
       const path = urlPath(req);
-      res.json({ path, ...deleteFolder(root, path) });
+      const removed = deleteFolder(root, path);
+      changed(res, [path]);
+      res.json({ path, ...removed });
     }),
   );
 

@@ -1,4 +1,5 @@
 /** The notebook API's shapes and calls (see server/src/routes/notebook.ts). No Angular here. */
+import { CLIENT_ID } from '../live/client-id';
 
 export interface TreeNote {
   type: 'note';
@@ -78,7 +79,12 @@ export class NotebookApi {
         method,
         keepalive,
         signal,
-        headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+        headers: {
+          Accept: 'application/json',
+          // So other pages can tell this page's changes from their own (see live/live-changes.ts).
+          'X-Client-Id': CLIENT_ID,
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch (err) {

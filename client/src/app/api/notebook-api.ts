@@ -72,6 +72,18 @@ export interface DriveStatus {
   detail: string | null;
   account: string | null;
   folderName: string;
+  /** The sync, once connected. */
+  sync: DriveSync | null;
+}
+
+export interface DriveSync {
+  state: 'idle' | 'syncing' | 'error';
+  lastSync: string | null;
+  lastError: string | null;
+  last: { full: boolean; uploaded: number; downloaded: number; deletedLocal: number; trashedRemote: number; moved: number } | null;
+  /** Newest first: the note, and where Drive's version was saved. */
+  conflicts: { path: string; copy: string; at: string }[];
+  skipped: { tooLarge: string[]; badNames: string[]; duplicates: string[]; native: number; failed: string[] };
 }
 
 /** A refusal from the server, with its code (`CONFLICT`, `EXISTS`, `NOT_FOUND`, …). */
@@ -234,5 +246,10 @@ export class NotebookApi {
 
   driveDisconnect(): Promise<DriveStatus> {
     return this.call('POST', '/api/drive/disconnect', {});
+  }
+
+  /** Sync now; answers when it is done. */
+  driveSync(): Promise<DriveStatus> {
+    return this.call('POST', '/api/drive/sync', {});
   }
 }

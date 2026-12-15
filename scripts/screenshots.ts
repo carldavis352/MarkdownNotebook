@@ -178,6 +178,40 @@ try {
   await paste.press('Home');
   await shot(page, 'drive-paste');
   await panel.getByRole('button', { name: 'Cancel' }).click();
+
+  // Connected, with a note that changed on both sides. The account and the sync are invented;
+  // the conflict copy is a real note in the demo, so its link opens it.
+  const copy = 'Recipes/Tomato soup (conflict from Drive 2026-03-14 09-30).md';
+  const made = await fetch(`${driveDemo.base}/api/notes`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: copy, content: '# Tomato soup\n\nServes 2. Roast the tomatoes first, with garlic.\n' }),
+  });
+  if (!made.ok) throw new Error(`could not make the conflict copy (${made.status})`);
+  const connected = await fresh();
+  await connected.clock.setFixedTime(new Date('2026-03-14T09:35:00Z'));
+  await connected.route('**/api/drive', (route) =>
+    route.fulfill({
+      json: {
+        state: 'connected',
+        detail: null,
+        account: 'robin.vale@example.com',
+        folderName: 'Markdown Notebook',
+        sync: {
+          state: 'idle',
+          lastSync: '2026-03-14T09:30:00Z',
+          lastError: null,
+          last: { full: false, uploaded: 2, downloaded: 3, deletedLocal: 0, trashedRemote: 0, moved: 1 },
+          conflicts: [{ path: 'Recipes/Tomato soup.md', copy, at: '2026-03-14T09:30:00Z' }],
+          skipped: { tooLarge: [], badNames: [], duplicates: [], native: 1, failed: [] },
+        },
+      },
+    }),
+  );
+  await connected.goto(`${driveDemo.base}/?note=${encodeURIComponent('Recipes/Tomato soup.md')}`);
+  await connected.getByRole('button', { name: /^Google Drive/ }).click();
+  await connected.getByTestId('drive-conflicts').waitFor();
+  await shot(connected, 'drive-panel');
 } finally {
   await browser.close();
   await driveDemo.stop();

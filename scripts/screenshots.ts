@@ -1,7 +1,7 @@
 // Takes the pictures in docs/images (npm run docs:screenshots) from the invented demo notebook.
 // Needs a build, and Edge or Chrome (SCREENSHOT_BROWSER=chrome); no browser is downloaded. The pictures
 // show the dark theme. The demo runs on port 8871, or DEMO_PORT. SCREENSHOTS_ONLY=drive takes only
-// the Google Drive pictures.
+// the Google Drive pictures, SCREENSHOTS_ONLY=sync only peer sync's.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,7 +38,7 @@ async function openNote(base: string, path: string, mode: 'Preview' | 'Live' | '
   return page;
 }
 
-if (only !== 'drive') {
+if (!only) {
   const demo = await startDemo();
   try {
     // The start page, as it looks when the notes folder can't be found.
@@ -237,10 +237,41 @@ if (only !== 'drive') {
   }
 }
 
+// Peer sync: a laptop that synced a minute ago, and a note it changed in the same lines as the
+// server (both invented), with its conflict copy compared side by side.
+if (!only || only === 'sync') {
+  const demo = await startDemo();
+  try {
+    const note = 'Garden Journal/Spring planting.md';
+    const copy = 'Garden Journal/Spring planting (conflict 2026-03-14 0930 Robin laptop).md';
+    const text = readFileSync(join(demo.notes, note), 'utf8');
+    const theirs = text
+      .replace('| South | Tomatoes | Plant out after the last frost |', '| South | Tomatoes, basil | Plant out after the last frost, basil between |')
+      .replace('Kit is bringing.', 'Kit is bringing, and one for beans.');
+    const made = await fetch(`${demo.base}/api/notes`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: copy, content: theirs }) });
+    if (!made.ok) throw new Error(`could not make the conflict copy (${made.status})`);
+    for (const device of ['Robin laptop', 'Kit desktop']) {
+      await fetch(`${demo.base}/api/sync/state`, { headers: { 'X-Sync-Device': device, 'X-Sync-Protocol': '2' } });
+    }
+    let page = await openNote(demo.base, note, 'Preview');
+    await page.getByTestId('conflicts-toggle').click();
+    await page.getByTestId('conflict-item').first().click();
+    await page.getByTestId('conflict-compare').waitFor();
+    await shot(page, 'sync-conflicts');
+
+    page = await openNote(demo.base, note, 'Preview');
+    await page.getByTestId('sync-dot').click();
+    await page.getByTestId('sync-devices').waitFor();
+    await shot(page, 'sync-devices');
+  } finally {
+    await demo.stop();
+  }
+}
+
 // Google Drive, with an invented OAuth client. Google's own pages are never opened: the panel is
 // shown as the app draws it, and the connected state from an invented account.
-const driveDemo = await startDemo({ drive: true });
-try {
+const driveDemo = only && only !== 'drive' ? null : await startDemo({ drive: true });
+if (driveDemo) try {
   const page = await fresh();
   await page.context().route(/^https:\/\/accounts\.google\.com\//, (route) => route.abort());
   await page.goto(`${driveDemo.base}/?note=${encodeURIComponent('Welcome.md')}`);
@@ -297,6 +328,6 @@ try {
   await connected.getByTestId('drive-waiting').waitFor();
   await shot(connected, 'drive-waiting');
 } finally {
-  await browser.close();
   await driveDemo.stop();
 }
+await browser.close();

@@ -334,6 +334,18 @@ The label beside **Google Drive** at the foot of the sidebar says how it is goin
 
 The panel shows only the account's address and the state of the sync. The sign-in itself (a refresh token) stays in the app's own state folder, outside the notes folder, readable only by you; it is never shown in the app or written to the log.
 
+### Peer sync
+
+Your laptops can keep a full copy of a notebook in step with your server over Tailscale, with no cloud in between, and keep working while they are offline: see [Peer sync](peer-sync.md) to set it up. In the app:
+
+- **The dot** beside the notebook's name shows that other computers sync this notebook: green while one of them is connected, grey when none has been heard from for a couple of minutes. Choose it to see which computers sync it, whether each is connected now, and when each last sent a change.
+  ![The computers that sync this notebook](images/sync-devices.png)
+- **⚠ and a number** beside it appear when notes were changed on two computers before they synced, in the same lines, so they could not be merged. Both versions are kept: the note itself, and a *conflict copy* beside it, `Note (conflict 2026-03-14 0930 Robin laptop).md`. (Copies from [Google Drive sync](#google-drive-sync) are listed here too.)
+- Choose **⚠** to see them. Choose one to compare it with the note side by side: lines in both are shown once (long unchanged stretches folded), and what differs is shown side by side. Then **Keep the current note** (the copy is deleted) or **Keep the conflict copy** (it replaces the note, then the copy is deleted). **Open note** and **Open copy** open either in a tab instead, to merge them by hand.
+- Either choice is an ordinary change: the version you don't keep stays in [version history](#history), and every synced computer gets the result.
+
+![Comparing a note with its conflict copy](images/sync-conflicts.png)
+
 ### Windows installer
 
 The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).

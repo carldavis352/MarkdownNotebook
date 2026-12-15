@@ -69,6 +69,52 @@ export interface Template {
   path: string;
 }
 
+/** A computer that syncs this notebook with peer sync (see server/src/routes/sync.ts). */
+export interface SyncDevice {
+  device: string;
+  lastSeen: string;
+  lastChange: string | null;
+  address: string | null;
+}
+
+/** Peer sync, for this notebook: the devices that sync with it. */
+export interface SyncStatus {
+  notebook: string;
+  hub: { epoch: string; generation: number; devices: SyncDevice[] };
+}
+
+/** What one computer keeps that the server only lists (CAD drawings, archives…): never stored there. */
+export interface DeviceListing {
+  device: string;
+  /** The folder on that computer, for "copy path". */
+  root: string;
+  updated: string;
+  files: { path: string; size: number; mtimeMs: number }[];
+}
+
+/** A conflict copy beside the note it was set aside from. */
+export interface SyncConflict {
+  copy: string;
+  original: string;
+  originalExists: boolean;
+  size: number;
+  mtimeMs: number;
+}
+
+/** One stretch of a compare: lines in both, or lines that differ. */
+export type CompareBlock = { same: string[] } | { original: string[]; copy: string[] };
+
+export interface ConflictCompare {
+  copy: string;
+  original: string;
+  originalExists: boolean;
+  /** Both are text: `blocks` lines them up. */
+  text: boolean;
+  copySize: number;
+  originalSize: number;
+  blocks: CompareBlock[];
+}
+
 /** Google Drive sync, as the server tells the browser about it: never a token or a secret. */
 export interface DriveStatus {
   state: 'off' | 'no-client' | 'not-connected' | 'connecting' | 'connected' | 'error';
@@ -285,6 +331,27 @@ export class NotebookApi {
   }
 
   /** Finish connecting with the address Google sent the browser to. */
+  syncStatus(): Promise<SyncStatus> {
+    return this.call('GET', '/api/sync/status');
+  }
+
+  syncListing(): Promise<DeviceListing[]> {
+    return this.call('GET', '/api/sync/listing');
+  }
+
+  syncConflicts(): Promise<SyncConflict[]> {
+    return this.call('GET', '/api/sync/conflicts');
+  }
+
+  syncCompare(copy: string): Promise<ConflictCompare> {
+    return this.call('GET', `/api/sync/conflicts/compare?copy=${encodeURIComponent(copy)}`);
+  }
+
+  /** Keep the note ("original") or its conflict copy; the other goes (it stays in version history). */
+  syncResolve(copy: string, keep: 'original' | 'copy'): Promise<{ original: string; kept: string }> {
+    return this.call('POST', '/api/sync/conflicts/resolve', { copy, keep });
+  }
+
   driveFinish(url: string): Promise<DriveStatus> {
     return this.call('POST', '/api/drive/finish', { url });
   }

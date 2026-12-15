@@ -5,6 +5,7 @@ import { NotebookService } from './notebook.service';
 import { QuickOpenComponent } from './search/quick-open';
 import { DialogComponent } from './shared/dialog';
 import { SettingsMenuComponent } from './settings/settings-menu';
+import { SyncStatusComponent } from './sync/sync-status';
 import { SidebarEdgeComponent } from './settings/sidebar-edge';
 import { UiPrefsService } from './settings/ui-prefs.service';
 import { SidebarComponent } from './workspace/sidebar';
@@ -16,7 +17,7 @@ import { WorkspaceComponent } from './workspace/workspace';
  */
 @Component({
   selector: 'app-root',
-  imports: [SidebarComponent, WorkspaceComponent, DialogComponent, QuickOpenComponent, HistoryPanelComponent, SettingsMenuComponent, SidebarEdgeComponent],
+  imports: [SidebarComponent, WorkspaceComponent, DialogComponent, QuickOpenComponent, HistoryPanelComponent, SettingsMenuComponent, SidebarEdgeComponent, SyncStatusComponent],
   template: `
     <header class="top">
       @if (ready()) {
@@ -35,6 +36,7 @@ import { WorkspaceComponent } from './workspace/workspace';
       <span class="brand">Markdown Notebook</span>
       @if (ready()) {
         <span class="notebook" title="Notebook">{{ health()?.notebook }}</span>
+        <app-sync-status />
       }
       <span class="spacer"></span>
       @if (ready()) {

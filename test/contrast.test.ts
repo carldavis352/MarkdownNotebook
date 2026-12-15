@@ -73,6 +73,7 @@ const RULES: [string, string[], number][] = [
   ['border-control', LAYERS, 3],
   ['focus-ring', [...LAYERS, 'selected'], 3],
   ['warn', ['bg', 'surface', 'warn-bg'], 3],
+  ['ok', [...LAYERS, 'header-bg'], 3],
 ];
 
 const themes = {

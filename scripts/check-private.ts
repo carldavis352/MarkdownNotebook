@@ -61,31 +61,40 @@ const PRIVATE_V4 = new RegExp(
   'g',
 );
 
-/** Documentation addresses that are allowed, and a network written with its mask (10.0.0.0/8). */
-const SAMPLE_ADDRESS = new Set(['100.64.0.10']);
+/**
+ * Addresses that are allowed: the documentation address, and the private ranges themselves written
+ * with their masks (`10.0.0.0/8`). Any other network with a mask, a home network say, is someone's own.
+ */
+const SAMPLE_ADDRESS = new Set(['100.64.0.10', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10']);
+/** The private IPv6 range, and Tailscale's own published prefix, which is the same for everyone. */
+const SAMPLE_V6 = new Set(['fc00::/7', 'fd00::/8', 'fd7a:115c:a1e0::/48']);
 
 const PATTERNS: { what: string; find: RegExp; ok?: (m: RegExpExecArray) => boolean }[] = [
   { what: 'a home folder path', find: /(?:[a-z]:(?:\\{1,2}|\/)users(?:\\{1,2}|\/)|\/(?:home|users)\/)([^\\/\s"'`)]+)/gi, ok: (m) => SAMPLE_USER.test(m[1]!) },
-  { what: 'a private network address', find: PRIVATE_V4, ok: (m) => SAMPLE_ADDRESS.has(m[0]) || (m[1] !== undefined && /\.0\/\d+$/.test(m[0])) },
-  { what: 'a private IPv6 address', find: /(?<![\da-f:])f[cd][\da-f]{2}(?::[\da-f]{0,4}){2,}(\/\d{1,3})?/gi, ok: (m) => m[1] !== undefined && /::\/\d+$/.test(m[0]) },
+  { what: 'a private network address', find: PRIVATE_V4, ok: (m) => SAMPLE_ADDRESS.has(m[0]) },
+  { what: 'a private IPv6 address', find: /(?<![\da-f:])f[cd][\da-f]{2}(?::[\da-f]{0,4}){2,}(\/\d{1,3})?/gi, ok: (m) => SAMPLE_V6.has(m[0].toLowerCase()) },
   { what: 'a Google OAuth client secret', find: /\bGOCSPX-[\w-]{10,}/g },
   { what: 'a Google OAuth token', find: /\b(?:ya29\.[\w-]{20,}|1\/\/0[\w-]{20,})/g },
   { what: 'a Google OAuth client ID', find: /\b\d{6,}-[a-z0-9]{20,}\.apps\.googleusercontent\.com\b/g },
-  { what: 'a tailnet name', find: /\b[\w-]+(?:\.[\w-]+)*\.ts\.net\b/gi, ok: (m) => /(^|\.)example\.ts\.net$/i.test(m[0]) },
+  { what: 'a tailnet name', find: /(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.ts\.net\b/gi, ok: (m) => /(^|\.)example\.ts\.net$/i.test(m[0]) },
   {
     what: 'an email address',
-    find: /[\p{L}\p{N}_.+-]+@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}/giu,
+    // The lookbehind starts a match only at the beginning of a run, so a long line costs linear time.
+    find: /(?<![\p{L}\p{N}_.+-])[\p{L}\p{N}_.+-]+@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}/giu,
     ok: (m) => /@(?:[\w-]+\.)*example\.(?:com|org|net)$/i.test(m[0]) || isNoreply(m[0]) || /^git@github\.com$/i.test(m[0]),
   },
 ];
 
 /**
- * What matching sees: NFKC (full-width letters, the full-width at sign and ligatures become the plain
- * characters) with every invisible format character removed (zero-width spaces and joiners, soft
- * hyphens, byte order marks, bidirectional controls), so a word cannot be hidden by writing it differently.
+ * What matching sees: NFKD (full-width letters, the full-width at sign and ligatures become the plain
+ * characters, accents come apart) with every invisible character removed: format characters
+ * (zero-width spaces and joiners, soft hyphens, byte order marks, bidirectional controls), combining
+ * marks, variation selectors and blank fillers. So a word cannot be hidden by writing it differently.
+ * Look-alike letters from other scripts (Cyrillic а for Latin a) are not folded.
  */
+const INVISIBLE = /[\p{Cf}\p{Mn}\p{Me}\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u2800\u3164\uFE00-\uFE0F\uFFA0]/gu;
 export function normalise(text: string): string {
-  return text.normalize('NFKC').replace(/\p{Cf}/gu, '');
+  return text.normalize('NFKD').replace(INVISIBLE, '');
 }
 
 export function findHits(text: string, list: Denylist, where: string): Hit[] {

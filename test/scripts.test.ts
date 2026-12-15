@@ -53,6 +53,8 @@ describe('the privacy check', () => {
       `see ${word.slice(0, 3)}\uFEFF${word.slice(3)}`,
       'see ' + [...word].map((c) => (/[a-z]/.test(c) ? String.fromCodePoint(c.charCodeAt(0) + 0xfee0) : c)).join(''),
       `see ${word.toUpperCase()}`,
+      // Invisible characters that are not format characters: combining marks, variation selectors, fillers.
+      ...['\u0301', '\uFE0F', '\u034F', '\u3164', '\u2800', '\u17B4', '\u180B'].map((c) => `see ${[...word].join(c)}`),
     ]) {
       assert.equal(findHits(text, list, 'x').length, 1, text);
     }
@@ -77,9 +79,19 @@ describe('the privacy check', () => {
     for (const v6 of [['fd7a', '115c', 'a1e0', 'ab12::1'].join(':'), ['FD7A', '115C', 'A1E0::1'].join(':'), ['fc00', '1234::5'].join(':')]) {
       assert.notEqual(privateCheck(`host ${v6}`), 0, v6);
     }
+    // A real network written with its mask is someone's own; only the ranges themselves are examples.
+    for (const net of [['192', '168', '50', '0/24'].join('.'), ['10', '20', '0', '0/16'].join('.'), ['fd12', '3456', '789a::/48'].join(':')]) {
+      assert.notEqual(privateCheck(`net ${net}`), 0, net);
+    }
     for (const ip of ['172.15.0.1', '172.32.0.1', '11.1.2.3', '1.10.2.3', '8.8.8.8', '127.0.0.1', '100.64.0.10', '10.0.0.0/8', '100.64.0.0/10', ['fd7a', '115c', 'a1e0::/48'].join(':'), 'version 10.2.3']) {
       assert.equal(privateCheck(`host ${ip}`), 0, ip);
     }
+  });
+
+  it('takes linear time on a long line', () => {
+    const started = Date.now();
+    assert.equal(privateCheck('a'.repeat(200_000)), 0);
+    assert.ok(Date.now() - started < 5000, 'a 200 KB line took too long');
   });
 
   it('allows only known noreply senders', () => {

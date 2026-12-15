@@ -135,8 +135,16 @@ export class ApiError extends Error {
   }
 }
 
-/** `Garden Journal/Spring planting.md` as a URL path, each part encoded on its own. */
-export const encodePath = (path: string): string => path.split('/').map(encodeURIComponent).join('/');
+/**
+ * `Garden Journal/Spring planting.md` as a URL path, each part encoded on its own. A part that is
+ * empty, `.` or `..` is refused: the browser would resolve it (even encoded) and send the request
+ * to another address. The server refuses such paths too.
+ */
+export function encodePath(path: string): string {
+  const parts = path.split('/');
+  if (parts.some((p) => p === '' || p === '.' || p === '..')) throw new Error(`"${path.slice(0, 200)}" is not a path in the notebook.`);
+  return parts.map(encodeURIComponent).join('/');
+}
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 

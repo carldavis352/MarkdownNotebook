@@ -125,7 +125,8 @@ if (only !== 'drive') {
     await shot(page, 'attachments');
 
     // Attachments no note uses, one picked to delete.
-    await page.getByRole('button', { name: 'Unused attachments…' }).click();
+    await page.getByTestId('tab-insights').click();
+    await page.getByRole('button', { name: 'Find unused attachments…' }).click();
     const unused = page.getByTestId('unused-attachments');
     await unused.locator('li').first().waitFor();
     await unused.locator('li input').first().check();
@@ -161,6 +162,12 @@ if (only !== 'drive') {
     await page.keyboard.press('ArrowRight');
     await page.getByTestId('pane-divider').blur();
     await shot(page, 'tabs-split');
+
+    // The sidebar's Insights tab: recently edited notes and attachments.
+    page = await openNote(demo.base, 'Welcome.md', 'Preview');
+    await page.getByTestId('tab-insights').click();
+    await page.getByTestId('recent').locator('li').first().waitFor();
+    await shot(page, 'sidebar-insights');
 
     // The Appearance panel: theme, text size, note width and the sidebar.
     page = await openNote(demo.base, 'Garden Journal/Spring planting.md', 'Preview');
@@ -244,7 +251,7 @@ try {
   const page = await fresh();
   await page.context().route(/^https:\/\/accounts\.google\.com\//, (route) => route.abort());
   await page.goto(`${driveDemo.base}/?note=${encodeURIComponent('Welcome.md')}`);
-  await page.getByRole('button', { name: /^Google Drive/ }).click();
+  await page.getByTestId('drive-toggle').click();
   const panel = page.getByTestId('drive-panel');
   await panel.getByRole('button', { name: 'Connect…' }).click();
   const paste = panel.getByLabel(/paste it here/);
@@ -286,14 +293,14 @@ try {
     }),
   );
   await connected.goto(`${driveDemo.base}/?note=${encodeURIComponent('Recipes/Tomato soup.md')}`);
-  await connected.getByRole('button', { name: /^Google Drive/ }).click();
+  await connected.getByTestId('drive-toggle').click();
   await connected.getByTestId('drive-conflicts').waitFor();
   await shot(connected, 'drive-panel');
 
   // Many deletes at once wait for the person (invented: a Drive folder trashed by mistake).
   waitingNow = [{ direction: 'local', count: 24, paths: ['Garden Journal/Beans.md', 'Garden Journal/Peas.md', 'Garden Journal/Seed swap.md'] }];
   await connected.getByTestId('drive-panel').getByRole('button', { name: 'Close', exact: true }).click();
-  await connected.getByRole('button', { name: /^Google Drive/ }).click();
+  await connected.getByTestId('drive-toggle').click();
   await connected.getByTestId('drive-waiting').waitFor();
   await shot(connected, 'drive-waiting');
 } finally {

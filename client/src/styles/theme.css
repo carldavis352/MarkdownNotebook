@@ -1,7 +1,7 @@
 /*
  * Colour tokens: every colour the app draws comes from here, so a theme is one block of values.
  * Light is the default. Dark follows the system setting, and data-theme="light" or "dark" on <html>
- * overrides it (for the theme switch the workspace piece adds). The dark values appear twice, once
+ * overrides it (the theme chosen under Appearance; see settings/ui-prefs.service.ts and public/theme.js). The dark values appear twice, once
  * under the media query and once under data-theme="dark"; test/contrast.test.ts checks that both
  * copies match and that text, borders and the focus ring are readable against every layer.
  */

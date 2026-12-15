@@ -11,7 +11,7 @@ What Markdown Notebook does and how it works. The pictures are taken from an inv
 
 ### Light and dark
 
-The app follows your system's light or dark setting, and changes with it. Text, code and controls are drawn to stay easy to read in both. A switch to choose one yourself comes with a later piece of the [roadmap](roadmap.md). The pictures in this guide show the dark theme.
+The app follows your system's light or dark setting, and changes with it, unless you choose one under [Appearance](#appearance). Text, code and controls are drawn to stay easy to read in both. The pictures in this guide show the dark theme.
 
 ### Where it runs
 
@@ -79,6 +79,18 @@ Each note you open has a tab above it, so you can keep several notes to hand and
 On a narrow screen such as a phone the two panes are stacked one above the other.
 
 ![Three notes in tabs, and a fourth in a second pane beside them](images/tabs-split.png)
+
+### Appearance
+
+The **Appearance** button at the top right opens a small panel. Changes apply at once and are remembered in this browser (each browser, and each computer, keeps its own).
+
+- **Theme:** **System** follows your computer's light or dark setting (the default); **Light** or **Dark** keeps that one whatever the system says. The chosen theme is in place before the page is drawn, so it doesn't flash the other.
+- **Text size:** **A−** and **A+** make the notes' text smaller or larger (13 to 22 pixels; 16 is usual), in every view. The rest of the app stays the same size; your browser's zoom (Ctrl and + or −) changes everything.
+- **Note width:** how wide a line of a note can be: **Narrow**, **Medium** (the usual), **Wide**, or **Full width** to use the whole pane.
+- **Sidebar:** untick **Show the sidebar** (or press **Ctrl+\**, or the **☰** button at the top left) to hide the folder tree and give the notes the whole window. Drag the sidebar's right edge to make it wider or narrower, or focus the edge with Tab and use the arrow keys; double-click it for the usual width.
+- **Reset all** goes back to how the app comes.
+
+![The Appearance panel](images/appearance.png)
 
 ### Editing
 
@@ -159,7 +171,7 @@ A template is an ordinary note in the `Templates` folder (or the folder `templat
 | `{{date}}` | the date, such as `2026-03-14` (for a daily note, its own day) |
 | `{{time}}` | the time it was made, such as `09:05` |
 
-In the template's properties (its frontmatter), a placeholder is written as YAML, in quotes where needed, so a note named `Robin: plans` still has a valid `title`.
+In the template's properties (its frontmatter), a placeholder is written as YAML, in quotes where needed, so a note named `Robin: plans` still has a valid `title`. In a block of text (a property written `summary: |` with the text on the lines below), the name goes in as it is.
 
 - **A new daily note** starts from the template called `Daily`, when there is one. Without it, a daily note starts empty.
 - **A new note** (**+ Note**) can start from any template: once the `Templates` folder holds one, the dialog asks what to start from, a blank note or a template.
@@ -273,6 +285,20 @@ The app keeps earlier versions of your notes, so a change you regret, or a note 
 
 **Turning it off:** set `"history": false` in `config.json`. History is kept separately on each computer; sharing one history between computers is planned with [sync between your own computers](roadmap.md).
 
+### Install as an app
+
+Markdown Notebook can be installed from the browser as an app of its own: it gets an icon in the Start menu, the Dock or the home screen, and opens in its own window without the browser's address bar and tabs. It is still the same app served by Markdown Notebook on your computer or server. Installing copies none of your notes to the device.
+
+- **On a computer (Chrome or Edge):** open the app, then choose the **Install** icon at the right of the address bar, or **⋮ → Cast, save and share → Install page as app** (Edge: **⋯ → Apps → Install this site as an app**).
+- **On Android (Chrome):** **⋮ → Add to Home screen → Install**.
+- **On iPhone or iPad (Safari):** **Share → Add to Home Screen**.
+
+Browsers offer this only for a secure address: `http://127.0.0.1:8870` on the computer running Markdown Notebook, or an `https://` address. Over plain `http://` to another device, such as a [Linux server](#linux-server) on Tailscale (`http://100.64.0.10:8870`), the app works the same but can't be installed. Give it an HTTPS address on your tailnet with `tailscale serve`, as [Running on a Linux server](server-setup.md#https-on-your-tailnet-to-install-the-app) explains.
+
+The installed app keeps a copy of itself (its page, scripts and icons) so it opens quickly and gets updates as soon as the server has them. It never keeps notes, attachments or anything else from the notebook: those always come from Markdown Notebook. Without a connection to it, the app opens and says the server does not answer.
+
+![The app's icon](../client/public/icons/icon-192.png)
+
 ### Google Drive sync
 
 The app can keep a copy of the notebook in your Google Drive, in a folder it makes there (`Markdown Notebook`). It is off until you turn it on, and uses an OAuth client you make in your own Google account, so your notes go straight from your computer to your Drive. The app asks only for access to the files it makes itself (`drive.file`), never the rest of your Drive. [Setting up Google Drive sync](google-drive-setup.md) has the ten-minute setup.
@@ -282,11 +308,27 @@ The app can keep a copy of the notebook in your Google Drive, in a folder it mak
 - **On a server** the browser ends on a page that can't be reached, at an address starting `http://127.0.0.1:`. Copy the whole address from the address bar, paste it into the box in the panel, and choose **Finish connecting**. The app accepts only that kind of address, from the sign-in it started.
 - **Disconnect…** forgets the app's access to your Drive, here and at Google. Your notes stay on the computer and in Drive.
 
-Once connected, the app syncs every minute and a few seconds after you save, also while no browser is open. A note changed on both sides keeps this computer's version at its name; Drive's is saved beside it as `Note (conflict from Drive 2026-03-14 09-30).md`. A delete is copied only when the other side hasn't changed the note; renames and moves are followed both ways. Notes the sync removes here (because they went from Drive) go to the app's own trash outside the notebook for 30 days: **Recently removed by Drive sync** in the panel lists them, each with **Restore**. If one sync would delete many files at once, either way, it waits and the panel asks whether to **keep them** or **allow** it. Folders whose names start with a dot (`.git`, `.obsidian`), and anything in `drive.exclude`, never sync. [How sync behaves](google-drive-setup.md#how-sync-behaves) has the details.
-
-The app keeps its sign-in (a refresh token) in its own state folder, outside the notes folder, readable only by you. It is never shown in the app or written to the log.
-
 ![The Google Drive panel, waiting for the address to be pasted back](images/drive-paste.png)
+
+Once connected, the app syncs every minute and a few seconds after you save, also while no browser is open. A delete is copied only when the other side hasn't changed the note; renames and moves are followed both ways. Notes the sync removes here (because they went from Drive) go to the app's own trash outside the notebook for 30 days. If one sync would delete many files at once, either way, it waits and asks first (see below). Folders whose names start with a dot (`.git`, `.obsidian`), and anything in `drive.exclude`, never sync. [How sync behaves](google-drive-setup.md#how-sync-behaves) has the details.
+
+#### The Google Drive panel
+
+The label beside **Google Drive** at the foot of the sidebar says how it is going: *synced*, *syncing…*, *sync failed*, or how many notes changed on both sides. Choose it to open the panel:
+
+- **Last synced** says when, and what that sync did (uploaded, downloaded, moved, deleted).
+- **Sync now** syncs at once, instead of waiting for the next minute.
+- **Changed on both sides** lists notes that were edited here and in Drive between two syncs. Nothing is lost: your version kept its name (and went to Drive), and Drive's was saved beside it as `Note (conflict from Drive 2026-03-14 09-30).md`. Each line links to both, so you can compare them, keep what you want, and delete the copy.
+- **Not synced** lists what the sync left out: files over the size limit (`drive.maxFileMB`), names a notebook can't hold, and Google Docs or Sheets in the Drive folder.
+- **Waiting for you:** if one sync would delete many files at once (more than 20, or more than a tenth of the notebook), either here because they went from Drive, or in Drive because they went from here, nothing is deleted yet. The panel says how many and which, with **Keep them** (they are copied back to the side they went from) and **Allow**.
+  ![The Google Drive panel asking before removing 24 files](images/drive-waiting.png)
+- **Recently removed by Drive sync** lists notes the sync removed here, kept for 30 days in the app's own trash outside the notebook. **Restore** puts one back where it was.
+- Names that can't be a file on both sides (a file and a folder with the same name) are skipped and listed under **Not synced**.
+- If a sync fails (no network, Google busy), the panel says why. The app tries again by itself, waiting longer each time.
+
+![The Google Drive panel: connected, the last sync, and a note that changed on both sides](images/drive-panel.png)
+
+The panel shows only the account's address and the state of the sync. The sign-in itself (a refresh token) stays in the app's own state folder, outside the notes folder, readable only by you; it is never shown in the app or written to the log.
 
 ### Windows installer
 

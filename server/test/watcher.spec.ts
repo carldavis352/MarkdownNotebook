@@ -36,14 +36,36 @@ function start(mode: 'auto' | 'poll'): Promise<void> {
   });
 }
 
-/** Everything reported, once the watcher has been quiet for a while. */
-async function reported(quietMs = 700): Promise<string[]> {
-  let last = -1;
-  for (let i = 0; i < 40 && last !== bursts.length; i++) {
+/** Long enough for the watcher to settle, scan and report a change twice over (see `start`). */
+const QUIET_MS = 600;
+/** How long a change may take to be reported on a slow, busy machine before the test gives up. */
+const PATIENCE_MS = 20_000;
+const so = { timeout: 4 * PATIENCE_MS };
+
+/**
+ * Everything reported, once every path in `expected` has been and the watcher has then been quiet
+ * for a while (so anything reported that should not have been is there too). It waits for the
+ * watcher's own reports, not for a fixed time: a busy machine may take seconds to deliver them.
+ */
+async function reported(expected: string[]): Promise<string[]> {
+  const all = () => new Set(bursts.flat());
+  const deadline = Date.now() + PATIENCE_MS;
+  while (!expected.every((p) => all().has(p)) && Date.now() < deadline) await wait(20);
+  for (let last = -1; last !== bursts.length; ) {
     last = bursts.length;
-    await wait(quietMs);
+    await wait(QUIET_MS);
   }
-  return [...new Set(bursts.flat())].sort();
+  return [...all()].sort();
+}
+
+/**
+ * What was reported of the changes made so far, apart from a change made now from outside the app
+ * (`Marker.md`). Once that has been reported, the watcher has looked at everything changed before
+ * it, so "nothing" is an answer and not just a watcher that has not looked yet.
+ */
+async function reportedBeforeMarker(): Promise<string[]> {
+  writeFileSync(join(root, 'Marker.md'), String(Date.now()));
+  return (await reported(['Marker.md'])).filter((p) => p !== 'Marker.md');
 }
 
 describe('ignored paths', () => {
@@ -92,35 +114,35 @@ describe('the write registry', () => {
 
 for (const mode of ['auto', 'poll'] as const) {
   describe(`watching (${mode === 'auto' ? 'the platform’s watch' : 'scanning'})`, () => {
-    it('reports edits, new files, deletes and renames made outside the app, as notebook paths', async () => {
+    it('reports edits, new files, deletes and renames made outside the app, as notebook paths', so, async () => {
       await start(mode);
       if (mode === 'auto') expect(watcher!.mode).toBe('native');
       writeFileSync(join(root, 'Welcome.md'), '# Welcome back\n');
       writeFileSync(join(root, 'Plans', 'Seeds.md'), 'peas');
       rmSync(join(root, 'Plans', 'Spring planting.md'));
-      expect(await reported()).toEqual(['Plans/Seeds.md', 'Plans/Spring planting.md', 'Welcome.md']);
+      expect(await reported(['Plans/Seeds.md', 'Plans/Spring planting.md', 'Welcome.md'])).toEqual(['Plans/Seeds.md', 'Plans/Spring planting.md', 'Welcome.md']);
 
       bursts = [];
       renameSync(join(root, 'Plans'), join(root, 'Plots'));
-      expect(await reported()).toEqual(['Plans/Seeds.md', 'Plots/Seeds.md']);
+      expect(await reported(['Plans/Seeds.md', 'Plots/Seeds.md'])).toEqual(['Plans/Seeds.md', 'Plots/Seeds.md']);
     });
 
-    it('reports a burst of rewrites, new folders and deletes once each, and nothing in dot-folders', async () => {
+    it('reports a burst of rewrites, new folders and deletes once each, and nothing in dot-folders', so, async () => {
       await start(mode);
       for (let i = 0; i < 20; i++) writeFileSync(join(root, 'Welcome.md'), `# Welcome ${i}\n`);
       mkdirSync(join(root, 'New', 'Deep'), { recursive: true });
       writeFileSync(join(root, 'New', 'Deep', 'Idea.md'), 'idea');
       writeFileSync(join(root, '.obsidian', 'workspace.json'), '{}');
       writeFileSync(join(root, 'Plans', '.Hidden.md'), 'x');
-      expect(await reported()).toEqual(['New/Deep/Idea.md', 'Welcome.md']);
+      expect(await reported(['New/Deep/Idea.md', 'Welcome.md'])).toEqual(['New/Deep/Idea.md', 'Welcome.md']);
       expect(bursts.length).toBeLessThanOrEqual(2);
 
       bursts = [];
       rmSync(join(root, 'New'), { recursive: true });
-      expect(await reported()).toEqual(['New/Deep/Idea.md']);
+      expect(await reported(['New/Deep/Idea.md'])).toEqual(['New/Deep/Idea.md']);
     });
 
-    it('does not report the app’s own saves, moves, new folders and deletes', async () => {
+    it('does not report the app’s own saves, moves, new folders and deletes', so, async () => {
       await start(mode);
       const note = createNote(root, 'Plans/Beans.md', 'beans');
       saveNote(root, 'Plans/Beans.md', 'more beans', note.hash);
@@ -130,18 +152,20 @@ for (const mode of ['auto', 'poll'] as const) {
       createNote(root, 'Herbs/Basil.md', 'basil');
       moveFolder(root, 'Herbs', 'Kitchen herbs');
       deleteFolder(root, 'Kitchen herbs');
-      expect(await reported()).toEqual([]);
+      expect(await reportedBeforeMarker()).toEqual([]);
+
+      bursts = [];
 
       // An outside change right after one of the app's own is still reported, moved notes included.
       writeFileSync(join(root, 'Welcome.md'), 'changed in another editor');
       writeFileSync(join(root, 'Plans', 'Runner beans.md'), 'changed in another editor');
-      expect(await reported()).toEqual(['Plans/Runner beans.md', 'Welcome.md']);
+      expect(await reported(['Plans/Runner beans.md', 'Welcome.md'])).toEqual(['Plans/Runner beans.md', 'Welcome.md']);
     });
   });
 }
 
 describe('a notebook folder that comes and goes', () => {
-  it('reports nothing while the folder is missing, and watches it again when it is back', async () => {
+  it('reports nothing while the folder is missing, and watches it again when it is back', so, async () => {
     await start('poll');
     const moved = `${root}-away`;
     renameSync(root, moved);
@@ -150,6 +174,6 @@ describe('a notebook folder that comes and goes', () => {
     renameSync(moved, root);
     await wait(2500);
     writeFileSync(join(root, 'Back.md'), 'back');
-    expect(await reported()).toContain('Back.md');
+    expect(await reported(['Back.md'])).toContain('Back.md');
   });
 });

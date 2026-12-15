@@ -4,6 +4,7 @@ import { ApiError, encodePath, NotebookApi } from './notebook-api';
 describe('the notebook API client', () => {
   it('encodes each part of a path', () => {
     expect(encodePath('Garden Journal/Kit’s #1 plan?.md')).toBe('Garden%20Journal/Kit%E2%80%99s%20%231%20plan%3F.md');
+    for (const bad of ['', '../settings', 'a/../b.md', 'a/./b.md', 'a//b.md', '/a.md', 'a/']) expect(() => encodePath(bad)).toThrow();
   });
 
   it('sends JSON and turns refusals into ApiErrors with their code', async () => {

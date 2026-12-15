@@ -38,7 +38,7 @@ A note is a Markdown file (`.md`) in the notebook. The folder tree on the left l
 
 - **Three views.** The buttons at the top right switch between **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). The app remembers your choice. See [Editing](#editing).
 - **Properties** (YAML frontmatter, between `---` lines at the top) are shown in a panel above the note, where you can change them. See [Properties and tags](#properties-and-tags).
-- **Links** to web pages open in a new tab. A link to another note, such as `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here.
+- **Links** to web pages open in a new tab. A link to another note, such as `[[Tomato soup]]` or `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here. See [Links and backlinks](#links-and-backlinks).
 - **Pictures from other websites** (`![](https://…)`) are not shown, so opening a note never tells someone else's server that you read it.
 - **New note:** click **+ Note**, type a name and press Enter. It is made in the folder of the note you have open (or at the top of the notebook). To make one in a particular folder, use **New note here** in that folder's **⋯** menu.
 - **Rename, move or delete** a note from its **⋯** menu in the tree (the menu appears when you point at the row). Renaming or moving a note keeps it open, with anything you were typing. Deleting asks first, and can't be undone.
@@ -154,6 +154,34 @@ weather:
 ```
 
 ![Choosing a template for a new note](images/new-from-template.png)
+
+### Links and backlinks
+
+Notes can link to each other the way Obsidian's do, with the note's name in double brackets. The links are plain text in the note, so they work in Obsidian too.
+
+| Write | Links to |
+| --- | --- |
+| `[[Tomato soup]]` | the note called *Tomato soup*, wherever it is |
+| `[[Recipes/Tomato soup]]` | the note at that path (or whose path ends like that) |
+| `[[Tomato soup\|the soup]]` | the same note, showing *the soup* |
+| `[[Tomato soup#Method]]` | its *Method* heading |
+
+- **Finding the note:** capital letters don't matter. When two notes have the same name, the one nearest the top of the notebook wins; write more of the path to pick the other.
+- **In the note:** links show as links in Preview and in Live (the line the cursor is on shows the brackets). Click one to open its note; a link with a heading opens the note at that heading. A link to a note that doesn't exist yet is shown dashed: clicking it offers to make the note, beside the note you are in (or at the path written, when it has a folder).
+- **Typing `[[`** lists the notebook's notes, closest names first. Keep typing to narrow the list, and press **Enter** to put the link in. If another note has the same name, the path is written instead, so the link finds the right one.
+- **Linked from:** below each note, the notes that link to it, each with the line its link is on. It counts `[[links]]` and Markdown links to the note's file. Click one to go there.
+
+![The notes that link to Tomato soup, below it](images/backlinks.png)
+
+![Typing two opening brackets lists the notes](images/link-complete.png)
+
+#### Renaming and moving keeps links working
+
+When you rename or move a note, or a folder with notes in it, links to them in other notes are changed to match: `[[Tomato soup]]` becomes `[[Roast tomato soup]]`, `[soup](../Recipes/Tomato%20soup.md)` gets the new path, and headings and the words shown are kept. A link that still finds the note (a plain name, when the note only moved folder) is left as it is. A moved note's own Markdown links are changed too, so they still lead where they did.
+
+The app asks first, saying how many links in how many notes will change. Each note is saved the way the editor saves it: if one of them changed in the meantime (in another program, say), nothing is renamed or moved, and nothing is changed, so you can try again. Links inside code are left alone.
+
+![Renaming a note that other notes link to](images/rename-links.png)
 
 ### Search
 

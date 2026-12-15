@@ -140,6 +140,8 @@ export class DialogComponent {
   readonly problem = signal<string | null>(null);
   private readonly box = viewChild.required<ElementRef<HTMLDialogElement>>('box');
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
+  /** The request the dialog was last opened for. */
+  private shown: DialogRequest | null = null;
 
   constructor() {
     effect(() => {
@@ -152,6 +154,7 @@ export class DialogComponent {
       this.value.set(r.value ?? r.options?.[0]?.value ?? '');
       this.extra.set(r.extra?.options[0]?.value ?? '');
       this.problem.set(null);
+      this.shown = r;
       if (!box.open) box.showModal();
       // Select the name without its extension, ready to type over.
       queueMicrotask(() => this.field()?.nativeElement.select());
@@ -172,7 +175,12 @@ export class DialogComponent {
     this.request()?.done(null);
   }
 
+  /**
+   * The dialog closed some other way than its buttons. Not when it has already opened again for the
+   * next question: closing is reported a moment later, and must not cancel that one.
+   */
   closed(): void {
-    this.request()?.done(null);
+    const r = this.request();
+    if (r && r === this.shown && !this.box().nativeElement.open) r.done(null);
   }
 }

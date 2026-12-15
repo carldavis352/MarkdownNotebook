@@ -3,7 +3,9 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { syntaxTree } from '@codemirror/language';
 import { EditorSelection, EditorState, StateField, Transaction, type Extension, type Range, type StateCommand } from '@codemirror/state';
 import { Decoration, drawSelection, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import type { NoteIndex } from '../links/wikilinks';
 import { firstEditable, frontmatterEnd, FromFile, hiddenFrontmatter } from './hidden-frontmatter';
+import { wikilinks } from './wikilinks-live';
 
 /**
  * The note in a CodeMirror editor, in one of two modes:
@@ -33,11 +35,17 @@ export interface EditorOptions {
   render(markdown: string): string;
   /** Rich clipboard contents as Markdown, or null to paste the plain text. */
   onPaste(data: DataTransfer): string | null;
+  /** The notebook's notes, for `[[wikilinks]]`. */
+  notes(): NoteIndex;
+  /** A `[[wikilink]]` was clicked: what was written between the brackets. */
+  onOpenWikilink(target: string): void;
 }
 
 export interface NoteEditor {
   /** Show newer text (the file was re-read), keeping the cursor where it can. Not undoable. */
   setText(text: string): void;
+  /** Put the cursor at `pos` (a heading, say) and scroll it into view. */
+  goTo(pos: number): void;
   focus(): void;
   destroy(): void;
 }
@@ -357,6 +365,7 @@ export function createNoteEditor(o: EditorOptions): NoteEditor {
           indentWithTab,
         ]),
         live ? [blocks(o.render), drawing, hiddenFrontmatter()] : [],
+        wikilinks({ notes: o.notes, open: o.onOpenWikilink }, live),
         events(o),
         EditorView.updateListener.of((u) => {
           if (u.docChanged && !u.transactions.some((t) => t.annotation(FromFile))) o.onChange(u.state.sliceDoc());
@@ -383,6 +392,10 @@ export function createNoteEditor(o: EditorOptions): NoteEditor {
         changes: { from, to: a.length - end, insert: view.state.toText(b.slice(from, b.length - end).split('\n').join(sep)) },
         annotations: [FromFile.of(true), Transaction.addToHistory.of(false)],
       });
+    },
+    goTo(pos) {
+      const at = Math.min(Math.max(pos, 0), view.state.doc.length);
+      view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: 'start', yMargin: 40 }) });
     },
     focus: () => view.focus(),
     destroy: () => view.destroy(),

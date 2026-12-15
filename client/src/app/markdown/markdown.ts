@@ -1,6 +1,7 @@
 import DOMPurify, { type DOMPurify as DOMPurifyInstance } from 'dompurify';
 import { Marked, type Tokens } from 'marked';
 import { highlightCode } from './highlight';
+import { showWikilinks, wikilinkExtension, type LinkContext } from './wikilinks-render';
 import { splitFrontmatter } from './tasks';
 
 /**
@@ -39,7 +40,7 @@ function code({ text, lang, escaped }: Tokens.Code): string {
 let stamp = '';
 const checkbox = ({ checked }: Tokens.Checkbox): string => `<input type="checkbox" data-task="${stamp}"${checked ? ' checked' : ''}> `;
 
-const marked = new Marked({ gfm: true, breaks: true, renderer: { code, checkbox } });
+const marked = new Marked({ gfm: true, breaks: true, renderer: { code, checkbox }, extensions: [wikilinkExtension(() => stamp)] });
 
 /**
  * Whether a picture or media address stays on this page's own server: a path in the notebook
@@ -156,15 +157,19 @@ function decorateCodeBlocks(root: DocumentFragment): void {
   }
 }
 
-/** Markdown (no frontmatter) as safe HTML. */
-export function renderMarkdown(markdown: string): string {
+/**
+ * Markdown (no frontmatter) as safe HTML. With `links` (the note's path and the notebook's notes),
+ * `[[wikilinks]]` lead to the notes they name; see wikilinks-render.ts.
+ */
+export function renderMarkdown(markdown: string, links?: LinkContext): string {
   stamp = `t${Math.random().toString(36).slice(2)}`;
   const raw = marked.parse(markdown, { async: false });
   const clean = sanitizer().sanitize(raw, {
     // `data-task` is a checkbox's number and `data-lang` a code block's language; the app writes
     // both, and reads them back only as a number and a label. No other data-* attribute is kept,
     // so a note can't pose as one of the app's own controls (`data-code-copy`).
-    ADD_ATTR: ['data-task', 'data-lang'],
+    // `data-wikilink` marks a [[wikilink]], with the same stamp as a task.
+    ADD_ATTR: ['data-task', 'data-lang', 'data-wikilink'],
     ALLOW_DATA_ATTR: false,
     ADD_TAGS: ['mark', 'u'],
     FORBID_TAGS: ['style', 'form', 'textarea', 'select', 'button'],
@@ -174,6 +179,7 @@ export function renderMarkdown(markdown: string): string {
   });
   if (!clean) return ''; // DOMPurify can't run here: show nothing rather than unsanitized HTML
   numberTasks(clean);
+  showWikilinks(clean, stamp, links);
   externalLinks(clean);
   decorateCodeBlocks(clean);
   const out = document.createElement('div');
@@ -182,6 +188,6 @@ export function renderMarkdown(markdown: string): string {
 }
 
 /** A whole note for the preview, without its frontmatter: the properties panel above it shows that. */
-export function renderNote(text: string): string {
-  return renderMarkdown(splitFrontmatter(text).body);
+export function renderNote(text: string, links?: LinkContext): string {
+  return renderMarkdown(splitFrontmatter(text).body, links);
 }

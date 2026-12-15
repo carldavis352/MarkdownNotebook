@@ -93,7 +93,7 @@ import { WorkspaceComponent } from './workspace/workspace';
     :host { display: flex; flex-direction: column; height: 100vh; }
     .top {
       display: flex; align-items: baseline; gap: 0.75rem; flex: none;
-      padding: 0.6rem 1.25rem; border-bottom: 1px solid var(--border); background: var(--surface);
+      padding: 0.6rem 1.25rem; border-bottom: 1px solid var(--border); background: var(--header-bg);
     }
     .brand { font-weight: 600; font-size: 1.05rem; }
     .notebook { color: var(--text); font-size: 0.95rem; }

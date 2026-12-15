@@ -287,6 +287,26 @@ describe('changes after that', () => {
     expect(drive.remotePaths()).toEqual(['.obsidian/workspace.json', 'Private/plans.md']);
   });
 
+  it('syncs .layout, where boards keep their cards, both ways, unlike other dot-folders', async () => {
+    const pc = computer('pc');
+    pc.write('Bed board.md', 'a\n\n<!-- block 2 -->\n\nb');
+    pc.write('.layout/Bed board.json', '{"view":"freeform","blocks":{}}\n');
+    pc.write('Plans/.layout/x.json', 'not the layout folder');
+    pc.write('.layouts/x.json', 'nor this');
+    await pc.sync();
+    expect(drive.remotePaths()).toEqual(['.layout/Bed board.json', 'Bed board.md']);
+    const laptop = computer('laptop');
+    await laptop.sync();
+    expect(laptop.read('.layout/Bed board.json')).toBe('{"view":"freeform","blocks":{}}\n');
+    drive.remoteWrite('.layout/Plans/Seeds.json', '{}');
+    drive.remoteWrite('.layout/../escape.json', '{}');
+    drive.remoteTrash('.layout/Bed board.json');
+    await laptop.sync();
+    expect(laptop.files()).toEqual(['.layout/Plans/Seeds.json', 'Bed board.md']);
+    // A layout removed because of Drive is not kept in the trash of removed notes.
+    expect(laptop.trash.list()).toEqual([]);
+  });
+
   it('starts afresh when the Drive folder is trashed, deleting nothing here', async () => {
     const pc = computer('pc');
     pc.write('Welcome.md', 'hi');

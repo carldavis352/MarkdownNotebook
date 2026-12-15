@@ -127,6 +127,20 @@ Properties are not part of any block: the properties panel above the cards shows
 
 ![Editing one block, with its formatting buttons](images/blocks-edit.png)
 
+#### Freeform board
+
+**⠿ Freeform** (beside **＋ Add block**, in Blocks view) turns the note into a board: each block is a card you can put anywhere. **☰ Column** turns it back. Each note remembers which it is.
+
+- **Move a card:** drag the **⠿** handle at the top of it.
+- **Size a card:** drag its bottom-right corner. Text that doesn't fit scrolls inside the card.
+- **Text size:** **A−** and **A+** on a card make all its text smaller or larger, on the board only (the selected-text **A+** and **A−** while editing change the note itself).
+- **Add a block here:** right-click an empty part of the board. **＋ Add block** at the top adds one below the others.
+- Everything else works as in the column: double-click to edit, **✕** to delete (the cards below keep their places).
+
+Where the cards are is kept beside the note, never in it: in a `.layout` folder at the top of the notebook, which other editors don't show (see [Note format](note-format.md#layouts)). The note itself still reads top to bottom, in the column's order, in any editor. The layout goes with the note when you rename, move or delete it (or its folder) in the app, version history keeps it, and Google Drive sync copies it to your other computers. A block added in another editor appears below the arranged cards; deleting the `.layout` folder only puts every board back to a column.
+
+![A note as a freeform board](images/blocks-freeform.png)
+
 ### Changes from other programs
 
 The app watches the notebook folder. When a note or folder changes outside the app (you edit a note in another editor, a script writes one, or OneDrive, Dropbox or Google Drive for desktop brings in a change from your other computer), the folder tree updates by itself within a second or two. Browser tabs open on the same notebook stay in step the same way: a note saved in one tab shows its new text in the others. However many tabs are open, the browser keeps a single connection to the app for this.

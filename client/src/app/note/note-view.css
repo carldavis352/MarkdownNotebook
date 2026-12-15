@@ -8,6 +8,8 @@
 h1 { margin: 0; font-size: 1.05rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .attach { font-size: 0.85rem; padding: 0.25rem 0.75rem; }
 .add { font-size: 0.85rem; padding: 0.25rem 0.75rem; background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); white-space: nowrap; }
+.board-toggle { font-size: 0.85rem; padding: 0.25rem 0.75rem; white-space: nowrap; }
+.board-toggle.on { border-color: var(--accent); color: var(--accent); }
 .add:hover { background: var(--accent); filter: brightness(1.08); }
 .preview.dropping { outline: 2px dashed var(--accent); outline-offset: -0.5rem; border-radius: 8px; }
 .save-state { color: var(--text-secondary); font-size: 0.85rem; }

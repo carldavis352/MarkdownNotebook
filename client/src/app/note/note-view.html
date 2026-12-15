@@ -13,6 +13,15 @@
     </button>
     <span class="save-state" [class.bad]="state() === 'conflict' || state() === 'error' || state() === 'gone'" role="status">{{ stateLabel() }}</span>
     @if (mode() === 'blocks') {
+      <button
+        type="button"
+        class="board-toggle"
+        [class.on]="freeform()"
+        [attr.aria-pressed]="freeform()"
+        [title]="freeform() ? 'Show this note as a column' : 'Arrange this note’s blocks freely'"
+        (click)="toggleFreeform()"
+        data-testid="view-toggle"
+      >{{ freeform() ? '☰ Column' : '⠿ Freeform' }}</button>
       <button type="button" class="add" title="Add a block at the end of the note" (click)="addBlock()" data-testid="add-block">＋ Add block</button>
     }
     <div class="modes" role="group" aria-label="View">
@@ -62,6 +71,7 @@
           [text]="text()"
           [path]="path()!"
           [revision]="editorRevision()"
+          [layout]="layout()"
           (textChange)="edited($event)"
           (commit)="saveNow()"
           (follow)="previewClick($event)"

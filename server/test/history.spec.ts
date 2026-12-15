@@ -79,6 +79,17 @@ describe.skipIf(!hasGit)('version history', () => {
     expect(await log('%an <%ae>|%s')).toBe(`${AUTHOR_NAME} <${AUTHOR_EMAIL}>|Start of history\n`);
   });
 
+  it('keeps the .layout folder of boards, and no other dot-folder', async () => {
+    mkdirSync(join(root, '.layout', 'Plans'), { recursive: true });
+    writeFileSync(join(root, '.layout', 'Plans', 'Spring planting.json'), '{}');
+    mkdirSync(join(root, 'Plans', '.layout'));
+    writeFileSync(join(root, 'Plans', '.layout', 'x.json'), '{}');
+    const h = open();
+    await h.ready;
+    const files = await git(h.place, ['ls-tree', '-r', '--name-only', 'HEAD'], { bare: true });
+    expect(files.trim().split('\n').sort()).toEqual(['.layout/Plans/Spring planting.json', 'Plans/Spring planting.md', 'Welcome.md']);
+  });
+
   it('batches changes into one commit after a quiet moment, with notebook paths only', async () => {
     const h = open();
     await h.ready;

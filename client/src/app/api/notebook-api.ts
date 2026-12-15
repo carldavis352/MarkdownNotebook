@@ -19,6 +19,20 @@ export interface TreeFolder {
 
 export type TreeNode = TreeFolder | TreeNote;
 
+/** One block's box on a note's freeform board, keyed by the block's place ("0" is the first). */
+export interface BlockBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  fontSize: number;
+}
+
+export interface NoteLayout {
+  view: 'column' | 'freeform';
+  blocks: Record<string, BlockBox>;
+}
+
 export interface Note {
   path: string;
   content: string;
@@ -182,6 +196,16 @@ export class NotebookApi {
 
   tree(): Promise<TreeFolder> {
     return this.call('GET', '/api/tree');
+  }
+
+  /** Where a note's blocks sit on its freeform board (see blocks/layout.ts). */
+  layout(path: string): Promise<NoteLayout> {
+    return this.call('GET', `/api/layout/${encodePath(path)}`);
+  }
+
+  /** Save that; the answer is what was kept (boxes only for blocks the note has). */
+  saveLayout(path: string, layout: NoteLayout, keepalive = false): Promise<NoteLayout> {
+    return this.call('PUT', `/api/layout/${encodePath(path)}`, layout, keepalive);
   }
 
   read(path: string): Promise<Note> {

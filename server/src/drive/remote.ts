@@ -93,7 +93,7 @@ export async function walkRemote(client: DriveClient, rootId: string, exclusions
       if (child.trashed) continue;
       const path = join(dir, child.name);
       if (exclusions.excluded(path)) continue;
-      if (unsyncableName(child.name)) {
+      if (unsyncableName(path)) {
         skipped.badNames.add(path);
         continue;
       }

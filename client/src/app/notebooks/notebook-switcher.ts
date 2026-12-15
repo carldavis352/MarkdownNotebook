@@ -120,6 +120,8 @@ import { SyncService } from '../sync/sync.service';
   styles: `
     :host { position: relative; z-index: 30; display: flex; align-items: center; align-self: center; }
     /* (z-index: the menu opens over the sidebar's tabs below it.) */
+    /* The sidebar's notebook row is bold; the menu and the dialog are not. */
+    .menu, dialog { font-weight: 400; }
     .switcher { display: flex; align-items: center; gap: 0.3rem; }
     .dot { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--text-muted); flex: none; align-self: center; }
     .dot[data-state='ok'] { background: var(--ok); }

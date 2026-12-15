@@ -61,6 +61,29 @@ function fetches(element: Element, attribute: string): boolean {
   return (attribute === 'href' || attribute === 'xlink:href') && tag !== 'a' && tag !== 'area';
 }
 
+/**
+ * A value as CSS reads it: escapes decoded (`\\75 rl(` is `url(`) and comments removed, so a
+ * function name can't be hidden from the check below.
+ */
+export function cssText(value: string): string {
+  return value
+    // CSS reads CR LF, CR and form feed as one newline before anything else.
+    .replace(/\r\n?|\f/g, '\n')
+    .replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '')
+    .replace(/\\([0-9a-f]{1,6})[ \t\n\r\f]?/gi, (_m, hex: string) => {
+      const code = parseInt(hex, 16);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '\ufffd';
+    })
+    .replace(/\\(.)/g, '$1');
+}
+
+/** Whether a value names something to fetch with url(…) or image-set(…); only url(#id) in the page may stay. */
+export function fetchesUrl(value: string): boolean {
+  const css = cssText(value);
+  if (!/url\s*\(|image(?:-set)?\s*\(|src\s*\(/i.test(css)) return false;
+  return !/^\s*url\s*\(\s*['"]?#[^)'"]*['"]?\s*\)\s*$/i.test(css);
+}
+
 /** Attributes that make a browser fetch whatever their element, and that notes never need. */
 const FETCHING_EXTRA = new Set(['background', 'lowsrc', 'dynsrc', 'longdesc', 'ping', 'action', 'formaction', 'codebase', 'archive', 'manifest', 'profile']);
 
@@ -76,7 +99,7 @@ function sanitizer(): DOMPurifyInstance {
     // Old attributes that still fetch (`<table background>`), and SVG paint and filter values like
     // fill="url(https://…)": only a reference inside the page itself, url(#id), may stay.
     if (FETCHING_EXTRA.has(data.attrName)) data.keepAttr = false;
-    else if (/url\s*\(/i.test(data.attrValue) && !/^\s*url\s*\(\s*['"]?#[^)]*\)\s*$/i.test(data.attrValue)) data.keepAttr = false;
+    else if (fetchesUrl(data.attrValue)) data.keepAttr = false;
   });
   return purifier;
 }

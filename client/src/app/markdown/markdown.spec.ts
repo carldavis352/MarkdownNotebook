@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { isLocalSource, renderMarkdown, renderNote } from './markdown';
+import { fetchesUrl, isLocalSource, renderMarkdown, renderNote } from './markdown';
 import { toggleTask } from './tasks';
 
 describe('rendering Markdown', () => {
@@ -99,6 +99,15 @@ describe('rendering hostile notes', () => {
     expectHarmless(root);
     expect(root.querySelectorAll('[style]')).toHaveLength(0);
     expect(root.textContent).toContain('Sign in again');
+  });
+
+  it('sees through CSS escapes and comments in url()', () => {
+    for (const v of ['\\75 rl(https://example.com/a)', 'ur\\6c(https://example.com/a)', 'u\\rl(https://example.com/a)', 'url/**/(https://example.com/a)', 'URL( "https://example.com/a" )', 'url(#a) url(https://example.com/a)', 'image-set("https://example.com/a" 1x)', '\\75\r\nrl(https://example.com/a)', '\\75\frl(https://example.com/a)', '\\75\rrl(https://example.com/a)']) {
+      expect(fetchesUrl(v), v).toBe(true);
+    }
+    for (const v of ['url(#local)', "url('#p')", 'red', 'none', '#fff', 'C:\\Notes']) expect(fetchesUrl(v), v).toBe(false);
+    const root = parse(renderMarkdown('<svg><rect width="5" height="5" fill="\\75 rl(https://example.com/a)"></rect><rect fill="ur\\6c(https://example.com/b)"></rect><rect fill="\\75&#13;&#10;rl(https://example.com/c)"></rect></svg>'));
+    expect(root.querySelectorAll('rect[fill]')).toHaveLength(0);
   });
 
   it('drops old fetching attributes and remote url() values, but keeps url(#id)', () => {

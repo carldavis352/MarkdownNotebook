@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { nameProblem } from './notes/paths.js';
 
 /**
  * The settings, from `config.json`. Which file is used:
@@ -63,13 +64,19 @@ function optionalPath(raw: Record<string, unknown>, key: string, baseDir: string
   return absolute((v as string).trim(), baseDir);
 }
 
-/** A folder name inside the notebook: no path tricks. */
+/**
+ * A folder inside the notebook (`Daily`, or `Journal/Daily`): every name in it must be one the app
+ * accepts for a folder of notes. Not `.git` or `.obsidian` (tool folders), not `con` or `nul`
+ * (Windows device names), and no name ending in a space or a dot.
+ */
 function folderName(raw: Record<string, unknown>, key: string, dflt: string): string {
   const v = raw[key] ?? dflt;
-  if (typeof v !== 'string' || !/^[^\\/:*?"<>|\x00-\x1f]{1,100}$/.test(v) || v === '.' || v === '..') {
-    fail(`"${key}" must be a folder name inside the notebook`);
+  if (typeof v !== 'string' || v.length > 200 || v.includes('\\')) return fail(`"${key}" must be a folder inside the notebook, such as "${dflt}"`);
+  for (const name of v.split('/')) {
+    const problem = nameProblem(name);
+    if (problem) fail(`"${key}" can't be "${v}": ${problem}`);
   }
-  return v as string;
+  return v;
 }
 
 /** Validate a raw settings object. Everything has a default; relative paths are from `baseDir`. */

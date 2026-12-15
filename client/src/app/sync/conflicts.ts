@@ -96,7 +96,7 @@ import { SyncService } from './sync.service';
       position: fixed; z-index: 41; top: 5vh; left: 50%; transform: translateX(-50%);
       width: min(64rem, calc(100vw - 2rem)); max-height: 90vh; overflow-y: auto; box-sizing: border-box;
       background: var(--surface); color: var(--text); border: 1px solid var(--border);
-      border-radius: 10px; box-shadow: 0 16px 48px var(--shadow); padding: 1rem 1.2rem;
+      border-radius: 10px; box-shadow: 0 16px 48px var(--shadow); padding: 1rem 1.2rem; font-weight: 400;
     }
     header { display: flex; align-items: center; justify-content: space-between; }
     h2 { font-size: 1.05rem; margin: 0; }

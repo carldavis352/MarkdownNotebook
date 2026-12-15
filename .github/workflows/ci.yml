@@ -71,7 +71,8 @@ jobs:
       - name: No personal details in the files
         run: npm run check:private
       - name: Commit messages and pull request text
-        if: github.event_name == 'pull_request'
+        # Dependabot's own pull requests carry its sign-off address and upstream release notes; their files are still checked above.
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
         env:
           RANGE: ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
           PR_TITLE: ${{ github.event.pull_request.title }}

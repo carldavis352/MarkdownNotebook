@@ -71,6 +71,30 @@ export function isPluginFile(path: string): boolean {
   return PLUGIN_FILES.has(lower) || PLUGIN_DIRS.some((d) => lower === d || lower.startsWith(`${d}/`));
 }
 
+/**
+ * The canvas's layout folder: the same rule as Google Drive sync and the history keep for it. Only
+ * `.json` files directly or in folders without dot names, each at most 2 MB. (The same values as
+ * LAYOUT_DIR and LAYOUT_FILE_MAX_BYTES in notes/paths.ts once the canvas is in.)
+ */
+const LAYOUT_DIR = '.layout';
+export const LAYOUT_FILE_MAX_BYTES = 2 * 1024 * 1024;
+
+/** Whether a path in the layout folder has a dot name inside it (a file or a folder). */
+function layoutDotName(names: string[]): boolean {
+  return names[0] === LAYOUT_DIR && names.slice(1).some((n) => n.startsWith('.'));
+}
+
+/** Whether a FILE breaks the layout folder's rule: in it, and not `.json` (or with a dot name inside). */
+export function layoutFileRefused(path: string): boolean {
+  const names = path.split('/');
+  return names[0] === LAYOUT_DIR && (layoutDotName(names) || !path.toLowerCase().endsWith('.json'));
+}
+
+/** Whether a file is in the layout folder and too large for it. */
+export function layoutTooLarge(path: string, size: number): boolean {
+  return path.startsWith(`${LAYOUT_DIR}/`) && size > LAYOUT_FILE_MAX_BYTES;
+}
+
 /** What a computer leaves out of peer sync besides the built-in rules. */
 export interface SyncRules {
   /** The person's own folders or files. */
@@ -85,6 +109,7 @@ export function isSyncExcluded(path: string, rules: SyncRules | readonly string[
   const names = path.split('/');
   if (names.some((n) => NEVER_DIRS.has(n.toLowerCase()))) return true;
   if (!allowPluginFiles && isPluginFile(path)) return true;
+  if (layoutDotName(names)) return true;
   const name = names[names.length - 1] ?? '';
   if (name.includes(TEMP_MARK) || name.includes(SYNC_TMP_MARKER)) return true;
   if (NEVER_FILES.has(name.toLowerCase())) return true;
@@ -247,8 +272,10 @@ export async function scanTree(
       } else if (out.size >= MAX_FILES) {
         unsyncable?.(relPath, `the notebook has more than ${MAX_FILES} files`);
       } else {
+        if (layoutFileRefused(relPath)) continue;
         const found = await describe(abs, relPath, cache);
-        if (found) out.set(relPath, found);
+        if (found && layoutTooLarge(relPath, found.size)) unsyncable?.(relPath, 'a layout file larger than 2 MB');
+        else if (found) out.set(relPath, found);
       }
     }
   };

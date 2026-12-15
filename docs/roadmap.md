@@ -1,6 +1,6 @@
 # Roadmap
 
-The app is built one piece at a time. Each piece is one pull request and leaves a working app behind it. Tick a piece off in the same pull request that finishes it. That pull request also adds the piece to the [user guide](user-guide.md), with screenshots from the invented demo notebook.
+The app is built one piece at a time. Each piece is one pull request, or several smaller ones, and each leaves a working app behind it. Pieces are never bundled into one pull request. Tick a piece off in the same pull request that finishes it. That pull request also adds the piece to the [user guide](user-guide.md), with screenshots from the invented demo notebook.
 
 | # | Piece | What it adds | Done |
 | --- | --- | --- | --- |

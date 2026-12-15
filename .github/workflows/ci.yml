@@ -26,6 +26,34 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm run build
+
+  # The archive people download for Linux and macOS is made, unpacked and started.
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run package -- v0.0.1
+      - name: It starts
+        run: |
+          tar -xzf release-assets/markdown-notebook-v0.0.1.tar.gz -C "$RUNNER_TEMP"
+          app="$RUNNER_TEMP/markdown-notebook-v0.0.1"
+          mkdir "$RUNNER_TEMP/notes"
+          printf '{ "notesRoot": "%s" }\n' "$RUNNER_TEMP/notes" > "$app/config.json"
+          "$app/start.sh" &
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8870/api/health && break; sleep 1; done
+          echo
+          curl -fs http://127.0.0.1:8870/api/health | grep '"version":"0.0.1"'
+          curl -fs http://127.0.0.1:8870/api/health | grep '"configured":true'
+          curl -fs http://127.0.0.1:8870/ | grep '<app-root>'
 
   checks:
     runs-on: ubuntu-latest

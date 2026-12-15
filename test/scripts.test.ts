@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
+import { readPin, versionInfo } from '../scripts/build-installer.ts';
 import { problems, slug } from '../scripts/check-docs.ts';
 import { parseDenylist } from '../scripts/check-private.ts';
+import { licenceText, packagesIn, START } from '../scripts/package.ts';
 import { cleanVersion, stampVersion } from '../scripts/stamp-version.ts';
 
 const root = resolve(import.meta.dirname, '..');
@@ -83,12 +85,21 @@ describe('the repository setup', () => {
     assert.ok(!JSON.stringify(config).includes('@semantic-release/git"'));
   });
 
-  it('pins every action to a commit', () => {
-    for (const file of ['ci']) {
-      for (const [, uses] of read(`.github/workflows/${file}.yml`).matchAll(/uses: (\S+)/g)) {
-        assert.ok(uses!.startsWith('./') || /@[0-9a-f]{40}$/.test(uses!), `${file}.yml: ${uses}`);
+  it('pins every action to a commit, and semantic-release to versions', () => {
+    for (const file of ['.github/workflows/ci.yml', '.github/workflows/installer.yml', '.github/workflows/release.yml', '.github/actions/build-installer/action.yml']) {
+      for (const [, uses] of read(file).matchAll(/uses: (\S+)/g)) {
+        assert.ok(uses!.startsWith('./') || /@[0-9a-f]{40}$/.test(uses!), `${file}: ${uses}`);
       }
     }
+    for (const [, pkg] of read('.github/workflows/release.yml').matchAll(/-p (\S+)/g)) assert.match(pkg!, /@\d+\.\d+\.\d+$/, pkg);
+    assert.match(read('.github/actions/build-installer/action.yml'), /INNO_SHA256: [0-9a-f]{64}/);
+  });
+
+  it('builds and uploads the files the release names', () => {
+    const release = read('.github/workflows/release.yml');
+    assert.match(release, /installer\/output\/markdown-notebook-setup-\$\{\{ needs\.version\.outputs\.version \}\}\.exe/);
+    assert.match(release, /release-assets\/\*\.tar\.gz/);
+    assert.match(read('.github/workflows/ci.yml'), /markdown-notebook-v0\.0\.1\.tar\.gz/);
   });
 
   it('ignores personal files but keeps the examples', () => {
@@ -100,11 +111,79 @@ describe('the repository setup', () => {
   });
 });
 
+describe('what a release is made of', () => {
+  it('bundles a pinned Node.js 24', () => {
+    assert.equal(readPin(read('installer/node.json')).version.split('.')[0], '24');
+    assert.throws(() => readPin('{"version":"24.1.0","url":"https://example.com/node.zip","sha256":""}'));
+    assert.equal(versionInfo('1.2.3-beta.1'), '1.2.3.0');
+  });
+
+  it("carries every package's licence", () => {
+    const dir = temp();
+    for (const [name, files] of [
+      ['one', { LICENSE: 'One licence' }],
+      ['@scope/two', {}],
+    ] as const) {
+      mkdirSync(join(dir, name), { recursive: true });
+      writeFileSync(join(dir, name, 'package.json'), JSON.stringify({ name, version: '1.0.0', license: 'MIT' }));
+      for (const [f, text] of Object.entries(files)) writeFileSync(join(dir, name, f), text as string);
+    }
+    assert.equal(packagesIn(dir).length, 2);
+    assert.match(licenceText(dir), /@scope\/two 1\.0\.0 \(MIT\)[\s\S]*One licence/);
+  });
+
+  it('starts from start.sh with Node.js 24', () => {
+    assert.match(START, /^#!\/bin\/sh\n/);
+    assert.match(START, /-lt 24/);
+    assert.match(START, /exec node server\/dist\/server\.js/);
+  });
+});
+
+describe('the Windows installer', () => {
+  const iss = read('installer/markdown-notebook.iss');
+  const section = (name: string) => iss.slice(iss.indexOf(`[${name}]`), iss.indexOf('\n[', iss.indexOf(`[${name}]`) + 1));
+
+  it('installs for this user only, and needs no administrator', () => {
+    assert.match(iss, /^AppName=Markdown Notebook$/m);
+    assert.match(iss, /^PrivilegesRequired=lowest$/m);
+    assert.match(iss, /^DefaultDirName=\{autopf\}\\Markdown Notebook$/m);
+  });
+
+  it('asks for the notes folder once, suggests a synced one, and keeps it on update', () => {
+    assert.match(iss, /CreateInputDirPage\(wpSelectDir/);
+    assert.match(iss, /OneDrive or Dropbox/);
+    assert.match(iss, /PageID = NotesPage\.ID\) and HasNotesFolder/);
+    assert.match(iss, /\{localappdata\}\\Markdown Notebook'\)/);
+    assert.match(iss, /setup\.js'\) \+ '" --notes-root "/);
+  });
+
+  it('can start with Windows, in the background', () => {
+    assert.match(section('Tasks'), /Name: "startup"/);
+    assert.match(section('Registry'), /CurrentVersion\\Run.*MarkdownNotebook\.exe"" --background"; Tasks: startup/);
+  });
+
+  it('never deletes notes, settings or history on uninstall', () => {
+    const deleted = section('UninstallDelete');
+    assert.deepEqual([...deleted.matchAll(/Name: "(.*?)"/g)].map(m => m[1]), ['{localappdata}\\Markdown Notebook\\server.log']);
+    assert.match(deleted, /Type: files;/);
+    assert.match(section('UninstallRun'), /--quit/);
+  });
+
+  it('has a tray program that starts in the background and quits on request', () => {
+    const cs = read('installer/MarkdownNotebook.cs');
+    for (const word of ['"--background"', '"--quit"', 'Start the server', 'Stop the server', 'Open Markdown Notebook', 'MARKDOWN_NOTEBOOK_PARENT', '8870']) assert.ok(cs.includes(word), word);
+    // The compiler in Windows is C# 5: no string interpolation or null-conditional operators.
+    assert.doesNotMatch(cs, /\$"|\?\./);
+  });
+});
+
 describe('the documentation check', () => {
   it('finds broken links and headings', () => {
     const dir = temp();
     writeFileSync(join(dir, 'a.md'), '# One two\n[ok](#one-two) [no](#three) [gone](b.md) [web](https://example.com) `[code](x.md)`\n');
     assert.deepEqual(problems(dir, ['a.md']), ['a.md: #three has no such heading', 'a.md: b.md does not exist']);
+    writeFileSync(join(dir, 'c.md'), '![Shot](images/missing.png)\n');
+    assert.deepEqual(problems(dir, ['c.md']), ['c.md: images/missing.png does not exist']);
     assert.equal(slug('"Why?" and `code`'), 'why-and-code');
   });
 });

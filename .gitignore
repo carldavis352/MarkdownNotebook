@@ -184,6 +184,7 @@ drive-*.json
 # Build output and release files
 dist/
 installer/output/
+.angular/
 release-assets/
 
 # Local tooling

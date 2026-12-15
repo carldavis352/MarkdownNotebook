@@ -29,6 +29,8 @@ npm run package                      # release-assets/markdown-notebook-v0.0.0-d
 node scripts/build-installer.ts      # on Windows: installer/output/markdown-notebook-setup-….exe
 ```
 
+The installer workflow, and every release, installs the new installer on a clean Windows machine with a temporary notes folder, starts it, and checks that `/api/health` reports that folder and the right version.
+
 The installer needs [Inno Setup 6](https://jrsoftware.org/isinfo.php). Or run the **Windows installer** workflow by hand on GitHub and download its artifact.
 
 ## Updating what is bundled
@@ -41,7 +43,3 @@ Change the version, address and hash together. A file that doesn't match its has
 ## If a release fails
 
 If nothing was tagged, choose **Re-run failed jobs**. If the tag was made but the files are missing, delete both with `gh release delete vX.Y.Z --cleanup-tag`, then run the workflow again.
-
-## Until piece 1 is merged
-
-The release workflow and the installer arrive with [roadmap](roadmap.md) piece 1. Until then, merges to `master` only run CI.

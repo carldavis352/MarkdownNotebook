@@ -1,0 +1,160 @@
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+
+/**
+ * The settings, from `config.json`. Which file is used:
+ *
+ *   1. the path in the `MARKDOWN_NOTEBOOK_CONFIG` environment variable;
+ *   2. the user's own settings file (`userConfigPath`), where the Windows installer writes it;
+ *   3. `config.json` beside the app (a copy unpacked from the archive, or a checkout).
+ *
+ * No file at all is fine: the app starts with the defaults and says that no notes folder is set.
+ * `config.example.json` lists every setting.
+ */
+export interface Config {
+  /** The notebook: the folder the notes are in, an absolute path. Null until one is chosen. */
+  notesRoot: string | null;
+  /** TCP port. `MARKDOWN_NOTEBOOK_PORT` overrides it. */
+  port: number;
+  /** Addresses to listen on. Only this computer by default: there is no sign-in. */
+  bind: string[];
+  /** Host names the app may also be opened under (a reverse proxy's, say). */
+  allowedHosts: string[];
+  /** Folder in the notebook for attachments. */
+  attachmentsDir: string;
+  /** Folder in the notebook for daily notes. */
+  dailyFolder: string;
+  /** Keep version history with git. */
+  history: boolean;
+  /** Where git keeps the history: outside the notebook, so a sync client never touches it. */
+  historyGitDir: string | null;
+  /** A backup of the history (one file), somewhere that is synced. */
+  historyBackupPath: string | null;
+  /** The built web app to serve. Found beside the server when not set. */
+  clientDir?: string;
+}
+
+export const DEFAULT_PORT = 8870;
+
+export class ConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConfigError';
+  }
+}
+
+const fail = (msg: string): never => {
+  throw new ConfigError(`config.json: ${msg}`);
+};
+
+/** `~/Notes` and relative paths, made absolute. */
+function absolute(path: string, baseDir: string): string {
+  const full = /^~(?=$|[\\/])/.test(path) ? join(homedir(), path.slice(1)) : path;
+  return isAbsolute(full) ? resolve(full) : resolve(baseDir, full);
+}
+
+function optionalPath(raw: Record<string, unknown>, key: string, baseDir: string): string | null {
+  const v = raw[key];
+  if (v === undefined || v === null || v === '') return null;
+  if (typeof v !== 'string' || v.trim() === '') fail(`"${key}" must be the path of a folder or file`);
+  return absolute((v as string).trim(), baseDir);
+}
+
+/** A folder name inside the notebook: no path tricks. */
+function folderName(raw: Record<string, unknown>, key: string, dflt: string): string {
+  const v = raw[key] ?? dflt;
+  if (typeof v !== 'string' || !/^[^\\/:*?"<>|\x00-\x1f]{1,100}$/.test(v) || v === '.' || v === '..') {
+    fail(`"${key}" must be a folder name inside the notebook`);
+  }
+  return v as string;
+}
+
+/** Validate a raw settings object. Everything has a default; relative paths are from `baseDir`. */
+export function normalizeConfig(raw: unknown, baseDir: string): Config {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new ConfigError('config.json must contain a JSON object');
+  const o = raw as Record<string, unknown>;
+
+  const port = o.port ?? DEFAULT_PORT;
+  if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) fail('"port" must be a whole number from 1 to 65535');
+
+  const rawBind = o.bind ?? ['127.0.0.1'];
+  const bind = typeof rawBind === 'string' ? [rawBind] : rawBind;
+  if (!Array.isArray(bind) || bind.length === 0 || bind.some((b) => typeof b !== 'string' || b.trim() === '')) {
+    fail('"bind" must be an address, or a list of addresses');
+  }
+
+  const allowedHosts = o.allowedHosts ?? [];
+  if (!Array.isArray(allowedHosts) || allowedHosts.some((h) => typeof h !== 'string' || !/^[\w.-]{1,253}$/.test(h))) {
+    fail('"allowedHosts" must be a list of host names');
+  }
+
+  const history = o.history ?? true;
+  if (typeof history !== 'boolean') fail('"history" must be true or false');
+
+  const config: Config = {
+    notesRoot: optionalPath(o, 'notesRoot', baseDir),
+    port: port as number,
+    bind: (bind as string[]).map((b) => b.trim()),
+    allowedHosts: allowedHosts as string[],
+    attachmentsDir: folderName(o, 'attachmentsDir', 'attachments'),
+    dailyFolder: folderName(o, 'dailyFolder', 'Daily'),
+    history: history as boolean,
+    historyGitDir: optionalPath(o, 'historyGitDir', baseDir),
+    historyBackupPath: optionalPath(o, 'historyBackupPath', baseDir),
+  };
+  const clientDir = optionalPath(o, 'clientDir', baseDir);
+  if (clientDir) config.clientDir = clientDir;
+  return config;
+}
+
+/** The user's own settings file (it may not exist yet). */
+export function userConfigPath(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
+  if (platform === 'win32') return join(env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'Markdown Notebook', 'config.json');
+  return join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'markdown-notebook', 'config.json');
+}
+
+/** Which settings file applies (it may not exist). */
+export function configPath(appDir: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
+  if (env.MARKDOWN_NOTEBOOK_CONFIG) return resolve(env.MARKDOWN_NOTEBOOK_CONFIG);
+  const user = userConfigPath(env, platform);
+  if (existsSync(user)) return user;
+  const beside = join(appDir, 'config.json');
+  return existsSync(beside) ? beside : user;
+}
+
+/** The raw settings in a file; `{}` when there is none. A byte-order mark (Notepad) is fine. */
+export function readRawConfig(path: string): Record<string, unknown> {
+  if (!existsSync(path)) return {};
+  const text = readFileSync(path, 'utf8');
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  } catch (err) {
+    throw new ConfigError(`${path} is not valid JSON: ${(err as Error).message}`);
+  }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new ConfigError(`${path} must contain a JSON object`);
+  return raw as Record<string, unknown>;
+}
+
+export function loadConfig(path: string): Config {
+  return normalizeConfig(readRawConfig(path), dirname(path));
+}
+
+/** A port from `MARKDOWN_NOTEBOOK_PORT`, or undefined when it is not set or not a port. */
+export function portFromEnv(env: NodeJS.ProcessEnv = process.env): number | undefined {
+  const port = Number(env.MARKDOWN_NOTEBOOK_PORT);
+  return env.MARKDOWN_NOTEBOOK_PORT && Number.isInteger(port) && port > 0 && port < 65536 ? port : undefined;
+}
+
+export type NotesState = 'ready' | 'not-set' | 'missing';
+
+/** Whether the notes folder can be used now. Asked each time: a synced or removable drive comes and goes. */
+export function notesState(config: Pick<Config, 'notesRoot'>): NotesState {
+  if (!config.notesRoot) return 'not-set';
+  try {
+    return statSync(config.notesRoot).isDirectory() ? 'ready' : 'missing';
+  } catch {
+    return 'missing';
+  }
+}

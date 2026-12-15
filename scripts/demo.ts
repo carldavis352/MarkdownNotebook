@@ -1,0 +1,59 @@
+// A throw-away Markdown Notebook with the invented demo notebook (scripts/demo/notebook): a copy
+// in a temporary folder, deleted when it stops. For trying a change by hand (npm run demo, on port
+// 8871) and for the documentation's pictures (npm run docs:screenshots). Needs npm run build.
+import { spawn, type ChildProcess } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(fileURLToPath(import.meta.url), '../..');
+
+export interface Demo {
+  base: string;
+  stop(): Promise<void>;
+}
+
+/** The app only ever shows the notebook folder's own name, so the temporary path stays private. */
+export const DEMO_NOTEBOOK = 'Demo Notebook';
+
+export async function startDemo({ port = 8871 } = {}): Promise<Demo> {
+  if (!existsSync(join(root, 'server/dist/server.js'))) throw new Error('Run npm run build first.');
+  const folder = mkdtempSync(join(tmpdir(), 'markdown-notebook-demo-'));
+  const notes = join(folder, DEMO_NOTEBOOK);
+  cpSync(join(root, 'scripts/demo/notebook'), notes, { recursive: true });
+  mkdirSync(join(folder, 'settings'));
+  const config = join(folder, 'settings', 'config.json');
+  writeFileSync(config, JSON.stringify({ notesRoot: notes, historyGitDir: join(folder, 'settings', 'history.git') }, null, 2));
+
+  const base = `http://127.0.0.1:${port}`;
+  const child: ChildProcess = spawn(process.execPath, [join(root, 'server/dist/server.js')], {
+    env: { ...process.env, MARKDOWN_NOTEBOOK_CONFIG: config, MARKDOWN_NOTEBOOK_PORT: String(port), MARKDOWN_NOTEBOOK_PARENT: 'stdin' },
+    stdio: ['pipe', 'ignore', 'inherit'],
+  });
+  const stop = async () => {
+    const gone = new Promise((r) => child.once('exit', r));
+    child.stdin?.end();
+    if (child.exitCode === null) await gone;
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  };
+  try {
+    for (let i = 0; ; i++) {
+      if (child.exitCode !== null) throw new Error(`the demo server stopped (is port ${port} in use?)`);
+      const health = await fetch(`${base}/api/health`).then((r) => (r.ok ? r.json() : null), () => null);
+      if (health?.configured) break;
+      if (i > 100) throw new Error('the demo server did not start');
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  } catch (e) {
+    await stop();
+    throw e;
+  }
+  return { base, stop };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  const demo = await startDemo();
+  console.log(`Demo notebook at ${demo.base}\nCtrl+C stops it and deletes its folder.`);
+  process.on('SIGINT', () => void demo.stop().then(() => process.exit(0)));
+}

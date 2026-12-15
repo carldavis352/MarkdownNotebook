@@ -4,10 +4,18 @@
 
 1. Download `markdown-notebook-setup-X.Y.Z.exe` from the latest [release](../../../releases).
 2. Run it. It needs no administrator rights, and bundles its own Node.js.
-3. It asks where your notes should live. To have them in the cloud, choose a folder inside OneDrive or Dropbox: see [Syncing with OneDrive, Dropbox and others](cloud-folder-sync.md).
-4. Markdown Notebook starts in the tray. Click the icon to open it in your browser.
+3. It asks where your notes should live. To have them in the cloud, choose a folder inside OneDrive or Dropbox: see [Syncing with OneDrive, Dropbox and others](cloud-folder-sync.md). A folder that already holds Markdown notes is fine.
+4. Markdown Notebook starts in the notification area (the tray). Click the icon to open it in your browser. Its menu can also open the notes folder, stop and start the server, show the log, and quit.
 
-Uninstalling keeps your notes.
+The settings are saved in `%LOCALAPPDATA%\Markdown Notebook\config.json`. To start it when you sign in, tick that box in the installer (it is on by default).
+
+Uninstalling keeps your notes, and the settings and history in `%LOCALAPPDATA%\Markdown Notebook`.
+
+For an install without questions, for example on a new computer:
+
+```powershell
+.\markdown-notebook-setup-X.Y.Z.exe /SILENT /NOTESDIR="C:\Users\you\OneDrive\Notes"
+```
 
 ## Linux and macOS
 
@@ -20,7 +28,7 @@ cp config.example.json config.json   # set notesRoot to your notes folder
 ./start.sh
 ```
 
-Then open <http://127.0.0.1:8870>.
+Then open <http://127.0.0.1:8870>. The settings can also live in `~/.config/markdown-notebook/config.json`, which is used first when it exists. To use another port, set `"port"` in the settings, or `MARKDOWN_NOTEBOOK_PORT`.
 
 ## Checking a download
 

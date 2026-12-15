@@ -9,6 +9,10 @@ What Markdown Notebook does and how it works. The pictures are taken from an inv
 - **On Windows it lives in the notification area.** The installer adds a tray icon: click it to open the app. Its menu also opens the notes folder, stops or starts the server, shows the log, and quits.
 - **Settings are in `config.json`.** The Windows installer writes it to `%LOCALAPPDATA%\Markdown Notebook\config.json`. On Linux and macOS it is `~/.config/markdown-notebook/config.json`, or `config.json` beside the app. [`config.example.json`](../config.example.json) lists every setting; `notesRoot` is the notes folder. Version history, when it arrives, is kept beside the settings, outside the notes folder.
 
+### Light and dark
+
+The app follows your system's light or dark setting, and changes with it. Text, code and controls are drawn to stay easy to read in both. A switch to choose one yourself comes with a later piece of the [roadmap](roadmap.md). The pictures in this guide show the dark theme.
+
 ### Where it runs
 
 On a Windows PC or Mac, or on your own always-on Linux server that all your devices open over Tailscale. See [Choosing a setup](choosing-a-setup.md) and [Running on a Linux server](server-setup.md).
@@ -187,3 +191,7 @@ If no note has the name you typed, the last line offers to make it: choose it, o
 ### Windows installer
 
 The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).
+
+### Linux server
+
+On an always-on Linux server, two scripts that come in the `.tar.gz` set it up and keep it current. `deploy/linux/install.sh` makes the folders, writes starter settings that listen only on the server itself and its Tailscale address, and installs a locked-down systemd service; it never changes settings you already have. `deploy/linux/update.sh` installs a newer (or older) release only if it matches the release's `SHA256SUMS`, checks that it starts, and goes back to the version before if it doesn't. See [Running on a Linux server](server-setup.md).

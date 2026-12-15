@@ -23,7 +23,7 @@ export interface NodePin {
 /** installer/node.json, checked: a version, the nodejs.org address for it, and a SHA-256. */
 export function readPin(text: string): NodePin {
   const pin = JSON.parse(text) as NodePin;
-  if (!/^\d+\.\d+\.\d+$/.test(pin.version)) throw new Error('installer/node.json: "version" must be like 24.24.0');
+  if (!/^\d+\.\d+\.\d+$/.test(pin.version)) throw new Error('installer/node.json: "version" must be like 26.15.0');
   if (pin.url !== `https://nodejs.org/dist/v${pin.version}/node-v${pin.version}-win-x64.zip`) throw new Error('installer/node.json: "url" must be the nodejs.org win-x64 zip of that version');
   if (!/^[0-9a-f]{64}$/.test(pin.sha256)) throw new Error('installer/node.json: "sha256" must be 64 hex digits');
   return pin;

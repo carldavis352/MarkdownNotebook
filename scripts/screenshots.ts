@@ -1,5 +1,6 @@
 // Takes the pictures in docs/images (npm run docs:screenshots) from the invented demo notebook.
-// Needs a build, and Edge or Chrome (SCREENSHOT_BROWSER=chrome); no browser is downloaded.
+// Needs a build, and Edge or Chrome (SCREENSHOT_BROWSER=chrome); no browser is downloaded. The pictures
+// show the dark theme. The demo runs on port 8871, or DEMO_PORT.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,13 +10,12 @@ import { DEMO_NOTEBOOK, startDemo } from './demo.ts';
 const out = resolve(fileURLToPath(import.meta.url), '../../docs/images');
 mkdirSync(out, { recursive: true });
 
-// MARKDOWN_NOTEBOOK_PORT runs the demo on another port, beside a dev server on 8871.
-const demo = await startDemo({ port: Number(process.env.MARKDOWN_NOTEBOOK_PORT) || 8871 });
+const demo = await startDemo();
 const browser = await chromium.launch({ channel: process.env.SCREENSHOT_BROWSER ?? 'msedge' });
 
-/** A fresh browser profile each time, so no remembered mode or open folders carry over. */
-async function fresh(colorScheme: 'light' | 'dark' = 'light'): Promise<Page> {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme });
+/** A fresh browser profile each time, so no remembered mode or open folders carry over; dark, as the docs show it. */
+async function fresh(): Promise<Page> {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
   return context.newPage();
 }
 
@@ -28,8 +28,8 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 /** Open a note in one of the three views. */
-async function openNote(path: string, mode: 'Preview' | 'Live' | 'Source', colorScheme: 'light' | 'dark' = 'light'): Promise<Page> {
-  const page = await fresh(colorScheme);
+async function openNote(path: string, mode: 'Preview' | 'Live' | 'Source'): Promise<Page> {
+  const page = await fresh();
   await page.goto(`${demo.base}/?note=${encodeURIComponent(path)}`);
   await page.getByRole('button', { name: mode, exact: true }).click();
   if (mode === 'Preview') await page.getByTestId('preview').waitFor();
@@ -118,7 +118,7 @@ try {
 
   // A note changed by another program while it has unsaved edits here. (Saves are held back, so
   // the edit stays unsaved.)
-  page = await openNote('Garden Journal/Spring planting.md', 'Live', 'dark');
+  page = await openNote('Garden Journal/Spring planting.md', 'Live');
   await page.route('**/api/notes/**', (route) => (route.request().method() === 'PUT' ? route.abort() : route.continue()));
   await page.locator('.cm-line', { hasText: 'The beds dried out' }).click();
   await page.keyboard.press('Home');

@@ -7,7 +7,7 @@ import { describe, it } from 'node:test';
 import { readPin, versionInfo } from '../scripts/build-installer.ts';
 import { problems, slug } from '../scripts/check-docs.ts';
 import { decode, fileId, findHits, isNoreply, parseDenylist, scanFiles } from '../scripts/check-private.ts';
-import { licenceText, packagesIn, START } from '../scripts/package.ts';
+import { licenceText, packagesIn, SERVER_SCRIPTS, START } from '../scripts/package.ts';
 import { cleanVersion, stampVersion } from '../scripts/stamp-version.ts';
 
 const root = resolve(import.meta.dirname, '..');
@@ -203,8 +203,8 @@ describe('the repository setup', () => {
 });
 
 describe('what a release is made of', () => {
-  it('bundles a pinned Node.js 24', () => {
-    assert.equal(readPin(read('installer/node.json')).version.split('.')[0], '24');
+  it('bundles a pinned Node.js 26', () => {
+    assert.equal(readPin(read('installer/node.json')).version.split('.')[0], '26');
     assert.throws(() => readPin('{"version":"24.1.0","url":"https://example.com/node.zip","sha256":""}'));
     assert.equal(versionInfo('1.2.3-beta.1'), '1.2.3.0');
   });
@@ -221,6 +221,18 @@ describe('what a release is made of', () => {
     }
     assert.equal(packagesIn(dir).length, 2);
     assert.match(licenceText(dir), /@scope\/two 1\.0\.0 \(MIT\)[\s\S]*One licence/);
+  });
+
+  it('carries the Linux server scripts, which stop on any error and run nothing they download', () => {
+    const modes = spawnSync('git', ['ls-files', '-s', 'deploy/linux'], { cwd: root, encoding: 'utf8' }).stdout;
+    for (const script of SERVER_SCRIPTS) {
+      const text = read(`deploy/linux/${script}`);
+      assert.match(text, /^#!\/usr\/bin\/env bash\n/, script);
+      assert.match(text, /^set -euo pipefail$/m, script);
+      assert.doesNotMatch(text, /\|\s*(sudo\s+)?(ba)?sh\b/, `${script} must not pipe anything into a shell`);
+      assert.match(modes, new RegExp(`^100755 \\S+ 0\\tdeploy/linux/${script.replace('.', '\\.')}$`, 'm'), `${script} must be executable`);
+    }
+    assert.match(read('deploy/linux/update.sh'), /SHA256SUMS/);
   });
 
   it('starts from start.sh with Node.js 24', () => {

@@ -10,7 +10,11 @@ import { locate, NotebookError } from '../notes/paths.js';
  * restoring a version is an ordinary save of its text from the browser, so it is refused like any
  * other save if the note changed meanwhile.
  *
- *   GET  /api/history                     { state, message, lastCommit, lastBackup, backupError }
+ *   GET  /api/history                     { state, message, lastCommit, lastBackup, backupError, warning,
+ *                                         enabled, switchable }: `enabled` is whether this computer
+ *                                         keeps the history, `switchable` whether that can be changed here
+ *   PUT  /api/history                     { enabled }: turn it on or off on this computer (JSON only).
+ *                                         Off keeps the repository; nothing is deleted.
  *   GET  /api/history/notes/<path>        { versions: [{ id, date, path, status }] }, newest first
  *   GET  /api/history/version?id=&path=   { content }: the note's text in that version
  *   GET  /api/history/diff?id=&path=[&beforeId=&beforePath=]
@@ -22,26 +26,51 @@ import { locate, NotebookError } from '../notes/paths.js';
 
 type AsyncHandler = (req: Request, res: Response, history: History) => Promise<void>;
 
+/** The notebook, as far as its history goes (see notebooks/runtime.ts). */
+export interface HistoryHost {
+  readonly history: History | null;
+  readonly historyEnabled: boolean;
+  readonly historySwitchable: boolean;
+  setHistoryEnabled(enabled: boolean): Promise<void>;
+}
+
 function query(req: Request, key: string): string | undefined {
   const v = req.query[key];
   return typeof v === 'string' ? v : undefined;
 }
 
-export function historyRouter(config: Config, history: History | null): Router {
+export function historyRouter(config: Config, host: HistoryHost): Router {
   const router = Router({ caseSensitive: true, strict: true });
 
   const off = (): NotebookError =>
-    new NotebookError('NO_HISTORY', history?.status().message ?? 'Version history is turned off in the settings ("history": false).');
+    new NotebookError(
+      'NO_HISTORY',
+      host.history?.status().message ?? (host.historyEnabled ? 'Version history is not running.' : 'Version history is turned off on this computer.'),
+    );
 
   const withHistory =
     (handler: AsyncHandler) =>
     (req: Request, res: Response, next: NextFunction): void => {
+      const history = host.history;
       if (!history || !history.available || !config.notesRoot) return next(off());
       handler(req, res, history).catch(next);
     };
 
+  const status = () => {
+    const history = host.history;
+    const base = history ? history.status() : { state: 'off' as const, message: off().message, lastCommit: null, lastBackup: null, backupError: null, warning: null };
+    return { ...base, enabled: host.historyEnabled, switchable: host.historySwitchable };
+  };
+
   router.get('/history', (_req, res) => {
-    res.json(history ? history.status() : { state: 'off', message: off().message, lastCommit: null, lastBackup: null, backupError: null, warning: null });
+    res.json(status());
+  });
+
+  router.put('/history', (req, res, next) => {
+    if (!req.is('application/json')) return next(new NotebookError('BAD_TYPE', 'Send this as JSON.'));
+    const enabled = (req.body as { enabled?: unknown } | null)?.enabled;
+    if (typeof enabled !== 'boolean') return next(new NotebookError('BAD_REQUEST', '"enabled" must be true or false.'));
+    host.setHistoryEnabled(enabled).then(() => res.json(status()), next);
   });
 
   router.get(

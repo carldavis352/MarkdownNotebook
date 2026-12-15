@@ -38,7 +38,7 @@ Sync programs lock and copy files while git is writing them, which can corrupt a
 
 To have your history in the cloud too, set `historyBackupPath` to a file inside the synced folder, such as `C:\Users\you\OneDrive\Notes-history.bundle`. The app writes a single backup bundle there, at most once an hour after a change, and that is safe to sync: it is one file, written beside its place and checked before it is swapped in.
 
-Each computer keeps its own history of the notes it sees change, including changes the sync program brings in. Two computers each writing a backup bundle need two different `historyBackupPath` names.
+Each computer keeps its own history of the notes it sees change, including changes the sync program brings in. Two computers each writing a backup bundle need two different `historyBackupPath` names. Better: keep history on one computer only, and turn it off on the others with **Keep version history on this computer** in the History panel (see [History](user-guide.md#history)). Turning it off keeps what was saved.
 
 ## When both computers change the same note
 

@@ -1,9 +1,6 @@
 import { Component, computed, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
-import { FileViewComponent } from './files/file-view';
-import { isNotePath } from './files/files';
 import { describe, versionLabel, type Health } from './health';
 import { HistoryPanelComponent } from './history/history-panel';
-import { NoteViewComponent } from './note/note-view';
 import { NotebookService } from './notebook.service';
 import { QuickOpenComponent } from './search/quick-open';
 import { DialogComponent } from './shared/dialog';
@@ -11,14 +8,15 @@ import { SettingsMenuComponent } from './settings/settings-menu';
 import { SidebarEdgeComponent } from './settings/sidebar-edge';
 import { UiPrefsService } from './settings/ui-prefs.service';
 import { SidebarComponent } from './workspace/sidebar';
+import { WorkspaceComponent } from './workspace/workspace';
 
 /**
- * The app shell. With a notes folder ready: the folder tree beside the open note. Without one:
+ * The app shell. With a notes folder ready: the folder tree beside the open notes. Without one:
  * the start page, saying what is wrong and what to do.
  */
 @Component({
   selector: 'app-root',
-  imports: [SidebarComponent, NoteViewComponent, FileViewComponent, DialogComponent, QuickOpenComponent, HistoryPanelComponent, SettingsMenuComponent, SidebarEdgeComponent],
+  imports: [SidebarComponent, WorkspaceComponent, DialogComponent, QuickOpenComponent, HistoryPanelComponent, SettingsMenuComponent, SidebarEdgeComponent],
   template: `
     <header class="top">
       @if (ready()) {
@@ -71,11 +69,7 @@ import { SidebarComponent } from './workspace/sidebar';
         @if (!prefs.sidebarHidden()) {
           <app-sidebar-edge />
         }
-        @if (fileOpen()) {
-          <app-file-view class="note" />
-        } @else {
-          <app-note-view class="note" />
-        }
+        <app-workspace class="note" />
         @if (notebook.historyOpen()) {
           <app-history-panel class="history-panel" />
         }
@@ -148,11 +142,6 @@ export class App implements OnInit {
     [this.prefs.sidebarHidden() ? '' : `${this.prefs.sidebarWidth()}px`, 'minmax(0, 1fr)', this.notebook.historyOpen() ? 'minmax(18rem, 26rem)' : ''].filter(Boolean).join(' '),
   );
   readonly version = computed(() => versionLabel(this.health()?.version ?? ''));
-  /** A file that is not a note (a PDF, a picture) is open. */
-  readonly fileOpen = computed(() => {
-    const open = this.notebook.openPath();
-    return open !== null && !isNotePath(open);
-  });
   private readonly sidebar = viewChild<SidebarComponent>('sidebar');
 
   constructor() {

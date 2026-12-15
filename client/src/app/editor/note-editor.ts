@@ -6,6 +6,7 @@ import { renderMarkdown } from '../markdown/markdown';
 import { NotebookService } from '../notebook.service';
 import { pasteAsMarkdown } from '../markdown/paste-markdown';
 import type { NoteEditor } from './live-editor';
+import { wantsNewTab } from '../workspace/new-tab';
 
 /**
  * Hosts the CodeMirror editor (live-editor.ts) for one note in live or source mode. The editor's
@@ -27,7 +28,7 @@ export class NoteEditorComponent {
   readonly revision = input(0);
   readonly textChange = output<string>();
   readonly save = output<void>();
-  readonly openLink = output<string>();
+  readonly openLink = output<{ href: string; newTab: boolean }>();
   /** The note's path, for links to the files attached to it. */
   readonly path = input.required<string>();
 
@@ -62,13 +63,13 @@ export class NoteEditorComponent {
           text: untracked(this.text),
           onChange: (text) => this.textChange.emit(text),
           onSave: () => this.save.emit(),
-          onOpenLink: (href) => this.openLink.emit(href),
+          onOpenLink: (href, newTab) => this.openLink.emit({ href, newTab }),
           render: (markdown) =>
             renderMarkdown(markdown, { note: untracked(this.path), files: untracked(this.notebook.fileIndex), notes: untracked(this.notebook.noteIndex) }),
           onFiles: (files) => void this.attach(files),
           notes: () => untracked(this.notebook.noteIndex),
           notePath: () => untracked(this.path),
-          onOpenWikilink: (target) => this.followWikilink(target),
+          onOpenWikilink: (target, newTab) => this.followWikilink(target, newTab),
           onPaste: (data) => pasteAsMarkdown(data.getData('text/html'), data.getData('text/plain')),
         });
         // Not while a dialog is open (the find box, say): it keeps the keys.
@@ -106,10 +107,10 @@ export class NoteEditorComponent {
     this.editor?.goTo(pos);
   }
 
-  private followWikilink(inner: string): void {
+  private followWikilink(inner: string, newTab: boolean): void {
     const { target, heading } = splitLink(inner);
     const path = this.notebook.noteIndex().resolve(target);
-    if (path) void this.notebook.openLink({ path, heading });
+    if (path) void this.notebook.openLink({ path, heading }, newTab);
     else if (target) void this.notebook.openLink({ create: newNotePath(target, untracked(this.path)) });
   }
 
@@ -120,7 +121,7 @@ export class NoteEditorComponent {
       ev.preventDefault();
       const note = wiki.getAttribute('data-note');
       const created = wiki.getAttribute('data-new');
-      if (note) void this.notebook.openLink({ path: note, heading: wiki.getAttribute('data-heading') ?? '' });
+      if (note) void this.notebook.openLink({ path: note, heading: wiki.getAttribute('data-heading') ?? '' }, wantsNewTab(ev));
       else if (created) void this.notebook.openLink({ create: created });
       return;
     }
@@ -128,7 +129,7 @@ export class NoteEditorComponent {
     const link = (ev.target as HTMLElement).closest?.<HTMLAnchorElement>('.lp-rendered a[href]');
     if (link) {
       ev.preventDefault();
-      this.openLink.emit(link.getAttribute('href') ?? '');
+      this.openLink.emit({ href: link.getAttribute('href') ?? '', newTab: wantsNewTab(ev) });
     }
   }
 }

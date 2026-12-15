@@ -2,6 +2,7 @@ import { Component, effect, inject, input, signal, untracked } from '@angular/co
 import type { Backlink } from '../api/notebook-api';
 import { NotebookService } from '../notebook.service';
 import { noteHref } from '../note-link';
+import { wantsNewTab } from '../workspace/new-tab';
 import { noteTitle, parentOf } from '../tree/tree-model';
 
 const OPEN_KEY = 'markdown-notebook.backlinks-open';
@@ -26,7 +27,7 @@ const OPEN_KEY = 'markdown-notebook.backlinks-open';
           <ul>
             @for (b of list; track b.path) {
               <li>
-                <a [href]="href(b.path)" (click)="$event.preventDefault(); go(b.path)">
+                <a [href]="href(b.path)" (click)="go(b.path, $event)" (auxclick)="go(b.path, $event)">
                   <span class="title">{{ title(b.path) }}</span>
                   @if (folder(b.path); as f) {
                     <span class="folder">{{ f }}</span>
@@ -89,7 +90,10 @@ export class BacklinksComponent {
     localStorage.setItem(OPEN_KEY, String(this.open()));
   }
 
-  go(path: string): void {
-    this.notebook.open(path);
+  /** Open a linking note; with Ctrl or the middle button, in a new tab. */
+  go(path: string, ev: MouseEvent): void {
+    if (ev.type === 'auxclick' && ev.button !== 1) return;
+    ev.preventDefault();
+    this.notebook.open(path, { newTab: wantsNewTab(ev) });
   }
 }

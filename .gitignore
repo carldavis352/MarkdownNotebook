@@ -188,6 +188,7 @@ release-assets/
 
 # Local tooling
 .claude/settings.local.json
+.claude/worktrees/
 .playwright-mcp/
 test-results/
 playwright-report/

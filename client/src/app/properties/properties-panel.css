@@ -3,24 +3,24 @@
 dl { margin: 0 0 0.25rem; display: flex; flex-direction: column; gap: 0.15rem; }
 .prop { display: grid; grid-template-columns: 8rem 1fr 1.6rem; align-items: center; gap: 0.5rem; border-radius: 4px; padding: 0.05rem 0.25rem; }
 .prop:hover, .prop:focus-within { background: var(--hover); }
-dt { color: var(--muted); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dt { color: var(--text-secondary); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 dd { margin: 0; min-width: 0; }
 dd > input {
   width: 100%; box-sizing: border-box; font: inherit; font-size: 0.92rem; padding: 0.15rem 0.35rem;
   border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text);
 }
-dd > input:hover { border-color: var(--line); }
-dd > input:focus { border-color: var(--accent); background: var(--panel); outline: none; }
+dd > input:hover { border-color: var(--border-control); }
+dd > input:focus { border-color: var(--focus-ring); background: var(--surface); outline: none; }
 dd > input[type='date'] { width: auto; }
-.raw { display: block; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; font-size: 0.82rem; color: var(--muted); padding: 0.15rem 0.35rem; }
+.raw { display: block; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; font-size: 0.82rem; color: var(--text-secondary); padding: 0.15rem 0.35rem; }
 .chips { list-style: none; margin: 0; padding: 0.1rem 0; display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
 .chip { display: inline-flex; align-items: center; gap: 0.1rem; padding: 0 0.15rem 0 0.55rem; border-radius: 999px; background: var(--selected); font-size: 0.85rem; }
-.chip-x { border: 0; background: none; padding: 0 0.3rem; font-size: 0.95rem; line-height: 1.3; color: var(--muted); border-radius: 999px; }
+.chip-x { border: 0; background: none; padding: 0 0.3rem; font-size: 0.95rem; line-height: 1.3; color: var(--text-secondary); border-radius: 999px; }
 .chip-x:hover { color: var(--danger); background: none; }
-.chip-add input { font: inherit; font-size: 0.85rem; width: 6.5rem; padding: 0.1rem 0.3rem; border: 1px dashed var(--line); border-radius: 999px; background: transparent; color: var(--text); }
-.chip-add input:focus { border-style: solid; border-color: var(--accent); outline: none; }
-.remove { opacity: 0; border: 0; background: none; color: var(--muted); padding: 0; font-size: 1rem; }
+.chip-add input { font: inherit; font-size: 0.85rem; width: 6.5rem; padding: 0.1rem 0.3rem; border: 1px dashed var(--border-control); border-radius: 999px; background: transparent; color: var(--text); }
+.chip-add input:focus { border-style: solid; border-color: var(--focus-ring); outline: none; }
+.remove { opacity: 0; border: 0; background: none; color: var(--text-secondary); padding: 0; font-size: 1rem; }
 .prop:hover .remove, .prop:focus-within .remove { opacity: 1; }
 .remove:hover { color: var(--danger); background: none; }
-.add { border: 0; background: none; color: var(--muted); font-size: 0.82rem; padding: 0.1rem 0.25rem; }
+.add { border: 0; background: none; color: var(--text-secondary); font-size: 0.82rem; padding: 0.1rem 0.25rem; }
 .add:hover { color: var(--accent); background: none; }

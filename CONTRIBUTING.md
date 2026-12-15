@@ -29,7 +29,7 @@ The layout: `server/` (Express, TypeScript) owns the notes folder and serves the
 
 ## Documentation and pictures
 
-A change people can see updates the [user guide](docs/user-guide.md). Its pictures come from the invented notebook in `scripts/demo/notebook`, never from real notes: after `npm run build`, `npm run docs:screenshots` retakes them into `docs/images`. It drives Edge (or Chrome, with `SCREENSHOT_BROWSER=chrome`) and downloads no browser.
+A change people can see updates the [user guide](docs/user-guide.md). Its pictures come from the invented notebook in `scripts/demo/notebook`, never from real notes: after `npm run build`, `npm run docs:screenshots` retakes them into `docs/images`, in the dark theme. It drives Edge (or Chrome, with `SCREENSHOT_BROWSER=chrome`) and downloads no browser.
 
 ## Making a change
 

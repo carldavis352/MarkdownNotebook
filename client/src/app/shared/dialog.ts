@@ -119,14 +119,14 @@ export class DialogService {
   `,
   styles: `
     dialog {
-      border: 1px solid var(--line); border-radius: 8px; padding: 1.25rem 1.5rem; min-width: 22rem; max-width: 32rem;
-      background: var(--panel); color: var(--text); box-shadow: 0 10px 30px rgb(0 0 0 / 0.2);
+      border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem 1.5rem; min-width: 22rem; max-width: 32rem;
+      background: var(--surface-overlay); color: var(--text); box-shadow: 0 10px 30px var(--shadow);
     }
-    dialog::backdrop { background: rgb(0 0 0 / 0.3); }
+    dialog::backdrop { background: var(--backdrop); }
     h2 { margin: 0 0 0.75rem; font-size: 1.1rem; }
-    .message { margin: 0 0 0.75rem; color: var(--muted); }
+    .message { margin: 0 0 0.75rem; color: var(--text-secondary); }
     label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.9rem; }
-    input, select { font: inherit; padding: 0.4rem 0.5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); }
+    input, select { font: inherit; padding: 0.4rem 0.5rem; border: 1px solid var(--border-control); border-radius: 4px; background: var(--bg); color: var(--text); }
     .extra { margin-top: 0.85rem; }
     .problem { color: var(--danger); margin: 0.5rem 0 0; font-size: 0.9rem; }
     .buttons { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.25rem; }

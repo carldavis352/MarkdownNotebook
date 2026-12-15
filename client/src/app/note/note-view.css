@@ -1,21 +1,21 @@
 :host { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .note-head {
-  display: flex; align-items: center; gap: 1rem; padding: 0.55rem 1.5rem; border-bottom: 1px solid var(--line); background: var(--panel);
+  display: flex; align-items: center; gap: 1rem; padding: 0.55rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--surface);
 }
 .place { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 0.35rem; white-space: nowrap; overflow: hidden; }
-.crumb, .sep { color: var(--muted); font-size: 0.9rem; }
+.crumb, .sep { color: var(--text-secondary); font-size: 0.9rem; }
 h1 { margin: 0; font-size: 1.05rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-.save-state { color: var(--muted); font-size: 0.85rem; }
+.save-state { color: var(--text-secondary); font-size: 0.85rem; }
 .save-state.bad { color: var(--danger); font-weight: 600; }
-.modes { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-.modes button { border: 0; border-radius: 0; padding: 0.25rem 0.75rem; font-size: 0.85rem; background: var(--panel); }
-.modes button + button { border-left: 1px solid var(--line); }
-.modes button.on { background: var(--accent); color: var(--on-accent); }
-.banner { margin: 0.75rem 1.5rem 0; padding: 0.6rem 0.9rem; border: 1px solid var(--warn); border-radius: 6px; background: var(--warn-bg); }
+.modes { display: flex; border: 1px solid var(--border-control); border-radius: 6px; overflow: hidden; }
+.modes button { border: 0; border-radius: 0; padding: 0.25rem 0.75rem; font-size: 0.85rem; background: var(--surface); }
+.modes button + button { border-left: 1px solid var(--border-control); }
+.modes button.on { background: var(--accent); color: var(--accent-contrast); }
+.banner { margin: 0.75rem 1.5rem 0; padding: 0.6rem 0.9rem; border: 1px solid var(--warn); border-radius: 6px; background: var(--warn-bg); color: var(--text); }
 .banner p { margin: 0; }
 .banner-buttons { display: flex; gap: 0.5rem; margin-top: 0.5rem; flex-wrap: wrap; }
 .page { flex: 1; overflow: auto; }
 .preview, app-note-editor { display: block; max-width: 46rem; margin: 0 auto; padding: 0.75rem 2rem 30vh; }
-.loading, .load-error { max-width: 46rem; margin: 2rem auto; padding: 0 2rem; color: var(--muted); }
+.loading, .load-error { max-width: 46rem; margin: 2rem auto; padding: 0 2rem; color: var(--text-secondary); }
 .load-error { color: var(--danger); }
-.nothing { display: grid; place-items: center; height: 100%; color: var(--muted); }
+.nothing { display: grid; place-items: center; height: 100%; color: var(--text-secondary); }

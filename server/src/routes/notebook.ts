@@ -52,7 +52,7 @@ export const rootHandler =
   };
 
 export function notebookRouter(config: Config): Router {
-  const router = Router();
+  const router = Router({ caseSensitive: true, strict: true });
   const withRoot = rootHandler(config);
 
   router.get(

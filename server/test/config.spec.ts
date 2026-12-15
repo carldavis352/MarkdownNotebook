@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { configPath, ConfigError, DEFAULT_PORT, historyGitDir, loadConfig, normalizeConfig, notesState, portFromEnv, stateDir, userConfigPath } from '../src/config.js';
@@ -15,6 +15,14 @@ describe('the settings', () => {
     const config = normalizeConfig({}, folder);
     expect(config).toMatchObject({ notesRoot: null, port: DEFAULT_PORT, bind: ['127.0.0.1'], allowedHosts: [], history: true, historyGitDir: null });
     expect(config.port).toBe(8870);
+  });
+
+  it('allow notebooks from the home folder unless told otherwise', () => {
+    expect(normalizeConfig({}, folder)).toMatchObject({ notebookRoots: [homedir()], notebooksDir: null });
+    expect(normalizeConfig({ notebookRoots: ['Notebooks', '~/Work'], notebooksDir: 'New' }, folder)).toMatchObject({
+      notebookRoots: [join(folder, 'Notebooks'), join(homedir(), 'Work')],
+      notebooksDir: join(folder, 'New'),
+    });
   });
 
   it('read the example file', () => {
@@ -40,6 +48,9 @@ describe('the settings', () => {
       [{ history: 'yes' }, 'history'],
       [{ attachmentsDir: '../x' }, 'attachmentsDir'],
       [{ allowedHosts: ['a b'] }, 'allowedHosts'],
+      [{ notebookRoots: 'C:\\Users\\you' }, 'notebookRoots'],
+      [{ notebookRoots: [''] }, 'notebookRoots'],
+      [{ notebooksDir: 5 }, 'notebooksDir'],
     ] as const) {
       expect(() => normalizeConfig(raw, folder)).toThrow(ConfigError);
       expect(() => normalizeConfig(raw, folder)).toThrow(word);
@@ -61,6 +72,7 @@ describe('the settings', () => {
     expect(historyGitDir({ historyGitDir: null }, { LOCALAPPDATA: 'C:\\Users\\you\\AppData\\Local' }, 'win32')).toMatch(/Markdown Notebook[\\/]history\.git$/);
     expect(stateDir({ XDG_STATE_HOME: '/srv/state' }, 'linux')).toBe(join('/srv/state', 'markdown-notebook'));
     expect(stateDir({}, 'linux')).toMatch(/\.local[\\/]state[\\/]markdown-notebook$/);
+    expect(stateDir({ MARKDOWN_NOTEBOOK_STATE_DIR: join(folder, 'state'), LOCALAPPDATA: 'C:\\x' }, 'win32')).toBe(join(folder, 'state'));
     expect(historyGitDir({ historyGitDir: join(folder, 'mine.git') })).toBe(join(folder, 'mine.git'));
   });
 

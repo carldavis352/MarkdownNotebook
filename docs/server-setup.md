@@ -131,6 +131,26 @@ Browsers let a page be [installed as an app](user-guide.md#install-as-an-app) on
 
 Use `tailscale serve`, never `tailscale funnel`: Funnel puts the address on the public internet, and the app has no sign-in. With HTTPS in front you can also remove the Tailscale address from `bind`, so the app listens only on `127.0.0.1` and every other device reaches it through `tailscale serve`.
 
+### More than one notebook
+
+`notesRoot` is your first notebook. More can be added from the app (the notebook menu at the top left, then **New notebook…**); the list is kept in `~/.local/state/markdown-notebook/notebooks.json`, never in `config.json`, which the service may not change.
+
+- **A new, empty notebook** gets a folder in `~/.local/state/markdown-notebook/notebooks/`, which the service may already write to: nothing else to do.
+- **An existing folder** takes three steps, because on a server the app is reached from your other devices and adding a folder hands it to all of them:
+  1. List the folder, or a folder it is in, in `notebookRoots` in `config.json`, for example `"notebookRoots": ["/home/ubuntu/Work-notes"]`. While the app listens on anything but `127.0.0.1` (as it does here, on the Tailscale address too), it adds no existing folder at all until `notebookRoots` is set in `config.json` itself: the home-folder default doesn't count.
+  2. Let the service write there: it may only write to the folders in its `ReadWritePaths`. For example with `sudo systemctl edit markdown-notebook`:
+
+     ```ini
+     [Service]
+     ReadWritePaths=/home/ubuntu/Work-notes
+     ```
+
+  3. `sudo systemctl restart markdown-notebook`, and add it in the app as `/home/ubuntu/Work-notes`.
+
+  The folder must not be a link, a dot-folder, a system folder, or inside or holding another notebook or the app's own folders.
+
+Each notebook's version history is in `~/.local/state/markdown-notebook/notebook-state/<id>/history.git`. Removing a notebook from the list never deletes its folder or its history. Back up `~/.local/state/markdown-notebook/notebooks` too if you keep notebooks there.
+
 ## 6. Copy your notes to Google Drive (Drive API)
 
 Google Drive for desktop doesn't exist for Linux, so on a server the app syncs with Google Drive itself.
@@ -164,7 +184,7 @@ Your settings and notes are outside the app's folders, so they're untouched. To 
 
 ## Backups
 
-Google Drive sync gives you a second copy. For a third, Oracle's block-volume backups, or a nightly copy of `~/Notes` to another machine, are cheap insurance:
+Google Drive sync gives you a second copy. For a third, Oracle's block-volume backups, or a nightly copy of `~/Notes` (and `~/.local/state/markdown-notebook/notebooks`, if you added notebooks there) to another machine, are cheap insurance:
 
 ```sh
 # on another machine on your tailnet, nightly

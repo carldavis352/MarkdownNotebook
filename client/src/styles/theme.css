@@ -1,12 +1,200 @@
 /*
  * Colour tokens: every colour the app draws comes from here, so a theme is one block of values.
- * Light is the default. Dark follows the system setting, and data-theme="light" or "dark" on <html>
- * overrides it (the theme chosen under Appearance; see settings/ui-prefs.service.ts and public/theme.js). The dark values appear twice, once
- * under the media query and once under data-theme="dark"; test/contrast.test.ts checks that both
- * copies match and that text, borders and the focus ring are readable against every layer.
+ *
+ * Two palettes. Classic (the default, with no attribute) has the original app's colours. Sage
+ * (green) is chosen with data-palette="sage" on <html>. Each palette has a light and a dark set:
+ * light is the default, dark follows the system setting, and data-theme="light" or "dark" on
+ * <html> overrides it (both chosen under Appearance; see settings/ui-prefs.service.ts and
+ * public/theme.js). The dark values appear twice, once under the media query and once under
+ * data-theme="dark"; test/contrast.test.ts checks that both copies match and that text, borders
+ * and the focus ring are readable against every layer, in every palette and theme.
  */
+
+/* ---- Classic ----------------------------------------------------------------------------- */
+
 :root,
 :root[data-theme='light'] {
+  color-scheme: light;
+
+  /* Layers, back to front */
+  --bg: #f6f6fa;
+  --bg-sidebar: #ececf3;
+  --surface: #ffffff;
+  --surface-overlay: #fbfbfd;
+  --code-bg: #f6f8fa;
+  --code-inline-bg: #eff1f5;
+
+  /* Lines: dividers are decorative; control borders outline inputs and buttons */
+  --border: #e5e5ec;
+  --border-control: #8a8a98;
+
+  /* Text */
+  --text: #1f1f29;
+  --text-secondary: #595966;
+  --text-muted: #8a8a98;
+
+  /* Accent and states */
+  --accent: #4f46e5;
+  --accent-contrast: #ffffff;
+  --focus-ring: #4f46e5;
+  --hover: #eef0fb;
+  --selected: #e0e3fb;
+  --selection: #d4d2fa;
+  --danger: #b42318;
+  --danger-contrast: #ffffff;
+  --danger-bg: #fde2e2;
+  --warn: #9a5b00;
+  --warn-bg: #fff6e5;
+  --info-bg: #eef0fb;
+  --mark-bg: #fff3a3;
+  --search-mark-bg: #f8e0a4;
+
+  /* Depth */
+  --shadow: rgb(0 0 0 / 0.08);
+  --backdrop: rgb(0 0 0 / 0.3);
+
+  /* Scrollbars */
+  --scrollbar-thumb: #d4d4e4;
+  --scrollbar-track: transparent;
+
+  /* Code colours (highlight.js classes) */
+  --hl-comment: #6a737d;
+  --hl-keyword: #cf222e;
+  --hl-string: #0a3069;
+  --hl-number: #0550ae;
+  --hl-title: #8250df;
+  --hl-builtin: #953800;
+  --hl-deletion: #82071e;
+
+  /* Version history: lines added and removed */
+  --diff-add-bg: #dafbe1;
+  --diff-del-bg: #ffebe9;
+
+  /* Chrome: the header, the bars above notes, tag chips, code blocks */
+  --header-bg: #ececf3;
+  --toolbar-bg: #fafafb;
+  --chip-bg: #ffffff;
+  --code-border: #e0e2ea;
+  --code-text: #1f2328;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+
+    --bg: #15151a;
+    --bg-sidebar: #121217;
+    --surface: #24242e;
+    --surface-overlay: #1c1c24;
+    --code-bg: #16161d;
+    --code-inline-bg: #2a2a35;
+
+    --border: #34343f;
+    --border-control: #76767f;
+
+    --text: #e6e6ee;
+    --text-secondary: #a8a8b8;
+    --text-muted: #76767f;
+
+    --accent: #8b85f0;
+    --accent-contrast: #15151a;
+    --focus-ring: #8b85f0;
+    --hover: #2c2c39;
+    --selected: #38384a;
+    --selection: #3f3c74;
+    --danger: #f0a3a3;
+    --danger-contrast: #15151a;
+    --danger-bg: #3a1f22;
+    --warn: #f0b45a;
+    --warn-bg: #352b1b;
+    --info-bg: #1f1f33;
+    --mark-bg: #4f4511;
+    --search-mark-bg: #4f4511;
+
+    --shadow: rgb(0 0 0 / 0.45);
+    --backdrop: rgb(0 0 0 / 0.55);
+
+    --scrollbar-thumb: #3a3a47;
+    --scrollbar-track: transparent;
+
+    --hl-comment: #8b949e;
+    --hl-keyword: #ff7b72;
+    --hl-string: #a5d6ff;
+    --hl-number: #79c0ff;
+    --hl-title: #d2a8ff;
+    --hl-builtin: #ffa657;
+    --hl-deletion: #ffa198;
+
+    --diff-add-bg: #1c3326;
+    --diff-del-bg: #3a1f22;
+
+    --header-bg: #26262f;
+    --toolbar-bg: #1d1d26;
+    --chip-bg: #24242e;
+    --code-border: #31313d;
+    --code-text: #d7dae0;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #15151a;
+  --bg-sidebar: #121217;
+  --surface: #24242e;
+  --surface-overlay: #1c1c24;
+  --code-bg: #16161d;
+  --code-inline-bg: #2a2a35;
+
+  --border: #34343f;
+  --border-control: #76767f;
+
+  --text: #e6e6ee;
+  --text-secondary: #a8a8b8;
+  --text-muted: #76767f;
+
+  --accent: #8b85f0;
+  --accent-contrast: #15151a;
+  --focus-ring: #8b85f0;
+  --hover: #2c2c39;
+  --selected: #38384a;
+  --selection: #3f3c74;
+  --danger: #f0a3a3;
+  --danger-contrast: #15151a;
+  --danger-bg: #3a1f22;
+  --warn: #f0b45a;
+  --warn-bg: #352b1b;
+  --info-bg: #1f1f33;
+  --mark-bg: #4f4511;
+  --search-mark-bg: #4f4511;
+
+  --shadow: rgb(0 0 0 / 0.45);
+  --backdrop: rgb(0 0 0 / 0.55);
+
+  --scrollbar-thumb: #3a3a47;
+  --scrollbar-track: transparent;
+
+  --hl-comment: #8b949e;
+  --hl-keyword: #ff7b72;
+  --hl-string: #a5d6ff;
+  --hl-number: #79c0ff;
+  --hl-title: #d2a8ff;
+  --hl-builtin: #ffa657;
+  --hl-deletion: #ffa198;
+
+  --diff-add-bg: #1c3326;
+  --diff-del-bg: #3a1f22;
+
+  --header-bg: #26262f;
+  --toolbar-bg: #1d1d26;
+  --chip-bg: #24242e;
+  --code-border: #31313d;
+  --code-text: #d7dae0;
+}
+
+/* ---- Sage: more specific selectors than Classic's, so they win whichever theme is set ------ */
+
+:root[data-palette='sage'] {
   color-scheme: light;
 
   /* Layers, back to front */
@@ -62,10 +250,17 @@
   /* Version history: lines added and removed */
   --diff-add-bg: #e2f2e5;
   --diff-del-bg: #fbe5e3;
+
+  /* Chrome the Classic palette colours on its own */
+  --header-bg: #ffffff;
+  --toolbar-bg: #ffffff;
+  --chip-bg: #e0ebe7;
+  --code-border: transparent;
+  --code-text: #22252a;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
+  :root[data-palette='sage']:not([data-theme='light']) {
     color-scheme: dark;
 
     --bg: #1b1d21;
@@ -113,10 +308,17 @@
 
     --diff-add-bg: #1e3326;
     --diff-del-bg: #3d2526;
+
+    /* Chrome the Classic palette colours on its own */
+    --header-bg: #23262b;
+    --toolbar-bg: #23262b;
+    --chip-bg: #273a34;
+    --code-border: transparent;
+    --code-text: #e6e5e1;
   }
 }
 
-:root[data-theme='dark'] {
+:root[data-palette='sage'][data-theme='dark'] {
   color-scheme: dark;
 
   --bg: #1b1d21;
@@ -164,4 +366,11 @@
 
   --diff-add-bg: #1e3326;
   --diff-del-bg: #3d2526;
+
+  /* Chrome the Classic palette colours on its own */
+  --header-bg: #23262b;
+  --toolbar-bg: #23262b;
+  --chip-bg: #273a34;
+  --code-border: transparent;
+  --code-text: #e6e5e1;
 }

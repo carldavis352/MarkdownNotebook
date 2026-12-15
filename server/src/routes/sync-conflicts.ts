@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync, unlinkSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, unlinkSync } from 'node:fs';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { registerGone } from '../live/writeRegistry.js';
 import { writeFileAtomic } from '../notes/atomicWrite.js';
@@ -25,6 +25,26 @@ const COMPARE_MAX_BYTES = 2 * 1024 * 1024;
 
 type Ready = () => { root: string; hub: SyncHub };
 
+/**
+ * A file's size, and its bytes if it is small enough to compare, read through one open handle (so
+ * both are of the same file); null when there is no such file.
+ */
+function readSmall(abs: string, max = COMPARE_MAX_BYTES): { size: number; bytes: Buffer | null } | null {
+  let fd: number;
+  try {
+    fd = openSync(abs, 'r');
+  } catch {
+    return null;
+  }
+  try {
+    const stats = fstatSync(fd);
+    if (!stats.isFile()) return null;
+    return { size: stats.size, bytes: stats.size <= max ? readFileSync(fd) : null };
+  } finally {
+    closeSync(fd);
+  }
+}
+
 const run =
   (handler: (req: Request, res: Response) => void | Promise<void>) =>
   (req: Request, res: Response, next: NextFunction): void => {
@@ -45,7 +65,6 @@ export function conflictsRouter(ready: Ready): Router {
     const original = originalOf(copy);
     if (!original) throw new NotebookError('BAD_PATH', `"${copy}" is not a conflict copy.`);
     const originalAbs = locateSync(root, original);
-    if (!existsSync(copyAbs) || !statSync(copyAbs).isFile()) throw new NotebookError('NOT_FOUND', `There is no file "${copy}".`);
     return { copy, copyAbs, original, originalAbs };
   };
 
@@ -69,13 +88,16 @@ export function conflictsRouter(ready: Ready): Router {
     run((req, res) => {
       const { root } = ready();
       const p = pair(root, req.query['copy']);
-      const copySize = statSync(p.copyAbs).size;
-      const originalExists = existsSync(p.originalAbs) && statSync(p.originalAbs).isFile();
-      const originalSize = originalExists ? statSync(p.originalAbs).size : 0;
-      const small = copySize <= COMPARE_MAX_BYTES && originalSize <= COMPARE_MAX_BYTES;
-      const copyBytes = small ? readFileSync(p.copyAbs) : null;
-      const originalBytes = small && originalExists ? readFileSync(p.originalAbs) : null;
-      const text = copyBytes !== null && isText(copyBytes) && (originalBytes === null || isText(originalBytes));
+      const copy = readSmall(p.copyAbs);
+      const orig = readSmall(p.originalAbs);
+      if (!copy) throw new NotebookError('NOT_FOUND', `There is no file "${p.copy}".`);
+      const originalExists = orig !== null;
+      const copySize = copy.size;
+      const originalSize = orig?.size ?? 0;
+      const copyBytes = copy.bytes;
+      const originalBytes = orig?.bytes ?? null;
+      const small = copyBytes !== null && (orig === null || originalBytes !== null);
+      const text = small && isText(copyBytes!) && (originalBytes === null || isText(originalBytes));
       res.json({
         copy: p.copy,
         original: p.original,
@@ -96,10 +118,12 @@ export function conflictsRouter(ready: Ready): Router {
       const b = (req.body ?? {}) as Record<string, unknown>;
       if (b['keep'] !== 'original' && b['keep'] !== 'copy') throw new NotebookError('BAD_REQUEST', 'keep must be "original" or "copy".');
       const p = pair(root, b['copy']);
+      const copy = readSmall(p.copyAbs, Number.POSITIVE_INFINITY);
+      if (!copy) throw new NotebookError('NOT_FOUND', `There is no file "${p.copy}".`);
       if (b['keep'] === 'original' && !existsSync(p.originalAbs)) throw new NotebookError('NOT_FOUND', `"${p.original}" is not there any more: keep the copy instead.`);
       if (b['keep'] === 'copy') {
         recheckSync(root, p.original, p.originalAbs);
-        writeFileAtomic(p.originalAbs, readFileSync(p.copyAbs));
+        writeFileAtomic(p.originalAbs, copy.bytes!);
       }
       recheckSync(root, p.copy, p.copyAbs);
       registerGone(p.copyAbs);

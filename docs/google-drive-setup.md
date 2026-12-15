@@ -61,7 +61,7 @@ Because `drive.file` is a non-sensitive scope, your OAuth app needs no review by
 
 ## 6. Connect
 
-1. Open the app. At the foot of the sidebar, choose **Google Drive**, then **Connect…**.
+1. Open the app. In the sidebar's tab row, choose **◈** (Google Drive), then **Connect…**.
 2. Google's sign-in page opens in a new tab. Choose your account and allow access.
 3. Google shows **"Google hasn't verified this app"**. That's expected: the app is your own, and you made it in step 4. Choose **Advanced → Go to Markdown Notebook (unsafe)**. This screen only appears because your personal app hasn't been through Google's review, which it doesn't need.
 4. Google sends your browser back to `http://127.0.0.1:…` with a one-time code. What happens next depends on where the app runs:
@@ -95,7 +95,7 @@ Don't copy `drive-token.json`. Each computer gets its own token when it connects
 
 ## Watching it
 
-**Google Drive** at the foot of the app's sidebar shows the state of the sync: when it last ran and what it did, notes that changed on both sides (with links to both versions), and files it left out. **Sync now** syncs at once. See [the Google Drive panel](user-guide.md#the-google-drive-panel).
+**◈** in the app's sidebar opens the state of the sync: when it last ran and what it did, notes that changed on both sides (with links to both versions), and files it left out. **Sync now** syncs at once. See [the Google Drive panel](user-guide.md#the-google-drive-panel).
 
 ## Disconnecting
 

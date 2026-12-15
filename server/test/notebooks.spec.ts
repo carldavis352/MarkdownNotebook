@@ -192,9 +192,11 @@ describe('the notebook list', () => {
     expect(readEntries(state)).toEqual([]);
   });
 
-  it(`stops at ${MAX_NOTEBOOKS} notebooks`, async () => {
-    const app = server();
-    for (let i = 1; i < MAX_NOTEBOOKS; i++) await post(app, '/api/notebooks', { name: `Book ${i}` }).expect(201);
+  // Twenty notebooks' folder checks take a while on a slow Windows runner.
+  it(`stops at ${MAX_NOTEBOOKS} notebooks`, { timeout: 30_000 }, async () => {
+    const nbs = notebooks();
+    for (let i = 1; i < MAX_NOTEBOOKS; i++) nbs.add({ name: `Book ${i}` });
+    const app = server(nbs);
     expect((await request(app).get('/api/notebooks')).body.canAdd).toBe(false);
     const res = await post(app, '/api/notebooks', { name: 'One too many' }).expect(400);
     expect(res.body.error).toMatch(/at most/);

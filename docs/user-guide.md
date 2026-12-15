@@ -20,7 +20,7 @@ On a Windows PC or Mac, or on your own always-on Linux server that all your devi
 ### Syncing between computers
 
 - **Any cloud folder (simplest):** choose a notes folder inside OneDrive, Dropbox or Google Drive for desktop, and that program syncs it. See [Syncing with OneDrive, Dropbox and others](cloud-folder-sync.md).
-- **Google Drive, built in:** see [Setting up Google Drive sync](google-drive-setup.md). It arrives with a later piece of the [roadmap](roadmap.md).
+- **Google Drive, built in:** the app syncs with Google Drive itself, through the Drive API. It's how a Linux server gets your notes into Drive. See [Google Drive sync](#google-drive-sync).
 
 ## Features
 
@@ -257,6 +257,21 @@ The app keeps earlier versions of your notes, so a change you regret, or a note 
 
 **Turning it off:** set `"history": false` in `config.json`. History is kept separately on each computer; sharing one history between computers is planned with [sync between your own computers](roadmap.md).
 
+### Google Drive sync
+
+The app can keep a copy of the notebook in your Google Drive, in a folder it makes there (`Markdown Notebook`). It is off until you turn it on, and uses an OAuth client you make in your own Google account, so your notes go straight from your computer to your Drive. The app asks only for access to the files it makes itself (`drive.file`), never the rest of your Drive. [Setting up Google Drive sync](google-drive-setup.md) has the ten-minute setup.
+
+> Two-way sync arrives with the next update of [piece 14](roadmap.md). Until then the app connects to your Drive and shows that it is connected, but copies nothing.
+
+- **Connect:** with `"drive": { "enabled": true }` in `config.json`, **Google Drive** appears at the foot of the sidebar, with its state beside it. Choose it, then **Connect…**. Google's sign-in page opens in a new tab: choose your account and allow access.
+- **On this computer** Google then sends the browser back to the app, which finishes connecting by itself.
+- **On a server** the browser ends on a page that can't be reached, at an address starting `http://127.0.0.1:`. Copy the whole address from the address bar, paste it into the box in the panel, and choose **Finish connecting**. The app accepts only that kind of address, from the sign-in it started.
+- **Disconnect…** forgets the app's access to your Drive, here and at Google. Your notes stay on the computer and in Drive.
+
+The app keeps its sign-in (a refresh token) in its own state folder, outside the notes folder, readable only by you. It is never shown in the app or written to the log.
+
+![The Google Drive panel, waiting for the address to be pasted back](images/drive-paste.png)
+
 ### Notebooks
 
 A *notebook* is one folder of notes. The one in `config.json` (`notesRoot`) is your first; you can add more, say one for a **Garden Journal** and one for work at **Acme Co**, and switch between them. Each keeps its own folders, search, daily notes, attachments and version history, and nothing in one can reach the files of another.
@@ -275,9 +290,12 @@ A *notebook* is one folder of notes. The one in `config.json` (`notesRoot`) is y
 **Which folders can be added.** Adding a folder gives anyone who can open the app that folder, so the app is careful about which ones:
 
 - It must be inside your home folder (`C:\Users\you`, `/home/you`), or inside a folder listed in `notebookRoots` in `config.json`, for example `"notebookRoots": ["C:\\Users\\you", "D:\\Notes"]`.
+- **When the app can be reached from other computers** (`bind` has an address other than `127.0.0.1`, such as a Tailscale address), it adds an existing folder only if `notebookRoots` is set in `config.json` itself: the home-folder default doesn't count, as everyone who can reach the app would get the folder. New, empty notebooks can always be made.
 - It must already exist, and be a real folder: not a shortcut, link or junction, and not reached through one.
 - Not the whole home folder, a whole Documents, Downloads, Desktop or OneDrive folder (a folder inside one is fine), a system folder, the top of a drive, or a folder whose name starts with a dot.
-- Not inside another notebook or holding one, and not holding the app's own files.
+- Not inside another notebook or holding one, and not inside or holding the app's own files (its program, settings or state).
+
+The app keeps checking: if a notebook's folder is later replaced by a link, or moved, the notebook shows as missing and nothing in it is read or changed until the folder is back. The list shows where each notebook is as `~/…` (or just the folder's name); the full path is shown only while adding one.
 
 **Where the list is kept.** In `notebooks.json` in the app's own folder (beside `history.git`), never in `config.json` or a notes folder. Each notebook's version history is in `notebook-state/<id>/history.git` there. Up to 20 notebooks; each one starts watching its folder only when it is first opened. On a Linux server, see [More than one notebook](server-setup.md#more-than-one-notebook).
 

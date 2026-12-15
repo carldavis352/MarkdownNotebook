@@ -70,6 +70,14 @@ export interface Template {
   path: string;
 }
 
+/** Google Drive sync, as the server tells the browser about it: never a token or a secret. */
+export interface DriveStatus {
+  state: 'off' | 'no-client' | 'not-connected' | 'connecting' | 'connected' | 'error';
+  detail: string | null;
+  account: string | null;
+  folderName: string;
+}
+
 export type HistoryState = 'off' | 'starting' | 'ready' | 'unavailable' | 'error';
 
 export interface HistoryStatus {
@@ -246,6 +254,29 @@ export class NotebookApi {
 
   deleteFolder(path: string): Promise<{ path: string; notes: number; files: number }> {
     return this.call('DELETE', `${this.base}/folders/${encodePath(path)}`);
+  }
+
+  /** Google Drive is one connection for the app, not per notebook: always /api/drive. */
+  driveStatus(): Promise<DriveStatus> {
+    return this.call('GET', '/api/drive');
+  }
+
+  /** Begin connecting: the address of Google's consent page. */
+  driveConnect(): Promise<{ authUrl: string }> {
+    return this.call('POST', '/api/drive/connect', {});
+  }
+
+  /** Finish connecting with the address Google sent the browser to. */
+  driveFinish(url: string): Promise<DriveStatus> {
+    return this.call('POST', '/api/drive/finish', { url });
+  }
+
+  driveCancel(): Promise<DriveStatus> {
+    return this.call('POST', '/api/drive/cancel', {});
+  }
+
+  driveDisconnect(): Promise<DriveStatus> {
+    return this.call('POST', '/api/drive/disconnect', {});
   }
 
   historyStatus(): Promise<HistoryStatus> {

@@ -1,5 +1,5 @@
-import { Router } from 'express';
-import { notesState } from '../config.js';
+import { Router, type Request } from 'express';
+import type { DriveConnection } from '../drive/connection.js';
 import type { HistoryState } from '../history/history.js';
 import { clientId, type Changed } from '../live/events.js';
 import { notesChanged } from '../notes/search.js';
@@ -21,8 +21,30 @@ export interface Health {
   notes: 'ready' | 'not-set' | 'missing';
   /** The notebook's name (at first its folder's name), for display. Never the whole path: the page may be shared. */
   notebook: string | null;
+  /** Google Drive sync: off, or whether it is connected. Nothing more about it. */
+  drive: 'off' | 'connected' | 'not-connected';
   /** Version history: whether it is working, and if not, why (in words, without paths). */
   history: { state: HistoryState; message: string | null; warning: string | null };
+}
+
+/** What `/health` answers for a notebook. Its folder's state is asked each time. */
+export function healthOf(nb: Notebook, req: Request): Health {
+  const config = nb.config;
+  const notes = nb.notesState();
+  const drive = req.app.get('drive') as DriveConnection | undefined;
+  const history = nb.history;
+  return {
+    ok: true,
+    app: 'markdown-notebook',
+    version: String(req.app.get('version') ?? 'unknown'),
+    configured: notes === 'ready',
+    notes,
+    notebook: config.notesRoot ? nb.name : null,
+    drive: !config.drive.enabled || !drive ? 'off' : drive.connected() ? 'connected' : 'not-connected',
+    history: history
+      ? { state: history.status().state, message: history.status().message, warning: history.status().warning }
+      : { state: 'off', message: config.history ? null : 'Version history is turned off in the settings.', warning: null },
+  };
 }
 
 /**
@@ -37,19 +59,7 @@ export function notebookApi(nb: Notebook): Router {
   const history = nb.history;
 
   router.get('/health', (req, res) => {
-    const notes = notesState(config);
-    const health: Health = {
-      ok: true,
-      app: 'markdown-notebook',
-      version: String(req.app.get('version') ?? 'unknown'),
-      configured: notes === 'ready',
-      notes,
-      notebook: config.notesRoot ? nb.name : null,
-      history: history
-        ? { state: history.status().state, message: history.status().message, warning: history.status().warning }
-        : { state: 'off', message: config.history ? null : 'Version history is turned off in the settings.', warning: null },
-    };
-    res.json(health);
+    res.json(healthOf(nb, req));
   });
 
   // A change made here is in the next search at once, in the next version saved, and every other

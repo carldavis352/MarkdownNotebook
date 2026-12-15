@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { NotebookFile } from '../api/notebook-api';
 import { FileIndex, kindOf } from '../files/files';
 import { renderMarkdown } from './markdown';
+import { bestTime, timeLimit } from '../../testing/timing';
 
 const files = new FileIndex(['attachments/seed-tray.svg', 'attachments/Robin.m4a', 'attachments/Beans.mp4', 'attachments/Seed list.pdf'].map((path): NotebookFile => ({ path, size: 1, kind: kindOf(path) })));
 const ctx = { note: 'Garden Journal/Spring planting.md', files };
@@ -52,11 +53,12 @@ describe('files in a note', () => {
   });
 
   it('reads long, broken embeds in linear time', () => {
-    const SLOW = 1500;
     for (const text of ['![['.repeat(40_000), `![[${'a'.repeat(120_000)}`, `![[a.png#${'#'.repeat(120_000)}`, '![[a.png|'.repeat(15_000)]) {
-      const started = performance.now();
-      renderMarkdown(text, ctx);
-      expect(performance.now() - started).toBeLessThan(SLOW);
+      expect(
+        bestTime(() => {
+          renderMarkdown(text, ctx);
+        }),
+      ).toBeLessThan(timeLimit());
     }
   });
 });

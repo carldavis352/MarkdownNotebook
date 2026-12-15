@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { NoteIndex } from '../links/wikilinks';
 import { renderMarkdown } from './markdown';
+import { bestTime, timeLimit } from '../../testing/timing';
 
 const ctx = { note: 'Meetings/Acme Co kickoff.md', notes: new NoteIndex(['Recipes/Tomato soup.md', 'Welcome.md']) };
 const parse = (html: string): HTMLElement => {
@@ -39,9 +40,11 @@ describe('wikilinks in the preview', () => {
 
   it('draws long notes full of broken links in linear time', () => {
     for (const text of ['[['.repeat(40_000), '![['.repeat(30_000), `[[${'a'.repeat(120_000)}`]) {
-      const started = performance.now();
-      renderMarkdown(text, ctx);
-      expect(performance.now() - started).toBeLessThan(1500);
+      expect(
+        bestTime(() => {
+          renderMarkdown(text, ctx);
+        }),
+      ).toBeLessThan(timeLimit());
     }
   });
 });

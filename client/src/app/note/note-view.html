@@ -6,7 +6,7 @@
       }
       <h1>{{ title() }}</h1>
     </div>
-    <app-daily-nav />
+    <app-daily-nav [path]="path()" />
     <input #picker class="picker" type="file" multiple hidden [accept]="accepted" (change)="attachChosen(picker)" />
     <button type="button" class="attach" [disabled]="uploading()" title="Attach a picture, recording, video or PDF. You can also drop files on the note, or paste a picture." (click)="picker.click()">
       {{ uploading() ? 'Attaching…' : 'Attach' }}
@@ -49,6 +49,7 @@
           [class.dropping]="dropping()"
           [innerHTML]="html()"
           (click)="previewClick($event)"
+          (auxclick)="previewClick($event)"
           (dragover)="previewDragOver($event)"
           (dragleave)="dropping.set(false)"
           (drop)="previewDrop($event)"
@@ -61,7 +62,7 @@
           [path]="path()!"
           (textChange)="edited($event)"
           (save)="saveNow()"
-          (openLink)="openLink($event)"
+          (openLink)="openLink($event.href, $event.newTab)"
         />
       }
       <app-backlinks [path]="path()!" />

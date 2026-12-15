@@ -3,6 +3,7 @@ import { DailyBarComponent } from '../daily/daily-bar';
 import { DrivePanelComponent } from '../drive/drive-panel';
 import { HistoryHealthService, historyStopped } from '../history/history-health';
 import { InsightsComponent } from '../insights/insights';
+import { NotebookSwitcherComponent } from '../notebooks/notebook-switcher';
 import { SearchPanelComponent } from '../search/search-panel';
 import { UiPrefsService } from '../settings/ui-prefs.service';
 import { TreeSidebarComponent } from '../tree/tree-sidebar';
@@ -15,11 +16,11 @@ import { TreeSidebarComponent } from '../tree/tree-sidebar';
  */
 @Component({
   selector: 'app-sidebar',
-  imports: [SearchPanelComponent, DailyBarComponent, TreeSidebarComponent, DrivePanelComponent, InsightsComponent],
+  imports: [NotebookSwitcherComponent, SearchPanelComponent, DailyBarComponent, TreeSidebarComponent, DrivePanelComponent, InsightsComponent],
   template: `
     <div class="nb-row" [title]="'Notebook: ' + notebookName()">
       <span class="nb-icon" aria-hidden="true">▤</span>
-      <span class="nb-name">{{ notebookName() }}</span>
+      <app-notebook-switcher class="nb-name" [fallbackName]="notebookName() || null" />
     </div>
     <nav class="tabs" aria-label="Sidebar">
       <button type="button" class="tab" [class.active]="view() === 'tree'" [attr.aria-pressed]="view() === 'tree'" data-testid="tab-tree" (click)="view.set('tree')">Notes</button>

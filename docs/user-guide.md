@@ -36,7 +36,7 @@ With the notes folder ready, the app opens straight to your notes. When no folde
 
 A note is a Markdown file (`.md`) in the notebook. The folder tree on the left lists them; click one to open it. The note's place in the notebook is shown above it, and the address in the browser names it, so a bookmark or a reload opens the same note, and Back returns to the one before.
 
-- **Three views.** The buttons at the top right switch between **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). The app remembers your choice. See [Editing](#editing).
+- **Four views.** The buttons at the top right switch between **Blocks** (the note as separate cards: see [Blocks](#blocks)), **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). The app remembers your choice. See [Editing](#editing).
 - **Properties** (YAML frontmatter, between `---` lines at the top) are shown in a panel above the note, where you can change them. See [Properties and tags](#properties-and-tags).
 - **Links** to web pages open in a new tab. A link to another note, such as `[[Tomato soup]]` or `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here (with Ctrl, in a new tab: see [Tabs and split panes](#tabs-and-split-panes)), and a link to a picture or PDF in the notebook opens that file. See [Links and backlinks](#links-and-backlinks) and [Attachments](#attachments).
 - **Pictures from other websites** (`![](https://…)`) are not shown, so opening a note never tells someone else's server that you read it.
@@ -63,6 +63,14 @@ Note and folder names must work the same on Windows, macOS and Linux, so a name 
 ![A folder's menu](images/folder-menu.png)
 
 ![Deleting a folder says what it holds first](images/delete-folder.png)
+
+#### Private notes
+
+**Make private…** in a note's or folder's **⋯** menu hides it from AI tools. It moves to a folder named `private` at the top of the notebook, keeping its own path inside it (`Recipes/Tomato soup.md` becomes `private/Recipes/Tomato soup.md`), and the app asks first. It is still yours: the app shows, searches and edits it like any other note, version history keeps it, and sync (Google Drive, OneDrive and the like) carries it as before. What skips the `private` folder is everything that hands notes to an AI: the export for AI tools and the MCP server, when they come. To undo, move it back out of `private`.
+
+Private is a place, not a mark in the note, so nothing has to read a note to know to leave it out. Any folder named `private` at the top of the notebook counts, in any letter case.
+
+![Making a note private asks first](images/make-private.png)
 
 ### Tabs and split panes
 
@@ -127,6 +135,23 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 ![Ticking off tasks in Preview](images/task-list.png)
 
 ![A coloured code block with its Copy button](images/code-block.png)
+
+### Blocks
+
+**Blocks** shows a note as a column of cards, one card per block. A block is a part of the note: everything up to the first `<!-- block 2 -->` line is the first block, and each `<!-- block N -->` line starts the next. The lines are ordinary Markdown comments, so the note is still one plain `.md` file that reads top to bottom in any editor, Obsidian included, which hides them. A note without such lines is one block, and its file is not changed by looking at it here. [Note format](note-format.md#blocks) has the details.
+
+- **Edit a block:** double-click it, or press **✎ Edit** on its card. The card becomes a text editor with buttons for bold (**B**), underline (**U**), highlight (**H**, written `==like this==`), larger (**A+**) and smaller (**A−**) selected text, a link, a heading, bullet, numbered and checkbox lists, and **📎** to attach a file where the cursor is. Typing `[[` offers the notes it could link to (↑ ↓ to choose, Enter or Tab to take one, Esc to close the list).
+- **Saving is automatic,** a moment after you stop typing, as everywhere in the app. **Done**, **Esc** or **Ctrl+Enter** closes the editor; Ctrl+Z inside it undoes typing.
+- **Add a block:** **＋ Add block** at the top adds an empty one at the end of the note; double-click it to write in it. In an empty note it fills the first block instead.
+- **Delete a block:** **✕** on its card. The `<!-- block N -->` lines that are left are numbered 2, 3, 4… again. Version history keeps the old note, if you change your mind.
+- **Split or join blocks:** type a `<!-- block N -->` line (on its own, with a blank line before and after) in a block, or in Source mode, to split it; delete one in Source mode to join two blocks. The number in the line doesn't matter: blocks go in the order of the file, and the app numbers them again the next time it adds or removes one. Such a line inside a fenced code block is just code.
+- **Click** a task's box to tick it, a link to follow it, a code block's **Copy** to copy it, and **📎 Attach** (or drop files on a card) to add pictures or files to the end of that block.
+
+Properties are not part of any block: the properties panel above the cards shows them, as in the other views.
+
+![A note in Blocks view: one card per block](images/blocks.png)
+
+![Editing one block, with its formatting buttons](images/blocks-edit.png)
 
 ### Changes from other programs
 
@@ -347,6 +372,33 @@ Point at **◈** in the sidebar's tab row to see how it is going: *synced*, *syn
 ![The Google Drive panel: connected, the last sync, and a note that changed on both sides](images/drive-panel.png)
 
 The panel shows only the account's address and the state of the sync. The sign-in itself (a refresh token) stays in the app's own state folder, outside the notes folder, readable only by you; it is never shown in the app or written to the log.
+
+### Notebooks
+
+A *notebook* is one folder of notes. The one in `config.json` (`notesRoot`) is your first; you can add more, say one for a **Garden Journal** and one for work at **Acme Co**, and switch between them. Each keeps its own folders, search, daily notes, attachments and version history, and nothing in one can reach the files of another.
+
+- **Switch:** click the notebook's name at the top left and choose another. The page loads again with that notebook, after saving what you were writing. The address says which notebook is open (`?notebook=acme-co`), so a bookmark or a second tab can keep one open; opening the app without one brings back the notebook you used last.
+- **Add one:** **New notebook…** in the same menu. Give it a name. Leave the folder empty and the app makes a new, empty folder for it, in its own folder (`%LOCALAPPDATA%\Markdown Notebook\notebooks` on Windows, `~/.local/state/markdown-notebook/notebooks` elsewhere). Or type the full path of a folder of notes you already have, on the computer that runs Markdown Notebook. Before anything is added, the app shows the folder's full path and asks you to confirm: the notebook can read and change every file in it.
+- **Rename:** **Rename…** changes only the name the app shows; the folder keeps its name.
+- **Remove from the list:** **Remove … from the list…** forgets the notebook. Its folder, every note in it and its version history stay where they are, and you can add the folder again later. The notebook in `config.json` can't be removed; change `notesRoot` instead.
+
+![Switching notebooks](images/notebooks.png)
+
+![Adding a notebook from a folder you already have](images/notebook-new.png)
+
+![The full path is shown before it is added](images/notebook-confirm.png)
+
+**Which folders can be added.** Adding a folder gives anyone who can open the app that folder, so the app is careful about which ones:
+
+- It must be inside your home folder (`C:\Users\you`, `/home/you`), or inside a folder listed in `notebookRoots` in `config.json`, for example `"notebookRoots": ["C:\\Users\\you", "D:\\Notes"]`.
+- **When the app can be reached from other computers** (`bind` has an address other than `127.0.0.1`, such as a Tailscale address), it adds an existing folder only if `notebookRoots` is set in `config.json` itself: the home-folder default doesn't count, as everyone who can reach the app would get the folder. New, empty notebooks can always be made.
+- It must already exist, and be a real folder: not a shortcut, link or junction, and not reached through one.
+- Not the whole home folder, a whole Documents, Downloads, Desktop or OneDrive folder (a folder inside one is fine), a system folder, the top of a drive, or a folder whose name starts with a dot.
+- Not inside another notebook or holding one, and not inside or holding the app's own files (its program, settings or state).
+
+The app keeps checking: if a notebook's folder is later replaced by a link, or moved, the notebook shows as missing and nothing in it is read or changed until the folder is back. The list shows where each notebook is as `~/…` (or just the folder's name); the full path is shown only while adding one.
+
+**Where the list is kept.** In `notebooks.json` in the app's own folder (beside `history.git`), never in `config.json` or a notes folder. Each notebook's version history is in `notebook-state/<id>/history.git` there. Up to 20 notebooks; each one starts watching its folder only when it is first opened. [Google Drive sync](#google-drive-sync) syncs the notebook in `config.json`; the others are not synced with Drive yet. On a Linux server, see [More than one notebook](server-setup.md#more-than-one-notebook).
 
 ### Windows installer
 

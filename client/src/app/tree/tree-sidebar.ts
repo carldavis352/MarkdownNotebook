@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { TreeFolder, TreeNode } from '../api/notebook-api';
+import { perNotebook } from '../api/notebooks';
 import { NotebookService } from '../notebook.service';
 import { noteHref } from '../note-link';
 import { wantsNewTab } from '../workspace/new-tab';
@@ -10,17 +11,20 @@ import {
   findNode,
   folderContents,
   folderPaths,
+  isPrivate,
   isTreeSort,
   join,
   nameProblem,
   parentOf,
+  PRIVATE_DIR,
   sortTree,
   TREE_SORTS,
   type TreeSort,
 } from './tree-model';
 
 const SORT_KEY = 'markdown-notebook.tree-sort';
-const OPEN_KEY = 'markdown-notebook.open-folders';
+/** Which folders are open, per notebook. */
+const OPEN_KEY = perNotebook('markdown-notebook.open-folders');
 
 /**
  * The folder tree: open a note by clicking it; make, rename, move and delete notes and folders
@@ -184,6 +188,22 @@ export class TreeSidebarComponent {
     if (folder) this.reveal(`${folder}/x`);
     if (node.type === 'note') await this.notebook.moveNote(node.path, to);
     else await this.notebook.moveFolder(node.path, to);
+  }
+
+  readonly isPrivate = isPrivate;
+
+  /** Move a note or folder into `private/`, where AI tools don't read it. It stays in the app. */
+  async makePrivate(node: TreeNode): Promise<void> {
+    this.menu.set(null);
+    const what = node.type === 'note' ? 'note' : 'folder and everything in it';
+    const sure = await this.dialogs.confirm({
+      title: `Make “${node.name}” private?`,
+      message: `This ${what} will be hidden from AI assistants. It moves to ${PRIVATE_DIR}/${node.path}: still here, still yours to read and edit, and still synced. Tools that read your notes for an AI (the export for AI tools, and the MCP server) skip that folder. Move it back out to undo.`,
+      confirm: 'Hide from AI',
+    });
+    if (!sure) return;
+    this.reveal(`${PRIVATE_DIR}/${node.path}`);
+    await this.notebook.makePrivate(node.path, node.type);
   }
 
   async remove(node: TreeNode): Promise<void> {

@@ -106,13 +106,54 @@ journalctl -u markdown-notebook -f     # its log
 
 The service starts after Tailscale and restarts if it stops. It is locked down: it may write only to your notes folder and the app's state folder (`~/.local/state/markdown-notebook`: version history and the Google Drive token); its settings and the rest of your home folder are read-only to it; it has no privileges, devices or other users' processes, and only the system calls and network families a web server needs. `systemd-analyze security markdown-notebook` shows the details.
 
-Now open `http://100.64.0.10:8870`, or `http://notes-server.example.ts.net:8870`, from any of your devices that is on Tailscale. On a phone, the browser's *Add to Home screen* makes it feel like an app.
+Now open `http://100.64.0.10:8870`, or `http://notes-server.example.ts.net:8870`, from any of your devices that is on Tailscale. To install it as an app on a phone or another computer, give it an HTTPS address on your tailnet: see [HTTPS on your tailnet](#https-on-your-tailnet-to-install-the-app).
+
+## HTTPS on your tailnet, to install the app
+
+Browsers let a page be [installed as an app](user-guide.md#install-as-an-app) only from a *secure context*: an `https://` address, or `http://` on the same computer (`127.0.0.1`, `localhost`). `http://100.64.0.10:8870` is neither, so over plain http the app works fully but the browser offers no **Install** (at most a plain shortcut to the page). Tailscale can give the server an HTTPS address on your tailnet, with a real certificate, without opening anything to the internet:
+
+1. In the Tailscale admin console, under **DNS**, turn on **MagicDNS** and **HTTPS Certificates**. Your server's name is then something like `notes-server.example.ts.net`.
+2. On the server, let Tailscale serve the app over HTTPS to your tailnet, passing requests to it on the server itself:
+
+   ```sh
+   sudo tailscale serve --bg http://127.0.0.1:8870
+   tailscale serve status        # shows https://notes-server.example.ts.net
+   ```
+
+   It stays on across restarts. To stop it: `sudo tailscale serve reset`.
+3. Add that name to `allowedHosts` in `config.json`, so the app accepts it, and restart:
+
+   ```json
+   "allowedHosts": ["notes-server.example.ts.net"]
+   ```
+
+4. On the phone (on Tailscale), open `https://notes-server.example.ts.net`, then **Install app** (Chrome on Android) or **Share → Add to Home Screen** (Safari on iPhone).
+
+Use `tailscale serve`, never `tailscale funnel`: Funnel puts the address on the public internet, and the app has no sign-in. With HTTPS in front you can also remove the Tailscale address from `bind`, so the app listens only on `127.0.0.1` and every other device reaches it through `tailscale serve`.
+
+### More than one notebook
+
+`notesRoot` is your first notebook. More can be added from the app (the notebook menu at the top left, then **New notebook…**); the list is kept in `~/.local/state/markdown-notebook/notebooks.json`, never in `config.json`, which the service may not change.
+
+- **A new, empty notebook** gets a folder in `~/.local/state/markdown-notebook/notebooks/`, which the service may already write to: nothing else to do.
+- **An existing folder** takes three steps, because on a server the app is reached from your other devices and adding a folder hands it to all of them:
+  1. List the folder, or a folder it is in, in `notebookRoots` in `config.json`, for example `"notebookRoots": ["/home/ubuntu/Work-notes"]`. While the app listens on anything but `127.0.0.1` (as it does here, on the Tailscale address too), it adds no existing folder at all until `notebookRoots` is set in `config.json` itself: the home-folder default doesn't count.
+  2. Let the service write there: it may only write to the folders in its `ReadWritePaths`. For example with `sudo systemctl edit markdown-notebook`:
+
+     ```ini
+     [Service]
+     ReadWritePaths=/home/ubuntu/Work-notes
+     ```
+
+  3. `sudo systemctl restart markdown-notebook`, and add it in the app as `/home/ubuntu/Work-notes`.
+
+  The folder must not be a link, a dot-folder, a system folder, or inside or holding another notebook or the app's own folders.
+
+Each notebook's version history is in `~/.local/state/markdown-notebook/notebook-state/<id>/history.git`. Removing a notebook from the list never deletes its folder or its history. Back up `~/.local/state/markdown-notebook/notebooks` too if you keep notebooks there.
 
 ## 6. Copy your notes to Google Drive (Drive API)
 
 Google Drive for desktop doesn't exist for Linux, so on a server the app syncs with Google Drive itself.
-
-> Built-in Google Drive sync arrives with piece 14 of the [roadmap](roadmap.md). Until then, notes live only on the server, so back them up (below).
 
 1. Make your own OAuth client: [Setting up Google Drive sync](google-drive-setup.md), steps 1 to 4.
 2. Copy the downloaded JSON to the server as `~/.config/markdown-notebook/secrets.json`, and protect it:
@@ -122,13 +163,13 @@ Google Drive for desktop doesn't exist for Linux, so on a server the app syncs w
    ssh ubuntu@100.64.0.10 chmod 600 .config/markdown-notebook/secrets.json
    ```
 
-3. Turn it on in `config.json` (`"drive": { "enabled": true, "secretsPath": "/home/ubuntu/.config/markdown-notebook/secrets.json", "tokenPath": "/home/ubuntu/.local/state/markdown-notebook/drive-token.json" }`), then `sudo systemctl restart markdown-notebook`. The token goes in the state folder because the service may not write to its settings folder.
-4. Connect from a browser on one of your devices: **Google Drive → Connect**. On a server there's one extra step, because Google sends your browser back to `http://127.0.0.1:…`, which is *your* device, not the server:
+3. Turn it on in `config.json` with `"drive": { "enabled": true }`, then `sudo systemctl restart markdown-notebook`. The app reads `secrets.json` beside `config.json`, and keeps its token and sync state in `~/.local/state/markdown-notebook`, because the service may write there and not to its settings folder.
+4. Connect from a browser on one of your devices: **Google Drive** at the foot of the sidebar, then **Connect…**. On a server there's one extra step, because Google sends your browser back to `http://127.0.0.1:…`, which is *your* device, not the server:
    1. Sign in to Google and allow access.
    2. Your browser then shows *"This site can't be reached"*. That's expected.
    3. Copy the whole address from the address bar (it contains `?code=…`), paste it into the box the app shows, and choose **Finish connecting**.
 
-The app keeps the token in `drive-token.json`, in its state folder and outside the notes folder, and syncs from then on, also while no browser is open.
+The app keeps the token in `drive-token.json`, in its state folder and outside the notes folder, readable only by you, and syncs from then on, every minute and soon after each save, also while no browser is open. The first sync makes a `Markdown Notebook` folder in your Drive and uploads the notebook. `journalctl -u markdown-notebook` shows what each sync did.
 
 ## Updating
 
@@ -143,7 +184,7 @@ Your settings and notes are outside the app's folders, so they're untouched. To 
 
 ## Backups
 
-Google Drive sync gives you a second copy. For a third, Oracle's block-volume backups, or a nightly copy of `~/Notes` to another machine, are cheap insurance:
+Google Drive sync gives you a second copy. For a third, Oracle's block-volume backups, or a nightly copy of `~/Notes` (and `~/.local/state/markdown-notebook/notebooks`, if you added notebooks there) to another machine, are cheap insurance:
 
 ```sh
 # on another machine on your tailnet, nightly
@@ -156,6 +197,7 @@ rsync -a ubuntu@100.64.0.10:Notes/ ~/notes-backup/
 | --- | --- |
 | The page doesn't load from another device | Is that device connected to Tailscale? Is the server's Tailscale address in `bind`? `systemctl status markdown-notebook`. |
 | *Unknown host name* | Add the name you used to `allowedHosts`, then restart. |
+| No **Install** option for the app | The address must be `https://` (see [HTTPS on your tailnet](#https-on-your-tailnet-to-install-the-app)) or `127.0.0.1`. |
 | The service fails at boot, then works on restart | It started before Tailscale had its address. The unit waits for `tailscaled`; check that it is enabled. |
 | `update.sh` stops: *no valid build provenance* | Is `gh` signed in (`gh auth status`)? If it is, don't install that file: it wasn't built by this repository's release workflow. |
 | `update.sh` says the new version did not start, and went back | `journalctl -u markdown-notebook -n 50` shows why. The version before keeps running; its folder and the new one are both still there. |

@@ -3,11 +3,11 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appVersion, createApp } from './app.js';
 import { DriveConnection } from './drive/connection.js';
-import { configPath, ConfigError, historyGitDir, loadConfig, notesState, portFromEnv, type Config } from './config.js';
+import { DriveSync } from './drive/runner.js';
+import { configPath, ConfigError, historyGitDir, loadConfig, notesState, portFromEnv, stateDir, type Config } from './config.js';
 import { History } from './history/history.js';
-import { ChangeHub } from './live/events.js';
 import { watchFolder } from './live/watcher.js';
-import { notesChanged } from './notes/search.js';
+import { Notebooks, type Notebook } from './notebooks/runtime.js';
 
 /** Markdown Notebook's entry point. Where its settings come from: see `config.ts`. */
 
@@ -41,26 +41,42 @@ function main(): void {
     else log('the web app is not built (npm run build); only the API is served');
   }
 
-  const history = startHistory(config);
-  const hub = new ChangeHub();
   const drive = new DriveConnection(config.drive);
   if (config.drive.enabled) {
     const status = drive.status();
     log(`Google Drive sync: ${status.state}${status.detail ? ` (${status.detail})` : ''}`);
   }
-  const app = createApp(config, appVersion(), { history, hub, drive });
-  // Changes made outside the app (another editor, a sync program) reach the open pages too, and
-  // are saved as a version once they have settled (30 s without another change).
-  if (config.notesRoot) {
-    watchFolder(config.notesRoot, {
-      onChange: (paths) => {
-        log(`${paths.length} change${paths.length === 1 ? '' : 's'} from outside the app`);
-        notesChanged();
-        hub.publish({ paths, origin: null });
-        history?.record();
+  // Google Drive sync is for config.json's notebook. Files it changed here are in search, in
+  // history, and on the open pages. (The folder watcher doesn't report them: the sync registers
+  // its writes as the app's own.)
+  const sync = new DriveSync(config, drive, { onLocalChange: (paths) => notebooks.default.changedOutside(paths) });
+  const notebooks: Notebooks = new Notebooks(config, {
+    stateDir: stateDir(),
+    // A notebook must not hold the settings or the app itself.
+    protectedDirs: [dirname(settings), appDir],
+    services: {
+      history: (nb) => startHistory(nb),
+      // Changes made outside the app (another editor, a sync program) reach the open pages too, are
+      // saved as a version once they have settled (see Notebook.changedOutside), and tell Google
+      // Drive sync which files to look at.
+      watch: (nb, changed) => {
+        if (!nb.config.notesRoot) return null;
+        const watcher = watchFolder(nb.config.notesRoot, {
+          onChange: (paths) => {
+            log(`${paths.length} change${paths.length === 1 ? '' : 's'} from outside the app${nb.isDefault ? '' : ` in notebook "${nb.id}"`}`);
+            changed(paths);
+            if (nb.isDefault) sync.hint(paths);
+          },
+        });
+        if (nb.isDefault) sync.watching(() => watcher.mode !== 'waiting');
+        return watcher;
       },
-    });
-  }
+    },
+  });
+  const others = notebooks.all().length - 1;
+  if (others > 0) log(`${others} other notebook${others === 1 ? '' : 's'} (started when first opened)`);
+  const app = createApp(config, appVersion(), { notebooks, drive, sync });
+  sync.start();
   for (const bind of config.bind) {
     const server = app.listen(config.port, bind, () => log(`open http://${bind.includes(':') ? `[${bind}]` : bind}:${config.port}`));
     server.on('error', (err: NodeJS.ErrnoException) => {
@@ -80,7 +96,8 @@ function main(): void {
     stopping = true;
     const done = () => process.exit(0);
     setTimeout(done, 5000).unref();
-    void (history?.close() ?? Promise.resolve()).finally(done);
+    sync.stop();
+    void notebooks.closeAll().finally(done);
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
@@ -88,8 +105,9 @@ function main(): void {
   if (process.env.MARKDOWN_NOTEBOOK_PARENT === 'stdin') process.stdin.on('end', shutdown).on('error', shutdown).resume();
 }
 
-/** Version history, if it is on and there is a notebook. Git's absence is reported by the history itself. */
-function startHistory(config: Config): History | null {
+/** A notebook's version history, if it is on and it has a folder. Git's absence is reported by the history itself. */
+function startHistory(nb: Notebook): History | null {
+  const config = nb.config;
   if (!config.history || !config.notesRoot) return null;
   const gitDir = historyGitDir(config);
   const rel = relative(config.notesRoot, gitDir);
@@ -97,7 +115,7 @@ function startHistory(config: Config): History | null {
     log('version history is off: its folder would be inside the notes folder. Set "historyGitDir" to a folder outside it.');
     return null;
   }
-  log(`version history in ${gitDir}`);
+  log(`version history${nb.isDefault ? '' : ` of notebook "${nb.id}"`} in ${gitDir}`);
   return new History({ gitDir, workTree: config.notesRoot, stateDir: dirname(gitDir), backupPath: config.historyBackupPath,
     maxFileBytes: config.historyMaxFileMB * 1024 * 1024,
   });

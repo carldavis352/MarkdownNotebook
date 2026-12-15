@@ -2,6 +2,7 @@ import { Component, effect, inject, input, signal, untracked } from '@angular/co
 import type { Backlink } from '../api/notebook-api';
 import { NotebookService } from '../notebook.service';
 import { noteHref } from '../note-link';
+import { wantsNewTab } from '../workspace/new-tab';
 import { noteTitle, parentOf } from '../tree/tree-model';
 
 const OPEN_KEY = 'markdown-notebook.backlinks-open';
@@ -26,7 +27,7 @@ const OPEN_KEY = 'markdown-notebook.backlinks-open';
           <ul>
             @for (b of list; track b.path) {
               <li>
-                <a [href]="href(b.path)" (click)="$event.preventDefault(); go(b.path)">
+                <a [href]="href(b.path)" (click)="go(b.path, $event)" (auxclick)="go(b.path, $event)">
                   <span class="title">{{ title(b.path) }}</span>
                   @if (folder(b.path); as f) {
                     <span class="folder">{{ f }}</span>
@@ -41,7 +42,7 @@ const OPEN_KEY = 'markdown-notebook.backlinks-open';
     </section>
   `,
   styles: `
-    .backlinks { max-width: 46rem; margin: 0 auto; padding: 0.5rem 2rem 3rem; border-top: 1px solid var(--border); }
+    .backlinks { max-width: var(--note-width, 46rem); margin: 0 auto; padding: 0.5rem 2rem 3rem; border-top: 1px solid var(--border); }
     .head { border: 0; background: none; padding: 0.4rem 0; font-size: 0.9rem; font-weight: 600; color: var(--text-secondary); display: flex; align-items: center; gap: 0.4rem; }
     .chevron { display: inline-block; transition: transform 0.1s; }
     .chevron.down { transform: rotate(90deg); }
@@ -89,7 +90,10 @@ export class BacklinksComponent {
     localStorage.setItem(OPEN_KEY, String(this.open()));
   }
 
-  go(path: string): void {
-    this.notebook.open(path);
+  /** Open a linking note; with Ctrl or the middle button, in a new tab. */
+  go(path: string, ev: MouseEvent): void {
+    if (ev.type === 'auxclick' && ev.button !== 1) return;
+    ev.preventDefault();
+    this.notebook.open(path, { newTab: wantsNewTab(ev) });
   }
 }

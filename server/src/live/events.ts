@@ -43,8 +43,12 @@ export function clientId(req: Request): string | null {
   return id && /^[A-Za-z0-9-]{8,64}$/.test(id) ? id : null;
 }
 
-/** More pages than one person opens; a limit so a runaway script can't hold every socket. */
-const MAX_LISTENERS = 64;
+/**
+ * More pages than one person opens; a limit so a runaway script can't hold every socket. It counts
+ * the streams of every notebook together: each notebook has its own hub.
+ */
+export const MAX_LISTENERS = 64;
+let openStreams = 0;
 /** A `tick` this often: keeps proxies from dropping a quiet stream, and paces the browser's leading tab. */
 const HEARTBEAT_MS = 2_000;
 
@@ -80,10 +84,10 @@ export class ChangeHub {
       if (older) {
         // The tab that held it steps down when it next runs (see live-changes.ts in the client).
         older.end();
-        this.listeners.delete(older);
+        if (this.listeners.delete(older)) openStreams--;
         this.browsers.delete(browser!);
       }
-      if (this.listeners.size >= MAX_LISTENERS) {
+      if (openStreams >= MAX_LISTENERS) {
         res.status(503).json({ error: 'Too many pages are open.', code: 'BUSY' });
         return;
       }
@@ -96,11 +100,12 @@ export class ChangeHub {
       // Reconnect quickly after the server restarts.
       res.write('retry: 2000\n\n');
       this.listeners.add(res);
+      openStreams++;
       if (browser) this.browsers.set(browser, res);
       this.beat();
       req.on('close', () => {
         if (browser && this.browsers.get(browser) === res) this.browsers.delete(browser);
-        this.listeners.delete(res);
+        if (this.listeners.delete(res)) openStreams--;
         if (this.listeners.size === 0 && this.heartbeat) {
           clearInterval(this.heartbeat);
           this.heartbeat = null;
@@ -122,6 +127,7 @@ export class ChangeHub {
   /** End every stream (shutting down, tests). */
   close(): void {
     for (const res of this.listeners) res.end();
+    openStreams -= this.listeners.size;
     this.listeners.clear();
     this.browsers.clear();
     if (this.heartbeat) clearInterval(this.heartbeat);

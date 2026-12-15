@@ -1,12 +1,15 @@
 import { Component, DestroyRef, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import type { DriveStatus } from '../api/notebook-api';
 import { NotebookService } from '../notebook.service';
+import { noteHref } from '../note-link';
 import { DialogService } from '../shared/dialog';
+import { ago, driveLabel, lastSyncSummary, skippedLines } from './drive-text';
 
 /**
- * Google Drive: connect, see the state of it, disconnect. Shown only when Drive sync is turned on
- * in the settings. The server keeps the token; this page only ever sees whether it is connected,
- * and the account's address.
+ * Google Drive: connect, see how the sync is going (when it last ran, what it did, notes that
+ * changed on both sides, files it left out), sync now, disconnect. Shown only when Drive sync is
+ * turned on in the settings. The server keeps the token; this page only ever sees whether it is
+ * connected, and the account's address.
  *
  * Connecting opens Google's consent page in a new tab. When the browser is on the same computer
  * as the app, Google sends it back to the app and the panel sees it connect. When the app is on a
@@ -18,16 +21,81 @@ import { DialogService } from '../shared/dialog';
     @if (status(); as s) {
       @if (s.state !== 'off') {
         <button type="button" class="open" (click)="show()" title="Sync this notebook with your Google Drive">
-          Google Drive <span class="state" [class.ok]="s.state === 'connected'" [class.warn]="s.state === 'error' || s.state === 'no-client'">{{ label(s) }}</span>
+          Google Drive <span class="state" [class.ok]="label(s) === 'synced'" [class.warn]="attention(s)">{{ label(s) }}</span>
         </button>
       }
     }
-    <dialog #box (close)="open.set(false)" aria-labelledby="drive-title" data-testid="drive-panel">
+    <dialog #box (close)="closed()" aria-labelledby="drive-title" data-testid="drive-panel">
       @if (open() && status(); as s) {
         <h2 id="drive-title">Google Drive</h2>
         @switch (s.state) {
           @case ('connected') {
             <p>Connected{{ s.account ? ' as ' : '' }}<strong>{{ s.account }}</strong>. This notebook syncs with the folder <strong>{{ s.folderName }}</strong> in your Drive.</p>
+            @for (w of s.sync?.waiting ?? []; track w.direction) {
+              <div class="waiting" role="alert" data-testid="drive-waiting">
+                @if (w.direction === 'local') {
+                  <p><strong>Google Drive wants to remove {{ w.count }} files here</strong>, because they were deleted or trashed in Drive. Nothing has been removed yet.</p>
+                } @else {
+                  <p><strong>{{ w.count }} files were deleted here</strong>, and would be moved to the Google Drive trash too. Nothing has been trashed yet.</p>
+                }
+                <details><summary>Which files</summary><ul>@for (p of w.paths; track p) {<li>{{ p }}</li>}</ul></details>
+                <div class="choice">
+                  <button type="button" [disabled]="busy()" (click)="decide(w.direction, false)">{{ w.direction === 'local' ? 'Keep them (upload again)' : 'Keep them (bring them back here)' }}</button>
+                  <button type="button" class="primary danger" [disabled]="busy()" (click)="decide(w.direction, true)">{{ w.direction === 'local' ? 'Allow: remove them here' : 'Allow: trash them in Drive' }}</button>
+                </div>
+              </div>
+            }
+            @if (s.sync?.removed?.length) {
+              <details class="removed" data-testid="drive-removed">
+                <summary>Recently removed by Drive sync ({{ s.sync!.removed.length }})</summary>
+                <p class="small">Kept for 30 days outside the notebook, in the app's state folder.</p>
+                <ul>
+                  @for (r of s.sync!.removed; track r.id) {
+                    <li><span>{{ r.path }}</span><button type="button" [disabled]="busy()" (click)="restore(r.id)">Restore</button></li>
+                  }
+                </ul>
+              </details>
+            }
+            @if (s.sync; as sync) {
+              <p class="last" data-testid="drive-last-sync">
+                @if (sync.state === 'syncing') {
+                  Syncing now…
+                } @else if (sync.lastSync) {
+                  Last synced {{ ago(sync.lastSync) }}@if (sync.last) {: {{ summary(sync) }}}.
+                } @else {
+                  Not synced yet. The first sync starts in a moment.
+                }
+              </p>
+              @if (sync.lastError) {
+                <p class="problem" role="alert">The last sync failed: {{ sync.lastError }} It tries again by itself.</p>
+              }
+              @if (sync.conflicts.length) {
+                <h3>Changed on both sides</h3>
+                <p class="small">Your version kept the name; Google Drive's was saved beside it. Compare the two, keep what you want, then delete the copy.</p>
+                <ul class="conflicts" data-testid="drive-conflicts">
+                  @for (c of sync.conflicts; track c.copy) {
+                    <li>
+                      <a [href]="href(c.path)" (click)="openNote($event, c.path)">{{ title(c.path) }}</a>
+                      <span class="arrow" aria-hidden="true">·</span>
+                      <a [href]="href(c.copy)" (click)="openNote($event, c.copy)">Drive's version</a>
+                      <span class="when">{{ ago(c.at) }}</span>
+                    </li>
+                  }
+                </ul>
+              }
+              @for (line of skipped(sync); track line.text) {
+                <details class="skipped">
+                  <summary>Not synced: {{ line.text }}</summary>
+                  @if (line.paths.length) {
+                    <ul>
+                      @for (p of line.paths; track p) {
+                        <li>{{ p }}</li>
+                      }
+                    </ul>
+                  }
+                </details>
+              }
+            }
           }
           @case ('connecting') {
             <p>Google's sign-in page is open in another tab. Choose your account there, and allow access.</p>
@@ -58,6 +126,9 @@ import { DialogService } from '../shared/dialog';
             <button type="button" [disabled]="busy()" (click)="disconnect()">Disconnect…</button>
           }
           <button type="button" (click)="box.close()">Close</button>
+          @if (s.state === 'connected') {
+            <button type="button" class="primary" [disabled]="busy() || s.sync?.state === 'syncing'" (click)="syncNow()">Sync now</button>
+          }
           @if (s.state === 'not-connected') {
             <button type="button" class="primary" [disabled]="busy()" (click)="connect()">Connect…</button>
           }
@@ -81,6 +152,22 @@ import { DialogService } from '../shared/dialog';
     .small { font-size: 0.9rem; color: var(--text-secondary); }
     a { color: var(--accent); }
     .problem { color: var(--danger); }
+    .waiting { border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 6px; padding: 0.6rem 0.75rem; margin: 0 0 0.75rem; }
+    .waiting p { margin-bottom: 0.4rem; }
+    .waiting ul, .removed ul { margin: 0.25rem 0; padding-left: 1.25rem; max-height: 20vh; overflow: auto; font-size: 0.9rem; }
+    .choice { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.5rem; }
+    .removed { margin: 0 0 0.75rem; }
+    .removed ul { list-style: none; padding: 0; }
+    .removed li { display: flex; justify-content: space-between; gap: 0.5rem; align-items: center; padding: 0.15rem 0; }
+    .removed li button { font-size: 0.85rem; padding: 0.1rem 0.5rem; }
+    .last { color: var(--text-secondary); }
+    h3 { font-size: 0.95rem; margin: 1rem 0 0.25rem; }
+    .conflicts { list-style: none; margin: 0 0 0.75rem; padding: 0; max-height: 30vh; overflow: auto; border-top: 1px solid var(--border); }
+    .conflicts li { display: flex; gap: 0.5rem; align-items: baseline; padding: 0.35rem 0.25rem; border-bottom: 1px solid var(--border); }
+    .conflicts .arrow { color: var(--text-secondary); }
+    .conflicts .when { margin-left: auto; color: var(--text-secondary); font-size: 0.85rem; white-space: nowrap; }
+    .skipped { color: var(--text-secondary); font-size: 0.9rem; margin: 0.25rem 0; }
+    .skipped ul { margin: 0.25rem 0 0.5rem; padding-left: 1.25rem; max-height: 20vh; overflow: auto; }
     .paste { display: grid; gap: 0.5rem; margin-top: 0.5rem; }
     .paste label { color: var(--text-secondary); font-size: 0.9rem; line-height: 1.4; }
     .paste input { font: inherit; font-family: ui-monospace, Consolas, monospace; font-size: 0.85rem; padding: 0.35rem 0.5rem; color: var(--text); background: var(--bg); border: 1px solid var(--border-control); border-radius: 5px; }
@@ -99,28 +186,51 @@ export class DrivePanelComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly authUrl = signal<string | null>(null);
   readonly pasted = signal('');
+  readonly label = driveLabel;
+  readonly ago = (iso: string) => ago(iso);
+  readonly summary = lastSyncSummary;
+  readonly skipped = skippedLines;
   private poll: ReturnType<typeof setInterval> | null = null;
+  /** The state at the foot of the sidebar is looked at again now and then. */
+  private readonly refresh = setInterval(() => void this.load(), 60_000);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.stopPolling());
+    inject(DestroyRef).onDestroy(() => {
+      this.stopPolling();
+      clearInterval(this.refresh);
+    });
+  }
+
+  attention(s: DriveStatus): boolean {
+    return s.state === 'error' || s.state === 'no-client' || s.sync?.state === 'error' || (s.sync?.conflicts.length ?? 0) > 0 || (s.sync?.waiting?.length ?? 0) > 0;
+  }
+
+  href(path: string): string {
+    return noteHref(path);
+  }
+
+  title(path: string): string {
+    return path.replace(/\.md$/i, '');
+  }
+
+  openNote(ev: MouseEvent, path: string): void {
+    if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button !== 0) return;
+    ev.preventDefault();
+    this.box().nativeElement.close();
+    this.notebook.open(path);
+  }
+
+  async syncNow(): Promise<void> {
+    await this.run(async () => {
+      const s = this.status();
+      if (s?.sync) this.status.set({ ...s, sync: { ...s.sync, state: 'syncing' } });
+      this.status.set(await this.notebook.api.driveSync());
+      await this.notebook.refresh();
+    });
   }
 
   async ngOnInit(): Promise<void> {
     await this.load();
-  }
-
-  label(s: DriveStatus): string {
-    switch (s.state) {
-      case 'connected':
-        return 'connected';
-      case 'connecting':
-        return 'connecting…';
-      case 'error':
-      case 'no-client':
-        return 'needs attention';
-      default:
-        return 'not connected';
-    }
   }
 
   value(ev: Event): string {
@@ -132,6 +242,14 @@ export class DrivePanelComponent implements OnInit {
     this.open.set(true);
     this.box().nativeElement.showModal();
     await this.load();
+    // While the panel is open, it follows the sync as it runs.
+    this.stopPolling();
+    this.poll = setInterval(() => void this.load(), 3000);
+  }
+
+  closed(): void {
+    this.open.set(false);
+    this.stopPolling();
   }
 
   async connect(): Promise<void> {
@@ -157,6 +275,31 @@ export class DrivePanelComponent implements OnInit {
 
   async cancel(): Promise<void> {
     await this.run(async () => this.status.set(await this.notebook.api.driveCancel()));
+  }
+
+  async decide(direction: 'local' | 'remote', allow: boolean): Promise<void> {
+    if (allow) {
+      const ok = await this.dialogs.confirm({
+        title: direction === 'local' ? 'Remove these files here?' : 'Trash these files in Google Drive?',
+        message:
+          direction === 'local'
+            ? 'They go to the app’s own trash outside the notebook, where you can restore them for 30 days.'
+            : 'They go to the Google Drive trash, where Drive keeps them for 30 days.',
+        confirm: 'Allow',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    await this.run(async () => this.status.set(await this.notebook.api.driveDeletes(direction, allow)));
+  }
+
+  async restore(id: string): Promise<void> {
+    await this.run(async () => {
+      const s = await this.notebook.api.driveRestore(id);
+      this.status.set(s);
+      this.notebook.notice.set({ text: `Restored ${s.restored}.`, tone: 'info' });
+      await this.notebook.refresh();
+    });
   }
 
   async disconnect(): Promise<void> {
@@ -185,10 +328,16 @@ export class DrivePanelComponent implements OnInit {
   private async load(): Promise<void> {
     try {
       const s = await this.notebook.api.driveStatus();
+      const before = this.status()?.sync?.lastSync;
       this.status.set(s);
       if (s.state !== 'connecting') {
-        this.stopPolling();
         this.authUrl.set(null);
+        if (!this.open()) this.stopPolling();
+      }
+      // A sync that changed files here: the tree shows them.
+      const last = s.sync?.last;
+      if (before !== undefined && s.sync?.lastSync && s.sync.lastSync !== before && last && last.downloaded + last.deletedLocal + last.moved > 0) {
+        await this.notebook.refresh();
       }
     } catch {
       // An older server, or none: the panel stays hidden.

@@ -31,7 +31,7 @@ export interface EditorOptions {
   /** Ctrl+S (Cmd+S on a Mac). */
   onSave(): void;
   /** A link to another note was clicked: its target, as written. */
-  onOpenLink(href: string): void;
+  onOpenLink(href: string, newTab: boolean): void;
   /** Markdown as the preview draws it (sanitized HTML). */
   render(markdown: string): string;
   /** Rich clipboard contents as Markdown, or null to paste the plain text. */
@@ -43,7 +43,7 @@ export interface EditorOptions {
   /** The note being edited. */
   notePath(): string;
   /** A `[[wikilink]]` was clicked: what was written between the brackets. */
-  onOpenWikilink(target: string): void;
+  onOpenWikilink(target: string, newTab: boolean): void;
 }
 
 export interface NoteEditor {
@@ -334,7 +334,7 @@ function events(o: EditorOptions): Extension {
       const link = target.closest<HTMLElement>('.lp-link');
       if (ev.button !== 0 || !link || !view.contentDOM.contains(link)) return false;
       ev.preventDefault();
-      o.onOpenLink(link.dataset['href'] ?? '');
+      o.onOpenLink(link.dataset['href'] ?? '', ev.ctrlKey || ev.metaKey);
       return true;
     },
     paste(ev, view) {

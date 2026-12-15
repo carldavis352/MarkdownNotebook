@@ -11,6 +11,9 @@
   "historyGitDir": "C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\history.git",
   "historyBackupPath": "C:\\Users\\you\\OneDrive\\Notes-history.bundle",
   "historyMaxFileMB": 50,
+  "//notebookRoots": "Folders existing notebooks may be added from. Default: your home folder; but when bind has any address other than 127.0.0.1, existing folders are added only if this is set here.",
+  "notebookRoots": ["C:\\Users\\you"],
+  "notebooksDir": "C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\notebooks",
   "drive": {
     "enabled": false,
     "secretsPath": "C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\secrets.json",
@@ -18,6 +21,7 @@
     "folderName": "Markdown Notebook",
     "intervalSeconds": 60,
     "exclude": [],
-    "maxFileMB": 100
+    "maxFileMB": 100,
+    "maxDeletesPerPass": 20
   }
 }

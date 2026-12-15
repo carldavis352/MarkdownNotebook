@@ -33,7 +33,7 @@ With the notes folder ready, the app opens straight to your notes. When no folde
 A note is a Markdown file (`.md`) in the notebook. The folder tree on the left lists them; click one to open it. The note's place in the notebook is shown above it, and the address in the browser names it, so a bookmark or a reload opens the same note, and Back returns to the one before.
 
 - **Three views.** The buttons at the top right switch between **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). The app remembers your choice. See [Editing](#editing).
-- **Properties** (YAML frontmatter, between `---` lines at the top) are shown above the note as they are written. They are kept exactly as they are when you save.
+- **Properties** (YAML frontmatter, between `---` lines at the top) are shown in a panel above the note, where you can change them. See [Properties and tags](#properties-and-tags).
 - **Links** to web pages open in a new tab. A link to another note, such as `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here.
 - **New note:** click **+ Note**, type a name and press Enter. It is made in the folder of the note you have open (or at the top of the notebook). To make one in a particular folder, use **New note here** in that folder's **⋯** menu.
 - **Rename, move or delete** a note from its **⋯** menu in the tree (the menu appears when you point at the row). Renaming or moving a note keeps it open, with anything you were typing. Deleting asks first, and can't be undone.
@@ -78,6 +78,32 @@ Folders starting with a dot (such as `.git` or `.obsidian`) belong to other prog
 #### If a note changes somewhere else
 
 Every save says which version of the note it replaces. If the file changed in the meantime (in another editor, another browser tab, or by a sync program), the save is refused and the app says so. Choose **Show the file and drop my edits** to see the note as it is now, or **Keep my version** to save yours over it.
+
+### Properties and tags
+
+Properties are facts about a note, kept at the top of its file as YAML frontmatter, the way Obsidian and many other Markdown tools keep them:
+
+```yaml
+---
+title: Spring planting
+tags: [garden, plans]
+date: 2026-03-02
+---
+```
+
+The panel above each note shows them, one row each, in every view:
+
+- **Text** (`title`, `status`, anything else): click the value, type, and press **Enter** or click away.
+- **Dates** (a property called `date`, `day` or `due`, holding a date such as `2026-03-02`) get a date picker.
+- **Lists** (`tags`, `aliases`, or any `[a, b]` list) are shown as chips. Type in the last box and press **Enter** to add one (several at once with commas); **×** removes one. A tag is written without `#`.
+- **+ Add property** adds one by name; the **×** at the end of a row removes it.
+- Anything more complicated (a nested list of settings, several lines of text) is shown as written; change it in **Source** view.
+
+A change rewrites only that property's own lines and saves at once, like typing does, including the check that the note hasn't changed somewhere else meanwhile. Everything else in the file stays exactly as it was: other properties and their order, comments, quoting, Windows line endings, and the note below. In **Live** view the frontmatter itself is hidden, since the panel shows it; **Source** view shows the file as it is.
+
+Tags can be searched: `tag:garden` in the search box finds every note tagged `garden` (see [Search](#search)).
+
+![The properties panel above a note](images/properties.png)
 
 ### Search
 

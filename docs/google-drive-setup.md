@@ -1,6 +1,6 @@
 # Setting up Google Drive sync
 
-Markdown Notebook can keep a copy of your notebook in Google Drive and sync changes both ways. This is optional: the app works fully without it, and [a synced cloud folder](cloud-folder-sync.md) is often simpler.
+Markdown Notebook can keep a copy of your notebook in Google Drive and sync changes both ways. On a Windows PC or Mac it's optional: [a synced cloud folder](cloud-folder-sync.md) is often simpler. On a [Linux server](server-setup.md) it's the way to get your notes into Google Drive, because Google Drive for desktop doesn't exist for Linux. [Choosing a setup](choosing-a-setup.md) compares the two.
 
 The app ships with **no Google credentials**. You make your own OAuth client in your own Google Cloud project, once, in about ten minutes. It's free. Your notes then go straight from your computer to your Drive and pass through nobody else's servers.
 
@@ -53,6 +53,8 @@ Because `drive.file` is a non-sensitive scope, your OAuth app needs no review by
 2. Your browser opens Google's sign-in. Choose your account and allow access.
 3. Google shows **"Google hasn't verified this app"**. That's expected: the app is your own, and you made it in step 4. Choose **Advanced → Go to Markdown Notebook (unsafe)**. This screen only appears because your personal app hasn't been through Google's review, which it doesn't need.
 4. Google sends you back to `http://127.0.0.1:…` on your own computer, and the app finishes connecting.
+
+   **If the app runs on a server**, that address is your own device, not the server, so the browser shows *"This site can't be reached"*. Copy the whole address from the address bar (it contains `?code=…`), paste it into the box the app shows, and choose **Finish connecting**.
 
 The app saves a refresh token in `drive-token.json`, beside `secrets.json`. The first sync creates a folder named `Markdown Notebook` in your Drive and uploads your notes.
 

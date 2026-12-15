@@ -11,6 +11,7 @@ import { MAX_LINE, readProperties } from '../src/notes/frontmatter.js';
 import { dailyPath, fillTemplate, isDay, localDateTime } from '../src/notes/templates.js';
 import { journalRouter } from '../src/routes/journal.js';
 import { notebookRouter } from '../src/routes/notebook.js';
+import { bestTime, timeLimit } from './timing.js';
 
 const DAILY = '---\ndate: {{date}}\ntags: [daily]\n---\n\n# {{ title }}\n\nWritten at {{time}}. {{unknown}} stays.\n';
 const MEETING = '---\ntitle: {{title}}\ndate: {{date}}\n---\n\n# {{title}}\n';
@@ -147,7 +148,6 @@ describe('placeholders and dates', () => {
   });
 
   it('fills long, many-placeholder frontmatter lines in linear time', () => {
-    const SLOW = 1500;
     const values = { title: `a'b, {c}`, date: '2026-03-14', time: '09:05' };
     const lines = [
       `single: '${'{{title}} '.repeat(20_000)}'`,
@@ -162,9 +162,11 @@ describe('placeholders and dates', () => {
     ];
     for (const line of lines) {
       expect(line.length).toBeGreaterThan(100_000);
-      const started = performance.now();
-      fillTemplate(`---\n${line}\n---\n`, values);
-      expect(performance.now() - started).toBeLessThan(SLOW);
+      expect(
+        bestTime(() => {
+          fillTemplate(`---\n${line}\n---\n`, values);
+        }),
+      ).toBeLessThan(timeLimit());
     }
   });
 

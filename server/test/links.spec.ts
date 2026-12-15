@@ -8,6 +8,7 @@ import { normalizeConfig } from '../src/config.js';
 import { moveNoteKeepingLinks } from '../src/notes/link-updates.js';
 import { codeMask, indexNotes, markdownLinks, resolveWikilink, wikilinks } from '../src/notes/links.js';
 import { NotebookError } from '../src/notes/paths.js';
+import { bestTime, timeLimit } from './timing.js';
 
 describe('reading links', () => {
   it('finds wikilinks with their parts, and not in code', () => {
@@ -79,7 +80,6 @@ describe('reading links', () => {
   });
 
   it('reads long, hostile notes in linear time', () => {
-    const SLOW = 1500;
     const texts = [
       '[['.repeat(60_000),
       '[[a'.repeat(40_000),
@@ -103,11 +103,13 @@ describe('reading links', () => {
     ];
     for (const text of texts) {
       expect(text.length).toBeGreaterThan(100_000);
-      const started = performance.now();
-      const mask = codeMask(text);
-      wikilinks(text, mask);
-      markdownLinks(text, mask);
-      expect(performance.now() - started).toBeLessThan(SLOW);
+      expect(
+        bestTime(() => {
+          const mask = codeMask(text);
+          wikilinks(text, mask);
+          markdownLinks(text, mask);
+        }),
+      ).toBeLessThan(timeLimit());
     }
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findWikilinks, markdownLinkTo, newNotePath, NOT_IN_WIKILINK, NoteIndex, splitLink, typedLink } from './wikilinks';
+import { bestTime, timeLimit } from '../../testing/timing';
 
 const index = new NoteIndex(['Soup.md', 'Recipes/Soup.md', 'Old/Recipes/Soup.md', 'Recipes/Basil pesto.md', 'Garden Journal/Seed swap.md']);
 
@@ -49,9 +50,11 @@ describe('wikilinks', () => {
 
   it('reads long, broken links in linear time', () => {
     for (const text of ['[['.repeat(60_000), '[[a'.repeat(40_000), `[[${'a'.repeat(120_000)}`, `[[${'|#'.repeat(60_000)}]]`]) {
-      const started = performance.now();
-      findWikilinks(text);
-      expect(performance.now() - started).toBeLessThan(1500);
+      expect(
+        bestTime(() => {
+          findWikilinks(text);
+        }),
+      ).toBeLessThan(timeLimit());
     }
   });
 });

@@ -151,6 +151,35 @@ export class HistoryPanelComponent {
     }
   }
 
+  /** Turn version history on or off on this computer. Off keeps the history saved so far. */
+  async toggle(event: Event): Promise<void> {
+    const box = event.target as HTMLInputElement;
+    const enabled = box.checked;
+    if (!enabled) {
+      const ok = await this.dialog.confirm({
+        title: 'Turn off version history here?',
+        message:
+          'This computer stops saving versions of this notebook. The history saved so far is kept, not deleted: turn it on again any time to carry on from it.',
+        confirm: 'Turn off',
+      });
+      if (!ok) {
+        box.checked = true;
+        return;
+      }
+    }
+    this.busy.set(true);
+    try {
+      if (enabled) await this.notebook.flushOpen();
+      this.status.set(await this.notebook.api.setHistoryEnabled(enabled));
+      await this.load();
+    } catch (err) {
+      box.checked = !enabled;
+      this.notebook.fail(err);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   async undelete(note: DeletedNote): Promise<void> {
     this.busy.set(true);
     try {

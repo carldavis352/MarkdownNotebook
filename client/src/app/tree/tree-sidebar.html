@@ -36,7 +36,7 @@
         class="row"
         [class.current]="node.path === openPath()"
         [class.drop]="dropTarget() === node.path"
-        [style.padding-left.rem]="0.4 + depth * 0.9"
+        [style.padding-left.px]="10 + depth * 10"
         draggable="true"
         (dragstart)="dragStart($event, node)"
         (dragend)="dragEnd()"
@@ -45,7 +45,7 @@
       >
         @if (node.type === 'folder') {
           <button type="button" class="name folder" [attr.aria-expanded]="isOpen(node)" (click)="toggle(node)">
-            <span class="chevron" [class.down]="isOpen(node)" aria-hidden="true">›</span>{{ node.name }}
+            <span class="chevron" aria-hidden="true">{{ isOpen(node) ? '▾' : '▸' }}</span>{{ node.name }}
           </button>
         } @else {
           <a class="name note" [href]="href(node.path)" [attr.aria-current]="node.path === openPath() ? 'page' : null" (click)="$event.preventDefault(); openNote(node.path, $event)" (auxclick)="openNote(node.path, $event)">{{ node.name }}</a>

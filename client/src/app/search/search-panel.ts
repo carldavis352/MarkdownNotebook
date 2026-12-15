@@ -111,7 +111,8 @@ export class SearchPanelComponent {
     return markTerms(text, this.terms());
   }
 
+  /** Where a result is, as the original shows it: its path without `.md`. */
   folder(path: string): string {
-    return parentOf(path);
+    return path.replace(/\.md$/i, '');
   }
 }

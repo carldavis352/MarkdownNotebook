@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { normalizeConfig } from '../src/config.js';
 import { LM_STUDIO, parseArgs, sendToModel, UsageError } from '../src/export-cli.js';
-import { writeExport } from '../src/notes/export.js';
+import { selectNotes, writeExport } from '../src/notes/export.js';
 
 let base: string;
 let root: string;
@@ -81,6 +81,20 @@ describe('writing an export', () => {
     expect(summary.truncated).toBe(true);
     expect(summary.notes).toBeLessThan(5);
     expect(text).toContain('The export stopped here');
+  });
+
+  it('stops reading at the note limit and says so', async () => {
+    let text = '';
+    const summary = await writeExport(root, ['attachments'], {}, 'md', { write: (t) => void (text += t) }, { maxNotes: 2 });
+    expect(summary).toMatchObject({ truncated: true, notes: 2 });
+    expect(text).toContain('stopped here, at 2 notes');
+  });
+
+  it('reads only the start of each note to choose it, also past 8 KB of frontmatter', async () => {
+    note('Long.md', `---\nnotes: ${'x'.repeat(20_000)}\ntags: [longread]\n---\nbody\n`);
+    note('Huge.md', `---\nnotes: ${'x'.repeat(100_000)}\ntags: [longread]\n---\nbody\n`);
+    const picked = (await selectNotes(root, ['attachments'], { tag: 'longread' })).notes.map((n) => n.path);
+    expect(picked).toEqual(['Long.md']);
   });
 
   it('writes valid JSON with any text in the notes', async () => {

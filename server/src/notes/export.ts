@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { open, readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { readTree } from './folders.js';
 import { bodyOf, propertyText, readProperties, tagsOf } from './frontmatter.js';
@@ -88,21 +88,60 @@ interface Found extends ExportNote {
   full: string;
 }
 
-/** The notes an export takes, in its order: dated ones oldest first, then the others by path. */
-export function selectNotes(root: string, hidden: string[], filter: ExportFilter): Found[] {
+/** How much of a note is read to choose it: enough for its frontmatter (title, date, tags). */
+export const HEAD_BYTES = 8 * 1024;
+export const MAX_HEAD_BYTES = 64 * 1024;
+
+/**
+ * The start of a note: its first 8 KB, or up to 64 KB while its frontmatter has not ended. The
+ * rest is read only if the note is written out, and only until the export's limit.
+ */
+async function readHead(full: string): Promise<string> {
+  const handle = await open(full, 'r');
+  try {
+    const buf = Buffer.alloc(MAX_HEAD_BYTES);
+    let got = (await handle.read(buf, 0, HEAD_BYTES, 0)).bytesRead;
+    const head = () => buf.subarray(0, got).toString('utf8');
+    const unfinished = (t: string) => /^---[ \t]*\r?\n/.test(t) && !/\n---[ \t]*(?:\r?\n|$)/.test(t.slice(3));
+    if (got === HEAD_BYTES && unfinished(head())) got += (await handle.read(buf, got, MAX_HEAD_BYTES - got, got)).bytesRead;
+    return head();
+  } finally {
+    await handle.close();
+  }
+}
+
+export interface Selection {
+  notes: Found[];
+  /** There were more notes than an export reads (MAX_EXPORT_NOTES); the rest were left out. */
+  capped: boolean;
+}
+
+/**
+ * The notes an export takes, in its order: dated ones oldest first, then the others by path. Only
+ * the start of each note is read (its frontmatter), asynchronously, at most MAX_EXPORT_NOTES of
+ * them, so choosing never holds the app up or reads whole notebooks into memory.
+ */
+export async function selectNotes(root: string, hidden: string[], filter: ExportFilter, maxNotes = MAX_EXPORT_NOTES): Promise<Selection> {
   const files: { path: string; full: string; size: number }[] = [];
   readTree(root, basename(root), hidden, (note, size, full) => files.push({ path: note.path, full, size }));
   const prefix = filter.folder ? `${filter.folder.toLowerCase()}/` : '';
   const tag = filter.tag?.toLowerCase();
   const found: Found[] = [];
+  let read = 0;
+  let capped = false;
   for (const file of files) {
     // The one rule every AI-facing reader keeps: the private folder is never read.
     if (isPrivate(file.path)) continue;
     if (prefix && !file.path.toLowerCase().startsWith(prefix)) continue;
     if (file.size > MAX_EXPORT_NOTE_BYTES) continue;
+    if (read >= maxNotes) {
+      capped = true;
+      break;
+    }
+    read++;
     let text: string;
     try {
-      text = readFileSync(file.full, 'utf8');
+      text = await readHead(file.full);
     } catch {
       continue; // gone since the folder was read
     }
@@ -122,7 +161,7 @@ export function selectNotes(root: string, hidden: string[], filter: ExportFilter
     if (!a.date !== !b.date) return a.date ? -1 : 1;
     return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
   });
-  return found.slice(0, MAX_EXPORT_NOTES);
+  return { notes: found, capped };
 }
 
 /** One note's part of the document: its title, date, tags and path, then its text without frontmatter. */
@@ -143,7 +182,7 @@ export interface ExportSink {
 export interface ExportSummary {
   notes: number;
   bytes: number;
-  /** It stopped at MAX_EXPORT_BYTES. */
+  /** It stopped at MAX_EXPORT_BYTES, or at MAX_EXPORT_NOTES notes. */
   truncated: boolean;
 }
 
@@ -161,9 +200,9 @@ export async function writeExport(
   filter: ExportFilter,
   format: ExportFormat,
   sink: ExportSink,
-  { maxBytes = MAX_EXPORT_BYTES } = {},
+  { maxBytes = MAX_EXPORT_BYTES, maxNotes = MAX_EXPORT_NOTES } = {},
 ): Promise<ExportSummary> {
-  const notes = selectNotes(root, hidden, filter);
+  const { notes, capped } = await selectNotes(root, hidden, filter, maxNotes);
   const out = (text: string) => sink.write(format === 'json' ? JSON.stringify(text).slice(1, -1) : text);
   if (format === 'json') await sink.write('{"markdown":"');
   let count = 0;
@@ -172,7 +211,7 @@ export async function writeExport(
   for (const note of notes) {
     let text: string;
     try {
-      text = readFileSync(note.full, 'utf8');
+      text = await readFile(note.full, 'utf8');
     } catch {
       continue;
     }
@@ -185,10 +224,12 @@ export async function writeExport(
     await out(part);
     bytes += size;
     count++;
-    // Let the app answer other requests while a big export is written.
-    if (count % 50 === 0) await new Promise((resolve) => setImmediate(resolve));
   }
-  if (truncated) await out(`${count ? SEPARATOR : ''}*The export stopped here, at ${Math.round(maxBytes / 1024 / 1024)} MB. Narrow it by date, tag or folder.*`);
+  truncated ||= capped;
+  if (truncated) {
+    const why = capped ? `${maxNotes} notes` : `${Math.round(maxBytes / 1024 / 1024)} MB`;
+    await out(`${count ? SEPARATOR : ''}*The export stopped here, at ${why}. Narrow it by date, tag or folder.*`);
+  }
   else if (count) await out('\n');
   if (format === 'json') await sink.write(`","noteCount":${count},"truncated":${truncated}}`);
   return { notes: count, bytes, truncated };

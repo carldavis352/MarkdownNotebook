@@ -3,7 +3,9 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { notesState, type Config } from './config.js';
+import { NotebookError } from './notes/paths.js';
 import { guard } from './platform/guard.js';
+import { notebookRouter } from './routes/notebook.js';
 
 /** The release's version (its tag), or the development placeholder. */
 export function appVersion(): string {
@@ -35,7 +37,8 @@ export function createApp(config: Config, version = appVersion()): Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(guard(config.allowedHosts));
-  app.use(express.json({ limit: '1mb' }));
+  // Notes can be long; 10 MB of text is far more than any note should need.
+  app.use(express.json({ limit: '10mb' }));
 
   app.get('/api/health', (_req, res) => {
     const notes = notesState(config);
@@ -49,6 +52,8 @@ export function createApp(config: Config, version = appVersion()): Express {
     };
     res.json(health);
   });
+
+  app.use('/api', notebookRouter(config));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });
@@ -67,6 +72,10 @@ export function createApp(config: Config, version = appVersion()): Express {
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (res.headersSent) {
       res.end();
+      return;
+    }
+    if (err instanceof NotebookError) {
+      res.status(err.status).json({ error: err.message, code: err.code, ...err.details });
       return;
     }
     // express.json's parse and size errors carry their own status.

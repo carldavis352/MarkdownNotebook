@@ -1,0 +1,145 @@
+import { Component, effect, ElementRef, Injectable, inject, signal, viewChild } from '@angular/core';
+
+/**
+ * The app's own dialogs: ask for a name, confirm a delete, pick a folder. Browser `prompt()` and
+ * `confirm()` can't be styled, block the page, and some browsers let a page switch them off.
+ */
+
+export interface DialogRequest {
+  kind: 'prompt' | 'confirm' | 'choose';
+  title: string;
+  message?: string;
+  label?: string;
+  value?: string;
+  options?: { value: string; label: string }[];
+  confirm: string;
+  danger?: boolean;
+  /** For `prompt`: why the typed text can't be used, or null. */
+  validate?: (value: string) => string | null;
+  done(result: string | null): void;
+}
+
+@Injectable({ providedIn: 'root' })
+export class DialogService {
+  readonly current = signal<DialogRequest | null>(null);
+
+  private open(request: Omit<DialogRequest, 'done'>): Promise<string | null> {
+    this.current()?.done(null);
+    return new Promise((resolve) =>
+      this.current.set({
+        ...request,
+        done: (result) => {
+          this.current.set(null);
+          resolve(result);
+        },
+      }),
+    );
+  }
+
+  /** Ask for a name. Resolves to the trimmed text, or null when cancelled. */
+  prompt(o: { title: string; label: string; value?: string; confirm: string; message?: string; validate?: (v: string) => string | null }): Promise<string | null> {
+    return this.open({ kind: 'prompt', ...o }).then((v) => (v === null ? null : v.trim()));
+  }
+
+  async confirm(o: { title: string; message: string; confirm: string; danger?: boolean }): Promise<boolean> {
+    return (await this.open({ kind: 'confirm', ...o })) !== null;
+  }
+
+  choose(o: { title: string; label: string; options: { value: string; label: string }[]; value?: string; confirm: string }): Promise<string | null> {
+    return this.open({ kind: 'choose', ...o });
+  }
+}
+
+@Component({
+  selector: 'app-dialog',
+  template: `
+    <dialog #box (cancel)="cancel($event)" (close)="closed()" aria-labelledby="dialog-title">
+      @if (request(); as r) {
+        <form method="dialog" (submit)="submit($event)">
+          <h2 id="dialog-title">{{ r.title }}</h2>
+          @if (r.message) {
+            <p class="message">{{ r.message }}</p>
+          }
+          @if (r.kind === 'prompt') {
+            <label>
+              {{ r.label }}
+              <input #field name="value" [value]="value()" (input)="value.set(field.value)" autocomplete="off" spellcheck="false" />
+            </label>
+            @if (problem()) {
+              <p class="problem" role="alert">{{ problem() }}</p>
+            }
+          }
+          @if (r.kind === 'choose') {
+            <label>
+              {{ r.label }}
+              <select #pick name="value" (change)="value.set(pick.value)">
+                @for (o of r.options; track o.value) {
+                  <option [value]="o.value" [selected]="o.value === value()">{{ o.label }}</option>
+                }
+              </select>
+            </label>
+          }
+          <div class="buttons">
+            <button type="button" (click)="r.done(null)">Cancel</button>
+            <button type="submit" class="primary" [class.danger]="r.danger">{{ r.confirm }}</button>
+          </div>
+        </form>
+      }
+    </dialog>
+  `,
+  styles: `
+    dialog {
+      border: 1px solid var(--line); border-radius: 8px; padding: 1.25rem 1.5rem; min-width: 22rem; max-width: 32rem;
+      background: var(--panel); color: var(--text); box-shadow: 0 10px 30px rgb(0 0 0 / 0.2);
+    }
+    dialog::backdrop { background: rgb(0 0 0 / 0.3); }
+    h2 { margin: 0 0 0.75rem; font-size: 1.1rem; }
+    .message { margin: 0 0 0.75rem; color: var(--muted); }
+    label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.9rem; }
+    input, select { font: inherit; padding: 0.4rem 0.5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); }
+    .problem { color: var(--danger); margin: 0.5rem 0 0; font-size: 0.9rem; }
+    .buttons { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.25rem; }
+  `,
+})
+export class DialogComponent {
+  private readonly dialogs = inject(DialogService);
+  readonly request = this.dialogs.current;
+  readonly value = signal('');
+  readonly problem = signal<string | null>(null);
+  private readonly box = viewChild.required<ElementRef<HTMLDialogElement>>('box');
+  private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
+
+  constructor() {
+    effect(() => {
+      const r = this.request();
+      const box = this.box().nativeElement;
+      if (!r) {
+        if (box.open) box.close();
+        return;
+      }
+      this.value.set(r.value ?? r.options?.[0]?.value ?? '');
+      this.problem.set(null);
+      if (!box.open) box.showModal();
+      // Select the name without its extension, ready to type over.
+      queueMicrotask(() => this.field()?.nativeElement.select());
+    });
+  }
+
+  submit(ev: Event): void {
+    ev.preventDefault();
+    const r = this.request();
+    if (!r) return;
+    const problem = r.kind === 'prompt' ? (r.validate?.(this.value()) ?? null) : null;
+    this.problem.set(problem);
+    if (!problem) r.done(r.kind === 'confirm' ? 'yes' : this.value());
+  }
+
+  cancel(ev: Event): void {
+    ev.preventDefault();
+    this.request()?.done(null);
+  }
+
+  closed(): void {
+    this.request()?.done(null);
+  }
+}

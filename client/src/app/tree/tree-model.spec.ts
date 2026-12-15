@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import type { TreeFolder, TreeNode } from '../api/notebook-api';
+import { describeContents, findNode, folderContents, folderPaths, movedPath, nameProblem, noteTitle, sortTree } from './tree-model';
+
+const note = (path: string, modifiedMs = 0, createdMs = 0): TreeNode => ({ type: 'note', path, name: noteTitle(path), modifiedMs, createdMs });
+const folder = (path: string, children: TreeNode[], otherFiles = 0): TreeFolder => ({ type: 'folder', path, name: path.split('/').pop()!, children, otherFiles });
+
+const tree = folder('', [
+  folder('Recipes', [note('Recipes/Tomato soup.md', 30, 10), note('Recipes/Apple cake.md', 10, 30)], 2),
+  folder('Daily', [note('Daily/2026-03-02.md'), note('Daily/2026-03-14.md')]),
+  note('Welcome.md', 20, 20),
+]);
+const names = (nodes: TreeNode[]): string[] => nodes.map((n) => n.name);
+
+describe('sorting the tree', () => {
+  it('keeps folders first, by name, and puts dated notes newest first', () => {
+    const sorted = sortTree(tree.children, 'name-asc');
+    expect(names(sorted)).toEqual(['Daily', 'Recipes', 'Welcome']);
+    expect(names((sorted[0] as TreeFolder).children)).toEqual(['2026-03-14', '2026-03-02']);
+    expect(names((sorted[1] as TreeFolder).children)).toEqual(['Apple cake', 'Tomato soup']);
+  });
+
+  it('sorts by name backwards, and by modified or created time', () => {
+    expect(names(sortTree(tree.children, 'name-desc'))).toEqual(['Recipes', 'Daily', 'Welcome']);
+    expect(names((sortTree(tree.children, 'name-desc')[0] as TreeFolder).children)).toEqual(['Tomato soup', 'Apple cake']);
+    expect(names((sortTree(tree.children, 'modified-new')[1] as TreeFolder).children)).toEqual(['Tomato soup', 'Apple cake']);
+    expect(names((sortTree(tree.children, 'created-new')[1] as TreeFolder).children)).toEqual(['Apple cake', 'Tomato soup']);
+    expect(names(sortTree(tree.children, 'modified-old')).slice(0, 2)).toEqual(['Daily', 'Recipes']);
+  });
+});
+
+describe('tree helpers', () => {
+  it('finds nodes and lists folders', () => {
+    expect(findNode(tree, 'Recipes/Apple cake.md')?.name).toBe('Apple cake');
+    expect(findNode(tree, 'Recipes/Nothing.md')).toBeNull();
+    expect(folderPaths(tree)).toEqual(['', 'Recipes', 'Daily']);
+  });
+
+  it('says what a folder holds', () => {
+    expect(describeContents(folderContents(tree.children[0] as TreeFolder))).toBe('It holds 2 notes and 2 other files.');
+    expect(describeContents(folderContents(tree))).toBe('It holds 5 notes, 2 folders and 2 other files.');
+    expect(describeContents(folderContents(folder('Empty', [])))).toBe('It is empty.');
+  });
+
+  it('checks names before they are sent', () => {
+    expect(nameProblem('Spring planting')).toBeNull();
+    expect(nameProblem('  ')).toMatch(/Type a name/);
+    expect(nameProblem('a/b')).toMatch(/cannot contain/);
+    expect(nameProblem('.hidden')).toMatch(/dot/);
+    expect(nameProblem('Plans.')).toMatch(/end/);
+  });
+
+  it('follows a folder move', () => {
+    expect(movedPath('Recipes/Soup.md', 'Recipes', 'Kitchen/Recipes')).toBe('Kitchen/Recipes/Soup.md');
+    expect(movedPath('Recipes 2/Soup.md', 'Recipes', 'Kitchen')).toBe('Recipes 2/Soup.md');
+  });
+});

@@ -1,0 +1,127 @@
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { locate, nameProblem, NotebookError, parentOf } from './paths.js';
+
+/**
+ * Folders, and the tree of folders and notes the sidebar shows. The tree is read from the disk
+ * each time, so a folder made in Explorer or another editor simply appears.
+ */
+
+export interface TreeNote {
+  type: 'note';
+  /** Notebook-relative path, with `.md`. */
+  path: string;
+  /** The file name without `.md`. */
+  name: string;
+  modifiedMs: number;
+  createdMs: number;
+}
+
+export interface TreeFolder {
+  type: 'folder';
+  /** Notebook-relative path; `''` for the notebook itself. */
+  path: string;
+  name: string;
+  children: TreeNode[];
+  /** Files in this folder that are not notes (pictures, PDFs), which the tree does not list. */
+  otherFiles: number;
+}
+
+export type TreeNode = TreeFolder | TreeNote;
+
+const byName = (a: TreeNode, b: TreeNode): number =>
+  a.type !== b.type ? (a.type === 'folder' ? -1 : 1) : a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+
+function walk(dir: string, path: string, name: string, hidden: Set<string>): TreeFolder {
+  const folder: TreeFolder = { type: 'folder', path, name, children: [], otherFiles: 0 };
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    // Tool folders (.git, .obsidian), hidden files and half-written temporary files.
+    if (entry.name.startsWith('.')) continue;
+    const child = path ? `${path}/${entry.name}` : entry.name;
+    // Links are not followed: one could lead out of the notebook, or round in a circle.
+    if (entry.isDirectory()) {
+      if (nameProblem(entry.name) || hidden.has(child)) continue;
+      folder.children.push(walk(join(dir, entry.name), child, entry.name, hidden));
+    } else if (entry.isFile()) {
+      if (!/\.md$/i.test(entry.name) || nameProblem(entry.name)) {
+        folder.otherFiles++;
+        continue;
+      }
+      const stat = statSync(join(dir, entry.name), { throwIfNoEntry: false });
+      if (!stat) continue;
+      folder.children.push({
+        type: 'note',
+        path: child,
+        name: entry.name.slice(0, -3),
+        modifiedMs: Math.round(stat.mtimeMs),
+        // Some disks don't record when a file was made; then the older time is the honest one.
+        createdMs: Math.round(Math.min(stat.birthtimeMs || stat.mtimeMs, stat.mtimeMs)),
+      });
+    }
+  }
+  folder.children.sort(byName);
+  return folder;
+}
+
+/**
+ * The whole notebook as a tree, folders first and then notes, by name. `hidden` lists folders the
+ * app keeps for itself (attachments), which are not shown.
+ */
+export function readTree(root: string, name: string, hidden: string[] = []): TreeFolder {
+  return walk(root, '', name, new Set(hidden));
+}
+
+function existingFolder(root: string, path: string): string {
+  const full = locate(root, path, 'folder');
+  if (!statSync(full, { throwIfNoEntry: false })?.isDirectory()) throw new NotebookError('NOT_FOUND', `There is no folder "${path}".`);
+  return full;
+}
+
+export function createFolder(root: string, path: string): void {
+  const full = locate(root, path, 'folder');
+  existingParent(root, path);
+  if (existsSync(full)) throw new NotebookError('EXISTS', `"${path}" already exists.`);
+  mkdirSync(full);
+}
+
+function existingParent(root: string, path: string): void {
+  const parent = parentOf(path);
+  const full = locate(root, parent, 'folder', { allowRoot: true });
+  if (!statSync(full, { throwIfNoEntry: false })?.isDirectory()) throw new NotebookError('NOT_FOUND', `There is no folder "${parent}".`);
+}
+
+/** Rename a folder, or move it into another one, with everything in it. */
+export function moveFolder(root: string, from: string, to: string): void {
+  const source = existingFolder(root, from);
+  const target = locate(root, to, 'folder');
+  existingParent(root, to);
+  if (from === to) return;
+  if (to.toLowerCase().startsWith(`${from.toLowerCase()}/`)) {
+    throw new NotebookError('BAD_PATH', `Can't move "${from}" into itself.`);
+  }
+  if (existsSync(target) && from.toLowerCase() !== to.toLowerCase()) throw new NotebookError('EXISTS', `"${to}" already exists.`);
+  renameSync(source, target);
+}
+
+/** Count what is in a folder, as a delete would remove it. */
+function contents(dir: string): { notes: number; files: number } {
+  let notes = 0;
+  let files = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      const inner = contents(join(dir, entry.name));
+      notes += inner.notes;
+      files += inner.files;
+    } else if (/\.md$/i.test(entry.name)) notes++;
+    else files++;
+  }
+  return { notes, files };
+}
+
+/** Delete a folder and everything in it. Says how many notes and other files went with it. */
+export function deleteFolder(root: string, path: string): { notes: number; files: number } {
+  const full = existingFolder(root, path);
+  const removed = contents(full);
+  rmSync(full, { recursive: true });
+  return removed;
+}

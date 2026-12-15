@@ -1,0 +1,73 @@
+<div class="actions">
+  <button type="button" (click)="newNote()">+ Note</button>
+  <button type="button" (click)="newFolder()">+ Folder</button>
+  <label class="sort">
+    <span class="visually-hidden">Sort by</span>
+    <select #sortBox (change)="setSort(sortBox.value)" title="Sort the notes">
+      @for (s of sorts; track s.id) {
+        <option [value]="s.id" [selected]="s.id === sort()">{{ s.label }}</option>
+      }
+    </select>
+  </label>
+</div>
+
+<nav
+  class="tree"
+  aria-label="Notes"
+  [class.drop]="dropTarget() === ''"
+  (dragover)="dragOver($event, '')"
+  (dragleave)="dropTarget.set(null)"
+  (drop)="drop($event, '')"
+>
+  @if (root(); as r) {
+    @if (r.children.length === 0) {
+      <p class="empty">No notes yet. Make one with + Note.</p>
+    }
+    <ul>
+      <ng-container *ngTemplateOutlet="list; context: { $implicit: r.children, depth: 0 }" />
+    </ul>
+  }
+</nav>
+
+<ng-template #list let-nodes let-depth="depth">
+  @for (node of nodes; track node.path) {
+    <li>
+      <div
+        class="row"
+        [class.current]="node.path === openPath()"
+        [class.drop]="dropTarget() === node.path"
+        [style.padding-left.rem]="0.4 + depth * 0.9"
+        draggable="true"
+        (dragstart)="dragStart($event, node)"
+        (dragend)="dragEnd()"
+        (dragover)="node.type === 'folder' && dragOver($event, node.path)"
+        (drop)="node.type === 'folder' && drop($event, node.path)"
+      >
+        @if (node.type === 'folder') {
+          <button type="button" class="name folder" [attr.aria-expanded]="isOpen(node)" (click)="toggle(node)">
+            <span class="chevron" [class.down]="isOpen(node)" aria-hidden="true">›</span>{{ node.name }}
+          </button>
+        } @else {
+          <a class="name note" [href]="'?note=' + node.path" [attr.aria-current]="node.path === openPath() ? 'page' : null" (click)="$event.preventDefault(); openNote(node.path)">{{ node.name }}</a>
+        }
+        <button type="button" class="more" [attr.aria-label]="'Actions for ' + node.name" aria-haspopup="menu" [attr.aria-expanded]="menu() === node.path" (click)="toggleMenu($event, node.path)">⋯</button>
+        @if (menu() === node.path) {
+          <div class="menu" role="menu" (click)="$event.stopPropagation()">
+            @if (node.type === 'folder') {
+              <button type="button" role="menuitem" (click)="newNote(node.path)">New note here</button>
+              <button type="button" role="menuitem" (click)="newFolder(node.path)">New folder here</button>
+            }
+            <button type="button" role="menuitem" (click)="rename(node)">Rename…</button>
+            <button type="button" role="menuitem" (click)="move(node)">Move to…</button>
+            <button type="button" role="menuitem" class="danger" (click)="remove(node)">Delete…</button>
+          </div>
+        }
+      </div>
+      @if (node.type === 'folder' && isOpen(node)) {
+        <ul>
+          <ng-container *ngTemplateOutlet="list; context: { $implicit: node.children, depth: depth + 1 }" />
+        </ul>
+      }
+    </li>
+  }
+</ng-template>

@@ -1,0 +1,107 @@
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { writeFileAtomic } from './atomicWrite.js';
+import { locate, NotebookError, parentOf } from './paths.js';
+
+/**
+ * Notes: `.md` files in the notebook, read and written as they are. The server never parses or
+ * rewrites a note's text, so frontmatter, line endings and anything else in the file survive
+ * every save byte for byte.
+ *
+ * Saving is conditional. A note is read with a `hash` of its text, and a save must send that hash
+ * back: if the file changed in the meantime (another editor, another browser tab, a sync client),
+ * the save is refused with CONFLICT instead of overwriting the newer text.
+ */
+
+export interface Note {
+  /** Notebook-relative, with forward slashes and the `.md` extension. */
+  path: string;
+  content: string;
+  /** Fingerprint of `content`; a save sends it back as `baseHash`. */
+  hash: string;
+  modifiedMs: number;
+}
+
+export const hashOf = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 20);
+
+function isFile(path: string): boolean {
+  return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+}
+
+function noteAt(path: string, full: string): Note {
+  const content = readFileSync(full, 'utf8');
+  return { path, content, hash: hashOf(content), modifiedMs: statSync(full).mtimeMs };
+}
+
+function existingNote(root: string, path: string): string {
+  const full = locate(root, path, 'note');
+  if (!isFile(full)) throw new NotebookError('NOT_FOUND', `There is no note "${path}".`);
+  return full;
+}
+
+/** A folder that must already be there, for a note to go in. */
+function existingFolder(root: string, folder: string): string {
+  const full = locate(root, folder, 'folder', { allowRoot: true });
+  if (!statSync(full, { throwIfNoEntry: false })?.isDirectory()) throw new NotebookError('NOT_FOUND', `There is no folder "${folder}".`);
+  return full;
+}
+
+export function readNote(root: string, path: string): Note {
+  return noteAt(path, existingNote(root, path));
+}
+
+/** Make a new note. Its folder must exist; an existing note is never replaced. */
+export function createNote(root: string, path: string, content = ''): Note {
+  const full = locate(root, path, 'note');
+  existingFolder(root, parentOf(path));
+  if (existsSync(full)) throw new NotebookError('EXISTS', `"${path}" already exists.`);
+  writeFileAtomic(full, content);
+  return noteAt(path, full);
+}
+
+/**
+ * Replace a note's text, if it is still the text the caller read (`baseHash`). A save that changes
+ * nothing succeeds whatever its hash: it cannot lose anyone's work.
+ */
+export function saveNote(root: string, path: string, content: string, baseHash: string): Note {
+  const full = existingNote(root, path);
+  const current = readFileSync(full, 'utf8');
+  if (current === content) return noteAt(path, full);
+  if (hashOf(current) !== baseHash) {
+    throw new NotebookError('CONFLICT', `"${path}" changed since it was opened.`, { hash: hashOf(current) });
+  }
+  writeFileAtomic(full, content);
+  return noteAt(path, full);
+}
+
+export function deleteNote(root: string, path: string): void {
+  rmSync(existingNote(root, path));
+}
+
+/** Two paths name the same file on a disk that ignores case (Windows, macOS). */
+const sameIgnoringCase = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+/**
+ * Rename a note, move it to another folder, or both. The text is not touched. The destination
+ * folder must exist, and nothing may be there already; changing only the case of a name is fine.
+ */
+export function moveNote(root: string, from: string, to: string): Note {
+  const source = existingNote(root, from);
+  const target = locate(root, to, 'note');
+  existingFolder(root, parentOf(to));
+  if (from === to) return noteAt(to, source);
+  if (existsSync(target) && !sameIgnoringCase(from, to)) throw new NotebookError('EXISTS', `"${to}" already exists.`);
+  mkdirSync(dirname(target), { recursive: true });
+  renameSync(source, target);
+  return noteAt(to, target);
+}
+
+/** A note name that is free in `folder`: `Untitled.md`, `Untitled 2.md`, … */
+export function freeNoteName(root: string, folder: string, base = 'Untitled'): string {
+  const dir = existingFolder(root, folder);
+  for (let i = 1; ; i++) {
+    const name = i === 1 ? `${base}.md` : `${base} ${i}.md`;
+    if (!existsSync(`${dir}/${name}`)) return folder ? `${folder}/${name}` : name;
+  }
+}

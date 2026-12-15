@@ -18,6 +18,7 @@
     "@angular/compiler-cli": "^21.2.27",
     "@angular/core": "^21.2.27",
     "@angular/platform-browser": "^21.2.27",
+    "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/language": "^6.13.1",

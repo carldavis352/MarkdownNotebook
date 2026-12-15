@@ -2,6 +2,7 @@ import { basename } from 'node:path';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { notesState, type Config } from '../config.js';
 import { createFolder, deleteFolder, moveFolder, readTree } from '../notes/folders.js';
+import { moveFolderKeepingLinks, moveNoteKeepingLinks } from '../notes/link-updates.js';
 import { createNote, deleteNote, freeNoteName, moveNote, readNote, saveNote } from '../notes/notes.js';
 import { NotebookError } from '../notes/paths.js';
 import { fromTemplate } from '../notes/templates.js';
@@ -16,9 +17,11 @@ import { fromTemplate } from '../notes/templates.js';
  *                                         template (a template's name), makeFolders (true)
  *   PUT    /api/notes/<path>              { content, baseHash }: save, refused if it changed
  *   DELETE /api/notes/<path>
- *   POST   /api/notes/move                { from, to }: rename or move a note
+ *   POST   /api/notes/move                { from, to, updateLinks? }: rename or move a note; with
+ *                                         updateLinks, links to it are changed to match
+ *                                         (see notes/link-updates.ts), listed in updatedLinks
  *   POST   /api/folders                   { path }
- *   POST   /api/folders/move              { from, to }: rename or move a folder
+ *   POST   /api/folders/move              { from, to, updateLinks? }: rename or move a folder
  *   DELETE /api/folders/<path>            the folder and everything in it
  */
 
@@ -66,7 +69,13 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
   router.post(
     '/notes/move',
     withRoot((req, res, root) => {
-      res.json(moveNote(root, text(req.body, 'from'), text(req.body, 'to')));
+      const [from, to] = [text(req.body, 'from'), text(req.body, 'to')];
+      if ((req.body as Record<string, unknown>)['updateLinks'] !== true) {
+        res.json(moveNote(root, from, to));
+        return;
+      }
+      const { updated } = moveNoteKeepingLinks(root, [config.attachmentsDir], from, to);
+      res.json({ ...readNote(root, to), updatedLinks: updated });
     }),
   );
 
@@ -106,9 +115,13 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
   router.post(
     '/folders/move',
     withRoot((req, res, root) => {
-      const to = text(req.body, 'to');
-      moveFolder(root, text(req.body, 'from'), to);
-      res.json({ path: to });
+      const [from, to] = [text(req.body, 'from'), text(req.body, 'to')];
+      if ((req.body as Record<string, unknown>)['updateLinks'] !== true) {
+        moveFolder(root, from, to);
+        res.json({ path: to });
+        return;
+      }
+      res.json({ path: to, updatedLinks: moveFolderKeepingLinks(root, [config.attachmentsDir], from, to).updated });
     }),
   );
 

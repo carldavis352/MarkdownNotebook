@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -123,11 +123,21 @@ function makeLogger(file: string): (line: string) => void {
   return (line) => {
     const stamped = `${new Date().toISOString()} ${line.replace(/[\r\n]+/g, ' ')}`;
     console.log(stamped);
+    let fd = -1;
     try {
-      if (existsSync(file) && statSync(file).size > LOG_MAX_BYTES) renameSync(file, `${file}.1`);
-      appendFileSync(file, `${stamped}\n`);
+      fd = openSync(file, 'a');
+      if (fstatSync(fd).size > LOG_MAX_BYTES) {
+        closeSync(fd);
+        fd = -1;
+        rmSync(`${file}.1`, { force: true });
+        renameSync(file, `${file}.1`);
+        fd = openSync(file, 'a');
+      }
+      writeSync(fd, `${stamped}\n`);
     } catch {
       // Logging must never be what stops sync.
+    } finally {
+      if (fd >= 0) closeSync(fd);
     }
   };
 }

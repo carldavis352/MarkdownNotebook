@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { TEMP_MARK } from '../notes/atomicWrite.js';
 import { git, GitError, gitVersion, type GitPlace } from './git.js';
@@ -134,8 +134,8 @@ export class History {
     const info = join(gitDir, 'info');
     mkdirSync(info, { recursive: true });
     const text = `# Written by Markdown Notebook: never part of the history.\n${excludes.join('\n')}\n`;
-    const file = join(info, 'exclude');
-    if (!existsSync(file) || readFileSync(file, 'utf8') !== text) writeFileSync(file, text);
+    // Written each start (it is a few bytes), so it always matches the settings.
+    writeFileSync(join(info, 'exclude'), text);
   }
 
   /** Something changed: commit once things have been quiet for a while. */

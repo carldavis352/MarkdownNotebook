@@ -11,7 +11,7 @@ What Markdown Notebook does and how it works. The pictures are taken from an inv
 
 ### Light and dark
 
-The app follows your system's light or dark setting, and changes with it. Text, code and controls are drawn to stay easy to read in both. A switch to choose one yourself comes with a later piece of the [roadmap](roadmap.md). The pictures in this guide show the dark theme.
+The app follows your system's light or dark setting, and changes with it, unless you choose one under [Appearance](#appearance). Text, code and controls are drawn to stay easy to read in both. The pictures in this guide show the dark theme.
 
 ### Where it runs
 
@@ -63,6 +63,18 @@ Note and folder names must work the same on Windows, macOS and Linux, so a name 
 ![A folder's menu](images/folder-menu.png)
 
 ![Deleting a folder says what it holds first](images/delete-folder.png)
+
+### Appearance
+
+The **Appearance** button at the top right opens a small panel. Changes apply at once and are remembered in this browser (each browser, and each computer, keeps its own).
+
+- **Theme:** **System** follows your computer's light or dark setting (the default); **Light** or **Dark** keeps that one whatever the system says. The chosen theme is in place before the page is drawn, so it doesn't flash the other.
+- **Text size:** **A−** and **A+** make the notes' text smaller or larger (13 to 22 pixels; 16 is usual), in every view. The rest of the app stays the same size; your browser's zoom (Ctrl and + or −) changes everything.
+- **Note width:** how wide a line of a note can be: **Narrow**, **Medium** (the usual), **Wide**, or **Full width** to use the whole pane.
+- **Sidebar:** untick **Show the sidebar** (or press **Ctrl+\**, or the **☰** button at the top left) to hide the folder tree and give the notes the whole window. Drag the sidebar's right edge to make it wider or narrower, or focus the edge with Tab and use the arrow keys; double-click it for the usual width.
+- **Reset all** goes back to how the app comes.
+
+![The Appearance panel](images/appearance.png)
 
 ### Editing
 

@@ -9,7 +9,7 @@ Releases are automatic. A push to `master` runs the **Release** workflow. If the
 | any type with `!`, or a `BREAKING CHANGE:` footer | major (1.2.0 to 2.0.0) |
 | `docs`, `test`, `chore`, `ci`, `build`, `style`, `refactor` | none by themselves |
 
-The first release is 1.0.0. Release notes are made from the commit titles, which are public, so write them for someone who hasn't seen the code.
+Releases start at 0.1.0 (a `v0.0.0` tag marks the start); a breaking change or a deliberate `feat!:` makes 1.0.0. Release notes are made from the commit titles, which are public, so write them for someone who hasn't seen the code.
 
 The version of a release is its tag. `package.json` stays at `0.0.0-development` in the repository, and the packaging scripts write the real version into the copy they ship. That way no workflow has to push to `master`.
 

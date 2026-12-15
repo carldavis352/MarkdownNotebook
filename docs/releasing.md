@@ -21,7 +21,7 @@ The version of a release is its tag. `package.json` stays at `0.0.0-development`
 
 The workflow's jobs are **test**, **version** (a dry run that finds the next version), **installer** and **archive** (the files), and **release**.
 
-semantic-release and its plugins are not dependencies of the app. They are installed by the **version** and **release** jobs from `.github/release-tools/package-lock.json` with `npm ci --ignore-scripts`, so every package, including the ones they depend on, is the exact version and hash in the lockfile and no install script runs in a job that can write to the repository. Dependabot updates that folder weekly (a `ci:` pull request, which makes no release). To change a version, change it in `.github/release-tools/package.json` and run `npm install --package-lock-only` there.
+semantic-release and its plugins are not dependencies of the app. They are installed by the **version** and **release** jobs from `.github/release-tools/package-lock.json` with `npm ci --ignore-scripts`, so every package, including the ones they depend on, is the exact version and hash in the lockfile and no install script runs in a job that can write to the repository. Dependabot opens a pull request only if one of them has a published security problem. To change a version, change it in `.github/release-tools/package.json` and run `npm install --package-lock-only` there.
 
 `npm audit` in that folder reports advisories in the copy of npm that `@semantic-release/npm` bundles (mostly `tar`). They are not reachable here: `.releaserc.json` publishes nothing to npm, and the tools only read the repository's commits and call the GitHub API. They clear when semantic-release updates that plugin.
 

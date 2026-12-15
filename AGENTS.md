@@ -54,7 +54,7 @@ This repository is public. Nothing personal may appear in tracked files, file na
 - AI-written commits end with a `Co-Authored-By: … <noreply@…>` line, and nothing that links to a private conversation.
 - One branch and pull request per roadmap piece, or smaller: split a big piece into several pull requests (say the server, then the interface), each leaving a working app. Never bundle pieces. Each is squash-merged, so it becomes one commit on `master`.
 - `master` takes no direct pushes, and every CI check must pass.
-- Before a pull request is merged, someone other than its author (a person, or a separate agent given the diff, not the author's conclusions) reviews it for security: paths, the host and origin guard, HTML from notes, credentials, the installer and the workflows. Fix what it finds, or say in the pull request why not. CodeQL and Dependabot run on every pull request too.
+- Before a pull request is merged, someone other than its author (a person, or a separate agent given the diff, not the author's conclusions) reviews it for security: paths, the host and origin guard, HTML from notes, credentials, the installer and the workflows. Fix what it finds, or say in the pull request why not. CodeQL runs on every pull request. Dependabot only opens pull requests for published security problems; routine upgrades are done by hand in a maintenance pull request.
 - Pull requests from anyone but the maintainer need the maintainer's review. The maintainer's own pull requests, including ones an agent opens on the maintainer's account, may be merged without one (`gh pr merge --squash --admin`), but an agent merges only when the maintainer asks it to.
 
 ## Documentation

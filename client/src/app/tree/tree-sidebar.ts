@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { TreeFolder, TreeNode } from '../api/notebook-api';
+import { perNotebook } from '../api/notebooks';
 import { NotebookService } from '../notebook.service';
 import { noteHref } from '../note-link';
 import { DialogService } from '../shared/dialog';
@@ -19,7 +20,8 @@ import {
 } from './tree-model';
 
 const SORT_KEY = 'markdown-notebook.tree-sort';
-const OPEN_KEY = 'markdown-notebook.open-folders';
+/** Which folders are open, per notebook. */
+const OPEN_KEY = perNotebook('markdown-notebook.open-folders');
 
 /**
  * The folder tree: open a note by clicking it; make, rename, move and delete notes and folders

@@ -1,3 +1,4 @@
+import { notebookHome } from './api/notebooks';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { NotebookApi, type NotebookFile, type Settings, type Template, type TreeFolder } from './api/notebook-api';
 import { dailyPath } from './daily/dates';
@@ -116,7 +117,7 @@ export class NotebookService {
   open(path: string | null, { replace = false } = {}): void {
     if (path === this.openPath()) return;
     this.openPath.set(path);
-    const url = path ? noteHref(path) : window.location.pathname;
+    const url = path ? noteHref(path) : notebookHome();
     if (replace) window.history.replaceState(null, '', url);
     else window.history.pushState(null, '', url);
   }

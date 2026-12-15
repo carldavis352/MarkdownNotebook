@@ -1,5 +1,6 @@
-/** The notebook API's shapes and calls (see server/src/routes/notebook.ts). No Angular here. */
+/** The notebook API's shapes and calls (see server/src/routes/notebook.ts), for this page's notebook. No Angular here. */
 import { CLIENT_ID } from '../live/client-id';
+import { API } from './notebooks';
 
 export interface TreeNote {
   type: 'note';
@@ -117,7 +118,11 @@ export const encodePath = (path: string): string => path.split('/').map(encodeUR
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 export class NotebookApi {
-  constructor(private readonly fetcher: Fetch = (input, init) => fetch(input, init)) {}
+  constructor(
+    private readonly fetcher: Fetch = (input, init) => fetch(input, init),
+    /** Which notebook's API: this page's, unless a test says otherwise. */
+    private readonly base = API,
+  ) {}
 
   private async call<T>(method: string, url: string, body?: unknown, keepalive = false, signal?: AbortSignal): Promise<T> {
     let res: Response;
@@ -149,11 +154,11 @@ export class NotebookApi {
   }
 
   tree(): Promise<TreeFolder> {
-    return this.call('GET', '/api/tree');
+    return this.call('GET', `${this.base}/tree`);
   }
 
   read(path: string): Promise<Note> {
-    return this.call('GET', `/api/notes/${encodePath(path)}`);
+    return this.call('GET', `${this.base}/notes/${encodePath(path)}`);
   }
 
   /**
@@ -161,113 +166,113 @@ export class NotebookApi {
    * template (by name), and `makeFolders` makes any folders in its path that aren't there yet.
    */
   create(target: ({ path: string; content?: string } | { folder: string }) & { template?: string; makeFolders?: boolean }): Promise<Note> {
-    return this.call('POST', '/api/notes', target);
+    return this.call('POST', `${this.base}/notes`, target);
   }
 
   /** `keepalive` lets the save finish while the page is closing. */
   save(path: string, content: string, baseHash: string, keepalive = false): Promise<Note> {
-    return this.call('PUT', `/api/notes/${encodePath(path)}`, { content, baseHash }, keepalive);
+    return this.call('PUT', `${this.base}/notes/${encodePath(path)}`, { content, baseHash }, keepalive);
   }
 
   deleteNote(path: string): Promise<void> {
-    return this.call('DELETE', `/api/notes/${encodePath(path)}`);
+    return this.call('DELETE', `${this.base}/notes/${encodePath(path)}`);
   }
 
   /** With `updateLinks`, links to the note are changed to match; `updatedLinks` lists the notes changed. */
   moveNote(from: string, to: string, updateLinks = false): Promise<Note & { updatedLinks?: string[] }> {
-    return this.call('POST', '/api/notes/move', { from, to, updateLinks });
+    return this.call('POST', `${this.base}/notes/move`, { from, to, updateLinks });
   }
 
   createFolder(path: string): Promise<{ path: string }> {
-    return this.call('POST', '/api/folders', { path });
+    return this.call('POST', `${this.base}/folders`, { path });
   }
 
   moveFolder(from: string, to: string, updateLinks = false): Promise<{ path: string; updatedLinks?: string[] }> {
-    return this.call('POST', '/api/folders/move', { from, to, updateLinks });
+    return this.call('POST', `${this.base}/folders/move`, { from, to, updateLinks });
   }
 
   /** The notes whose links a rename or move would change (asked before making it). */
   linkChanges(from: string, to: string, folder = false): Promise<{ path: string; links: number }[]> {
-    return this.call('GET', `/api/link-changes?${new URLSearchParams({ from, to, ...(folder ? { folder: '1' } : {}) }).toString()}`);
+    return this.call('GET', `${this.base}/link-changes?${new URLSearchParams({ from, to, ...(folder ? { folder: '1' } : {}) }).toString()}`);
   }
 
   /** The notes that link to a note. */
   backlinks(path: string): Promise<Backlink[]> {
-    return this.call('GET', `/api/backlinks?${new URLSearchParams({ path }).toString()}`);
+    return this.call('GET', `${this.base}/backlinks?${new URLSearchParams({ path }).toString()}`);
   }
 
   /** Notes matching `q` (words, "phrases", tag:name), best first. A newer search aborts an older one. */
   search(q: string, limit: number, signal?: AbortSignal): Promise<SearchResult> {
-    return this.call('GET', `/api/search?${new URLSearchParams({ q, limit: String(limit) }).toString()}`, undefined, false, signal);
+    return this.call('GET', `${this.base}/search?${new URLSearchParams({ q, limit: String(limit) }).toString()}`, undefined, false, signal);
   }
 
   tags(): Promise<{ tag: string; count: number }[]> {
-    return this.call('GET', '/api/tags');
+    return this.call('GET', `${this.base}/tags`);
   }
 
   settings(): Promise<Settings> {
-    return this.call('GET', '/api/settings');
+    return this.call('GET', `${this.base}/settings`);
   }
 
   templates(): Promise<Template[]> {
-    return this.call('GET', '/api/templates');
+    return this.call('GET', `${this.base}/templates`);
   }
 
   /** The daily note for a day (`YYYY-MM-DD`), made if it isn't there yet. */
   daily(date: string): Promise<{ note: Note; created: boolean }> {
-    return this.call('POST', '/api/daily', { date });
+    return this.call('POST', `${this.base}/daily`, { date });
   }
 
   /** Every file in the notebook that is not a note. */
   files(): Promise<NotebookFile[]> {
-    return this.call('GET', '/api/files');
+    return this.call('GET', `${this.base}/files`);
   }
 
   /** Put a file in the attachments folder, under `name` or a free name like it. */
   upload(file: Blob, name: string): Promise<NotebookFile> {
     const form = new FormData();
     form.append('file', file, name);
-    return this.call('POST', '/api/attachments', form);
+    return this.call('POST', `${this.base}/attachments`, form);
   }
 
   unusedAttachments(): Promise<{ files: NotebookFile[]; scanned: number }> {
-    return this.call('GET', '/api/attachments/unused');
+    return this.call('GET', `${this.base}/attachments/unused`);
   }
 
   /** Delete attachments, those of them that are still unused. */
   deleteAttachments(paths: string[]): Promise<{ deleted: string[]; kept: string[] }> {
-    return this.call('POST', '/api/attachments/delete', { paths });
+    return this.call('POST', `${this.base}/attachments/delete`, { paths });
   }
 
   deleteFolder(path: string): Promise<{ path: string; notes: number; files: number }> {
-    return this.call('DELETE', `/api/folders/${encodePath(path)}`);
+    return this.call('DELETE', `${this.base}/folders/${encodePath(path)}`);
   }
 
   historyStatus(): Promise<HistoryStatus> {
-    return this.call('GET', '/api/history');
+    return this.call('GET', `${this.base}/history`);
   }
 
   versions(path: string): Promise<{ versions: Version[] }> {
-    return this.call('GET', `/api/history/notes/${encodePath(path)}`);
+    return this.call('GET', `${this.base}/history/notes/${encodePath(path)}`);
   }
 
   version(id: string, path: string): Promise<{ content: string }> {
-    return this.call('GET', `/api/history/version?${new URLSearchParams({ id, path }).toString()}`);
+    return this.call('GET', `${this.base}/history/version?${new URLSearchParams({ id, path }).toString()}`);
   }
 
   /** What changed in a version, against the version before it (or nothing, for the first). */
   diff(version: { id: string; path: string }, before: { id: string; path: string } | null): Promise<{ diff: string; cut: boolean }> {
     const q = new URLSearchParams({ id: version.id, path: version.path, ...(before ? { beforeId: before.id, beforePath: before.path } : {}) });
-    return this.call('GET', `/api/history/diff?${q.toString()}`);
+    return this.call('GET', `${this.base}/history/diff?${q.toString()}`);
   }
 
   /** Deleted notes, a page at a time: `before` is the previous page's `next`. */
   deletedNotes(before?: string): Promise<{ notes: DeletedNote[]; next: string | null }> {
-    return this.call('GET', `/api/history/deleted${before ? `?${new URLSearchParams({ before }).toString()}` : ''}`);
+    return this.call('GET', `${this.base}/history/deleted${before ? `?${new URLSearchParams({ before }).toString()}` : ''}`);
   }
 
   /** Save a version of the whole notebook now. */
   saveVersion(): Promise<{ saved: boolean }> {
-    return this.call('POST', '/api/history/save', {});
+    return this.call('POST', `${this.base}/history/save`, {});
   }
 }

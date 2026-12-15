@@ -14,6 +14,8 @@ export class NotebookService {
   readonly openPath = signal<string | null>(null);
   /** A short message for the person: what failed, or what happened. */
   readonly notice = signal<{ text: string; tone: 'info' | 'error' } | null>(null);
+  /** The find-or-create box (Ctrl+O) is showing. */
+  readonly finderOpen = signal(false);
 
   /** Set by the open note: save whatever is pending before a change could affect it. */
   flushOpen: () => Promise<void> = async () => undefined;
@@ -68,8 +70,14 @@ export class NotebookService {
     }
   }
 
+  /** A new, empty note named `name` in `folder`. */
   async createNote(folder: string, name: string): Promise<void> {
-    const note = await this.change(() => this.api.create({ path: join(folder, `${name}.md`), content: '' }));
+    await this.createAt(join(folder, `${name}.md`));
+  }
+
+  /** A new, empty note at a path; any folders in it that aren't there yet are made. */
+  async createAt(path: string): Promise<void> {
+    const note = await this.change(() => this.api.create({ path, content: '', makeFolders: true }));
     if (note) this.open(note.path);
   }
 

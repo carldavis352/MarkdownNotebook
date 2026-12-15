@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { TreeFolder, TreeNode } from '../api/notebook-api';
 import { NotebookService } from '../notebook.service';
 import { DialogService } from '../shared/dialog';
@@ -50,9 +50,11 @@ export class TreeSidebarComponent {
   private dragging: TreeNode | null = null;
 
   constructor() {
-    // Show where the open note is.
-    const open = this.notebook.openPath();
-    if (open) this.reveal(open);
+    // Show where the open note is, however it was opened (a search, Today, a link).
+    effect(() => {
+      const open = this.notebook.openPath();
+      if (open) untracked(() => this.reveal(open));
+    });
   }
 
   isOpen(folder: TreeFolder): boolean {

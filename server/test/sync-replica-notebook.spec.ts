@@ -79,7 +79,11 @@ describe('a copy of a notebook on another server', () => {
 
   it('keeps it across a restart, and the list says what it is a copy of', async () => {
     await add({ name: 'Garden copy', remote: { url: hubUrl, notebook: 'default' } }).expect(201);
-    const again = new Notebooks(normalizeConfig({ notesRoot: join(base, 'laptop', 'Notes'), history: false }, base), { stateDir: join(base, 'laptop-state'), home: base, log: () => undefined });
+    const again = new Notebooks(normalizeConfig({ notesRoot: join(base, 'laptop', 'Notes'), history: false, notebooksDir: join(base, 'laptop', 'notebooks') }, base), {
+      stateDir: join(base, 'laptop-state'),
+      home: base,
+      log: () => undefined,
+    });
     expect(again.get('garden-copy')?.remote).toEqual({ url: hubUrl, notebook: 'default' });
     await again.closeAll();
     const list = (await request(laptopApp).get('/api/notebooks').expect(200)).body;

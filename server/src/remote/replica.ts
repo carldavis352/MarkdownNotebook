@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, utimesSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, utimesSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { writeFileAtomic } from '../notes/atomicWrite.js';
 import { registerGone, registerWriteHash } from '../live/writeRegistry.js';
@@ -613,9 +613,15 @@ export class ReplicaSync {
     const file = join(this.baseDir, hash);
     if (existsSync(file)) return;
     try {
-      const abs = this.at(path);
-      if (statSync(abs).size > MERGE_MAX_BYTES) return;
-      const bytes = readFileSync(abs);
+      // Read through one open handle: its size and its bytes are of the same file.
+      const fd = openSync(this.at(path), 'r');
+      let bytes: Buffer;
+      try {
+        if (fstatSync(fd).size > MERGE_MAX_BYTES) return;
+        bytes = readFileSync(fd);
+      } finally {
+        closeSync(fd);
+      }
       if (hashBuffer(bytes) !== hash || !isText(bytes)) return;
       mkdirSync(this.baseDir, { recursive: true });
       writeFileAtomic(file, bytes);

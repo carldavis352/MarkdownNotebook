@@ -81,3 +81,22 @@
     }
   }
 }
+
+@if (status(); as s) {
+  @if (s.switchable) {
+    <section class="machine" aria-labelledby="history-machine">
+      <h3 id="history-machine">On this computer</h3>
+      <label class="toggle">
+        <input type="checkbox" [checked]="s.enabled" [disabled]="busy()" (change)="toggle($event)" data-testid="history-toggle" />
+        <span>Keep version history on this computer</span>
+      </label>
+      <p class="detail">
+        @if (s.enabled) {
+          A version is saved here after every change. When this notebook is open on more than one computer, turn it off on every computer but one: each would keep a history of its own.
+        } @else {
+          Off here. The history saved so far is kept, not deleted, and turning this on again carries on from it. Notes still save and sync as before.
+        }
+      </p>
+    </section>
+  }
+}

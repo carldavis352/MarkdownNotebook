@@ -24,6 +24,7 @@
     "check:private": "node scripts/check-private.ts",
     "docs:check": "node scripts/check-docs.ts",
     "docs:screenshots": "node scripts/screenshots.ts",
+    "icons": "node scripts/icons.ts",
     "package": "node scripts/package.ts",
     "prepare": "node scripts/prepare.ts"
   },

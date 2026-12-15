@@ -67,6 +67,8 @@ function fetches(element: Element, attribute: string): boolean {
  */
 export function cssText(value: string): string {
   return value
+    // CSS reads CR LF, CR and form feed as one newline before anything else.
+    .replace(/\r\n?|\f/g, '\n')
     .replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '')
     .replace(/\\([0-9a-f]{1,6})[ \t\n\r\f]?/gi, (_m, hex: string) => {
       const code = parseInt(hex, 16);

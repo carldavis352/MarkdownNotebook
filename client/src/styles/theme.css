@@ -58,6 +58,10 @@
   --hl-title: #2556ab;
   --hl-builtin: #6a3fb8;
   --hl-deletion: #b3261e;
+
+  /* Version history: lines added and removed */
+  --diff-add-bg: #e2f2e5;
+  --diff-del-bg: #fbe5e3;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -106,6 +110,9 @@
     --hl-title: #82bdff;
     --hl-builtin: #c8a6ff;
     --hl-deletion: #ff8a80;
+
+    --diff-add-bg: #1e3326;
+    --diff-del-bg: #3d2526;
   }
 }
 
@@ -154,4 +161,7 @@
   --hl-title: #82bdff;
   --hl-builtin: #c8a6ff;
   --hl-deletion: #ff8a80;
+
+  --diff-add-bg: #1e3326;
+  --diff-del-bg: #3d2526;
 }

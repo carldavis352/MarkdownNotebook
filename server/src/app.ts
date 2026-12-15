@@ -4,10 +4,12 @@ import { fileURLToPath } from 'node:url';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { notesState, type Config } from './config.js';
 import { ChangeHub, clientId, type Changed } from './live/events.js';
+import type { History, HistoryState } from './history/history.js';
 import { NotebookError } from './notes/paths.js';
 import { notesChanged } from './notes/search.js';
 import { guard } from './platform/guard.js';
 import { filesRouter } from './routes/files.js';
+import { historyRouter } from './routes/history.js';
 import { journalRouter } from './routes/journal.js';
 import { linksRouter } from './routes/links.js';
 import { notebookRouter } from './routes/notebook.js';
@@ -33,13 +35,22 @@ export interface Health {
   notes: 'ready' | 'not-set' | 'missing';
   /** The notes folder's own name, for display. Never the whole path: the page may be shared. */
   notebook: string | null;
+  /** Version history: whether it is working, and if not, why (in words, without paths). */
+  history: { state: HistoryState; message: string | null; warning: string | null };
+}
+
+export interface AppServices {
+  /** Version history, when it is turned on. */
+  history?: History | null;
+  /** Where change events for the open pages go (see live/events.ts). */
+  hub?: ChangeHub;
 }
 
 /**
  * The Express app. Separate from `server.ts` so tests can drive it over HTTP (supertest) with a
  * temporary folder.
  */
-export function createApp(config: Config, version = appVersion(), hub = new ChangeHub()): Express {
+export function createApp(config: Config, version = appVersion(), { history = null, hub = new ChangeHub() }: AppServices = {}): Express {
   const app = express();
   app.disable('x-powered-by');
   // Paths match exactly: /API/tree and /api/tree/ are not /api/tree. Set before the first route.
@@ -58,15 +69,20 @@ export function createApp(config: Config, version = appVersion(), hub = new Chan
       configured: notes === 'ready',
       notes,
       notebook: config.notesRoot ? basename(config.notesRoot) : null,
+      history: history
+        ? { state: history.status().state, message: history.status().message, warning: history.status().warning }
+        : { state: 'off', message: config.history ? null : 'Version history is turned off in the settings.', warning: null },
     };
     res.json(health);
   });
 
-  // A change made here is in the next search at once, and every other open page hears of it.
+  // A change made here is in the next search at once, in the next version saved, and every other
+  // open page hears of it.
   app.use('/api', (req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.on('finish', () => {
         notesChanged();
+        if (res.statusCode < 400) history?.record();
         const changed = res.locals['changed'] as Changed | undefined;
         if (changed && res.statusCode < 400) hub.publish({ ...changed, origin: clientId(req) });
       });
@@ -79,6 +95,7 @@ export function createApp(config: Config, version = appVersion(), hub = new Chan
   app.use('/api', journalRouter(config));
   app.use('/api', filesRouter(config));
   app.use('/api', linksRouter(config));
+  app.use('/api', historyRouter(config, history));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });

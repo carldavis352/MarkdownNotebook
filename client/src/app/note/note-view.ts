@@ -59,7 +59,7 @@ export class NoteViewComponent {
   readonly text = signal('');
   /** The text handed to the editor: set on opening, reloading and switching mode, not on typing. */
   readonly editorText = signal('');
-  /** Counts replacements, so the editor takes even text it was given before (a reload). */
+  /** Counts replacements, so the editor takes even text it was given before (a reload, a restored version). */
   readonly editorRevision = signal(0);
   readonly state = signal<SaveState>('saved');
   readonly message = signal('');
@@ -84,6 +84,7 @@ export class NoteViewComponent {
   constructor() {
     this.notebook.flushOpen = () => this.session?.flush() ?? Promise.resolve();
     pruneDrafts();
+    this.notebook.restoreOpen = (text) => this.replaceText(text);
     effect(() => {
       // A file that is not a note opens in the file view instead.
       const open = this.notebook.openPath();

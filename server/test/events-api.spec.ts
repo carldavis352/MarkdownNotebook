@@ -20,7 +20,7 @@ beforeEach(async () => {
   mkdirSync(join(root, 'Plans'), { recursive: true });
   writeFileSync(join(root, 'Welcome.md'), '# Welcome\n');
   hub = new ChangeHub();
-  server = createApp(normalizeConfig({ notesRoot: root }, dir), '1.2.3', hub).listen(0, '127.0.0.1');
+  server = createApp(normalizeConfig({ notesRoot: root }, dir), '1.2.3', { hub }).listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });

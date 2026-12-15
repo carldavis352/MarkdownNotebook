@@ -39,9 +39,16 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-/** Keep a copy of a good answer. */
+function isType(response, prefix) {
+  return (response.headers.get('Content-Type') || '').toLowerCase().startsWith(prefix);
+}
+
+/** Keep a copy of a good answer; a built file only if it is one (script or style), not a page. */
 function keep(request, response) {
   if (!response.ok || response.type !== 'basic') return;
+  const path = new URL(request.url).pathname;
+  if (HASHED.test(path) && !['text/javascript', 'application/javascript', 'text/css', 'font/'].some((t) => isType(response, t))) return;
+  if (!HASHED.test(path) && isType(response, 'text/html')) return;
   const copy = response.clone();
   caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => undefined);
 }
@@ -74,7 +81,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok && response.type === 'basic') {
+          // Only a page: a file opened by its address (sw.js, say) must not become the offline page.
+          if (response.ok && response.type === 'basic' && isType(response, 'text/html')) {
             const copy = response.clone();
             const read = response.clone();
             caches.open(CACHE).then((cache) => cache.put(PAGE, copy)).catch(() => undefined);

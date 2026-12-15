@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { bestTime, timeLimit } from '../../testing/timing';
 import { renderMarkdown } from './markdown';
-import { closingMark } from './highlight-mark';
+import { Marked } from 'marked';
+import { closingMark, highlightExtension } from './highlight-mark';
 
 describe('==highlight==', () => {
   it('draws highlighted text as <mark>, with Markdown inside', () => {
@@ -23,9 +24,11 @@ describe('==highlight==', () => {
     expect(html).not.toContain('data-code-copy');
   });
 
-  it('renders 100 KB of unmatched == in linear time', () => {
-    for (const text of ['==a '.repeat(30_000), '=='.repeat(60_000), `==${'x'.repeat(120_000)}`, '==a\n'.repeat(30_000)]) {
-      expect(bestTime(() => renderMarkdown(text))).toBeLessThan(timeLimit());
+  it('reads 100 KB of unmatched == in linear time', () => {
+    // The Markdown parser with this extension, without the sanitizing (timed on its own elsewhere).
+    const marked = new Marked({ gfm: true, breaks: true, extensions: [highlightExtension()] });
+    for (const text of ['==a '.repeat(30_000), '=='.repeat(60_000), `==${'x'.repeat(120_000)}`, '==a\n'.repeat(30_000), `${'==a=='.repeat(25_000)}`]) {
+      expect(bestTime(() => marked.parse(text, { async: false }))).toBeLessThan(timeLimit());
     }
   });
 });

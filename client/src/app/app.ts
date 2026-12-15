@@ -122,7 +122,7 @@ export class App implements OnInit {
       const res = await fetch('/api/health', { headers: { Accept: 'application/json' } });
       if (!res.ok) throw new Error(`The server answered ${res.status}.`);
       this.health.set((await res.json()) as Health);
-      if (this.ready()) await this.notebook.refresh();
+      if (this.ready()) await this.notebook.load();
     } catch (e) {
       this.error.set(e instanceof Error ? e.message : String(e));
     }

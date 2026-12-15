@@ -15,7 +15,7 @@ h1 { margin: 0; font-size: 1.05rem; font-weight: 600; overflow: hidden; text-ove
 .banner p { margin: 0; }
 .banner-buttons { display: flex; gap: 0.5rem; margin-top: 0.5rem; flex-wrap: wrap; }
 .page { flex: 1; overflow: auto; }
-.preview, app-note-editor { display: block; max-width: 46rem; margin: 0 auto; padding: 1.5rem 2rem 30vh; }
+.preview, app-note-editor { display: block; max-width: 46rem; margin: 0 auto; padding: 0.75rem 2rem 30vh; }
 .loading, .load-error { max-width: 46rem; margin: 2rem auto; padding: 0 2rem; color: var(--muted); }
 .load-error { color: var(--danger); }
 .nothing { display: grid; place-items: center; height: 100%; color: var(--muted); }

@@ -4,6 +4,7 @@ import { notesState, type Config } from '../config.js';
 import { createFolder, deleteFolder, moveFolder, readTree } from '../notes/folders.js';
 import { createNote, deleteNote, freeNoteName, moveNote, readNote, saveNote } from '../notes/notes.js';
 import { NotebookError } from '../notes/paths.js';
+import { fromTemplate } from '../notes/templates.js';
 
 /**
  * The notebook's API. Paths are notebook-relative with forward slashes; a note's includes `.md`.
@@ -12,7 +13,7 @@ import { NotebookError } from '../notes/paths.js';
  *   GET    /api/tree                      folders and notes
  *   GET    /api/notes/<path>              one note: { path, content, hash, modifiedMs }
  *   POST   /api/notes                     { path, content? } or { folder }: a new note. Optional:
- *                                         makeFolders (true) makes the folders in its path
+ *                                         template (a template's name), makeFolders (true)
  *   PUT    /api/notes/<path>              { content, baseHash }: save, refused if it changed
  *   DELETE /api/notes/<path>
  *   POST   /api/notes/move                { from, to }: rename or move a note
@@ -51,7 +52,7 @@ export const rootHandler =
     }
   };
 
-export function notebookRouter(config: Config): Router {
+export function notebookRouter(config: Config, now: () => Date = () => new Date()): Router {
   const router = Router({ caseSensitive: true, strict: true });
   const withRoot = rootHandler(config);
 
@@ -74,7 +75,9 @@ export function notebookRouter(config: Config): Router {
     withRoot((req, res, root) => {
       const body = req.body as Record<string, unknown> | undefined;
       const path = typeof body?.['path'] === 'string' ? body['path'] : freeNoteName(root, text(body, 'folder'));
-      res.status(201).json(createNote(root, path, text(body, 'content', { optional: true }), { makeFolders: body?.['makeFolders'] === true }));
+      const template = text(body, 'template', { optional: true });
+      const content = template ? fromTemplate(root, config.templatesFolder, template, path, now()) : text(body, 'content', { optional: true });
+      res.status(201).json(createNote(root, path, content, { makeFolders: body?.['makeFolders'] === true }));
     }),
   );
 

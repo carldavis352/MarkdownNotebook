@@ -6,6 +6,7 @@
       }
       <h1>{{ title() }}</h1>
     </div>
+    <app-daily-nav />
     <span class="save-state" [class.bad]="state() === 'conflict' || state() === 'error' || state() === 'gone'" role="status">{{ stateLabel() }}</span>
     <div class="modes" role="group" aria-label="View">
       @for (m of modes; track m.id) {
@@ -31,16 +32,19 @@
       <p class="load-error" role="alert">{{ loadError() }}</p>
     } @else if (loading()) {
       <p class="loading">Opening…</p>
-    } @else if (mode() === 'preview') {
-      <article class="markdown-body preview" data-testid="preview" [innerHTML]="html()" (click)="previewClick($event)"></article>
     } @else {
-      <app-note-editor
-        [mode]="mode() === 'source' ? 'source' : 'live'"
-        [text]="editorText()"
-        (textChange)="edited($event)"
-        (save)="saveNow()"
-        (openLink)="openLink($event)"
-      />
+      <app-properties-panel [text]="text()" (changed)="replaceText($event)" />
+      @if (mode() === 'preview') {
+        <article class="markdown-body preview" data-testid="preview" [innerHTML]="html()" (click)="previewClick($event)"></article>
+      } @else {
+        <app-note-editor
+          [mode]="mode() === 'source' ? 'source' : 'live'"
+          [text]="editorText()"
+          (textChange)="edited($event)"
+          (save)="saveNow()"
+          (openLink)="openLink($event)"
+        />
+      }
     }
   </div>
 } @else {

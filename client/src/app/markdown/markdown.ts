@@ -181,11 +181,7 @@ export function renderMarkdown(markdown: string): string {
   return out.innerHTML;
 }
 
-/** A whole note for the preview: its frontmatter shown as written, in a box, then the rest. */
+/** A whole note for the preview, without its frontmatter: the properties panel above it shows that. */
 export function renderNote(text: string): string {
-  const { frontmatter, body } = splitFrontmatter(text);
-  const props = frontmatter
-    ? `<pre class="frontmatter" aria-label="Properties">${escapeHtml(frontmatter.replace(/^---[ \t]*\r?\n|\r?\n---[ \t]*(?:\r?\n)?$/g, '').replace(/\r/g, ''))}</pre>`
-    : '';
-  return props + renderMarkdown(body);
+  return renderMarkdown(splitFrontmatter(text).body);
 }

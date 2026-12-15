@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { writeFileAtomic } from './atomicWrite.js';
 import { blockCount } from './blocks.js';
@@ -92,9 +92,14 @@ const fileOf = (root: string, notePath: string): string => locateLayout(root, la
 /** A note's layout; the plain column when it has none, or its file can't be read or reached. */
 export function readLayout(root: string, notePath: string): NoteLayout {
   try {
-    const file = fileOf(root, notePath);
-    if ((statSync(file, { throwIfNoEntry: false })?.size ?? 0) > MAX_FILE_BYTES) return emptyLayout();
-    return normalizeLayout(JSON.parse(readFileSync(file, 'utf8')));
+    // Opened once, so the size checked is the size of the file read.
+    const fd = openSync(fileOf(root, notePath), 'r');
+    try {
+      if (fstatSync(fd).size > MAX_FILE_BYTES) return emptyLayout();
+      return normalizeLayout(JSON.parse(readFileSync(fd, 'utf8')));
+    } finally {
+      closeSync(fd);
+    }
   } catch {
     return emptyLayout();
   }

@@ -541,11 +541,18 @@ export class Notebooks {
   /** One settings change at a time, so two dialogs saving at once can't interleave. */
   private settingsQueue: Promise<unknown> = Promise.resolve();
 
-  updateSettings(id: string, input: Record<string, unknown>): Promise<Notebook> {
-    const run = () => this.applySettings(id, input);
-    const next = this.settingsQueue.then(run, run);
-    this.settingsQueue = next.catch(() => undefined);
-    return next;
+  async updateSettings(id: string, input: Record<string, unknown>): Promise<Notebook> {
+    // Every value is checked now, before anything changes; a wrong one changes nothing.
+    const { nb, changes } = this.checkSettings(id, input);
+    const { history, ...rest } = changes;
+    // The history switch is queued the moment the request arrives, in the notebook's own queue
+    // that the History panel uses too, so the last request made is the one that holds.
+    const switched = history !== undefined ? nb.setHistoryEnabled(history) : Promise.resolve();
+    const run = () => this.saveSettings(nb, rest);
+    const saved = this.settingsQueue.then(run, run);
+    this.settingsQueue = saved.catch(() => undefined);
+    await Promise.all([switched, saved]);
+    return nb;
   }
 
   /**
@@ -556,7 +563,7 @@ export class Notebooks {
    * turning it off keeps the repository. All are used at
    * once. Turning history off keeps its repository.
    */
-  private async applySettings(id: string, input: Record<string, unknown>): Promise<Notebook> {
+  private checkSettings(id: string, input: Record<string, unknown>): { nb: Notebook; changes: Partial<NotebookSettings> } {
     const nb = this.need(id);
     if (!this.enabled) throw new NotebookError('BAD_REQUEST', 'Notebook settings need the app’s state folder, which this app does not have.');
     const changes: Partial<NotebookSettings> = {};
@@ -580,6 +587,12 @@ export class Notebooks {
       if (!list) throw new NotebookError('BAD_REQUEST', `Not synced: ${problem}`);
       changes.syncExclude = list;
     }
+    return { nb, changes };
+  }
+
+  /** Save and use the checked folder and not-synced settings (one save at a time). */
+  private saveSettings(nb: Notebook, changes: Omit<Partial<NotebookSettings>, 'history'>): void {
+    if (!Object.keys(changes).length) return;
     // Saved as the notebook's own only where it differs from config.json's.
     const old = this.entries.find((e) => e.id === nb.id);
     const entry: NotebookEntry = { ...(old ?? { id: nb.id, name: nb.name }) };
@@ -596,8 +609,7 @@ export class Notebooks {
       else delete entry.syncExclude;
     }
     const before = { ...nb.config };
-    const { history, ...folders } = changes;
-    Object.assign(nb.config, folders);
+    Object.assign(nb.config, changes);
     this.entries = [...this.entries.filter((e) => e.id !== nb.id), entry];
     try {
       this.save();
@@ -605,10 +617,7 @@ export class Notebooks {
       Object.assign(nb.config, before);
       throw err;
     }
-    // The per-computer switch, queued in the notebook: one start or stop at a time.
-    if (history !== undefined && history !== nb.historyEnabled) await nb.setHistoryEnabled(history);
     this.log(`settings of notebook "${nb.id}" changed: ${Object.keys(changes).join(', ')}`);
-    return nb;
   }
 
   /** Take a notebook off the list. Its folder and every file in it stay where they are, and so does its history. */

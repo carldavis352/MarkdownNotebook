@@ -124,6 +124,26 @@ describe('notebook settings', () => {
     expect((await request(app).get('/api/notebooks/garden-journal/config').expect(200)).body.settings.history).toBe(true);
   });
 
+  it('end as the last request said, with the History panel switching at the same time', async () => {
+    const { app, nbs } = setup(config(), []);
+    await request(app).get('/api/notebooks/garden-journal/tree').expect(200);
+    const nb = nbs.get('garden-journal')!;
+    // In the order the requests arrive: dialog saves and History panel switches, none awaited.
+    for (const last of [false, true, false, true]) {
+      const asks = [
+        nbs.updateSettings('garden-journal', { history: !last, dailyFolder: 'Journal' }),
+        nb.setHistoryEnabled(last),
+        nbs.updateSettings('garden-journal', { history: !last }),
+        nb.setHistoryEnabled(!last),
+        nbs.updateSettings('garden-journal', { history: last }),
+      ];
+      await Promise.all(asks);
+      expect(nb.historyEnabled).toBe(last);
+      expect(live.size).toBe(last ? 1 : 0);
+      expect((await request(app).get('/api/notebooks/garden-journal/config').expect(200)).body.settings.history).toBe(last);
+    }
+  });
+
   it('are checked as config.json is, and nothing is saved when one is wrong', async () => {
     const { app } = setup();
     for (const bad of [

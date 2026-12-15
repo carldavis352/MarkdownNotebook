@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
+import { FileIndex, kindOf } from '../files/files';
 import { NoteIndex } from '../links/wikilinks';
 import { renderMarkdown } from './markdown';
 import { bestTime, timeLimit } from '../../testing/timing';
@@ -27,6 +28,16 @@ describe('wikilinks in the preview', () => {
     expect(a.className).toBe('wikilink unresolved');
     expect(a.getAttribute('data-new')).toBe('Meetings/Kit Harlow.md');
     expect(a.hasAttribute('data-note')).toBe(false);
+  });
+
+  it('leaves a link to an attachment as a file link, not a new note', () => {
+    const files = new FileIndex([{ path: 'attachments/seed-tray.png', size: 1, kind: kindOf('attachments/seed-tray.png') }]);
+    const root = parse(renderMarkdown('[[seed-tray.png]] and [[seed-tray.png|the tray]]', { ...ctx, files }));
+    expect(Array.from(root.querySelectorAll('a'), (a) => [a.textContent, a.getAttribute('href'), a.getAttribute('data-file'), a.className])).toEqual([
+      ['seed-tray.png', '?file=attachments/seed-tray.png', 'attachments/seed-tray.png', ''],
+      ['the tray', '?file=attachments/seed-tray.png', 'attachments/seed-tray.png', ''],
+    ]);
+    expect(root.querySelectorAll('[data-new], [data-note], [title], .unresolved')).toHaveLength(0);
   });
 
   it('leaves code, file embeds and fakes alone', () => {

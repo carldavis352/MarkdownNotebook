@@ -1,7 +1,7 @@
 // Takes the pictures in docs/images (npm run docs:screenshots) from the invented demo notebook.
 // Needs a build, and Edge or Chrome (SCREENSHOT_BROWSER=chrome); no browser is downloaded. The pictures
 // show the dark theme. The demo runs on port 8871, or DEMO_PORT. SCREENSHOTS_ONLY=drive takes only
-// the Google Drive pictures.
+// the Google Drive pictures; SCREENSHOTS_ONLY=blocks,blocks-edit (picture names) takes only those.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,8 @@ const out = resolve(fileURLToPath(import.meta.url), '../../docs/images');
 mkdirSync(out, { recursive: true });
 
 const only = process.env.SCREENSHOTS_ONLY;
+/** Just these pictures, when SCREENSHOTS_ONLY names them. */
+const wanted = only && only !== 'drive' ? new Set(only.split(',')) : null;
 const browser = await chromium.launch({ channel: process.env.SCREENSHOT_BROWSER ?? 'msedge' });
 
 /** A fresh browser profile each time, so no remembered mode or open folders carry over; dark, as the docs show it. */
@@ -21,6 +23,7 @@ async function fresh(): Promise<Page> {
 }
 
 async function shot(page: Page, name: string): Promise<void> {
+  if (wanted && !wanted.has(name)) return;
   // No hover highlight in the tree, and fonts settled.
   await page.mouse.move(1270, 790);
   await page.waitForTimeout(250);
@@ -28,12 +31,13 @@ async function shot(page: Page, name: string): Promise<void> {
   console.log(`docs/images/${name}.png`);
 }
 
-/** Open a note in one of the three views. */
-async function openNote(base: string, path: string, mode: 'Preview' | 'Live' | 'Source'): Promise<Page> {
+/** Open a note in one of the four views. */
+async function openNote(base: string, path: string, mode: 'Blocks' | 'Preview' | 'Live' | 'Source'): Promise<Page> {
   const page = await fresh();
   await page.goto(`${base}/?note=${encodeURIComponent(path)}`);
   await page.getByRole('button', { name: mode, exact: true }).click();
   if (mode === 'Preview') await page.getByTestId('preview').waitFor();
+  else if (mode === 'Blocks') await page.getByTestId('block-rendered').first().waitFor();
   else await page.locator(`[data-ready="${mode === 'Live' ? 'live' : 'source'}"] .cm-content`).waitFor();
   return page;
 }
@@ -67,6 +71,14 @@ if (only !== 'drive') {
     page = await openNote(demo.base, 'Tasks.md', 'Preview');
     await shot(page, 'task-list');
 
+    // Blocks: a note as cards, one being edited.
+    page = await openNote(demo.base, 'Garden Journal/Bed board.md', 'Blocks');
+    await shot(page, 'blocks');
+    await page.getByTestId('block-rendered').nth(2).dblclick();
+    await page.locator('.block-editor').press('End');
+    await page.keyboard.type(' Thin them to ==5 cm apart==.');
+    await shot(page, 'blocks-edit');
+
     page = await openNote(demo.base, 'Snippets/Rename photos.md', 'Preview');
     await page.locator('.hljs-keyword').first().waitFor();
     await shot(page, 'code-block');
@@ -79,6 +91,14 @@ if (only !== 'drive') {
     await page.getByRole('menuitem', { name: 'Delete…' }).click();
     await page.locator('dialog .message').waitFor();
     await shot(page, 'delete-folder');
+    await page.keyboard.press('Escape');
+
+    // Making a note private asks first (and is cancelled here: later pictures need the note).
+    await page.getByRole('button', { name: 'Actions for Tomato soup' }).click();
+    await page.getByRole('menuitem', { name: 'Make private…' }).click();
+    await page.locator('dialog .message').waitFor();
+    await shot(page, 'make-private');
+    await page.keyboard.press('Escape');
 
     // A daily note, with the calendar open on its month. The browser's clock says 16 March 2026.
     page = await fresh();
@@ -125,7 +145,8 @@ if (only !== 'drive') {
     await shot(page, 'attachments');
 
     // Attachments no note uses, one picked to delete.
-    await page.getByRole('button', { name: 'Unused attachments…' }).click();
+    await page.getByTestId('tab-insights').click();
+    await page.getByRole('button', { name: 'Find unused attachments…' }).click();
     const unused = page.getByTestId('unused-attachments');
     await unused.locator('li').first().waitFor();
     await unused.locator('li input').first().check();
@@ -162,11 +183,27 @@ if (only !== 'drive') {
     await page.getByTestId('pane-divider').blur();
     await shot(page, 'tabs-split');
 
+    // The sidebar's Insights tab: recently edited notes and attachments.
+    page = await openNote(demo.base, 'Welcome.md', 'Preview');
+    await page.getByTestId('tab-insights').click();
+    await page.getByTestId('recent').locator('li').first().waitFor();
+    await shot(page, 'sidebar-insights');
+
     // The Appearance panel: theme, text size, note width and the sidebar.
     page = await openNote(demo.base, 'Garden Journal/Spring planting.md', 'Preview');
     await page.getByTestId('appearance').click();
     await page.locator('#appearance-panel').waitFor();
     await shot(page, 'appearance');
+
+    // The same in the Sage palette.
+    page = await fresh();
+    await page.addInitScript(() => localStorage.setItem('markdown-notebook.palette', 'sage'));
+    await page.goto(`${demo.base}/?note=${encodeURIComponent('Garden Journal/Spring planting.md')}`);
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    await page.getByTestId('preview').waitFor();
+    await page.getByTestId('appearance').click();
+    await page.locator('#appearance-panel').waitFor();
+    await shot(page, 'appearance-sage');
 
     // Typing [[ offers the notes. (It types into the demo's Welcome note.)
     page = await openNote(demo.base, 'Welcome.md', 'Live');
@@ -261,6 +298,11 @@ if (only !== 'drive') {
   }
 }
 
+if (wanted) {
+  await browser.close();
+  process.exit(0);
+}
+
 // Google Drive, with an invented OAuth client. Google's own pages are never opened: the panel is
 // shown as the app draws it, and the connected state from an invented account.
 const driveDemo = await startDemo({ drive: true });
@@ -268,7 +310,7 @@ try {
   const page = await fresh();
   await page.context().route(/^https:\/\/accounts\.google\.com\//, (route) => route.abort());
   await page.goto(`${driveDemo.base}/?note=${encodeURIComponent('Welcome.md')}`);
-  await page.getByRole('button', { name: /^Google Drive/ }).click();
+  await page.getByTestId('drive-toggle').click();
   const panel = page.getByTestId('drive-panel');
   await panel.getByRole('button', { name: 'Connect…' }).click();
   const paste = panel.getByLabel(/paste it here/);
@@ -310,14 +352,14 @@ try {
     }),
   );
   await connected.goto(`${driveDemo.base}/?note=${encodeURIComponent('Recipes/Tomato soup.md')}`);
-  await connected.getByRole('button', { name: /^Google Drive/ }).click();
+  await connected.getByTestId('drive-toggle').click();
   await connected.getByTestId('drive-conflicts').waitFor();
   await shot(connected, 'drive-panel');
 
   // Many deletes at once wait for the person (invented: a Drive folder trashed by mistake).
   waitingNow = [{ direction: 'local', count: 24, paths: ['Garden Journal/Beans.md', 'Garden Journal/Peas.md', 'Garden Journal/Seed swap.md'] }];
   await connected.getByTestId('drive-panel').getByRole('button', { name: 'Close', exact: true }).click();
-  await connected.getByRole('button', { name: /^Google Drive/ }).click();
+  await connected.getByTestId('drive-toggle').click();
   await connected.getByTestId('drive-waiting').waitFor();
   await shot(connected, 'drive-waiting');
 } finally {

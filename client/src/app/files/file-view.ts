@@ -53,7 +53,7 @@ const KIND_LABEL = { image: 'Picture', audio: 'Recording', video: 'Video', pdf: 
   `,
   styles: `
     :host { display: flex; flex-direction: column; min-height: 0; height: 100%; }
-    .note-head { display: flex; align-items: center; gap: 1rem; padding: 0.55rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--surface); }
+    .note-head { display: flex; align-items: center; gap: 1rem; padding: 0.55rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--toolbar-bg); }
     .place { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 0.35rem; white-space: nowrap; overflow: hidden; }
     .crumb, .sep, .meta { color: var(--text-secondary); font-size: 0.9rem; }
     h1 { margin: 0; font-size: 1.05rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }

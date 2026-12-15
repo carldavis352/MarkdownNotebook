@@ -1,5 +1,6 @@
 # Markdown Notebook as a systemd service on a Linux server. See docs/server-setup.md.
-# Check User and the paths, then:
+# install.sh (beside this file) writes it for your user, home and Node.js. To do it by hand,
+# check User and the paths, then:
 #   sudo cp markdown-notebook.service /etc/systemd/system/
 #   sudo systemctl daemon-reload && sudo systemctl enable --now markdown-notebook
 [Unit]

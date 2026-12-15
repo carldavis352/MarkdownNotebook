@@ -28,7 +28,7 @@ cp config.example.json config.json   # set notesRoot to your notes folder
 ./start.sh
 ```
 
-Then open <http://127.0.0.1:8870>. The settings can also live in `~/.config/markdown-notebook/config.json`, which is used first when it exists. To use another port, set `"port"` in the settings, or `MARKDOWN_NOTEBOOK_PORT`.
+Then open <http://127.0.0.1:8870>. For an always-on server, which the archive has setup and update scripts for, see [Running on a Linux server](server-setup.md). The settings can also live in `~/.config/markdown-notebook/config.json`, which is used first when it exists. To use another port, set `"port"` in the settings, or `MARKDOWN_NOTEBOOK_PORT`.
 
 ## Checking a download
 

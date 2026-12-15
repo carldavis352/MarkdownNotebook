@@ -55,6 +55,102 @@ jobs:
           curl -fs http://127.0.0.1:8870/api/health | grep '"configured":true'
           curl -fs http://127.0.0.1:8870/ | grep '<app-root>'
 
+  # The Linux server setup (docs/server-setup.md) on this runner's systemd: install.sh and update.sh
+  # from the archive, the real service with the unit's hardening, an update, and a rollback.
+  linux-server:
+    name: linux server
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash # -eo pipefail
+    env:
+      MARKDOWN_NOTEBOOK_RELEASE_BASE: http://127.0.0.1:8899
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Lint the scripts
+        run: |
+          command -v shellcheck >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q shellcheck; }
+          shellcheck --version | head -n 2
+          shellcheck deploy/linux/*.sh
+      - run: npm ci
+      - run: npm run build
+      - name: Releases to install from
+        # 0.0.1 and 0.0.2 are this code; 0.0.3 does not start; 0.0.4 does not match SHA256SUMS.
+        run: |
+          npm run package -- v0.0.1
+          npm run package -- v0.0.2
+          cd release-assets
+          tar -xzf markdown-notebook-v0.0.2.tar.gz
+          mv markdown-notebook-v0.0.2 markdown-notebook-v0.0.3
+          sed -i 's/"version": "0.0.2"/"version": "0.0.3"/' markdown-notebook-v0.0.3/package.json
+          echo 'process.exit(1);' > markdown-notebook-v0.0.3/server/dist/server.js
+          tar -czf markdown-notebook-v0.0.3.tar.gz markdown-notebook-v0.0.3
+          mv markdown-notebook-v0.0.3 markdown-notebook-v0.0.4
+          tar -czf markdown-notebook-v0.0.4.tar.gz markdown-notebook-v0.0.4
+          rm -rf markdown-notebook-v0.0.4
+          sha256sum -- *.tar.gz > SHA256SUMS
+          echo tampered >> markdown-notebook-v0.0.4.tar.gz
+          cat SHA256SUMS
+          python3 -m http.server 8899 --bind 127.0.0.1 > "$RUNNER_TEMP/http.log" 2>&1 &
+          for _ in $(seq 1 20); do curl -fs -o /dev/null http://127.0.0.1:8899/SHA256SUMS && break; sleep 0.5; done
+      - name: Install with install.sh from the archive
+        run: |
+          mkdir "$RUNNER_TEMP/unpack"
+          tar -xzf release-assets/markdown-notebook-v0.0.1.tar.gz -C "$RUNNER_TEMP/unpack"
+          "$RUNNER_TEMP/unpack/markdown-notebook-v0.0.1/deploy/linux/install.sh" --version 0.0.1 --attestation skip
+          cat ~/.config/markdown-notebook/config.json
+          cat /etc/systemd/system/markdown-notebook.service
+          systemctl is-active markdown-notebook
+          systemctl is-enabled markdown-notebook
+          test "$(readlink ~/markdown-notebook)" = "$HOME/markdown-notebook-v0.0.1"
+          curl -fsS http://127.0.0.1:8870/api/health | tee /dev/stderr | grep -q '"version":"0.0.1"'
+          curl -fsS http://127.0.0.1:8870/api/health | grep -q '"configured":true'
+      - name: The service file, and its hardening at work
+        run: |
+          systemd-analyze verify /etc/systemd/system/markdown-notebook.service
+          systemd-analyze security markdown-notebook --no-pager | tail -n 1
+          # It can write notes...
+          curl -fsS -X POST -H 'Content-Type: application/json' -d '{"path":"Hello.md","content":"# Hello"}' http://127.0.0.1:8870/api/notes
+          grep -q '# Hello' ~/Notes/Hello.md
+          # ...but nothing else in the home folder, nor the system.
+          pid=$(systemctl show -p MainPID --value markdown-notebook)
+          sudo nsenter -t "$pid" -m -- touch ~/Notes/allowed
+          for path in ~/not-allowed ~/markdown-notebook/not-allowed /etc/not-allowed; do
+            if sudo nsenter -t "$pid" -m -- touch "$path"; then echo "::error::the service could write $path"; exit 1; fi
+          done
+          test ! -e ~/not-allowed && test ! -e /etc/not-allowed
+      - name: Update, refuse a bad download, roll back a release that does not start
+        run: |
+          update=~/markdown-notebook/deploy/linux/update.sh
+          "$update" --version 0.0.2 --attestation skip
+          test "$(readlink ~/markdown-notebook)" = "$HOME/markdown-notebook-v0.0.2"
+          curl -fsS http://127.0.0.1:8870/api/health | grep -q '"version":"0.0.2"'
+          "$update" --version 0.0.2 --attestation skip | grep -q 'already installed'
+
+          if "$update" --version 0.0.4 --attestation skip; then echo '::error::a file that does not match SHA256SUMS was installed'; exit 1; fi
+          test ! -e ~/markdown-notebook-v0.0.4
+          test "$(readlink ~/markdown-notebook)" = "$HOME/markdown-notebook-v0.0.2"
+
+          if "$update" --version 0.0.3 --attestation skip; then echo '::error::a release that does not start was kept'; exit 1; fi
+          test "$(readlink ~/markdown-notebook)" = "$HOME/markdown-notebook-v0.0.2"
+          curl -fsS http://127.0.0.1:8870/api/health | grep -q '"version":"0.0.2"'
+          systemctl is-active markdown-notebook
+      - name: Running install.sh again changes nothing
+        run: |
+          before=$(sha256sum ~/.config/markdown-notebook/config.json /etc/systemd/system/markdown-notebook.service)
+          ~/markdown-notebook/deploy/linux/install.sh --port 9999 --attestation skip
+          test "$(sha256sum ~/.config/markdown-notebook/config.json /etc/systemd/system/markdown-notebook.service)" = "$before"
+          curl -fsS http://127.0.0.1:8870/api/health | grep -q '"version":"0.0.2"'
+      - name: The service's log
+        if: always()
+        run: journalctl -u markdown-notebook --no-pager -n 200 || true
+
   checks:
     runs-on: ubuntu-latest
     steps:

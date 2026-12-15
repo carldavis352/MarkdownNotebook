@@ -1,7 +1,7 @@
 import { createReadStream, mkdirSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { Readable } from 'node:stream';
-import { receiveToTemp, tempPathFor } from './files.js';
+import { receiveToTemp, tempPathFor, TooLarge } from './files.js';
 import { SYNC_PROTOCOL, type FileEntry } from './manifest.js';
 import type { StoragePolicy } from './storage.js';
 
@@ -73,40 +73,63 @@ export class HubClient {
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {
-      throw new HubUnavailable(`can't reach ${this.remote} (${(err as Error).message})`);
+      // Only what went wrong on this side (a refused connection, a timeout, a refused redirect).
+      const cause = (err as { cause?: { code?: unknown } }).cause?.code;
+      throw new HubUnavailable(`can't reach ${this.remote}${typeof cause === 'string' ? ` (${cause})` : ''}`);
     }
     this.lastContact = this.now();
-    // Busy, too old a client, or no such notebook on the poll: nothing this side can fix now.
+    // Busy, too old a client, or no such notebook on the poll: nothing this side can fix now. The
+    // server's own words are never repeated: a status code says enough, and can't mislead.
     if (res.status >= 500 || res.status === 429 || res.status === 426 || (res.status === 404 && path === '/sync/state')) {
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new HubUnavailable(`${this.remote} answered ${res.status}${body.error ? `: ${body.error.slice(0, 200)}` : ''}`);
+      await res.body?.cancel().catch(() => undefined);
+      throw new HubUnavailable(`${this.remote} answered ${res.status}${res.status === 426 ? ': this client is too old for that server; update it' : ''}`);
     }
     return res;
   }
 
-  private async json<T>(path: string): Promise<T> {
+  private async json<T>(path: string, maxBytes: number): Promise<T> {
     const res = await this.request('GET', path);
-    if (!res.ok) throw new HubUnavailable(`GET ${path} answered ${res.status}`);
-    return (await res.json()) as T;
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new HubUnavailable(`GET ${path} answered ${res.status}`);
+    }
+    const value = await readJson(res, maxBytes);
+    if (value === undefined) throw new HubUnavailable(`GET ${path}: the answer is too large or not JSON`);
+    return value as T;
   }
 
   state(): Promise<{ epoch: string; generation: number }> {
-    return this.json('/sync/state');
+    return this.json('/sync/state', 64 * 1024);
   }
 
   manifest(): Promise<Manifest> {
-    return this.json('/sync/manifest');
+    return this.json('/sync/manifest', MANIFEST_MAX_BYTES);
   }
 
-  /** Fetch a file into a temporary file beside `abs`. The caller checks the hash. */
-  async fetchToTemp(path: string, abs: string): Promise<{ tmp: string; hash: string; mtimeMs: number }> {
+  /**
+   * Fetch a file into a temporary file beside `abs`, stopping as soon as it is larger than
+   * `maxBytes` (the size the manifest gave). The caller checks the hash.
+   */
+  async fetchToTemp(path: string, abs: string, maxBytes: number): Promise<{ tmp: string; hash: string; mtimeMs: number }> {
     const res = await this.request('GET', `/sync/file${q(path)}`, {}, 30 * 60_000);
-    if (res.status === 404) throw new Error('gone from the server before it could be fetched');
-    if (!res.ok || !res.body) throw new Error(`the server answered ${res.status}`);
+    if (res.status === 404 || !res.ok || !res.body) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new Error(res.status === 404 ? 'gone from the server before it could be fetched' : `the server answered ${res.status}`);
+    }
+    const length = Number(res.headers.get('content-length'));
+    if (Number.isFinite(length) && length > maxBytes) {
+      await res.body.cancel().catch(() => undefined);
+      throw new Stale('larger on the server than its list said; will try again');
+    }
     mkdirSync(dirname(abs), { recursive: true });
     const tmp = tempPathFor(abs);
-    const got = await receiveToTemp(Readable.fromWeb(res.body as never), tmp);
-    return { tmp, hash: got.hash, mtimeMs: Number(res.headers.get('x-mtime')) || 0 };
+    try {
+      const got = await receiveToTemp(Readable.fromWeb(res.body as never), tmp, maxBytes);
+      return { tmp, hash: got.hash, mtimeMs: Number(res.headers.get('x-mtime')) || 0 };
+    } catch (err) {
+      if (err instanceof TooLarge) throw new Stale('larger on the server than its list said; will try again');
+      throw err;
+    }
   }
 
   /** Send a file, replacing the version `expect` (null: a new file). Returns the hub's new generation. */
@@ -126,30 +149,73 @@ export class HubClient {
       },
       30 * 60_000,
     );
-    const body = (await res.json().catch(() => ({}))) as { generation?: number; error?: string };
+    const body = ((await readJson(res, SMALL_JSON)) ?? {}) as { generation?: unknown };
     if (res.status === 409) throw new Stale('changed on the server at the same moment; will try again');
     // 400 with a hash that doesn't match: it changed here while it was sent.
-    if (res.status === 400) throw new Stale(body.error ?? 'changed here while it was sent; will try again');
-    if (!res.ok) throw new Error(body.error ?? `the server answered ${res.status}`);
-    return body.generation;
+    if (res.status === 400) throw new Stale('refused by the server (changed here while it was sent?); will try again');
+    if (!res.ok) throw new Error(refused(res.status));
+    return typeof body.generation === 'number' ? body.generation : undefined;
   }
 
   /** Delete the hub's file if it is still `expect`. Returns its new generation, if it changed. */
   async remove(path: string, expect: string): Promise<number | undefined> {
     const res = await this.request('DELETE', `/sync/file${q(path)}`, { headers: { 'X-Base-Hash': expect } });
-    const body = (await res.json().catch(() => ({}))) as { generation?: number; deleted?: boolean; error?: string };
+    const body = ((await readJson(res, SMALL_JSON)) ?? {}) as { generation?: unknown; deleted?: unknown };
     if (res.status === 409) throw new Stale('changed on the server at the same moment; will try again');
-    if (!res.ok) throw new Error(body.error ?? `the server answered ${res.status}`);
-    return body.deleted ? body.generation : undefined;
+    if (!res.ok) throw new Error(refused(res.status));
+    return body.deleted === true && typeof body.generation === 'number' ? body.generation : undefined;
   }
 
   /** Tell the hub what this device keeps that it only lists. */
   async sendListing(root: string, files: FileEntry[]): Promise<string | null> {
     const body = JSON.stringify({ root, files: files.map(({ path, size, mtimeMs, hash }) => ({ path, size, mtimeMs, hash })) });
     const res = await this.request('PUT', '/sync/listing', { headers: { 'Content-Type': 'application/octet-stream' }, body }, 5 * 60_000);
-    if (res.ok) return null;
-    const answer = (await res.json().catch(() => ({}))) as { error?: string };
-    return answer.error ?? `the server answered ${res.status}`;
+    await res.body?.cancel().catch(() => undefined);
+    return res.ok ? null : refused(res.status);
+  }
+}
+
+/** The largest manifest read (a notebook of 200,000 files fits). */
+const MANIFEST_MAX_BYTES = 96 * 1024 * 1024;
+/** Answers to a write: a few numbers. */
+const SMALL_JSON = 64 * 1024;
+
+/** Why the server refused, in this side's own words. */
+function refused(status: number): string {
+  const why: Record<number, string> = {
+    403: 'the server does not sync this file',
+    413: 'too large for the server',
+    415: 'refused by the server',
+    507: 'the server is full',
+  };
+  return why[status] ?? `the server answered ${status}`;
+}
+
+/** A response's body as JSON, read up to `maxBytes`; undefined when it is larger, or not JSON. */
+export async function readJson(res: Response, maxBytes: number): Promise<unknown> {
+  if (!res.body) return undefined;
+  const length = Number(res.headers.get('content-length'));
+  if (Number.isFinite(length) && length > maxBytes) {
+    await res.body.cancel().catch(() => undefined);
+    return undefined;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      return undefined;
+    }
+    chunks.push(value);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    return undefined;
   }
 }
 

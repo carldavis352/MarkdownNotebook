@@ -14,7 +14,12 @@ import { ReplicaSync } from './replica.js';
  * with nothing else of the app. It is what runs on a laptop whose notes are edited in Obsidian.
  * Built into one file (`npm run build:sync-client`) that needs only Node.js.
  *
- *   node sync-client.mjs [--config path/to/sync-client.json] [--once]
+ *   node sync-client.mjs [--config path/to/sync-client.json] [--once] [--allow-deletes | --keep-files]
+ *
+ * Many deletes at once (more than `maxDeletesPerPass`, default 20, or a tenth of the files), or a
+ * server that suddenly lists nothing, wait: nothing is deleted. Stop the client and run it once
+ * with `--allow-deletes` to make them, or with `--keep-files` to put the files back where they went
+ * from.
  *
  * `sync-client.json` (see packaging/sync-client/sync-client.example.json):
  *
@@ -23,7 +28,9 @@ import { ReplicaSync } from './replica.js';
  *     "folders": [ { "notebook": "garden-journal", "path": "C:\\Users\\you\\Notes\\Garden Journal",
  *                    "exclude": ["Private"] } ] }
  *
- * Optional: `intervalSeconds` (default 10), `stateDir` (default `sync-state` beside the config).
+ * Optional: `intervalSeconds` (default 10), `stateDir` (default `sync-state` beside the config),
+ * `maxFileMB` (default 512), `maxDeletesPerPass` (default 20), `allowPluginFiles` (default false:
+ * Obsidian plugins and snippets and .vscode never sync, see remote/manifest.ts).
  * The notebook `default` is the one in the server's config.json.
  *
  * It never stops for a sync problem. A server out of reach is normal for a laptop: it is tried
@@ -41,6 +48,9 @@ export interface ClientConfig {
   server: string;
   device: string;
   intervalSeconds: number;
+  maxFileMB: number;
+  maxDeletesPerPass: number;
+  allowPluginFiles: boolean;
   stateDir: string;
   folders: FolderSpec[];
 }
@@ -96,7 +106,22 @@ export function parseClientConfig(raw: unknown, configDir: string): ClientConfig
     const rel = relative(f.path, state);
     if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) fail('"stateDir" must be outside every synced folder');
   }
-  return { server, device, intervalSeconds: interval as number, stateDir: state, folders: specs };
+  const maxFileMB = o.maxFileMB ?? 512;
+  if (typeof maxFileMB !== 'number' || !(maxFileMB > 0) || maxFileMB > 4096) fail('"maxFileMB" must be a number of megabytes from 1 to 4096');
+  const maxDeletes = o.maxDeletesPerPass ?? 20;
+  if (typeof maxDeletes !== 'number' || !Number.isInteger(maxDeletes) || maxDeletes < 0) fail('"maxDeletesPerPass" must be a whole number');
+  const allowPluginFiles = o.allowPluginFiles ?? false;
+  if (typeof allowPluginFiles !== 'boolean') fail('"allowPluginFiles" must be true or false');
+  return {
+    server,
+    device,
+    intervalSeconds: interval as number,
+    maxFileMB: maxFileMB as number,
+    maxDeletesPerPass: maxDeletes as number,
+    allowPluginFiles: allowPluginFiles as boolean,
+    stateDir: state,
+    folders: specs,
+  };
 }
 
 /** One state folder per pairing, so two folders never share a base. */
@@ -168,6 +193,16 @@ async function main(): Promise<void> {
   }
   const log = makeLogger(join(config.stateDir, 'sync-client.log'));
   const once = process.argv.includes('--once');
+  const allowDeletes = process.argv.includes('--allow-deletes');
+  const keepFiles = process.argv.includes('--keep-files');
+  if (allowDeletes && keepFiles) {
+    console.error('sync-client: --allow-deletes and --keep-files say opposite things: give one');
+    process.exit(2);
+  }
+  if ((allowDeletes || keepFiles) && !once) {
+    console.error('sync-client: --allow-deletes and --keep-files are for one pass: add --once (and stop the running client first)');
+    process.exit(2);
+  }
 
   log(`sync-client starting as "${config.device}", server ${config.server} (settings: ${path})`);
   const running: { replica: ReplicaSync; watcher: FolderWatcher | null }[] = [];
@@ -180,6 +215,10 @@ async function main(): Promise<void> {
       stateDir: pairingStateDir(config.stateDir, folder),
       device: config.device,
       intervalMs: config.intervalSeconds * 1000,
+      maxFileMB: config.maxFileMB,
+      maxDeletesPerPass: config.maxDeletesPerPass,
+      allowPluginFiles: config.allowPluginFiles,
+      allowAllDeletes: allowDeletes,
       ...(folder.exclude ? { exclude: folder.exclude } : {}),
       log: (m) => log(`${tag} ${m}`),
     });
@@ -189,12 +228,19 @@ async function main(): Promise<void> {
       try {
         replica.cleanTrash();
         await replica.syncNow();
+        if (keepFiles && replica.status().waiting.length) {
+          for (const w of replica.status().waiting) replica.decide(w.direction, false);
+          await replica.syncNow();
+        }
         const s = replica.status();
         log(
           `${tag} done: ${s.uploaded} up, ${s.downloaded} down, ${s.merged} merged, ${s.deletedLocal + s.deletedRemote} deleted, ` +
             `${s.conflicts.length} conflict(s), ${s.skipped.length} skipped, ${s.listed} kept here only (the server lists them)`,
         );
         for (const skip of s.skipped) log(`${tag}   skipped ${skip.path}: ${skip.reason}`);
+        for (const w of s.waiting) {
+          log(`${tag}   waiting: ${w.count} deletes ${w.direction === 'local' ? 'here (gone from the server)' : 'on the server (gone from here)'}; run with --once --allow-deletes or --keep-files`);
+        }
       } catch (err) {
         log(`${tag} failed: ${(err as Error).message}`);
         process.exitCode = 1;

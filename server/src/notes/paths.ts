@@ -20,7 +20,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
  *     links inside the notebook (which the tree does not follow either).
  */
 
-export type ErrorCode = 'BAD_PATH' | 'NOT_FOUND' | 'EXISTS' | 'CONFLICT' | 'NO_NOTEBOOK' | 'BAD_REQUEST' | 'TOO_LARGE' | 'BAD_TYPE' | 'NO_HISTORY';
+export type ErrorCode = 'BAD_PATH' | 'NOT_FOUND' | 'EXISTS' | 'CONFLICT' | 'NO_NOTEBOOK' | 'BAD_REQUEST' | 'TOO_LARGE' | 'BAD_TYPE' | 'NO_HISTORY' | 'FORBIDDEN';
 
 const STATUS: Record<ErrorCode, number> = {
   BAD_PATH: 400,
@@ -32,6 +32,7 @@ const STATUS: Record<ErrorCode, number> = {
   TOO_LARGE: 413,
   BAD_TYPE: 415,
   NO_HISTORY: 503,
+  FORBIDDEN: 403,
 };
 
 /** A refusal the browser can show as it is. Messages name notebook-relative paths only. */
@@ -148,7 +149,7 @@ export function requireExactRoot(root: string, on = true): void {
  * Where a located path really is on disk right now: inside the notebook, and each existing part
  * named as asked (case aside), never a dot name reached by another name.
  */
-export function confirmOnDisk(root: string, path: string, names: string[], full: string): void {
+export function confirmOnDisk(root: string, path: string, names: string[], full: string, { dotNames = false }: { dotNames?: boolean } = {}): void {
   const realRoot = realpathSync.native(root);
   // A notebook added from the app must still be the very folder that was checked, every time.
   if (exactRoots.has(resolve(root)) && !sameName(realRoot, resolve(root))) {
@@ -159,7 +160,7 @@ export function confirmOnDisk(root: string, path: string, names: string[], full:
   const rel = relative(realRoot, real);
   const parts = rel === '' ? [] : rel.split(sep);
   parts.forEach((part, i) => {
-    if (part.startsWith('.') || i >= names.length || !sameName(part, names[i]!)) {
+    if ((!dotNames && part.startsWith('.')) || i >= names.length || !sameName(part, names[i]!)) {
       throw new NotebookError('BAD_PATH', `Can't use the path "${path}": it reaches a file or folder by another name.`);
     }
   });
@@ -194,3 +195,59 @@ export const parentOf = (path: string): string => path.slice(0, Math.max(0, path
 
 /** The last name in a path. */
 export const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
+
+/**
+ * Peer sync (remote/) copies a notebook folder as it is, tool folders such as `.obsidian` included,
+ * so its names may start with a dot. Every other rule above still holds: no `..`, no full paths,
+ * nothing Windows would read as another name. Which dot folders never sync (`.git`) is decided in
+ * remote/manifest.ts.
+ */
+export function syncNameProblem(name: string): string | null {
+  if (name === '.' || name === '..' || !name.startsWith('.')) return nameProblem(name);
+  // A dot name is checked as the same name without its first dot.
+  return name.length === 1 ? nameProblem(name) : nameProblem(`x${name.slice(1)}`);
+}
+
+/** Check a notebook-relative path for peer sync and split it into its names. */
+export function checkSyncPath(path: unknown): string[] {
+  const bad = (why: string): never => {
+    throw new NotebookError('BAD_PATH', `Can't use the path "${String(path)}": ${why}.`);
+  };
+  if (typeof path !== 'string' || path === '') return bad('it is empty');
+  if (path.length > 1024) bad('it is too long');
+  if (path.includes('\0')) bad('it contains a NUL character');
+  if (path.includes('\\')) bad('use / between folders');
+  if (path.startsWith('/') || isAbsolute(path)) bad('it must be inside the notebook, not a full path');
+  if (/^[a-z]:/i.test(path)) bad('it must be inside the notebook, not a drive');
+  const names = path.split('/');
+  if (names.length > MAX_DEPTH) bad('it is too deep');
+  for (const name of names) {
+    const problem = syncNameProblem(name);
+    if (problem) bad(problem);
+  }
+  return names;
+}
+
+/** Why a path can't take part in peer sync, or null when it can. */
+export function syncPathProblem(path: string): string | null {
+  try {
+    checkSyncPath(path);
+    return null;
+  } catch (err) {
+    return (err as Error).message;
+  }
+}
+
+/** The absolute location of a peer-sync path, confirmed to be in the notebook (see locate). */
+export function locateSync(root: string, path: string): string {
+  const names = checkSyncPath(path);
+  const full = resolve(root, ...names);
+  if (!inside(resolve(root), full)) outside(path);
+  confirmOnDisk(root, path, names, full, { dotNames: true });
+  return full;
+}
+
+/** locateSync's check again, just before a rename or delete (see recheck). */
+export function recheckSync(root: string, path: string, full: string): void {
+  confirmOnDisk(root, path, checkSyncPath(path), full, { dotNames: true });
+}

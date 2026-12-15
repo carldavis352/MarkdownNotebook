@@ -9,6 +9,7 @@ import { journalRouter } from '../routes/journal.js';
 import { linksRouter } from '../routes/links.js';
 import { notebookRouter } from '../routes/notebook.js';
 import { searchRouter } from '../routes/search.js';
+import { syncRouter } from '../routes/sync.js';
 import type { Notebook } from './runtime.js';
 
 export interface Health {
@@ -70,8 +71,11 @@ export function notebookApi(nb: Notebook): Router {
         notesChanged();
         if (res.statusCode < 400) history?.record();
         const changed = res.locals['changed'] as Changed | undefined;
-        if (changed && res.statusCode < 400) nb.publish({ ...changed, origin: clientId(req) });
-        if (res.statusCode < 400) nb.appWrote(changed ? [...changed.paths, ...(changed.moves ?? []).flatMap((m) => [m.from, m.to])] : null);
+        // Peer sync moves its own counter (remote/hub.ts); a request that changed nothing says so.
+        if (res.locals['unchanged'] === true) return;
+        const bump = res.locals['syncWrite'] !== true;
+        if (changed && res.statusCode < 400) nb.publish({ ...changed, origin: clientId(req) }, { bump });
+        if (res.statusCode < 400) nb.appWrote(changed ? [...changed.paths, ...(changed.moves ?? []).flatMap((m) => [m.from, m.to])] : null, { bump });
       });
     }
     next();
@@ -83,6 +87,7 @@ export function notebookApi(nb: Notebook): Router {
   router.use(filesRouter(config));
   router.use(linksRouter(config));
   router.use(historyRouter(config, history));
+  router.use('/sync', syncRouter(nb));
   router.use((_req, res) => {
     res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });
   });

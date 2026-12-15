@@ -6,6 +6,7 @@ import type { History } from '../history/history.js';
 import { ChangeHub, type ChangeEvent } from '../live/events.js';
 import { NotebookError, requireExactRoot } from '../notes/paths.js';
 import { notesChanged } from '../notes/search.js';
+import { SyncHub } from '../remote/hub.js';
 import { notebookApi } from './api.js';
 import { DEFAULT_ID, folderNameFor, MAX_NOTEBOOKS, nameIssue, NOTEBOOK_STATE_DIR, readEntries, slugify, validId, writeEntries, type NotebookEntry } from './registry.js';
 import { checkNotebookRoot, checkRootByName, displayPath, notebooksDirProblem, rootsOverlap, stillRealFolder, verifyRoot, type RootRules } from './roots.js';
@@ -68,6 +69,7 @@ export class Notebook {
   private problem: string | null = null;
   private readonly services: Closable[] = [];
   private readonly listeners = new Set<(event: ChangeEvent) => void>();
+  private syncHubRef: SyncHub | null = null;
 
   constructor(
     readonly id: string,
@@ -158,8 +160,21 @@ export class Notebook {
     return (this.api ??= notebookApi(this));
   }
 
-  /** Tell its open pages, and anything attached, about a change. */
-  publish(event: ChangeEvent): void {
+  /**
+   * The side of peer sync that other computers' copies talk to (see remote/hub.ts), made the first
+   * time a device asks. Null while the notebook has no folder.
+   */
+  get syncHub(): SyncHub | null {
+    if (!this.config.notesRoot) return null;
+    return (this.syncHubRef ??= new SyncHub(this.config.notesRoot, this.stateDir ? join(this.stateDir, 'sync') : null, this.config.sync.exclude));
+  }
+
+  /**
+   * Tell its open pages, and anything attached, about a change. Peer sync's own writes say
+   * `bump: false`: they have already moved the sync hub's counter themselves.
+   */
+  publish(event: ChangeEvent, { bump = true }: { bump?: boolean } = {}): void {
+    if (bump) this.syncHubRef?.bump();
     this.hub.publish(event);
     for (const listener of this.listeners) {
       try {
@@ -192,7 +207,8 @@ export class Notebook {
   }
 
   /** The API changed something (see api.ts). */
-  appWrote(paths: string[] | null): void {
+  appWrote(paths: string[] | null, { bump = true }: { bump?: boolean } = {}): void {
+    if (bump) this.syncHubRef?.bump();
     for (const listener of this.writeListeners) listener(paths);
   }
 

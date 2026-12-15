@@ -15,7 +15,7 @@ let counter = 0;
 /** Windows refuses a rename while another program (a virus scanner, OneDrive) holds the file. */
 const BUSY = new Set(['EPERM', 'EBUSY', 'EACCES']);
 
-function renameRetrying(from: string, to: string): void {
+export function renameRetrying(from: string, to: string): void {
   for (let attempt = 0; ; attempt++) {
     try {
       renameSync(from, to);

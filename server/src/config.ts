@@ -57,8 +57,17 @@ export interface Config {
   notebookRootsSet: boolean;
   /** Where a new notebook's folder is made when none is chosen. Null: `notebooks` in the state folder. */
   notebooksDir: string | null;
+  /** Peer sync with the app's other copies (remote/): see docs/peer-sync.md. */
+  sync: SyncConfig;
   /** The built web app to serve. Found beside the server when not set. */
   clientDir?: string;
+}
+
+export interface SyncConfig {
+  /** Folders or files (notebook-relative) that devices may never read or write through peer sync. */
+  exclude: string[];
+  /** The largest file a device may send, in megabytes. */
+  maxFileMB: number;
 }
 
 export interface DriveConfig {
@@ -177,6 +186,7 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
     notebookRoots: (rawRoots as string[]).map((r) => absolute(r.trim(), baseDir)),
     notebookRootsSet: Array.isArray(o.notebookRoots),
     notebooksDir: optionalPath(o, 'notebooksDir', baseDir),
+    sync: syncConfig(o.sync),
   };
   const within = (inner: string | null, outer: string | null): boolean => {
     if (!inner || !outer) return false;
@@ -237,6 +247,21 @@ function driveConfig(raw: unknown, baseDir: string, notesRoot: string | null): D
     maxFileMB: maxFileMB as number,
     maxDeletesPerPass: maxDeletesPerPass as number,
   };
+}
+
+/** The `sync` block: what peer sync leaves out, and how big a file a device may send. */
+function syncConfig(raw: unknown): SyncConfig {
+  if (raw !== undefined && (typeof raw !== 'object' || raw === null || Array.isArray(raw))) fail('"sync" must be an object');
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const exclude = o.exclude ?? [];
+  if (!Array.isArray(exclude) || exclude.length > 200 || exclude.some((e) => typeof e !== 'string' || e.trim() === '' || e.length > 200 || e.includes('\\'))) {
+    fail('"sync.exclude" must be a list of folders or files in the notebook, such as "Private"');
+  }
+  const maxFileMB = o.maxFileMB ?? 512;
+  if (typeof maxFileMB !== 'number' || !Number.isFinite(maxFileMB) || maxFileMB <= 0 || maxFileMB > 4096) {
+    fail('"sync.maxFileMB" must be a number of megabytes from 1 to 4096');
+  }
+  return { exclude: (exclude as string[]).map((e) => e.trim()), maxFileMB: maxFileMB as number };
 }
 
 /** The user's own settings file (it may not exist yet). */

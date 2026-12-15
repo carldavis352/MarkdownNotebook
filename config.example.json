@@ -23,5 +23,10 @@
     "exclude": [],
     "maxFileMB": 100,
     "maxDeletesPerPass": 20
+  },
+  "//sync": "Peer sync: other computers keeping a copy of a notebook in step with this app (docs/peer-sync.md).",
+  "sync": {
+    "exclude": [],
+    "maxFileMB": 512
   }
 }

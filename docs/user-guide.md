@@ -294,11 +294,27 @@ The app can keep a copy of the notebook in your Google Drive, in a folder it mak
 - **On a server** the browser ends on a page that can't be reached, at an address starting `http://127.0.0.1:`. Copy the whole address from the address bar, paste it into the box in the panel, and choose **Finish connecting**. The app accepts only that kind of address, from the sign-in it started.
 - **Disconnect…** forgets the app's access to your Drive, here and at Google. Your notes stay on the computer and in Drive.
 
-Once connected, the app syncs every minute and a few seconds after you save, also while no browser is open. A note changed on both sides keeps this computer's version at its name; Drive's is saved beside it as `Note (conflict from Drive 2026-03-14 09-30).md`. A delete is copied only when the other side hasn't changed the note; renames and moves are followed both ways. Notes the sync removes here (because they went from Drive) go to the app's own trash outside the notebook for 30 days: **Recently removed by Drive sync** in the panel lists them, each with **Restore**. If one sync would delete many files at once, either way, it waits and the panel asks whether to **keep them** or **allow** it. Folders whose names start with a dot (`.git`, `.obsidian`), and anything in `drive.exclude`, never sync. [How sync behaves](google-drive-setup.md#how-sync-behaves) has the details.
-
-The app keeps its sign-in (a refresh token) in its own state folder, outside the notes folder, readable only by you. It is never shown in the app or written to the log.
-
 ![The Google Drive panel, waiting for the address to be pasted back](images/drive-paste.png)
+
+Once connected, the app syncs every minute and a few seconds after you save, also while no browser is open. A delete is copied only when the other side hasn't changed the note; renames and moves are followed both ways. Notes the sync removes here (because they went from Drive) go to the app's own trash outside the notebook for 30 days. If one sync would delete many files at once, either way, it waits and asks first (see below). Folders whose names start with a dot (`.git`, `.obsidian`), and anything in `drive.exclude`, never sync. [How sync behaves](google-drive-setup.md#how-sync-behaves) has the details.
+
+#### The Google Drive panel
+
+The label beside **Google Drive** at the foot of the sidebar says how it is going: *synced*, *syncing…*, *sync failed*, or how many notes changed on both sides. Choose it to open the panel:
+
+- **Last synced** says when, and what that sync did (uploaded, downloaded, moved, deleted).
+- **Sync now** syncs at once, instead of waiting for the next minute.
+- **Changed on both sides** lists notes that were edited here and in Drive between two syncs. Nothing is lost: your version kept its name (and went to Drive), and Drive's was saved beside it as `Note (conflict from Drive 2026-03-14 09-30).md`. Each line links to both, so you can compare them, keep what you want, and delete the copy.
+- **Not synced** lists what the sync left out: files over the size limit (`drive.maxFileMB`), names a notebook can't hold, and Google Docs or Sheets in the Drive folder.
+- **Waiting for you:** if one sync would delete many files at once (more than 20, or more than a tenth of the notebook), either here because they went from Drive, or in Drive because they went from here, nothing is deleted yet. The panel says how many and which, with **Keep them** (they are copied back to the side they went from) and **Allow**.
+  ![The Google Drive panel asking before removing 24 files](images/drive-waiting.png)
+- **Recently removed by Drive sync** lists notes the sync removed here, kept for 30 days in the app's own trash outside the notebook. **Restore** puts one back where it was.
+- Names that can't be a file on both sides (a file and a folder with the same name) are skipped and listed under **Not synced**.
+- If a sync fails (no network, Google busy), the panel says why. The app tries again by itself, waiting longer each time.
+
+![The Google Drive panel: connected, the last sync, and a note that changed on both sides](images/drive-panel.png)
+
+The panel shows only the account's address and the state of the sync. The sign-in itself (a refresh token) stays in the app's own state folder, outside the notes folder, readable only by you; it is never shown in the app or written to the log.
 
 ### Windows installer
 

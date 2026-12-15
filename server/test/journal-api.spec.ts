@@ -6,6 +6,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { normalizeConfig } from '../src/config.js';
+import { readProperties } from '../src/notes/frontmatter.js';
 import { dailyPath, fillTemplate, isDay, localDateTime } from '../src/notes/templates.js';
 import { journalRouter } from '../src/routes/journal.js';
 import { notebookRouter } from '../src/routes/notebook.js';
@@ -45,6 +46,44 @@ function withClock(options: Record<string, unknown> = {}) {
 describe('placeholders and dates', () => {
   it('fills title, date and time, in any case and with spaces, and leaves others', () => {
     expect(fillTemplate('{{title}} {{ DATE }} {{Time}} {{other}}', { title: 'Soup', date: '2026-03-14', time: '09:05' })).toBe('Soup 2026-03-14 09:05 {{other}}');
+  });
+
+  it('fills in the frontmatter as YAML, and the text as it is', () => {
+    const values = { title: 'Robin: plans #1', date: '2026-03-14', time: '09:05' };
+    const template = [
+      '---',
+      'title: {{title}}',
+      'heading: Notes on {{title}}',
+      'quoted: "About {{title}}"',
+      "single: 'About {{title}}'",
+      'tags: [meeting, {{title}}]',
+      'aliases:',
+      '  - {{title}}',
+      'date: {{date}}',
+      '---',
+      '# {{title}}',
+      '',
+    ].join('\r\n');
+    const filled = fillTemplate(template, values);
+    expect(filled).toContain('title: "Robin: plans #1"\r\n');
+    expect(filled).toContain('heading: "Notes on Robin: plans #1"\r\n');
+    expect(filled).toContain('date: 2026-03-14\r\n');
+    expect(filled.endsWith('---\r\n# Robin: plans #1\r\n')).toBe(true);
+    const props = readProperties(filled);
+    expect(props.map((p) => [p.key, p.kind === 'list' ? p.items : p.value])).toEqual([
+      ['title', 'Robin: plans #1'],
+      ['heading', 'Notes on Robin: plans #1'],
+      ['quoted', 'About Robin: plans #1'],
+      ['single', 'About Robin: plans #1'],
+      ['tags', ['meeting', 'Robin: plans #1']],
+      ['aliases', ['Robin: plans #1']],
+      ['date', '2026-03-14'],
+    ]);
+    // A name with quotes in it stays inside the quotes it is put in.
+    const quotes = fillTemplate('---\nquoted: "{{title}}"\nsingle: \'{{title}}\'\n---\n', { ...values, title: `Kit's "best" notes` });
+    expect(readProperties(quotes).map((p) => p.value)).toEqual([`Kit's "best" notes`, `Kit's "best" notes`]);
+    // A plain name is written as it is.
+    expect(fillTemplate('---\ntitle: {{title}}\n---\n{{title}}\n', { ...values, title: 'Garden Journal' })).toBe('---\ntitle: Garden Journal\n---\nGarden Journal\n');
   });
 
   it('writes the computer’s own date and time', () => {

@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { bodyOf, MAX_LINE, yamlValue } from './frontmatter.js';
 import { locate, nameOf, nameProblem, NotebookError } from './paths.js';
 
 /**
@@ -42,9 +43,73 @@ export function localDateTime(now: Date): { date: string; time: string } {
   };
 }
 
-/** Fill in `{{title}}`, `{{date}}` and `{{time}}` (any case, spaces allowed inside the braces). Others stay. */
+const PLACEHOLDER = /\{\{[ \t]*(title|date|time)[ \t]*\}\}/gi;
+const valueOf = (values: Placeholders, name: string): string => values[name.toLowerCase() as keyof Placeholders];
+
+/**
+ * Fill in `{{title}}`, `{{date}}` and `{{time}}` (any case, spaces allowed inside the braces). Others
+ * stay. In the note's text they are filled in as they are; in its frontmatter, so that a note named
+ * `Robin: plans`, say, still makes valid YAML (and can't add a property of its own), as YAML.
+ */
 export function fillTemplate(template: string, values: Placeholders): string {
-  return template.replace(/\{\{\s*(title|date|time)\s*\}\}/gi, (_all, name: string) => values[name.toLowerCase() as keyof Placeholders]);
+  const body = bodyOf(template);
+  const head = template.slice(0, template.length - body.length);
+  const filledHead = head
+    .split('\n')
+    .map((line) => fillYamlLine(line, values))
+    .join('\n');
+  return filledHead + body.replace(PLACEHOLDER, (_all, name: string) => valueOf(values, name));
+}
+
+/** A `key: value` or `- item` line with a value written bare (not quoted, not a `[list]`). */
+const BARE = /^((?:[A-Za-z0-9_][A-Za-z0-9_ .-]*:|[ \t]*-)[ \t]+)([^"'[{|>&*!#\s].*)$/;
+
+/** One frontmatter line with its placeholders filled in as YAML. */
+function fillYamlLine(line: string, values: Placeholders): string {
+  if (!/\{\{/.test(line)) return line;
+  const eol = line.endsWith('\r') ? '\r' : '';
+  const text = eol ? line.slice(0, -1) : line;
+  const bare = text.length <= MAX_LINE ? BARE.exec(text) : null;
+  // (Not when the line ends in a `# comment`, which must stay one.)
+  if (bare && !/\s#/.test(bare[2] ?? '')) {
+    // `title: Notes on {{title}}`: the whole value, filled in, is written as one YAML text.
+    const [, lead = '', value = ''] = bare;
+    const filled = value.replace(PLACEHOLDER, (_all, name: string) => valueOf(values, name));
+    return lead + yamlValue(filled.trimEnd(), { inList: lead.trimStart().startsWith('-') }) + eol;
+  }
+  return (
+    text.replace(PLACEHOLDER, (_all, name: string, at: number) => {
+      const v = valueOf(values, name);
+      const before = text.slice(0, at);
+      // (A very long line isn't looked through for quotes for every placeholder.)
+      const quote = text.length <= MAX_LINE ? openQuote(before) : null;
+      // Inside quotes: escaped for them. Elsewhere (in a `[list]`, say): a YAML value of its own.
+      if (quote === '"') return JSON.stringify(v).slice(1, -1).replace(/[\u0085\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+      if (quote === "'") return v.replace(/'/g, "''");
+      return yamlValue(v, { inList: before.lastIndexOf('[') > before.lastIndexOf(']') });
+    }) + eol
+  );
+}
+
+/** The quote a YAML text is open in at the end of `before` (`"`, `'`), or null. */
+function openQuote(before: string): string | null {
+  let quote: string | null = null;
+  let last = ''; // the last character outside quotes that isn't a space
+  for (let i = 0; i < before.length; i++) {
+    const c = before.charAt(i);
+    if (quote === '"') {
+      if (c === '\\') i++;
+      else if (c === '"') [quote, last] = [null, c];
+    } else if (quote === "'") {
+      if (c === "'" && before.charAt(i + 1) === "'") i++;
+      else if (c === "'") [quote, last] = [null, c];
+    } else if ((c === '"' || c === "'") && (last === '' || ':-[,{'.includes(last))) {
+      quote = c;
+    } else if (c !== ' ' && c !== '\t') {
+      last = c;
+    }
+  }
+  return quote;
 }
 
 /** Whether `date` is a real day written `YYYY-MM-DD`. */

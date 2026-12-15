@@ -141,7 +141,7 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 **Blocks** shows a note as a column of cards, one card per block. A block is a part of the note: everything up to the first `<!-- block 2 -->` line is the first block, and each `<!-- block N -->` line starts the next. The lines are ordinary Markdown comments, so the note is still one plain `.md` file that reads top to bottom in any editor, Obsidian included, which hides them. A note without such lines is one block, and its file is not changed by looking at it here. [Note format](note-format.md#blocks) has the details.
 
 - **Edit a block:** double-click it, or press **✎ Edit** on its card. The card becomes a text editor with buttons for bold (**B**), underline (**U**), highlight (**H**, written `==like this==`), larger (**A+**) and smaller (**A−**) selected text, a link, a heading, bullet, numbered and checkbox lists, and **📎** to attach a file where the cursor is. Typing `[[` offers the notes it could link to (↑ ↓ to choose, Enter or Tab to take one, Esc to close the list).
-- **Saving is automatic,** a moment after you stop typing, as everywhere in the app. **Done**, **Esc** or **Ctrl+Enter** closes the editor; Ctrl+Z inside it undoes typing.
+- **Saving is automatic,** a moment after you stop typing, as everywhere in the app. **Done**, **Esc** or **Ctrl+Enter** closes the editor; Ctrl+Z inside it undoes typing. A note with Windows line endings keeps them.
 - **Add a block:** **＋ Add block** at the top adds an empty one at the end of the note; double-click it to write in it. In an empty note it fills the first block instead.
 - **Delete a block:** **✕** on its card. The `<!-- block N -->` lines that are left are numbered 2, 3, 4… again. Version history keeps the old note, if you change your mind.
 - **Split or join blocks:** type a `<!-- block N -->` line (on its own, with a blank line before and after) in a block, or in Source mode, to split it; delete one in Source mode to join two blocks. The number in the line doesn't matter: blocks go in the order of the file, and the app numbers them again the next time it adds or removes one. Such a line inside a fenced code block is just code.
@@ -152,6 +152,20 @@ Properties are not part of any block: the properties panel above the cards shows
 ![A note in Blocks view: one card per block](images/blocks.png)
 
 ![Editing one block, with its formatting buttons](images/blocks-edit.png)
+
+#### Freeform board
+
+**⠿ Freeform** (beside **＋ Add block**, in Blocks view) turns the note into a board: each block is a card you can put anywhere. **☰ Column** turns it back. Each note remembers which it is.
+
+- **Move a card:** drag the **⠿** handle at the top of it.
+- **Size a card:** drag its bottom-right corner. Text that doesn't fit scrolls inside the card.
+- **Text size:** **A−** and **A+** on a card make all its text smaller or larger, on the board only (the selected-text **A+** and **A−** while editing change the note itself).
+- **Add a block here:** right-click an empty part of the board. **＋ Add block** at the top adds one below the others.
+- Everything else works as in the column: double-click to edit, **✕** to delete (the cards below keep their places).
+
+Where the cards are is kept beside the note, never in it: in a `.layout` folder at the top of the notebook, which other editors don't show (see [Note format](note-format.md#layouts)). The note itself still reads top to bottom, in the column's order, in any editor. The layout goes with the note when you rename, move or delete it (or its folder) in the app, version history keeps it, and Google Drive sync copies it to your other computers. A block added in another editor appears below the arranged cards; deleting the `.layout` folder only puts every board back to a column.
+
+![A note as a freeform board](images/blocks-freeform.png)
 
 ### Changes from other programs
 

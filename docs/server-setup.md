@@ -108,6 +108,22 @@ The service starts after Tailscale and restarts if it stops. It is locked down: 
 
 Now open `http://100.64.0.10:8870`, or `http://notes-server.example.ts.net:8870`, from any of your devices that is on Tailscale. On a phone, the browser's *Add to Home screen* makes it feel like an app.
 
+### More than one notebook
+
+`notesRoot` is your first notebook. More can be added from the app (the notebook menu at the top left, then **New notebook…**); the list is kept in `~/.local/state/markdown-notebook/notebooks.json`, never in `config.json`, which the service may not change.
+
+- **A new, empty notebook** gets a folder in `~/.local/state/markdown-notebook/notebooks/`, which the service may already write to: nothing else to do.
+- **An existing folder** must be inside one of the folders in `notebookRoots` (by default your home folder), must not be a link, and must not be inside another notebook or hold one. The service may only write to the folders in its `ReadWritePaths`, so add the folder there first, for example with `sudo systemctl edit markdown-notebook`:
+
+  ```ini
+  [Service]
+  ReadWritePaths=/home/ubuntu/Work-notes
+  ```
+
+  Then `sudo systemctl restart markdown-notebook`, and add it in the app as `/home/ubuntu/Work-notes`.
+
+Each notebook's version history is in `~/.local/state/markdown-notebook/notebook-state/<id>/history.git`. Removing a notebook from the list never deletes its folder or its history. Back up `~/.local/state/markdown-notebook/notebooks` too if you keep notebooks there.
+
 ## 6. Copy your notes to Google Drive (Drive API)
 
 Google Drive for desktop doesn't exist for Linux, so on a server the app syncs with Google Drive itself.
@@ -143,7 +159,7 @@ Your settings and notes are outside the app's folders, so they're untouched. To 
 
 ## Backups
 
-Google Drive sync gives you a second copy. For a third, Oracle's block-volume backups, or a nightly copy of `~/Notes` to another machine, are cheap insurance:
+Google Drive sync gives you a second copy. For a third, Oracle's block-volume backups, or a nightly copy of `~/Notes` (and `~/.local/state/markdown-notebook/notebooks`, if you added notebooks there) to another machine, are cheap insurance:
 
 ```sh
 # on another machine on your tailnet, nightly

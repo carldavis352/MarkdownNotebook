@@ -232,6 +232,33 @@ if (only !== 'drive') {
     await page.getByRole('tab', { name: 'Deleted notes' }).click();
     await page.getByTestId('deleted').locator('li').first().waitFor();
     await shot(page, 'history-deleted');
+
+    // Notebooks: adding one, with the folder on the server shown before it is added. The folder in
+    // the picture is an invented one (the check's answer is replaced), never the demo's real path.
+    await api('notebooks', { method: 'POST', body: JSON.stringify({ name: 'Garden Journal' }) });
+    page = await openNote(demo.base, 'Welcome.md', 'Preview');
+    await page.route('**/api/notebooks/check', (route) =>
+      route.fulfill({ json: { id: 'acme-co', name: 'Acme Co', root: 'C:\\Users\\you\\Documents\\Acme Co', create: false } }),
+    );
+    await page.locator('app-notebook-switcher button.current').click();
+    await page.getByRole('menuitem', { name: 'New notebook…' }).click();
+    await page.locator('dialog.add input[name=name]').fill('Acme Co');
+    await page.locator('dialog.add input[name=folder]').fill('C:\\Users\\you\\Documents\\Acme Co');
+    await shot(page, 'notebook-new');
+    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByTestId('notebook-path').waitFor();
+    await shot(page, 'notebook-confirm');
+
+    // The menu, in a second notebook with a note of its own.
+    await api('notebooks', { method: 'POST', body: JSON.stringify({ name: 'Acme Co' }) });
+    await api('notebooks/acme-co/notes', { method: 'POST', body: JSON.stringify({ path: 'Kickoff with Robin Vale.md', content: '# Kickoff with Robin Vale\n\n- Launch plan due in May\n- Kit Harlow drafts the brief\n' }) });
+    page = await fresh();
+    await page.goto(`${demo.base}/?notebook=acme-co&note=${encodeURIComponent('Kickoff with Robin Vale.md')}`);
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    await page.getByTestId('preview').waitFor();
+    await page.locator('app-notebook-switcher button.current').click();
+    await page.getByRole('menuitemradio', { name: 'Garden Journal' }).waitFor();
+    await shot(page, 'notebooks');
   } finally {
     await demo.stop();
   }

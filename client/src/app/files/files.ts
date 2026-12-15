@@ -1,3 +1,4 @@
+import { API } from '../api/notebooks';
 import { encodePath, type NotebookFile } from '../api/notebook-api';
 
 /**
@@ -49,7 +50,7 @@ export const kindOf = (name: string): FileKind => (Object.hasOwn(KINDS, extensio
 export const isNotePath = (path: string): boolean => /\.md$/i.test(path);
 
 /** The address the server serves a file at. */
-export const fileUrl = (path: string, download = false): string => `/api/files/${encodePath(path)}${download ? '?download=1' : ''}`;
+export const fileUrl = (path: string, download = false): string => `${API}/files/${encodePath(path)}${download ? '?download=1' : ''}`;
 
 export const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 

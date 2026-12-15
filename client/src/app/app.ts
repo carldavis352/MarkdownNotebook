@@ -1,7 +1,9 @@
 import { Component, computed, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
+import { API, CURRENT_NOTEBOOK, DEFAULT_NOTEBOOK, notebookHome, rememberNotebook } from './api/notebooks';
 import { describe, versionLabel, type Health } from './health';
 import { HistoryPanelComponent } from './history/history-panel';
 import { NotebookService } from './notebook.service';
+import { NotebookSwitcherComponent } from './notebooks/notebook-switcher';
 import { QuickOpenComponent } from './search/quick-open';
 import { DialogComponent } from './shared/dialog';
 import { SettingsMenuComponent } from './settings/settings-menu';
@@ -16,7 +18,7 @@ import { WorkspaceComponent } from './workspace/workspace';
  */
 @Component({
   selector: 'app-root',
-  imports: [SidebarComponent, WorkspaceComponent, DialogComponent, QuickOpenComponent, HistoryPanelComponent, SettingsMenuComponent, SidebarEdgeComponent],
+  imports: [NotebookSwitcherComponent, SidebarComponent, WorkspaceComponent, DialogComponent, QuickOpenComponent, HistoryPanelComponent, SettingsMenuComponent, SidebarEdgeComponent],
   template: `
     <header class="top">
       @if (ready()) {
@@ -33,8 +35,8 @@ import { WorkspaceComponent } from './workspace/workspace';
         </button>
       }
       <span class="brand">Markdown Notebook</span>
-      @if (ready()) {
-        <span class="notebook" title="Notebook">{{ health()?.notebook }}</span>
+      @if (health()) {
+        <app-notebook-switcher class="notebook" [fallbackName]="health()?.notebook ?? null" />
       }
       <span class="spacer"></span>
       @if (ready()) {
@@ -96,8 +98,7 @@ import { WorkspaceComponent } from './workspace/workspace';
       padding: 0.6rem 1.25rem; border-bottom: 1px solid var(--border); background: var(--header-bg);
     }
     .brand { font-weight: 600; font-size: 1.05rem; }
-    .notebook { color: var(--text); font-size: 0.95rem; }
-    .notebook::before { content: '·'; margin-right: 0.75rem; color: var(--text-secondary); }
+    .notebook::before { content: '·'; margin-right: 0.3rem; color: var(--text-secondary); }
     .spacer { flex: 1; }
     .version { color: var(--text-secondary); font-size: 0.85rem; margin-left: 0.5rem; }
     .toggle { align-self: center; border: 0; background: none; padding: 0.1rem 0.45rem; font-size: 1.05rem; line-height: 1.2; color: var(--text-secondary); }
@@ -173,8 +174,15 @@ export class App implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const res = await fetch('/api/health', { headers: { Accept: 'application/json' } });
+      const res = await fetch(`${API}/health`, { headers: { Accept: 'application/json' } });
+      // A notebook that was removed (in another tab, say): back to config.json's.
+      if (res.status === 404 && CURRENT_NOTEBOOK !== DEFAULT_NOTEBOOK) {
+        rememberNotebook(DEFAULT_NOTEBOOK);
+        window.location.replace(notebookHome(DEFAULT_NOTEBOOK));
+        return;
+      }
       if (!res.ok) throw new Error(`The server answered ${res.status}.`);
+      rememberNotebook(CURRENT_NOTEBOOK);
       this.health.set((await res.json()) as Health);
       if (this.ready()) await this.notebook.load();
       // What version history leaves out (a folder that is a git repository, a huge file).

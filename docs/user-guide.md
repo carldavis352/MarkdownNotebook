@@ -333,6 +333,33 @@ The label beside **Google Drive** at the foot of the sidebar says how it is goin
 
 The panel shows only the account's address and the state of the sync. The sign-in itself (a refresh token) stays in the app's own state folder, outside the notes folder, readable only by you; it is never shown in the app or written to the log.
 
+### Notebooks
+
+A *notebook* is one folder of notes. The one in `config.json` (`notesRoot`) is your first; you can add more, say one for a **Garden Journal** and one for work at **Acme Co**, and switch between them. Each keeps its own folders, search, daily notes, attachments and version history, and nothing in one can reach the files of another.
+
+- **Switch:** click the notebook's name at the top left and choose another. The page loads again with that notebook, after saving what you were writing. The address says which notebook is open (`?notebook=acme-co`), so a bookmark or a second tab can keep one open; opening the app without one brings back the notebook you used last.
+- **Add one:** **New notebook…** in the same menu. Give it a name. Leave the folder empty and the app makes a new, empty folder for it, in its own folder (`%LOCALAPPDATA%\Markdown Notebook\notebooks` on Windows, `~/.local/state/markdown-notebook/notebooks` elsewhere). Or type the full path of a folder of notes you already have, on the computer that runs Markdown Notebook. Before anything is added, the app shows the folder's full path and asks you to confirm: the notebook can read and change every file in it.
+- **Rename:** **Rename…** changes only the name the app shows; the folder keeps its name.
+- **Remove from the list:** **Remove … from the list…** forgets the notebook. Its folder, every note in it and its version history stay where they are, and you can add the folder again later. The notebook in `config.json` can't be removed; change `notesRoot` instead.
+
+![Switching notebooks](images/notebooks.png)
+
+![Adding a notebook from a folder you already have](images/notebook-new.png)
+
+![The full path is shown before it is added](images/notebook-confirm.png)
+
+**Which folders can be added.** Adding a folder gives anyone who can open the app that folder, so the app is careful about which ones:
+
+- It must be inside your home folder (`C:\Users\you`, `/home/you`), or inside a folder listed in `notebookRoots` in `config.json`, for example `"notebookRoots": ["C:\\Users\\you", "D:\\Notes"]`.
+- **When the app can be reached from other computers** (`bind` has an address other than `127.0.0.1`, such as a Tailscale address), it adds an existing folder only if `notebookRoots` is set in `config.json` itself: the home-folder default doesn't count, as everyone who can reach the app would get the folder. New, empty notebooks can always be made.
+- It must already exist, and be a real folder: not a shortcut, link or junction, and not reached through one.
+- Not the whole home folder, a whole Documents, Downloads, Desktop or OneDrive folder (a folder inside one is fine), a system folder, the top of a drive, or a folder whose name starts with a dot.
+- Not inside another notebook or holding one, and not inside or holding the app's own files (its program, settings or state).
+
+The app keeps checking: if a notebook's folder is later replaced by a link, or moved, the notebook shows as missing and nothing in it is read or changed until the folder is back. The list shows where each notebook is as `~/…` (or just the folder's name); the full path is shown only while adding one.
+
+**Where the list is kept.** In `notebooks.json` in the app's own folder (beside `history.git`), never in `config.json` or a notes folder. Each notebook's version history is in `notebook-state/<id>/history.git` there. Up to 20 notebooks; each one starts watching its folder only when it is first opened. [Google Drive sync](#google-drive-sync) syncs the notebook in `config.json`; the others are not synced with Drive yet. On a Linux server, see [More than one notebook](server-setup.md#more-than-one-notebook).
+
 ### Windows installer
 
 The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).

@@ -101,6 +101,20 @@ describe('rendering hostile notes', () => {
     expect(root.textContent).toContain('Sign in again');
   });
 
+  it('drops old fetching attributes and remote url() values, but keeps url(#id)', () => {
+    const md = [
+      '<table background="https://example.com/t.png"><tr><td background="//example.com/c.png">x</td></tr></table>',
+      '<svg><rect fill="url(http://example.com/f.svg#p)" stroke="url( \'https://example.com/s.svg#q\' )" width="1" height="1"></rect><circle fill="url(#local)" r="1"></circle></svg>',
+      '<img src="x.png" lowsrc="https://example.com/l.png" longdesc="https://example.com/d">',
+    ].join('\n\n');
+    const root = parse(renderMarkdown(md));
+    expectHarmless(root);
+    expect(root.querySelectorAll('[background], [lowsrc], [longdesc]')).toHaveLength(0);
+    expect(root.querySelector('rect')?.hasAttribute('fill')).toBe(false);
+    expect(root.querySelector('rect')?.hasAttribute('stroke')).toBe(false);
+    expect(root.querySelector('circle')?.getAttribute('fill')).toBe('url(#local)');
+  });
+
   it('loads no pictures or media from other servers, and keeps the notebook’s own', () => {
     const md = [
       '![remote](https://example.com/a.png)',

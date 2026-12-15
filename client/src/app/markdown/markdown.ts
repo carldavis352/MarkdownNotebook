@@ -61,6 +61,9 @@ function fetches(element: Element, attribute: string): boolean {
   return (attribute === 'href' || attribute === 'xlink:href') && tag !== 'a' && tag !== 'area';
 }
 
+/** Attributes that make a browser fetch whatever their element, and that notes never need. */
+const FETCHING_EXTRA = new Set(['background', 'lowsrc', 'dynsrc', 'longdesc', 'ping', 'action', 'formaction', 'codebase', 'archive', 'manifest', 'profile']);
+
 let purifier: DOMPurifyInstance | null = null;
 
 /** A DOMPurify of our own, so its rules don't change anyone else's. Made on first use. */
@@ -70,6 +73,10 @@ function sanitizer(): DOMPurifyInstance {
   purifier.addHook('uponSanitizeAttribute', (node, data) => {
     // srcset lists several addresses; pictures in notes don't need it.
     if (fetches(node, data.attrName) && (data.attrName === 'srcset' || !isLocalSource(data.attrValue))) data.keepAttr = false;
+    // Old attributes that still fetch (`<table background>`), and SVG paint and filter values like
+    // fill="url(https://…)": only a reference inside the page itself, url(#id), may stay.
+    if (FETCHING_EXTRA.has(data.attrName)) data.keepAttr = false;
+    else if (/url\s*\(/i.test(data.attrValue) && !/^\s*url\s*\(\s*['"]?#[^)]*\)\s*$/i.test(data.attrValue)) data.keepAttr = false;
   });
   return purifier;
 }

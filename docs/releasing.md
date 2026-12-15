@@ -15,7 +15,7 @@ The version of a release is its tag. `package.json` stays at `0.0.0-development`
 
 ## What a release has
 
-- `markdown-notebook-setup-X.Y.Z.exe`: the Windows installer, with Node.js
+- `markdown-notebook-setup-X.Y.Z.exe`: the Windows installer, with Node.js 26
 - `markdown-notebook-vX.Y.Z.tar.gz`: the built app for Linux and macOS
 - `SHA256SUMS`, and a build provenance attestation for each file
 
@@ -39,7 +39,7 @@ The installer needs [Inno Setup 6](https://jrsoftware.org/isinfo.php). Or run th
 
 ## Updating what is bundled
 
-- **Node.js:** `installer/node.json`. The hash is in `SHASUMS256.txt` on nodejs.org.
+- **Node.js:** `installer/node.json`, the latest release of the Active LTS line (now 26). The hash is in `SHASUMS256.txt` on nodejs.org; the test in `test/scripts.test.ts` names the major version.
 - **Inno Setup:** `.github/actions/build-installer/action.yml`.
 
 Change the version, address and hash together. A file that doesn't match its hash is never used.

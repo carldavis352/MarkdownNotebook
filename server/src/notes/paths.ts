@@ -65,7 +65,8 @@ export function nameProblem(name: string): string | null {
   if (FORBIDDEN.test(name)) return 'names cannot contain \\ / : * ? " < > |';
   if (name.startsWith('.')) return 'names starting with a dot are for tools, not notes';
   if (name !== name.trim() || name.endsWith('.')) return 'names cannot start or end with a space, or end with a dot';
-  if (DEVICE.test(name)) return `"${name}" is a name Windows reserves`;
+  // Windows ignores spaces before the extension too: `CON .md` is the device CON.
+  if (DEVICE.test(name) || DEVICE.test(name.replace(/ +(?=\.|$)/g, ''))) return `"${name}" is a name Windows reserves`;
   if (SHORT_NAME.test(name)) return 'names cannot have ~ and a number at the end, as Windows uses those for short names';
   return null;
 }

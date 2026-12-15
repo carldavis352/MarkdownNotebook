@@ -50,10 +50,10 @@ describe('note and folder paths', () => {
   });
 
   it('refuses every name Windows reserves for a device, in any case and with any extension', () => {
-    for (const name of ['COM\u00b9', 'com\u00b2.md', 'LPT\u00b3.txt', 'lpt\u00b9', 'CONIN$', 'conin$.md', 'CONOUT$.md', 'Clock$', 'clock$.md', 'com0.md', 'Lpt9']) {
+    for (const name of ['COM\u00b9', 'com\u00b2.md', 'LPT\u00b3.txt', 'lpt\u00b9', 'CONIN$', 'conin$.md', 'CONOUT$.md', 'Clock$', 'clock$.md', 'com0.md', 'Lpt9', 'CON .md', 'aux  .md', 'nul .txt']) {
       expect(nameProblem(name), name).toMatch(/reserves/);
     }
-    for (const name of ['Console.md', 'Common room.md', 'Clocks.md', 'COM10.md', 'conin.md', 'Lptx.md']) {
+    for (const name of ['Console.md', 'Common room.md', 'Clocks.md', 'COM10.md', 'conin.md', 'Lptx.md', 'Con men.md']) {
       expect(nameProblem(name), name).toBeNull();
     }
   });

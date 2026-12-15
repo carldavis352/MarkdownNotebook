@@ -144,6 +144,12 @@ try {
   await shot(page, 'rename-links');
   await page.keyboard.press('Escape');
 
+  // The Appearance panel: theme, text size, note width and the sidebar.
+  page = await openNote('Garden Journal/Spring planting.md', 'Preview');
+  await page.getByTestId('appearance').click();
+  await page.locator('#appearance-panel').waitFor();
+  await shot(page, 'appearance');
+
   // Typing [[ offers the notes. (It types into the demo's Welcome note.)
   page = await openNote('Welcome.md', 'Live');
   await page.locator('.cm-line').last().click();

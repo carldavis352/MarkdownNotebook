@@ -41,7 +41,7 @@ const OPEN_KEY = 'markdown-notebook.backlinks-open';
     </section>
   `,
   styles: `
-    .backlinks { max-width: 46rem; margin: 0 auto; padding: 0.5rem 2rem 3rem; border-top: 1px solid var(--border); }
+    .backlinks { max-width: var(--note-width, 46rem); margin: 0 auto; padding: 0.5rem 2rem 3rem; border-top: 1px solid var(--border); }
     .head { border: 0; background: none; padding: 0.4rem 0; font-size: 0.9rem; font-weight: 600; color: var(--text-secondary); display: flex; align-items: center; gap: 0.4rem; }
     .chevron { display: inline-block; transition: transform 0.1s; }
     .chevron.down { transform: rotate(90deg); }

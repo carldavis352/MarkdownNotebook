@@ -191,9 +191,17 @@ export class Notebooks {
         this.log(`more than ${MAX_NOTEBOOKS} notebooks in notebooks.json: "${entry.id}" and later ones are not served`);
         break;
       }
-      const clash = this.list.find((nb) => nb.config.notesRoot && rootsOverlap(nb.config.notesRoot, entry.root!));
-      if (clash) {
-        this.log(`notebook "${entry.id}" is not served: its folder overlaps the notebook "${clash.id}"`);
+      // The same rules as when it was added, again: notebookRoots may have narrowed since, or the
+      // folder been swapped for a link. A folder that is not there now (a drive not plugged in) is
+      // kept, and shows as missing.
+      try {
+        if (existsSync(entry.root)) checkNotebookRoot(entry.root, this.rules(), process.platform, { writable: false });
+        else {
+          const clash = this.list.find((nb) => nb.config.notesRoot && rootsOverlap(nb.config.notesRoot, entry.root!));
+          if (clash) throw new Error(`its folder overlaps the notebook "${clash.id}"`);
+        }
+      } catch (err) {
+        this.log(`notebook "${entry.id}" is not served: ${(err as Error).message}`);
         continue;
       }
       this.list.push(this.build({ ...entry, root: entry.root }));

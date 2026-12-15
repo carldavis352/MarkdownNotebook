@@ -109,6 +109,15 @@ describe('checking a folder to add as a notebook', () => {
     expect(() => checkNotebookRoot(join(state, 'notebooks'), r)).toThrow(/state folder/);
   });
 
+  it('refuses a whole Documents, Downloads or OneDrive folder, unless notebookRoots lists it', () => {
+    for (const name of ['Documents', 'Downloads', 'OneDrive', 'OneDrive - Acme Co', 'Desktop']) {
+      mkdirSync(join(home, name, 'Notes'), { recursive: true });
+      expect(() => checkNotebookRoot(join(home, name), rules({ home })), name).toThrow(/far more than notes/);
+      expect(checkNotebookRoot(join(home, name, 'Notes'), rules({ home }))).toBe(join(home, name, 'Notes'));
+    }
+    expect(checkNotebookRoot(join(home, 'Documents'), rules({ home, allowed: [home, join(home, 'Documents')] }))).toBe(join(home, 'Documents'));
+  });
+
   it('refuses system folders, the top of a drive, the home folder and dot-folders', () => {
     const top = parse(base).root;
     expect(() => checkNotebookRoot(top, rules({ allowed: [top], stateDir: null, notebooks: [] }))).toThrow(/top of a drive/);
@@ -199,11 +208,17 @@ describe('the notebook list', () => {
           { id: 'relative', name: 'Relative', root: 'Acme Co' },
           { id: 'acme', name: 'Acme Co', root: join(home, 'Acme Co'), dailyFolder: '../up' },
           { id: 'garden', name: 'Garden Journal', root: join(home, 'Garden Journal'), dailyFolder: 'Journal/Days' },
+          { id: 'outside', name: 'Outside', root: join(base, 'outside') },
+          { id: 'linked', name: 'Linked', root: join(home, 'Linked') },
+          { id: 'unplugged', name: 'Unplugged', root: join(home, 'Not here now') },
         ],
       }),
     );
+    mkdirSync(join(base, 'outside'));
+    symlinkSync(join(base, 'outside'), join(home, 'Linked'), 'junction');
     const nbs = notebooks();
-    expect(nbs.all().map((nb) => nb.id)).toEqual(['default', 'garden']);
+    expect(nbs.all().map((nb) => nb.id)).toEqual(['default', 'garden', 'unplugged']);
+    expect(nbs.get('unplugged')!.info().notes).toBe('missing');
     expect(nbs.get('garden')!.config.dailyFolder).toBe('Journal/Days');
     expect(nbs.get('garden')!.config.historyGitDir).toBe(join(state, 'notebook-state', 'garden', 'history.git'));
   });

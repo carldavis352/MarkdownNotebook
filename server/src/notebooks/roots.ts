@@ -1,6 +1,6 @@
 import { accessSync, constants, lstatSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, parse, posix, relative, resolve, sep, win32 } from 'node:path';
+import { basename, dirname, isAbsolute, join, parse, posix, relative, resolve, sep, win32 } from 'node:path';
 import { NotebookError } from '../notes/paths.js';
 
 /**
@@ -87,13 +87,18 @@ export function parseRootInput(raw: unknown, platform: NodeJS.Platform = process
   return path.resolve(text);
 }
 
+/** Folders in a home folder that hold a person's other files too. */
+const BROAD = /^(documents|my documents|desktop|downloads|pictures|photos|videos|movies|music|onedrive|onedrive - .*|dropbox|google drive|my drive|icloud drive|box)$/i;
+
 /** System folders, and folders that hold every user's homes: never a notebook, nor inside one (some). */
-function systemProblem(path: string, home: string, platform: NodeJS.Platform): string | null {
+function systemProblem(path: string, home: string, platform: NodeJS.Platform, listed = false): string | null {
   const { root } = parse(path);
   if (fold(path) === fold(root)) return 'the top of a drive cannot be a notebook';
   // `.ssh`, `.config`, `.git`: tools' and programs' own folders, often with keys in them.
   if (relative(root, path).split(sep).some((name) => name.startsWith('.'))) return 'folders whose names start with a dot belong to programs, not notes';
   if (fold(path) === fold(home)) return 'your whole home folder cannot be a notebook (the app keeps its own files in it). Choose a folder inside it';
+  // Documents, Downloads, a whole OneDrive: far more than notes. A folder inside one is fine.
+  if (!listed && fold(dirname(path)) === fold(home) && BROAD.test(basename(path))) return `that holds far more than notes. Make or choose a folder inside it, such as ${join(path, 'Notes')}`;
   if (platform === 'win32') {
     const drive = root;
     const env = process.env;
@@ -114,7 +119,7 @@ function systemProblem(path: string, home: string, platform: NodeJS.Platform): s
  * Check a folder someone wants to add as a notebook. Returns its real full path; throws a
  * NotebookError ('BAD_PATH' or 'EXISTS') that says why not.
  */
-export function checkNotebookRoot(raw: unknown, rules: RootRules, platform: NodeJS.Platform = process.platform): string {
+export function checkNotebookRoot(raw: unknown, rules: RootRules, platform: NodeJS.Platform = process.platform, { writable = true } = {}): string {
   const path = parseRootInput(raw, platform);
   const allowedHere = (p: string, realRoots: boolean): boolean =>
     rules.allowed.some((a) => within(realRoots ? real(a) : a, p)) || (rules.notebooksDir !== null && within(realRoots ? real(rules.notebooksDir) : rules.notebooksDir, p));
@@ -142,7 +147,9 @@ export function checkNotebookRoot(raw: unknown, rules: RootRules, platform: Node
   const newOnes = rules.notebooksDir ? real(rules.notebooksDir) : null;
   // A folder the app made for a notebook earlier (one removed from the list, say) may be added back.
   const inNewOnes = newOnes !== null && within(newOnes, actual) && fold(newOnes) !== fold(actual);
-  const system = inNewOnes ? null : systemProblem(actual, resolve(rules.home ?? homedir()), platform);
+  // A folder listed in notebookRoots itself was chosen on purpose: only the hard rules apply to it.
+  const listed = rules.allowed.some((a) => fold(real(a)) === fold(actual));
+  const system = inNewOnes ? null : systemProblem(actual, resolve(rules.home ?? homedir()), platform, listed);
   if (system) refuse(`${actual}: ${system}.`);
   if (state) {
     if (within(actual, state)) refuse(`${actual} holds the app's own files (its state folder). Choose a folder inside it that does not.`);
@@ -156,6 +163,7 @@ export function checkNotebookRoot(raw: unknown, rules: RootRules, platform: Node
       throw new NotebookError('EXISTS', `${actual} is inside, or holds, the notebook "${nb.name}" (${nb.root}). Notebooks cannot be inside one another.`);
     }
   }
+  if (!writable) return actual;
   try {
     accessSync(actual, constants.R_OK | constants.W_OK);
   } catch {

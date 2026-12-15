@@ -1,4 +1,4 @@
-import DOMPurify from 'dompurify';
+import DOMPurify, { type DOMPurify as DOMPurifyInstance } from 'dompurify';
 import { Marked, type Tokens } from 'marked';
 import { highlightCode } from './highlight';
 import { splitFrontmatter } from './tasks';
@@ -6,15 +6,25 @@ import { splitFrontmatter } from './tasks';
 /**
  * Markdown to HTML for the preview, and for the pieces the live editor draws (tables, code
  * blocks). Everything goes through DOMPurify: a note may hold HTML copied from anywhere, and none
- * of it may run script in the app's page.
+ * of it may run script in the app's page, restyle the page, or load anything from another site.
+ *
+ * Once sanitized, the HTML is changed only as DOM nodes (never by editing the text with regular
+ * expressions), and anything the app adds takes text through `textContent`. Edited markup can
+ * turn into new elements when the browser reads it back.
  */
 
 const escapeHtml = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
+/** A language name after a code fence (`ts`, `c++`, `objective-c`). Anything else is ignored. */
+const LANGUAGE = /^[\w+#.-]{1,30}$/;
+/** A code block's label: a language name, or highlight.js's own name for it ("HTML, XML"). */
+const LABEL = /^[\w+#., -]{1,30}$/;
+
 /** Fenced code, coloured when its language is one we have, and labelled with it. */
 function code({ text, lang, escaped }: Tokens.Code): string {
-  const name = (lang ?? '').trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+  const first = (lang ?? '').trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+  const name = LANGUAGE.test(first) ? first : '';
   const hit = escaped ? null : highlightCode(text, name);
   const label = hit?.label ?? name;
   const body = hit ? hit.html : escaped ? text : escapeHtml(text);
@@ -31,10 +41,88 @@ const checkbox = ({ checked }: Tokens.Checkbox): string => `<input type="checkbo
 
 const marked = new Marked({ gfm: true, breaks: true, renderer: { code, checkbox } });
 
+/**
+ * Whether a picture or media address stays on this page's own server: a path in the notebook
+ * (`attachments/seed-tray.svg`) or a `data:` URL. Anything with a scheme (`https:`) or a host
+ * (`//example.com`) would tell another server that, and when, the note was opened.
+ */
+export function isLocalSource(value: string): boolean {
+  // As a browser reads a URL: leading spaces and controls go, and tabs and newlines anywhere.
+  const url = value.replace(/^[\u0000-\u0020]+/, '').replace(/[\t\n\r]/g, '');
+  if (/^data:/i.test(url)) return true;
+  if (/^[\\/]{2}/.test(url)) return false;
+  return !/^[a-z][a-z0-9+.-]*:/i.test(url);
+}
+
+/** Attributes that make the browser fetch something; `href` counts except on a link. */
+function fetches(element: Element, attribute: string): boolean {
+  if (attribute === 'src' || attribute === 'poster' || attribute === 'srcset') return true;
+  const tag = element.nodeName.toLowerCase();
+  return (attribute === 'href' || attribute === 'xlink:href') && tag !== 'a' && tag !== 'area';
+}
+
+/**
+ * A value as CSS reads it: escapes decoded (`\\75 rl(` is `url(`) and comments removed, so a
+ * function name can't be hidden from the check below.
+ */
+export function cssText(value: string): string {
+  return value
+    // CSS reads CR LF, CR and form feed as one newline before anything else.
+    .replace(/\r\n?|\f/g, '\n')
+    .replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '')
+    .replace(/\\([0-9a-f]{1,6})[ \t\n\r\f]?/gi, (_m, hex: string) => {
+      const code = parseInt(hex, 16);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '\ufffd';
+    })
+    .replace(/\\(.)/g, '$1');
+}
+
+/** Whether a value names something to fetch with url(…) or image-set(…); only url(#id) in the page may stay. */
+export function fetchesUrl(value: string): boolean {
+  const css = cssText(value);
+  if (!/url\s*\(|image(?:-set)?\s*\(|src\s*\(/i.test(css)) return false;
+  return !/^\s*url\s*\(\s*['"]?#[^)'"]*['"]?\s*\)\s*$/i.test(css);
+}
+
+/** Attributes that make a browser fetch whatever their element, and that notes never need. */
+const FETCHING_EXTRA = new Set(['background', 'lowsrc', 'dynsrc', 'longdesc', 'ping', 'action', 'formaction', 'codebase', 'archive', 'manifest', 'profile']);
+
+let purifier: DOMPurifyInstance | null = null;
+
+/** A DOMPurify of our own, so its rules don't change anyone else's. Made on first use. */
+function sanitizer(): DOMPurifyInstance {
+  if (purifier) return purifier;
+  purifier = DOMPurify(window);
+  purifier.addHook('uponSanitizeAttribute', (node, data) => {
+    // srcset lists several addresses; pictures in notes don't need it.
+    if (fetches(node, data.attrName) && (data.attrName === 'srcset' || !isLocalSource(data.attrValue))) data.keepAttr = false;
+    // Old attributes that still fetch (`<table background>`), and SVG paint and filter values like
+    // fill="url(https://…)": only a reference inside the page itself, url(#id), may stay.
+    if (FETCHING_EXTRA.has(data.attrName)) data.keepAttr = false;
+    else if (fetchesUrl(data.attrValue)) data.keepAttr = false;
+  });
+  return purifier;
+}
+
 /** Number the checkboxes in order, so the Nth box on screen is the Nth task `toggleTask` finds. */
-function numberTasks(html: string): string {
+function numberTasks(root: DocumentFragment): void {
   let i = 0;
-  return html.replace(/ data-task="([^"]*)"/g, (_all, value: string) => (value === stamp ? ` data-task="${i++}"` : ''));
+  for (const el of Array.from(root.querySelectorAll('[data-task]'))) {
+    if (el.nodeName === 'INPUT' && el.getAttribute('data-task') === stamp) el.setAttribute('data-task', String(i++));
+    else el.removeAttribute('data-task');
+  }
+}
+
+/** Links to other sites open in a new tab, without telling them which page they came from. */
+function externalLinks(root: DocumentFragment): void {
+  for (const a of Array.from(root.querySelectorAll('a'))) {
+    if (/^https?:/i.test((a.getAttribute('href') ?? '').trim())) {
+      a.setAttribute('target', '_blank');
+      a.setAttribute('rel', 'noopener noreferrer');
+    } else {
+      a.removeAttribute('target');
+    }
+  }
 }
 
 /**
@@ -42,35 +130,55 @@ function numberTasks(html: string): string {
  * itself must never be able to make a button. The bar sits beside the `<pre>`, not inside it, so
  * selecting the code by hand doesn't pick up the word "Copy".
  */
-function decorateCodeBlocks(html: string): string {
-  return html.replace(/<pre\b([^>]*)>([\s\S]*?)<\/pre>/g, (block, attrs: string) => {
-    const lang = /\bdata-lang="([^"]*)"/.exec(attrs)?.[1] ?? '';
-    return (
-      '<div class="code-block"><div class="code-bar">' +
-      (lang ? `<span class="code-lang">${lang}</span>` : '<span></span>') +
-      '<button type="button" class="code-copy" data-code-copy>Copy</button></div>' +
-      `${block}</div>`
-    );
-  });
-}
-
-/** Links to other sites open in a new tab, without telling them which page they came from. */
-function externalLinks(html: string): string {
-  return html.replace(/<a href="(https?:[^"]*)"/g, '<a href="$1" target="_blank" rel="noopener noreferrer"');
+function decorateCodeBlocks(root: DocumentFragment): void {
+  const doc = document;
+  for (const pre of Array.from(root.querySelectorAll('pre'))) {
+    const lang = pre.getAttribute('data-lang') ?? '';
+    const label = LABEL.test(lang) ? lang : '';
+    if (!label) pre.removeAttribute('data-lang');
+    const block = doc.createElement('div');
+    block.className = 'code-block';
+    const bar = doc.createElement('div');
+    bar.className = 'code-bar';
+    const name = doc.createElement('span');
+    if (label) {
+      name.className = 'code-lang';
+      name.textContent = label;
+    }
+    const copy = doc.createElement('button');
+    copy.type = 'button';
+    copy.className = 'code-copy';
+    copy.setAttribute('data-code-copy', '');
+    copy.textContent = 'Copy';
+    bar.append(name, copy);
+    pre.before(block);
+    block.append(bar, pre);
+  }
 }
 
 /** Markdown (no frontmatter) as safe HTML. */
 export function renderMarkdown(markdown: string): string {
   stamp = `t${Math.random().toString(36).slice(2)}`;
   const raw = marked.parse(markdown, { async: false });
-  const clean = DOMPurify.sanitize(raw, {
+  const clean = sanitizer().sanitize(raw, {
     // `data-task` is a checkbox's number and `data-lang` a code block's language; the app writes
-    // both, and reads them back only as a number and a label.
+    // both, and reads them back only as a number and a label. No other data-* attribute is kept,
+    // so a note can't pose as one of the app's own controls (`data-code-copy`).
     ADD_ATTR: ['data-task', 'data-lang'],
+    ALLOW_DATA_ATTR: false,
     ADD_TAGS: ['mark', 'u'],
     FORBID_TAGS: ['style', 'form', 'textarea', 'select', 'button'],
+    // A note's own styles could cover the page with a look-alike of the app.
+    FORBID_ATTR: ['style'],
+    RETURN_DOM_FRAGMENT: true,
   });
-  return decorateCodeBlocks(externalLinks(numberTasks(clean)));
+  if (!clean) return ''; // DOMPurify can't run here: show nothing rather than unsanitized HTML
+  numberTasks(clean);
+  externalLinks(clean);
+  decorateCodeBlocks(clean);
+  const out = document.createElement('div');
+  out.append(clean);
+  return out.innerHTML;
 }
 
 /** A whole note for the preview: its frontmatter shown as written, in a box, then the rest. */

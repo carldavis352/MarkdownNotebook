@@ -1,0 +1,17 @@
+---
+title: Seedlings
+tags: [garden, photos]
+date: 2026-03-14
+---
+
+# Seedlings
+
+The peas came up first, then the sunflowers Kit sowed. Photo from the kitchen windowsill:
+
+![[seedlings.png|420]]
+
+Robin recorded the birds at the feeder this morning:
+
+![Morning birds](../attachments/morning-birds.wav)
+
+The order for next year is in [Seed list.pdf](../attachments/Seed%20list.pdf).

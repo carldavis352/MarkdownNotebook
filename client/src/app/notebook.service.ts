@@ -1,7 +1,8 @@
-import { Injectable, signal } from '@angular/core';
-import { NotebookApi, type Settings, type Template, type TreeFolder } from './api/notebook-api';
+import { computed, Injectable, signal } from '@angular/core';
+import { NotebookApi, type NotebookFile, type Settings, type Template, type TreeFolder } from './api/notebook-api';
 import { dailyPath } from './daily/dates';
-import { noteHref } from './note-link';
+import { FileIndex } from './files/files';
+import { noteHref, openFromSearch } from './note-link';
 import { join, movedPath, nameOf, parentOf } from './tree/tree-model';
 
 /**
@@ -17,7 +18,10 @@ export class NotebookService {
   /** A short message for the person: what failed, or what happened. */
   readonly notice = signal<{ text: string; tone: 'info' | 'error' } | null>(null);
   /** Where daily notes and templates go. */
-  readonly settings = signal<Settings>({ dailyFolder: 'Daily', templatesFolder: 'Templates' });
+  readonly settings = signal<Settings>({ dailyFolder: 'Daily', templatesFolder: 'Templates', attachmentsDir: 'attachments', maxUploadMB: 50 });
+  /** The files in the notebook that are not notes (pictures, PDFs), for showing them in notes. */
+  readonly files = signal<NotebookFile[]>([]);
+  readonly fileIndex = computed(() => new FileIndex(this.files()));
   /** The notes in the templates folder. */
   readonly templates = signal<Template[]>([]);
   /** The find-or-create box (Ctrl+O) is showing. */
@@ -30,7 +34,7 @@ export class NotebookService {
 
   constructor() {
     if (typeof window === 'undefined') return;
-    const fromUrl = () => new URLSearchParams(window.location.search).get('note');
+    const fromUrl = () => openFromSearch(window.location.search);
     this.openPath.set(fromUrl());
     window.addEventListener('popstate', () => this.openPath.set(fromUrl()));
   }
@@ -39,6 +43,7 @@ export class NotebookService {
     try {
       this.tree.set(await this.api.tree());
       this.templates.set(await this.api.templates());
+      this.files.set(await this.api.files());
     } catch (err) {
       this.fail(err);
     }
@@ -54,6 +59,16 @@ export class NotebookService {
     await this.refresh();
   }
 
+  /** Read the list of files again (after an upload, say). */
+  async refreshFiles(): Promise<void> {
+    try {
+      this.files.set(await this.api.files());
+    } catch (err) {
+      this.fail(err);
+    }
+  }
+
+  /** Open a note, or another file (a PDF, a picture) in the file view. */
   open(path: string | null, { replace = false } = {}): void {
     if (path === this.openPath()) return;
     this.openPath.set(path);

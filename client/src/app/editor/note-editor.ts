@@ -1,6 +1,8 @@
 import { Component, DestroyRef, ElementRef, effect, inject, input, output, untracked, viewChild } from '@angular/core';
+import { AttachService } from '../files/attach.service';
 import { copyCodeBlock } from '../markdown/clipboard';
 import { renderMarkdown } from '../markdown/markdown';
+import { NotebookService } from '../notebook.service';
 import { pasteAsMarkdown } from '../markdown/paste-markdown';
 import type { NoteEditor } from './live-editor';
 
@@ -23,6 +25,11 @@ export class NoteEditorComponent {
   readonly textChange = output<string>();
   readonly save = output<void>();
   readonly openLink = output<string>();
+  /** The note's path, for links to the files attached to it. */
+  readonly path = input.required<string>();
+
+  private readonly notebook = inject(NotebookService);
+  private readonly attacher = inject(AttachService);
 
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
   private editor: NoteEditor | null = null;
@@ -53,7 +60,8 @@ export class NoteEditorComponent {
           onChange: (text) => this.textChange.emit(text),
           onSave: () => this.save.emit(),
           onOpenLink: (href) => this.openLink.emit(href),
-          render: renderMarkdown,
+          render: (markdown) => renderMarkdown(markdown, { note: untracked(this.path), files: untracked(this.notebook.fileIndex) }),
+          onFiles: (files) => void this.attach(files),
           onPaste: (data) => pasteAsMarkdown(data.getData('text/html'), data.getData('text/plain')),
         });
         // Not while a dialog is open (the find box, say): it keeps the keys.
@@ -66,6 +74,23 @@ export class NoteEditorComponent {
       const text = this.text();
       untracked(() => this.editor?.setText(text));
     });
+
+    // An upload, or a file that appeared: look the pictures up again.
+    effect(() => {
+      this.notebook.fileIndex();
+      untracked(() => this.editor?.redraw());
+    });
+  }
+
+  /** Type `text` where the cursor is. */
+  insert(text: string): void {
+    this.editor?.insert(text);
+    this.editor?.focus();
+  }
+
+  private async attach(files: File[]): Promise<void> {
+    const markdown = await this.attacher.attach(files, untracked(this.path));
+    if (markdown) this.insert(markdown);
   }
 
   onClick(ev: MouseEvent): void {

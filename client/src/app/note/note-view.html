@@ -7,6 +7,10 @@
       <h1>{{ title() }}</h1>
     </div>
     <app-daily-nav />
+    <input #picker class="picker" type="file" multiple hidden [accept]="accepted" (change)="attachChosen(picker)" />
+    <button type="button" class="attach" [disabled]="uploading()" title="Attach a picture, recording, video or PDF. You can also drop files on the note, or paste a picture." (click)="picker.click()">
+      {{ uploading() ? 'Attaching…' : 'Attach' }}
+    </button>
     <span class="save-state" [class.bad]="state() === 'conflict' || state() === 'error' || state() === 'gone'" role="status">{{ stateLabel() }}</span>
     <div class="modes" role="group" aria-label="View">
       @for (m of modes; track m.id) {
@@ -35,11 +39,21 @@
     } @else {
       <app-properties-panel [text]="text()" (changed)="replaceText($event)" />
       @if (mode() === 'preview') {
-        <article class="markdown-body preview" data-testid="preview" [innerHTML]="html()" (click)="previewClick($event)"></article>
+        <article
+          class="markdown-body preview"
+          data-testid="preview"
+          [class.dropping]="dropping()"
+          [innerHTML]="html()"
+          (click)="previewClick($event)"
+          (dragover)="previewDragOver($event)"
+          (dragleave)="dropping.set(false)"
+          (drop)="previewDrop($event)"
+        ></article>
       } @else {
         <app-note-editor
           [mode]="mode() === 'source' ? 'source' : 'live'"
           [text]="editorText()"
+          [path]="path()!"
           (textChange)="edited($event)"
           (save)="saveNow()"
           (openLink)="openLink($event)"

@@ -14,7 +14,7 @@ const browser = await chromium.launch({ channel: process.env.SCREENSHOT_BROWSER 
 
 /** A fresh browser profile each time, so no remembered mode or open folders carry over. */
 async function fresh(): Promise<Page> {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
   return context.newPage();
 }
 
@@ -114,6 +114,19 @@ try {
   await page.keyboard.type('seed');
   await page.getByTestId('quick-open').locator('mark').first().waitFor();
   await shot(page, 'quick-open');
+
+  // A note with a picture, a recording and a PDF attached.
+  page = await openNote('Garden Journal/Seedlings.md', 'Preview');
+  await page.locator('[data-testid=preview] img').evaluate((img: HTMLImageElement) => img.decode());
+  await shot(page, 'attachments');
+
+  // Attachments no note uses, one picked to delete.
+  await page.getByRole('button', { name: 'Unused attachments…' }).click();
+  const unused = page.getByTestId('unused-attachments');
+  await unused.locator('li').first().waitFor();
+  await unused.locator('li input').first().check();
+  await unused.locator('li img').first().evaluate((img: HTMLImageElement) => img.decode());
+  await shot(page, 'unused-attachments');
 } finally {
   await browser.close();
   await demo.stop();

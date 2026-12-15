@@ -1,0 +1,241 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import request from 'supertest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { normalizeConfig } from '../src/config.js';
+import { mentioned, nameTrie, uploadName } from '../src/notes/attachments.js';
+import { serving, sniffed } from '../src/notes/files.js';
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 1)]);
+const SVG = Buffer.from('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+const MP3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(2000, 7)]);
+
+let folder: string;
+let root: string;
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), 'notebook-files-'));
+  root = join(folder, 'Garden Journal');
+  mkdirSync(root);
+});
+
+const app = (raw: Record<string, unknown> = {}) => createApp(normalizeConfig({ notesRoot: 'Garden Journal', ...raw }, folder), '1.2.3');
+const HOST = '127.0.0.1:8870';
+const upload = (server: ReturnType<typeof app>, data: Buffer, name: string) => request(server).post('/api/attachments').set('Host', HOST).attach('file', data, name);
+const attachments = () => (existsSync(join(root, 'attachments')) ? readdirSync(join(root, 'attachments')) : []);
+
+describe('uploading attachments', () => {
+  it('saves a file in the attachments folder under a free name, never replacing one', async () => {
+    const server = app();
+    const first = await upload(server, PNG, 'Seed tray.png').expect(201);
+    expect(first.body).toEqual({ path: 'attachments/Seed tray.png', size: PNG.length, kind: 'image' });
+    expect(readFileSync(join(root, 'attachments', 'Seed tray.png'))).toEqual(PNG);
+    const second = await upload(server, PNG, 'Seed tray.png').expect(201);
+    expect(second.body.path).toBe('attachments/Seed tray 2.png');
+    expect(attachments().sort()).toEqual(['Seed tray 2.png', 'Seed tray.png']);
+  });
+
+  it('makes names safe', () => {
+    expect(uploadName('../../evil.png')).toBe('evil.png');
+    expect(uploadName('C:\\Users\\you\\Pictures\\Robin.JPG')).toBe('Robin.jpg');
+    expect(uploadName('a#b|c [1]^%.PNG')).toBe('a-b-c -1---.png');
+    expect(uploadName('CON.png')).toBe('file.png');
+    expect(uploadName('...hidden.png')).toBe('hidden.png');
+    expect(uploadName('Draft~1.png')).toBe('Draft-1.png');
+    expect(uploadName('.png')).toBeNull();
+    expect(uploadName('~.png')).toBe('~.png');
+    expect(uploadName(' ..png')).toBe('file.png');
+    expect(uploadName('page.html')).toBeNull();
+    expect(uploadName('noextension')).toBeNull();
+  });
+
+  it('refuses types that are not allowed, and files that are not what their name says', async () => {
+    const server = app();
+    expect((await upload(server, Buffer.from('<html><script>alert(1)</script></html>'), 'page.html').expect(415)).body.code).toBe('BAD_TYPE');
+    expect((await upload(server, Buffer.from('<html><script>alert(1)</script></html>'), 'photo.png').expect(415)).body.code).toBe('BAD_TYPE');
+    await upload(server, PNG, 'photo.mp3').expect(415);
+    await upload(server, Buffer.from('%PDF-1.7\n'), 'Seed list.pdf').expect(201);
+    await upload(server, SVG, 'sketch.svg').expect(201);
+    await upload(server, Buffer.from('<html></html>'), 'sketch.svg').expect(415);
+    // Nothing half-written is left behind.
+    expect(attachments().sort()).toEqual(['Seed list.pdf', 'sketch.svg']);
+  });
+
+  it('refuses a file over the size limit, and leaves nothing behind', async () => {
+    const server = app({ maxUploadMB: 0.01 });
+    const big = Buffer.concat([PNG, Buffer.alloc(20 * 1024)]);
+    expect((await upload(server, big, 'big.png').expect(413)).body.code).toBe('TOO_LARGE');
+    expect(attachments()).toEqual([]);
+    await upload(server, PNG, 'small.png').expect(201);
+  });
+
+  it('refuses uploads from other websites, however they say so', async () => {
+    const server = app();
+    for (const [header, value] of [
+      ['Origin', 'https://example.com'],
+      ['Origin', 'null'],
+      ['Sec-Fetch-Site', 'cross-site'],
+      ['Sec-Fetch-Site', 'same-site'],
+    ] as const) {
+      const res = await upload(server, PNG, 'evil.png').set(header, value).expect(403);
+      expect(res.body.code).toBe('ORIGIN');
+    }
+    expect(existsSync(join(root, 'attachments'))).toBe(false);
+    await upload(server, PNG, 'ok.png').set('Origin', `http://${HOST}`).set('Sec-Fetch-Site', 'same-origin').expect(201);
+  });
+
+  it('wants one file, as multipart/form-data', async () => {
+    const server = app();
+    await request(server).post('/api/attachments').set('Host', HOST).send({ file: 'x' }).expect(400);
+    await request(server).post('/api/attachments').set('Host', HOST).attach('other', PNG, 'a.png').expect(400);
+    await request(server).post('/api/attachments').set('Host', HOST).attach('file', PNG, 'a.png').attach('file', PNG, 'b.png').expect(400);
+  });
+
+  it('keeps the attachments folder out of the tree', async () => {
+    const server = app();
+    await upload(server, PNG, 'a.png').expect(201);
+    const tree = await request(server).get('/api/tree').set('Host', HOST).expect(200);
+    expect(JSON.stringify(tree.body)).not.toContain('attachments');
+  });
+});
+
+describe('serving files', () => {
+  beforeEach(() => {
+    mkdirSync(join(root, 'attachments'));
+    writeFileSync(join(root, 'attachments', 'a.png'), PNG);
+    writeFileSync(join(root, 'attachments', 'sketch.svg'), SVG);
+    writeFileSync(join(root, 'attachments', 'song.mp3'), MP3);
+    writeFileSync(join(root, 'attachments', 'page.html'), '<script>alert(1)</script>');
+    writeFileSync(join(root, 'Note.md'), 'x');
+    mkdirSync(join(root, '.obsidian'));
+    writeFileSync(join(root, '.obsidian', 'a.png'), PNG);
+  });
+
+  it('serves pictures with their type, and nothing the browser may guess', async () => {
+    const res = await request(app()).get('/api/files/attachments/a.png').set('Host', HOST).expect(200);
+    expect(res.headers['content-type']).toBe('image/png');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['content-disposition']).toBeUndefined();
+    expect(res.headers['content-security-policy']).toMatch(/^default-src 'none'/);
+  });
+
+  it('serves an SVG so that it can never run script as the app', async () => {
+    const res = await request(app()).get('/api/files/attachments/sketch.svg').set('Host', HOST).expect(200);
+    expect(res.headers['content-type']).toBe('image/svg+xml');
+    expect(res.headers['content-security-policy']).toBe("default-src 'none'; style-src 'unsafe-inline'; sandbox");
+  });
+
+  it('sends other files as downloads, sandboxed', async () => {
+    const res = await request(app()).get('/api/files/attachments/page.html').set('Host', HOST).expect(200);
+    expect(res.headers['content-type']).toBe('application/octet-stream');
+    expect(res.headers['content-disposition']).toMatch(/^attachment; filename="?page.html"?$/);
+    expect(res.headers['content-security-policy']).toContain('sandbox');
+    const down = await request(app()).get('/api/files/attachments/a.png?download=1').set('Host', HOST).expect(200);
+    expect(down.headers['content-disposition']).toMatch(/^attachment; filename="?a.png"?$/);
+    expect(down.headers['content-type']).toBe('image/png');
+  });
+
+  it('answers range requests, for audio and video', async () => {
+    const res = await request(app()).get('/api/files/attachments/song.mp3').set('Host', HOST).set('Range', 'bytes=0-9').expect(206);
+    expect(res.headers['content-range']).toBe(`bytes 0-9/${MP3.length}`);
+    expect(res.headers['content-type']).toBe('audio/mpeg');
+    expect(res.headers['accept-ranges']).toBe('bytes');
+  });
+
+  it('serves no notes, nothing outside the notebook, and nothing in dot folders', async () => {
+    const server = app();
+    await request(server).get('/api/files/Note.md').set('Host', HOST).expect(400);
+    await request(server).get('/api/files/.obsidian/a.png').set('Host', HOST).expect(400);
+    await request(server).get('/api/files/attachments/..%2F..%2Fsecret.png').set('Host', HOST).expect(400);
+    await request(server).get('/api/files/attachments/missing.png').set('Host', HOST).expect(404);
+    await request(server).get('/api/files/attachments').set('Host', HOST).expect(404);
+    // Not to other websites' pages either.
+    await request(server).get('/api/files/attachments/a.png').set('Host', HOST).set('Sec-Fetch-Site', 'cross-site').expect(403);
+  });
+
+  it('lists the files that are not notes', async () => {
+    const res = await request(app()).get('/api/files').set('Host', HOST).expect(200);
+    expect(res.body).toEqual([
+      { path: 'attachments/a.png', size: PNG.length, kind: 'image' },
+      { path: 'attachments/page.html', size: 25, kind: 'other' },
+      { path: 'attachments/sketch.svg', size: SVG.length, kind: 'image' },
+      { path: 'attachments/song.mp3', size: MP3.length, kind: 'audio' },
+    ]);
+  });
+
+  it('knows each type by its first bytes', () => {
+    expect(sniffed('png', PNG)).toBe(true);
+    expect(sniffed('jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe(true);
+    expect(sniffed('gif', Buffer.from('GIF89a...'))).toBe(true);
+    expect(sniffed('webp', Buffer.from('RIFF\0\0\0\0WEBPVP8 '))).toBe(true);
+    expect(sniffed('wav', Buffer.from('RIFF\0\0\0\0WAVEfmt '))).toBe(true);
+    expect(sniffed('webp', Buffer.from('RIFF\0\0\0\0WAVEfmt '))).toBe(false);
+    const iso = (brand: string) => Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from(`ftyp${brand}\0\0\0\0${brand}mif1`)]);
+    expect(sniffed('avif', iso('avif'))).toBe(true);
+    expect(sniffed('mp4', iso('isom'))).toBe(true);
+    expect(sniffed('m4a', iso('M4A '))).toBe(true);
+    expect(sniffed('mp4', iso('avif'))).toBe(false);
+    expect(sniffed('ogg', Buffer.from('OggS\0'))).toBe(true);
+    expect(sniffed('webm', Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 1]))).toBe(true);
+    expect(sniffed('mp3', Buffer.from([0xff, 0xfb, 0x90]))).toBe(true);
+    expect(sniffed('pdf', Buffer.from('%PDF-1.4'))).toBe(true);
+    expect(sniffed('svg', Buffer.from('\ufeff  <svg viewBox="0 0 1 1"/>'))).toBe(true);
+    expect(sniffed('svg', Buffer.from('<html><svg/></html>'))).toBe(true);
+    expect(sniffed('svg', Buffer.from('hello <svg/>'))).toBe(false);
+    expect(sniffed('exe', Buffer.from('MZ'))).toBe(false);
+    expect(serving('x.pdf').inline).toBe(true);
+    expect(serving('x.docx')).toMatchObject({ inline: false, contentType: 'application/octet-stream' });
+  });
+});
+
+describe('unused attachments', () => {
+  beforeEach(() => {
+    mkdirSync(join(root, 'attachments'));
+    mkdirSync(join(root, 'Recipes'));
+    for (const name of ['seed tray.svg', 'pesto.png', 'old sketch.png', 'Kit.JPG', 'canvas.png', 'hidden.png']) writeFileSync(join(root, 'attachments', name), PNG);
+    writeFileSync(join(root, 'Recipes', 'Basil pesto.md'), '![[pesto.png|300]]\n![](../attachments/seed%20tray.svg)\n');
+    writeFileSync(join(root, 'Welcome.md'), 'A photo of kit.jpg by name.\n');
+    writeFileSync(join(root, 'Board.canvas'), '{"nodes":[{"file":"attachments/canvas.png"}]}');
+    mkdirSync(join(root, '.trash'));
+    writeFileSync(join(root, '.trash', 'Old.md'), '![[hidden.png]]');
+  });
+
+  it('lists the attachments that no note or canvas mentions', async () => {
+    const res = await request(app()).get('/api/attachments/unused').set('Host', HOST).expect(200);
+    expect(res.body.files.map((f: { path: string }) => f.path)).toEqual(['attachments/hidden.png', 'attachments/old sketch.png']);
+    expect(res.body.scanned).toBe(3);
+  });
+
+  it('deletes only what was asked for and is still unused', async () => {
+    const server = app();
+    const res = await request(server)
+      .post('/api/attachments/delete')
+      .set('Host', HOST)
+      .send({ paths: ['attachments/old sketch.png', 'attachments/pesto.png', '../outside.png', 'Recipes/Basil pesto.md'] })
+      .expect(200);
+    expect(res.body).toEqual({ deleted: ['attachments/old sketch.png'], kept: ['attachments/pesto.png', '../outside.png', 'Recipes/Basil pesto.md'] });
+    expect(attachments()).not.toContain('old sketch.png');
+    expect(existsSync(join(root, 'Recipes', 'Basil pesto.md'))).toBe(true);
+    await request(server).post('/api/attachments/delete').set('Host', HOST).send({ paths: 'attachments/pesto.png' }).expect(400);
+    await request(server).post('/api/attachments/delete').set('Host', HOST).set('Origin', 'https://example.com').send({ paths: ['attachments/hidden.png'] }).expect(403);
+    expect(attachments()).toContain('hidden.png');
+  });
+
+  it('looks through long notes in linear time', () => {
+    const SLOW = 1500;
+    const long = `${'a'.repeat(190)}.png`;
+    const trie = nameTrie([long, 'b.png', 'x y.png']);
+    for (const text of [`${'a'.repeat(150)}.png`.repeat(800), 'a'.repeat(200_000), '.png'.repeat(50_000), '%20'.repeat(50_000)]) {
+      expect(text.length).toBeGreaterThan(100_000);
+      const found = new Set<number>();
+      const started = performance.now();
+      mentioned(text, trie, found);
+      expect(performance.now() - started).toBeLessThan(SLOW);
+      expect(found.size).toBe(0);
+    }
+    const found = new Set<number>();
+    mentioned(`see X%20Y.PNG and ${long.toUpperCase()}`, trie, found);
+    expect([...found].sort()).toEqual([0, 2]);
+  });
+});

@@ -17,7 +17,13 @@ export interface Demo {
 /** The app only ever shows the notebook folder's own name, so the temporary path stays private. */
 export const DEMO_NOTEBOOK = 'Demo Notebook';
 
-export async function startDemo({ port = 8871 } = {}): Promise<Demo> {
+/** The port: 8871, unless MARKDOWN_NOTEBOOK_DEMO_PORT says another (to run beside npm run dev). */
+const demoPort = (): number => {
+  const port = Number(process.env.MARKDOWN_NOTEBOOK_DEMO_PORT);
+  return Number.isInteger(port) && port > 0 && port < 65536 ? port : 8871;
+};
+
+export async function startDemo({ port = demoPort() } = {}): Promise<Demo> {
   if (!existsSync(join(root, 'server/dist/server.js'))) throw new Error('Run npm run build first.');
   const folder = mkdtempSync(join(tmpdir(), 'markdown-notebook-demo-'));
   const notes = join(folder, DEMO_NOTEBOOK);

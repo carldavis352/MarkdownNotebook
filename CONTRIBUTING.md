@@ -20,7 +20,7 @@ To work on the app:
 npm run dev             # the server on port 8871, restarting on changes
 npm run dev:client      # the web app with live reload on http://localhost:4871 (in a second terminal)
 npm run build           # the server and web app, served together by npm start
-npm run demo            # the built app on port 8871 with the invented demo notebook, deleted afterwards
+npm run demo            # the built app on port 8871 (MARKDOWN_NOTEBOOK_DEMO_PORT picks another) with the invented demo notebook, deleted afterwards
 ```
 
 `npm run dev` uses its own settings and a copy of the demo notebook in `data/dev` (gitignored), so it never touches notes you use. Port 8870 belongs to the installed app.

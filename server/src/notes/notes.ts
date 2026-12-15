@@ -51,9 +51,17 @@ export function readNote(root: string, path: string): Note {
   return noteAt(path, existingNote(root, path));
 }
 
-/** Make a new note. Its folder must exist; an existing note is never replaced. */
-export function createNote(root: string, path: string, content = ''): Note {
+/**
+ * Make a new note. Its folder must exist, unless `makeFolders` says to make whatever is missing;
+ * an existing note is never replaced.
+ */
+export function createNote(root: string, path: string, content = '', { makeFolders = false } = {}): Note {
   const full = locate(root, path, 'note');
+  if (makeFolders) {
+    // `locate` has confirmed the whole path stays in the notebook, links included.
+    const parent = parentOf(path);
+    if (parent) mkdirSync(locate(root, parent, 'folder'), { recursive: true });
+  }
   existingFolder(root, parentOf(path));
   if (existsSync(full)) throw new NotebookError('EXISTS', `"${path}" already exists.`);
   writeFileAtomic(full, content);

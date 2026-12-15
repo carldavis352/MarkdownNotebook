@@ -32,7 +32,10 @@ export type TreeNode = TreeFolder | TreeNote;
 const byName = (a: TreeNode, b: TreeNode): number =>
   a.type !== b.type ? (a.type === 'folder' ? -1 : 1) : a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 
-function walk(dir: string, path: string, name: string, hidden: Set<string>): TreeFolder {
+/** Told about each note as the tree is read, with its size and where it is on disk. */
+export type NoteVisitor = (note: TreeNote, size: number, full: string) => void;
+
+function walk(dir: string, path: string, name: string, hidden: Set<string>, visit?: NoteVisitor): TreeFolder {
   const folder: TreeFolder = { type: 'folder', path, name, children: [], otherFiles: 0 };
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     // Tool folders (.git, .obsidian), hidden files and half-written temporary files.
@@ -41,22 +44,25 @@ function walk(dir: string, path: string, name: string, hidden: Set<string>): Tre
     // Links are not followed: one could lead out of the notebook, or round in a circle.
     if (entry.isDirectory()) {
       if (nameProblem(entry.name) || hidden.has(child)) continue;
-      folder.children.push(walk(join(dir, entry.name), child, entry.name, hidden));
+      folder.children.push(walk(join(dir, entry.name), child, entry.name, hidden, visit));
     } else if (entry.isFile()) {
       if (!/\.md$/i.test(entry.name) || nameProblem(entry.name)) {
         folder.otherFiles++;
         continue;
       }
-      const stat = statSync(join(dir, entry.name), { throwIfNoEntry: false });
+      const full = join(dir, entry.name);
+      const stat = statSync(full, { throwIfNoEntry: false });
       if (!stat) continue;
-      folder.children.push({
+      const note: TreeNote = {
         type: 'note',
         path: child,
         name: entry.name.slice(0, -3),
         modifiedMs: Math.round(stat.mtimeMs),
         // Some disks don't record when a file was made; then the older time is the honest one.
         createdMs: Math.round(Math.min(stat.birthtimeMs || stat.mtimeMs, stat.mtimeMs)),
-      });
+      };
+      folder.children.push(note);
+      visit?.(note, stat.size, full);
     }
   }
   folder.children.sort(byName);
@@ -65,10 +71,10 @@ function walk(dir: string, path: string, name: string, hidden: Set<string>): Tre
 
 /**
  * The whole notebook as a tree, folders first and then notes, by name. `hidden` lists folders the
- * app keeps for itself (attachments), which are not shown.
+ * app keeps for itself (attachments), which are not shown. `visit` hears about each note.
  */
-export function readTree(root: string, name: string, hidden: string[] = []): TreeFolder {
-  return walk(root, '', name, new Set(hidden));
+export function readTree(root: string, name: string, hidden: string[] = [], visit?: NoteVisitor): TreeFolder {
+  return walk(root, '', name, new Set(hidden), visit);
 }
 
 function existingFolder(root: string, path: string): string {

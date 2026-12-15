@@ -1,6 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { NotebookApi, type NotebookFile, type Settings, type Template, type TreeFolder } from './api/notebook-api';
 import { dailyPath } from './daily/dates';
+import { LiveChanges, movedTo, type Heard } from './live/live-changes';
 import { FileIndex } from './files/files';
 import { NoteIndex, notePaths } from './links/wikilinks';
 import { noteHref, openFromSearch } from './note-link';
@@ -35,6 +36,11 @@ export class NotebookService {
   readonly templates = signal<Template[]>([]);
   /** The find-or-create box (Ctrl+O) is showing. */
   readonly finderOpen = signal(false);
+  /** The latest change made elsewhere (another tab, another program); the open note checks it. */
+  readonly heard = signal<{ heard: Heard; seq: number } | null>(null);
+  private readonly live = new LiveChanges((h) => this.onHeard(h));
+  private heardSeq = 0;
+  private treeTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** The version history panel is showing. */
   readonly historyOpen = signal(false);
@@ -63,14 +69,38 @@ export class NotebookService {
     }
   }
 
+  private settingsDone: () => void = () => undefined;
+  /** Resolves once the settings have been read (or failed to be). */
+  readonly settingsReady = new Promise<void>((resolve) => (this.settingsDone = resolve));
+
   /** Read the settings once, when the notebook is ready. */
   async load(): Promise<void> {
     try {
       this.settings.set(await this.api.settings());
     } catch (err) {
       this.fail(err);
+    } finally {
+      this.settingsDone();
     }
     await this.refresh();
+    this.live.start();
+  }
+
+  /** A change made elsewhere: follow a move of the open note, re-read the tree, tell the note. */
+  private onHeard(heard: Heard): void {
+    const open = this.openPath();
+    const to = open && heard.kind === 'change' ? movedTo(heard.change, open) : null;
+    if (open && to) {
+      this.moves.set(open, to);
+      this.open(to, { replace: true });
+    }
+    this.heard.set({ heard, seq: ++this.heardSeq });
+    // A sync program brings changes in bursts: one re-read for the lot.
+    if (this.treeTimer) clearTimeout(this.treeTimer);
+    this.treeTimer = setTimeout(() => {
+      this.treeTimer = null;
+      void this.refresh();
+    }, 150);
   }
 
   /** Read the list of files again (after an upload, say). */

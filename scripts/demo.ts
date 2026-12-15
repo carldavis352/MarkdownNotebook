@@ -11,6 +11,8 @@ const root = resolve(fileURLToPath(import.meta.url), '../..');
 
 export interface Demo {
   base: string;
+  /** The copy of the demo notebook it serves, for changing a note as another program would. */
+  notes: string;
   stop(): Promise<void>;
 }
 
@@ -49,7 +51,7 @@ export async function startDemo({ port = Number(process.env.DEMO_PORT) || 8871 }
     await stop();
     throw e;
   }
-  return { base, stop };
+  return { base, notes, stop };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

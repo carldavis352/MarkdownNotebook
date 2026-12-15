@@ -3,6 +3,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { notesState, type Config } from './config.js';
+import { ChangeHub, clientId, type Changed } from './live/events.js';
 import type { History, HistoryState } from './history/history.js';
 import { NotebookError } from './notes/paths.js';
 import { notesChanged } from './notes/search.js';
@@ -41,13 +42,15 @@ export interface Health {
 export interface AppServices {
   /** Version history, when it is turned on. */
   history?: History | null;
+  /** Where change events for the open pages go (see live/events.ts). */
+  hub?: ChangeHub;
 }
 
 /**
  * The Express app. Separate from `server.ts` so tests can drive it over HTTP (supertest) with a
  * temporary folder.
  */
-export function createApp(config: Config, version = appVersion(), { history = null }: AppServices = {}): Express {
+export function createApp(config: Config, version = appVersion(), { history = null, hub = new ChangeHub() }: AppServices = {}): Express {
   const app = express();
   app.disable('x-powered-by');
   // Paths match exactly: /API/tree and /api/tree/ are not /api/tree. Set before the first route.
@@ -73,16 +76,20 @@ export function createApp(config: Config, version = appVersion(), { history = nu
     res.json(health);
   });
 
-  // A change made here is in the next search at once, and in the next version saved.
+  // A change made here is in the next search at once, in the next version saved, and every other
+  // open page hears of it.
   app.use('/api', (req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.on('finish', () => {
         notesChanged();
         if (res.statusCode < 400) history?.record();
+        const changed = res.locals['changed'] as Changed | undefined;
+        if (changed && res.statusCode < 400) hub.publish({ ...changed, origin: clientId(req) });
       });
     }
     next();
   });
+  app.use('/api', hub.router());
   app.use('/api', notebookRouter(config));
   app.use('/api', searchRouter(config));
   app.use('/api', journalRouter(config));

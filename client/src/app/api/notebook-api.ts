@@ -1,4 +1,5 @@
 /** The notebook API's shapes and calls (see server/src/routes/notebook.ts). No Angular here. */
+import { CLIENT_ID } from '../live/client-id';
 
 export interface TreeNote {
   type: 'note';
@@ -50,6 +51,8 @@ export interface Backlink {
 export interface Settings {
   dailyFolder: string;
   templatesFolder: string;
+  /** A stable id for the notebook (not its location), for keys in the browser. */
+  notebookId?: string;
   attachmentsDir: string;
   maxUploadMB: number;
 }
@@ -124,7 +127,12 @@ export class NotebookApi {
         method,
         keepalive,
         signal,
-        headers: body === undefined || form ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+        headers: {
+          Accept: 'application/json',
+          // So other pages can tell this page's changes from their own (see live/live-changes.ts).
+          'X-Client-Id': CLIENT_ID,
+          ...(body === undefined || form ? {} : { 'Content-Type': 'application/json' }),
+        },
         body: body === undefined ? undefined : form ? body : JSON.stringify(body),
       });
     } catch (err) {

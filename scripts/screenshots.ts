@@ -1,7 +1,7 @@
 // Takes the pictures in docs/images (npm run docs:screenshots) from the invented demo notebook.
 // Needs a build, and Edge or Chrome (SCREENSHOT_BROWSER=chrome); no browser is downloaded. The pictures
 // show the dark theme. The demo runs on port 8871, or DEMO_PORT.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Page } from 'playwright-core';
@@ -152,6 +152,18 @@ try {
   await page.keyboard.type('Soup ideas: [[to', { delay: 20 });
   await page.locator('.cm-tooltip-autocomplete li').first().waitFor();
   await shot(page, 'link-complete');
+
+  // A note changed by another program while it has unsaved edits here. (Saves are held back, so
+  // the edit stays unsaved.)
+  page = await openNote('Garden Journal/Spring planting.md', 'Live');
+  await page.route('**/api/notes/**', (route) => (route.request().method() === 'PUT' ? route.abort() : route.continue()));
+  await page.locator('.cm-line', { hasText: 'The beds dried out' }).click();
+  await page.keyboard.press('Home');
+  await page.keyboard.type('Watered on Sunday. ');
+  const spring = join(demo.notes, 'Garden Journal', 'Spring planting.md');
+  writeFileSync(spring, readFileSync(spring, 'utf8').replace('the sunflowers', 'the sunflowers and beans'));
+  await page.getByText('This note changed outside this window').waitFor();
+  await shot(page, 'changed-elsewhere');
 
   // Version history: two edits to a note, each saved as a version, then the history beside it.
   const api = (path: string, init?: RequestInit): Promise<Record<string, unknown>> =>

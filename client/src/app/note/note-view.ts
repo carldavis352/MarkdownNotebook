@@ -12,6 +12,8 @@ import { toggleTask } from '../markdown/tasks';
 import { NotebookService } from '../notebook.service';
 import { PropertiesPanelComponent } from '../properties/properties-panel';
 import { noteTitle, parentOf } from '../tree/tree-model';
+import { touches } from '../live/live-changes';
+import { localDrafts, pruneDrafts } from './drafts';
 import { NoteSession, type SaveState } from './note-session';
 import { linkTarget } from './links';
 
@@ -57,7 +59,7 @@ export class NoteViewComponent {
   readonly text = signal('');
   /** The text handed to the editor: set on opening, reloading and switching mode, not on typing. */
   readonly editorText = signal('');
-  /** Counts replacements, so the editor takes even text it was given before (a restored version). */
+  /** Counts replacements, so the editor takes even text it was given before (a reload, a restored version). */
   readonly editorRevision = signal(0);
   readonly state = signal<SaveState>('saved');
   readonly message = signal('');
@@ -81,12 +83,23 @@ export class NoteViewComponent {
 
   constructor() {
     this.notebook.flushOpen = () => this.session?.flush() ?? Promise.resolve();
+    pruneDrafts();
     this.notebook.restoreOpen = (text) => this.replaceText(text);
     effect(() => {
       // A file that is not a note opens in the file view instead.
       const open = this.notebook.openPath();
       const path = open && isNotePath(open) ? open : null;
       untracked(() => void this.show(path));
+    });
+    // Changed in another tab or another program: show the new text, or say it conflicts.
+    effect(() => {
+      const heard = this.notebook.heard()?.heard;
+      untracked(() => {
+        const session = this.session;
+        // Not while it is being moved to the path another tab gave it.
+        if (!heard || !session || this.notebook.openPath() !== session.path) return;
+        if (heard.kind === 'everything' || touches(heard.change, session.path)) void session.check();
+      });
     });
     // Links in this note were changed on disk (another note was renamed): show the file's text.
     effect(() => {
@@ -129,21 +142,32 @@ export class NoteViewComponent {
     this.loading.set(true);
     try {
       const note = await this.notebook.api.read(path);
+      await this.notebook.settingsReady;
       if (load !== this.loads) return;
-      this.session = new NoteSession(note, this.notebook.api, {
-        state: (state, message) => {
-          this.state.set(state);
-          this.message.set(message ?? '');
+      const notebookId = this.notebook.settings().notebookId;
+      this.session = new NoteSession(
+        note,
+        this.notebook.api,
+        {
+          state: (state, message) => {
+            this.state.set(state);
+            this.message.set(message ?? '');
+          },
+          replaced: (text) => {
+            this.text.set(text);
+            this.editorText.set(text);
+            this.editorRevision.update((n) => n + 1);
+          },
         },
-        replaced: (text) => {
-          this.text.set(text);
-          this.editorText.set(text);
-          this.editorRevision.update((n) => n + 1);
-        },
-      });
+        undefined,
+        notebookId ? localDrafts(notebookId) : undefined,
+      );
       this.text.set(note.content);
       this.editorText.set(note.content);
       this.state.set('saved');
+      this.message.set('');
+      // Text typed here before a reload, that never reached the file.
+      this.session.restoreDraft();
     } catch (err) {
       if (load !== this.loads) return;
       this.loadError.set(err instanceof ApiError && err.code === 'NOT_FOUND' ? 'This note is not there any more.' : err instanceof Error ? err.message : String(err));
@@ -301,6 +325,8 @@ export class NoteViewComponent {
   }
 
   onLeave(): void {
+    // The draft stays in the browser in case the last save can't finish.
+    this.session?.writeDraft();
     // `keepalive` lets the last save finish after the page has gone.
     if (this.session?.dirty) void this.session.flush(true);
   }

@@ -43,7 +43,7 @@ A note is a Markdown file (`.md`) in the notebook. The folder tree on the left l
 - **New note:** click **+ Note**, type a name and press Enter. It is made in the folder of the note you have open (or at the top of the notebook). To make one in a particular folder, use **New note here** in that folder's **⋯** menu.
 - **Rename, move or delete** a note from its **⋯** menu in the tree (the menu appears when you point at the row). Renaming or moving a note keeps it open, with anything you were typing. Deleting asks first, and can't be undone.
 
-The app writes every change as a whole new file and then swaps it in, so a crash or a sync program never sees half a note. It never overwrites a change made somewhere else: see [If a note changes somewhere else](#if-a-note-changes-somewhere-else).
+The app writes every change as a whole new file and then swaps it in, so a crash or a sync program never sees half a note. It never overwrites a change made somewhere else, and a note changed in another program refreshes by itself: see [Changes from other programs](#changes-from-other-programs).
 
 ![A note open in Preview, beside the folder tree](images/notes-preview.png)
 
@@ -82,9 +82,20 @@ Note and folder names must work the same on Windows, macOS and Linux, so a name 
 
 ![A coloured code block with its Copy button](images/code-block.png)
 
-#### If a note changes somewhere else
+### Changes from other programs
 
-Every save says which version of the note it replaces. If the file changed in the meantime (in another editor, another browser tab, or by a sync program), the save is refused and the app says so. Choose **Show the file and drop my edits** to see the note as it is now, or **Keep my version** to save yours over it.
+The app watches the notebook folder. When a note or folder changes outside the app (you edit a note in another editor, a script writes one, or OneDrive, Dropbox or Google Drive for desktop brings in a change from your other computer), the folder tree updates by itself within a second or two. Browser tabs open on the same notebook stay in step the same way: a note saved in one tab shows its new text in the others. However many tabs are open, the browser keeps a single connection to the app for this.
+
+- **The open note, with nothing unsaved,** simply shows the new text. You don't have to do anything.
+- **The open note, while you have unsaved edits,** stops saving and says so, so neither version is lost. Choose **Show the file and drop my edits** to see the note as it is now, or **Keep my version** to save yours over it.
+- **A note deleted or moved by another program** while it is open says so; anything you typed is still on the screen to copy. A note renamed or moved in another tab of the app stays open under its new name.
+- **Unsaved edits survive a reload.** Until a note is saved, what you typed is also kept in the browser. If the page is closed or reloaded, or the server was not running, opening the note again brings your edits back, unsaved, and you choose: **Keep my version** saves them, **Show the file and drop my edits** discards them. Unsaved edits are kept in this browser only, for 30 days at most.
+
+Every save also says which version of the note it replaces, so even a change the app hasn't noticed yet is never overwritten: the save is refused and you get the same choice.
+
+Folders and files whose names start with a dot, and other programs' temporary files (such as `~$Report.docx`), are not watched. On Windows and macOS the app asks the system to tell it about changes; where that isn't possible (some network drives, or a Linux server at its limit of watched folders), it looks for changes every few seconds instead.
+
+![Unsaved edits, and the note changed in another program](images/changed-elsewhere.png)
 
 ### Properties and tags
 

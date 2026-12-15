@@ -21,7 +21,11 @@
 
   @if (state() === 'conflict') {
     <div class="banner" role="alert">
-      <p><strong>This note changed outside this window</strong> since you opened it (another editor, another tab, or a sync). Your latest edits are not saved.</p>
+      @if (message() === 'draft') {
+        <p><strong>Your unsaved edits from last time are back.</strong> They are not saved yet: keep them, or show the note as the file has it now.</p>
+      } @else {
+        <p><strong>This note changed outside this window</strong> since you opened it (another editor, another tab, or a sync). Your latest edits are not saved.</p>
+      }
       <div class="banner-buttons">
         <button type="button" (click)="reload()">Show the file and drop my edits</button>
         <button type="button" class="primary" (click)="keepMine()">Keep my version</button>

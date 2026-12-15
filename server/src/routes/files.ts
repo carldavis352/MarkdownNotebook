@@ -8,7 +8,7 @@ import { attachmentsFolder, deleteUnused, keepUpload, unusedAttachments, uploadN
 import { TEMP_MARK } from '../notes/atomicWrite.js';
 import { listFiles, serving, type NotebookFile } from '../notes/files.js';
 import { isNotePath, locate, nameOf, NotebookError } from '../notes/paths.js';
-import { rootHandler } from './notebook.js';
+import { changed, rootHandler } from './notebook.js';
 
 /**
  * Files that are not notes, and attachments.
@@ -151,6 +151,7 @@ export function filesRouter(config: Config): Router {
       try {
         const name = await receive(req, temp, maxBytes);
         const saved: NotebookFile = keepUpload(root, config.attachmentsDir, temp, name);
+        changed(res, [saved.path]);
         res.status(201).json(saved);
       } finally {
         rmSync(temp, { force: true });
@@ -172,7 +173,9 @@ export function filesRouter(config: Config): Router {
   router.post(
     '/attachments/delete',
     withRoot((req, res, root) => {
-      res.json(deleteUnused(root, config.attachmentsDir, (req.body as Record<string, unknown> | undefined)?.['paths']));
+      const result = deleteUnused(root, config.attachmentsDir, (req.body as Record<string, unknown> | undefined)?.['paths']);
+      changed(res, result.deleted);
+      res.json(result);
     }),
   );
 

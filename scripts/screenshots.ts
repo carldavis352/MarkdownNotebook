@@ -355,6 +355,38 @@ try {
   await connected.getByTestId('drive-toggle').click();
   await connected.getByTestId('drive-waiting').waitFor();
   await shot(connected, 'drive-waiting');
+
+  // Another notebook syncs with its own Drive folder, over the same connection.
+  const call = (path: string, body: unknown) =>
+    fetch(`${driveDemo.base}/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  await call('notebooks', { name: 'Acme Co' });
+  await call('notebooks/acme-co/notes', { path: 'Kickoff with Robin Vale.md', content: '# Kickoff with Robin Vale\n\n- Launch plan due in May\n- Kit Harlow drafts the brief\n' });
+  const acme = await fresh();
+  await acme.clock.setFixedTime(new Date('2026-03-14T09:35:00Z'));
+  await acme.route('**/api/notebooks/acme-co/drive', (route) =>
+    route.fulfill({
+      json: {
+        state: 'connected',
+        detail: null,
+        account: 'robin.vale@example.com',
+        folderName: 'Markdown Notebook - Acme Co',
+        sync: {
+          state: 'idle',
+          lastSync: '2026-03-14T09:34:00Z',
+          lastError: null,
+          last: { full: true, uploaded: 1, downloaded: 0, deletedLocal: 0, trashedRemote: 0, moved: 0 },
+          conflicts: [],
+          skipped: { tooLarge: [], badNames: [], duplicates: [], native: 0, failed: [], clashes: [] },
+          waiting: [],
+          removed: [],
+        },
+      },
+    }),
+  );
+  await acme.goto(`${driveDemo.base}/?notebook=acme-co&note=${encodeURIComponent('Kickoff with Robin Vale.md')}`);
+  await acme.getByTestId('drive-toggle').click();
+  await acme.getByTestId('drive-last-sync').waitFor();
+  await shot(acme, 'drive-notebooks');
 } finally {
   await browser.close();
   await driveDemo.stop();

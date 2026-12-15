@@ -1,6 +1,6 @@
 import { closeSync, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, utimesSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { writeFileAtomic } from '../notes/atomicWrite.js';
+import { renameRetrying, writeFileAtomic } from '../notes/atomicWrite.js';
 import { registerGone, registerWriteHash } from '../live/writeRegistry.js';
 import { locateSync, recheckSync, syncPathProblem } from '../notes/paths.js';
 import { MERGE_MAX_BYTES, conflictCopyName, isText, mergeText } from './conflicts.js';
@@ -451,7 +451,7 @@ export class ReplicaSync {
     try {
       recheckSync(this.opts.root, path, abs);
       registerWriteHash(abs, hash);
-      renameSync(tmp, abs);
+      renameRetrying(tmp, abs);
     } catch (err) {
       dropTemp(tmp);
       throw err;
@@ -545,7 +545,7 @@ export class ReplicaSync {
       recheckSync(this.opts.root, path, abs);
       registerGone(abs);
       registerWriteHash(copyAbs, here.hash);
-      renameSync(abs, copyAbs);
+      renameRetrying(abs, copyAbs);
     } catch (err) {
       dropTemp(tmp);
       throw err;

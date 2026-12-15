@@ -4,7 +4,8 @@ import { Router, type Request, type Response } from 'express';
  * Tells every open page what changed in the notebook, so the tree and the open note stay current:
  * changes made in another tab, and changes made outside the app (another editor, a sync program).
  *
- *   GET /api/events     a Server-Sent Events stream of `changed` events (and a `tick` every 2 s):
+ *   GET /api/events[?browser=<id>]
+ *                       a Server-Sent Events stream of `changed` events (and a `tick` every 2 s):
  *                       { paths, moves?, origin }, or { paths: [], everything: true, origin }
  *                       when more than MAX_PATHS changed at once: look at everything again.
  *
@@ -47,8 +48,16 @@ const MAX_LISTENERS = 64;
 /** A `tick` this often: keeps proxies from dropping a quiet stream, and paces the browser's leading tab. */
 const HEARTBEAT_MS = 2_000;
 
+/**
+ * A browser's own random id (kept in its localStorage, shared by its tabs). One stream per browser:
+ * a newer stream with the same id ends the older one, so a tab that froze or paused while holding
+ * the stream (which the browser keeps open for it) can't use up the browser's few connections.
+ */
+const BROWSER_ID = /^[0-9a-f]{16,64}$/;
+
 export class ChangeHub {
   private readonly listeners = new Set<Response>();
+  private readonly browsers = new Map<string, Response>();
   private heartbeat: ReturnType<typeof setInterval> | null = null;
 
   get size(): number {
@@ -78,8 +87,19 @@ export class ChangeHub {
       // Reconnect quickly after the server restarts.
       res.write('retry: 2000\n\n');
       this.listeners.add(res);
+      const browser = typeof req.query['browser'] === 'string' && BROWSER_ID.test(req.query['browser']) ? req.query['browser'] : null;
+      if (browser) {
+        const older = this.browsers.get(browser);
+        this.browsers.set(browser, res);
+        if (older) {
+          // The tab that held it steps down when it next runs (see live-changes.ts in the client).
+          older.end();
+          this.listeners.delete(older);
+        }
+      }
       this.beat();
       req.on('close', () => {
+        if (browser && this.browsers.get(browser) === res) this.browsers.delete(browser);
         this.listeners.delete(res);
         if (this.listeners.size === 0 && this.heartbeat) {
           clearInterval(this.heartbeat);
@@ -103,6 +123,7 @@ export class ChangeHub {
   close(): void {
     for (const res of this.listeners) res.end();
     this.listeners.clear();
+    this.browsers.clear();
     if (this.heartbeat) clearInterval(this.heartbeat);
     this.heartbeat = null;
   }

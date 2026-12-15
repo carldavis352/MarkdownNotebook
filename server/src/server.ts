@@ -49,13 +49,15 @@ function main(): void {
     log(`Google Drive sync: ${status.state}${status.detail ? ` (${status.detail})` : ''}`);
   }
   const app = createApp(config, appVersion(), { history, hub, drive });
-  // Changes made outside the app (another editor, a sync program) reach the open pages too.
+  // Changes made outside the app (another editor, a sync program) reach the open pages too, and
+  // are saved as a version once they have settled (30 s without another change).
   if (config.notesRoot) {
     watchFolder(config.notesRoot, {
       onChange: (paths) => {
         log(`${paths.length} change${paths.length === 1 ? '' : 's'} from outside the app`);
         notesChanged();
         hub.publish({ paths, origin: null });
+        history?.record();
       },
     });
   }

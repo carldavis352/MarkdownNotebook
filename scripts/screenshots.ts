@@ -128,6 +128,30 @@ try {
   await unused.locator('li input').first().check();
   await unused.locator('li img').first().evaluate((img: HTMLImageElement) => img.decode());
   await shot(page, 'unused-attachments');
+
+  // Wikilinks and backlinks: the notes that link to the soup, below it.
+  page = await openNote('Recipes/Tomato soup.md', 'Preview');
+  await page.getByTestId('backlinks').locator('li').first().waitFor();
+  await page.getByTestId('backlinks').evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  await shot(page, 'backlinks');
+
+  // Renaming a note that others link to: asked first, then every link is changed.
+  await page.getByRole('button', { name: 'Actions for Tomato soup' }).click();
+  await page.getByRole('menuitem', { name: 'Rename…' }).click();
+  await page.locator('dialog input[name=value]').fill('Roast tomato soup');
+  await page.locator('app-dialog dialog button.primary').click();
+  await page.locator('app-dialog dialog h2', { hasText: 'Update' }).waitFor();
+  await shot(page, 'rename-links');
+  await page.keyboard.press('Escape');
+
+  // Typing [[ offers the notes. (Last: it types into the demo's Welcome note.)
+  page = await openNote('Welcome.md', 'Live');
+  await page.locator('.cm-line').last().click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Soup ideas: [[to', { delay: 20 });
+  await page.locator('.cm-tooltip-autocomplete li').first().waitFor();
+  await shot(page, 'link-complete');
 } finally {
   await browser.close();
   await demo.stop();

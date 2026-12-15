@@ -35,10 +35,11 @@ describe('files in a note', () => {
     ]);
   });
 
-  it('marks embeds that name no file, and leaves embeds of notes as written', () => {
+  it('marks embeds that name no file, and leaves embeds of notes to the links', () => {
     const root = parse(renderMarkdown('![[gone.png]] ![[Spring planting]] ![[https://example.com/a.png]]', ctx));
     expect(root.querySelector('.embed-missing')?.textContent).toBe('gone.png');
-    expect(root.textContent).toContain('![[Spring planting]]');
+    // An embedded note is a link to it (see wikilinks-render.ts).
+    expect(root.querySelector('a')?.textContent).toBe('Spring planting');
     expect(root.querySelectorAll('img[src]')).toHaveLength(0);
   });
 

@@ -5,6 +5,7 @@ import { DailyNavComponent } from '../daily/daily-nav';
 import { NoteEditorComponent } from '../editor/note-editor';
 import { AttachService } from '../files/attach.service';
 import { ACCEPTED, isNotePath } from '../files/files';
+import { BacklinksComponent } from '../links/backlinks-panel';
 import { copyCodeBlock } from '../markdown/clipboard';
 import { renderNote } from '../markdown/markdown';
 import { toggleTask } from '../markdown/tasks';
@@ -34,7 +35,7 @@ const STATE_LABEL: Record<SaveState, string> = {
 /** The open note: a header with its place and the mode buttons, then the note itself. */
 @Component({
   selector: 'app-note-view',
-  imports: [NoteEditorComponent, PropertiesPanelComponent, DailyNavComponent],
+  imports: [NoteEditorComponent, PropertiesPanelComponent, DailyNavComponent, BacklinksComponent],
   templateUrl: './note-view.html',
   styleUrl: './note-view.css',
   host: { '(window:keydown)': 'onKey($event)', '(window:beforeunload)': 'onLeave()' },
@@ -67,7 +68,9 @@ export class NoteViewComponent {
   readonly html = computed<SafeHtml>(() =>
     // renderNote sanitizes with DOMPurify; Angular's own sanitizer would also strip the checkboxes.
     this.sanitizer.bypassSecurityTrustHtml(
-      this.mode() === 'preview' ? renderNote(this.text(), { note: this.path() ?? '', files: this.notebook.fileIndex() }) : '',
+      this.mode() === 'preview'
+        ? renderNote(this.text(), { note: this.path() ?? '', files: this.notebook.fileIndex(), notes: this.notebook.noteIndex() })
+        : '',
     ),
   );
 
@@ -81,6 +84,20 @@ export class NoteViewComponent {
       const open = this.notebook.openPath();
       const path = open && isNotePath(open) ? open : null;
       untracked(() => void this.show(path));
+    });
+    // Links in this note were changed on disk (another note was renamed): show the file's text.
+    effect(() => {
+      const { paths } = this.notebook.rewritten();
+      untracked(() => {
+        if (this.session && paths.has(this.session.path)) void this.session.reload().catch((err: unknown) => this.notebook.fail(err));
+      });
+    });
+    // Opened from [[Note#Heading]]: show that heading once the note is there.
+    effect(() => {
+      const want = this.notebook.pendingHeading();
+      const ready = !this.loading() && this.path() === want?.path;
+      this.mode();
+      if (want && ready) untracked(() => setTimeout(() => this.showHeading(want.heading), 50));
     });
     inject(DestroyRef).onDestroy(() => {
       void this.session?.flush();
@@ -128,6 +145,27 @@ export class NoteViewComponent {
       this.loadError.set(err instanceof ApiError && err.code === 'NOT_FOUND' ? 'This note is not there any more.' : err instanceof Error ? err.message : String(err));
     } finally {
       if (load === this.loads) this.loading.set(false);
+    }
+  }
+
+  /** Scroll to the heading whose text is `heading` (any case). */
+  private showHeading(heading: string): void {
+    this.notebook.pendingHeading.set(null);
+    const want = heading.trim().toLowerCase();
+    if (this.mode() === 'preview') {
+      const found = Array.from(document.querySelectorAll<HTMLElement>('[data-testid=preview] :is(h1, h2, h3, h4, h5, h6)')).find((h) => h.textContent?.trim().toLowerCase() === want);
+      found?.scrollIntoView({ block: 'start' });
+      return;
+    }
+    const text = this.text();
+    let at = 0;
+    for (const line of text.split('\n')) {
+      const m = /^#{1,6}[ \t]+(.*?)[ \t#]*\r?$/.exec(line);
+      if (m && m[1]!.trim().toLowerCase() === want) {
+        this.editor()?.goTo(at);
+        return;
+      }
+      at += line.length + 1;
     }
   }
 
@@ -221,6 +259,15 @@ export class NoteViewComponent {
     if (file) {
       ev.preventDefault();
       this.notebook.open(file);
+      return;
+    }
+    // A [[wikilink]]: its note (data-note), or one not made yet (data-new). Both are set after
+    // sanitizing, never by the note's own HTML.
+    const note = link?.getAttribute('data-note');
+    const created = link?.getAttribute('data-new');
+    if (note || created) {
+      ev.preventDefault();
+      void this.notebook.openLink(note ? { path: note, heading: link?.getAttribute('data-heading') ?? '' } : { create: created! });
       return;
     }
     const href = link?.getAttribute('href');

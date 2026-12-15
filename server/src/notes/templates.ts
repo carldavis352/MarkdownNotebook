@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { bodyOf, MAX_LINE, yamlValue } from './frontmatter.js';
+import { bodyOf, yamlValue } from './frontmatter.js';
 import { locate, nameOf, nameProblem, NotebookError } from './paths.js';
 
 /**
@@ -61,55 +61,132 @@ export function fillTemplate(template: string, values: Placeholders): string {
   return filledHead + body.replace(PLACEHOLDER, (_all, name: string) => valueOf(values, name));
 }
 
-/** A `key: value` or `- item` line with a value written bare (not quoted, not a `[list]`). */
-const BARE = /^((?:[A-Za-z0-9_][A-Za-z0-9_ .-]*:|[ \t]*-)[ \t]+)([^"'[{|>&*!#\s].*)$/;
+/** A `key: value` or `- item` line, split into its lead (`key: `) and its value. */
+const ITEM = /^((?:[A-Za-z0-9_][A-Za-z0-9_ .-]*:|[ \t]*-)[ \t]+)(.*)$/;
+/** A placeholder at the very start of a text. */
+const LEADING_PLACEHOLDER = /^\{\{[ \t]*(title|date|time)[ \t]*\}\}/i;
+
+/**
+ * Whether YAML would read `value`, written bare, as something other than text: null, a yes/no,
+ * a number (`1e3`, `0x1F`, `.inf`, `1:30`), or a date. YAML 1.1's wider rules (`yes`, `on`, `y`)
+ * count too, as some tools still read frontmatter that way.
+ */
+export function readsAsNonText(value: string): boolean {
+  const v = value.trim();
+  if (/^(?:null|~|true|false|yes|no|on|off|y|n)$/i.test(v)) return true;
+  if (/^[-+]?(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][-+]?\d+)?$/.test(v)) return true;
+  if (/^[-+]?0(?:x[0-9a-f_]+|o[0-7_]+|b[01_]+)$/i.test(v)) return true;
+  if (/^[-+]?\.(?:inf|nan)$/i.test(v)) return true;
+  if (/^[-+]?\d[\d_]*(?::[0-5]?\d){1,3}(?:\.\d*)?$/.test(v)) return true;
+  return /^\d{4}-\d\d?-\d\d?(?:$|[Tt \t])/.test(v);
+}
+
+/** A text as one double-quoted YAML string. */
+const quoted = (text: string): string =>
+  JSON.stringify(text).replace(/[\u0085\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+
+/**
+ * A value that is a placeholder and nothing else, written as YAML: as it is when it reads back as
+ * the same text, quoted when it would not (`Robin: plans`, `true`, `1e3`). A date filling
+ * `{{date}}` stays bare: a date is what was meant.
+ */
+function wholeValue(name: string, v: string, inList: boolean): string {
+  if (name.toLowerCase() === 'date' && v === yamlValue(v, { inList })) return v;
+  const out = yamlValue(v, { inList });
+  return out === v && v !== '' && readsAsNonText(v) ? quoted(v) : out;
+}
 
 /** One frontmatter line with its placeholders filled in as YAML. */
 function fillYamlLine(line: string, values: Placeholders): string {
   if (!/\{\{/.test(line)) return line;
   const eol = line.endsWith('\r') ? '\r' : '';
   const text = eol ? line.slice(0, -1) : line;
-  const bare = text.length <= MAX_LINE ? BARE.exec(text) : null;
-  // (Not when the line ends in a `# comment`, which must stay one.)
-  if (bare && !/\s#/.test(bare[2] ?? '')) {
-    // `title: Notes on {{title}}`: the whole value, filled in, is written as one YAML text.
-    const [, lead = '', value = ''] = bare;
-    const filled = value.replace(PLACEHOLDER, (_all, name: string) => valueOf(values, name));
-    return lead + yamlValue(filled.trimEnd(), { inList: lead.trimStart().startsWith('-') }) + eol;
+  const item = ITEM.exec(text);
+  const value = item?.[2] ?? '';
+  // A value written bare: not quoted, not a [list] or {map}, not a block (`|`, `>`), not a
+  // `# comment`. A value that starts with a placeholder counts, even though it starts with `{`.
+  const bare = item !== null && (LEADING_PLACEHOLDER.test(value) || /^[^"'[{|>&*!#\s]/.test(value)) && !/\s#/.test(value);
+  if (bare) {
+    const [, lead = ''] = item;
+    const inList = lead.trimStart().startsWith('-');
+    const trimmed = value.trimEnd();
+    const only = new RegExp(`^${LEADING_PLACEHOLDER.source}$`, 'i').exec(trimmed);
+    if (only) return lead + wholeValue(only[1]!, valueOf(values, only[1]!), inList) + eol;
+    // `title: Notes on {{title}}`: the whole value, filled in plainly, is written as one YAML text.
+    return lead + quoted(trimmed.replace(PLACEHOLDER, (_all, name: string) => valueOf(values, name))) + eol;
   }
+  // One pass along the line, so that a line of any length takes time in proportion to it.
+  const scan = lineScanner(text);
+  const indent = text.search(/\S/);
   return (
-    text.replace(PLACEHOLDER, (_all, name: string, at: number) => {
+    text.replace(PLACEHOLDER, (all: string, name: string, at: number) => {
       const v = valueOf(values, name);
-      const before = text.slice(0, at);
-      // (A very long line isn't looked through for quotes for every placeholder.)
-      const quote = text.length <= MAX_LINE ? openQuote(before) : null;
-      // Inside quotes: escaped for them. Elsewhere (in a `[list]`, say): a YAML value of its own.
-      if (quote === '"') return JSON.stringify(v).slice(1, -1).replace(/[\u0085\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+      const { quote, flow } = scan(at, all.length);
+      // Inside quotes: escaped for them. (A single-quoted text that isn't the whole value, such as
+      // `k: 'a' x '{{title}}'`, is not valid YAML to start with; it is escaped all the same.)
+      if (quote === '"') return quoted(v).slice(1, -1);
       if (quote === "'") return v.replace(/'/g, "''");
-      return yamlValue(v, { inList: before.lastIndexOf('[') > before.lastIndexOf(']') });
+      // Elsewhere (in a `[list]` or `{map}`, or a key): a YAML value of its own, quoted when it would
+      // read back as something else, if nothing but punctuation is next to it.
+      return alone(text, indent, at, all.length) ? wholeValue(name, v, flow > 0) : yamlValue(v, { inList: flow > 0 });
     }) + eol
   );
 }
 
-/** The quote a YAML text is open in at the end of `before` (`"`, `'`), or null. */
-function openQuote(before: string): string | null {
+/**
+ * Whether the placeholder at `at` stands on its own: at the start, or after `:` and a space, `,`,
+ * `[`, `{`, or a `-`/`?` that starts the line; and then at the end, or before `,`, `]`, `}`, `:`
+ * or a ` #` comment.
+ */
+function alone(text: string, indent: number, at: number, length: number): boolean {
+  let before = at - 1;
+  while (before >= 0 && (text[before] === ' ' || text[before] === '\t')) before--;
+  let after = at + length;
+  while (after < text.length && (text[after] === ' ' || text[after] === '\t')) after++;
+  const b = text[before];
+  const startsLine = (i: number): boolean => i === indent;
+  const okBefore =
+    before < 0 || b === ',' || b === '[' || b === '{' || (b === ':' && before < at - 1) || ((b === '-' || b === '?') && before < at - 1 && startsLine(before));
+  const a = text[after];
+  const okAfter = after >= text.length || a === ',' || a === ']' || a === '}' || a === ':' || (a === '#' && after > at + length);
+  return okBefore && okAfter;
+}
+
+/**
+ * Reads a YAML line from left to right, once. `scan(at, skip)` says, at `at` (never before the
+ * last one asked about), which quote a text is open in (`"`, `'`, or null) and how many `[`/`{`
+ * collections are open; the `skip` characters there (a placeholder) count as a plain value.
+ */
+function lineScanner(text: string): (at: number, skip: number) => { quote: string | null; flow: number } {
+  let i = 0;
   let quote: string | null = null;
+  let flow = 0;
   let last = ''; // the last character outside quotes that isn't a space
-  for (let i = 0; i < before.length; i++) {
-    const c = before.charAt(i);
-    if (quote === '"') {
-      if (c === '\\') i++;
-      else if (c === '"') [quote, last] = [null, c];
-    } else if (quote === "'") {
-      if (c === "'" && before.charAt(i + 1) === "'") i++;
-      else if (c === "'") [quote, last] = [null, c];
-    } else if ((c === '"' || c === "'") && (last === '' || ':-[,{'.includes(last))) {
-      quote = c;
-    } else if (c !== ' ' && c !== '\t') {
-      last = c;
+  return (at, skip) => {
+    for (; i < at; i++) {
+      const c = text.charAt(i);
+      if (quote === '"') {
+        if (c === '\\') i++;
+        else if (c === '"') [quote, last] = [null, c];
+      } else if (quote === "'") {
+        if (c === "'" && text.charAt(i + 1) === "'") i++;
+        else if (c === "'") [quote, last] = [null, c];
+      } else if ((c === '"' || c === "'") && (last === '' || ':-[,{'.includes(last))) {
+        quote = c;
+      } else if (c !== ' ' && c !== '\t') {
+        if (c === '[' || c === '{') flow++;
+        else if ((c === ']' || c === '}') && flow > 0) flow--;
+        last = c;
+      }
     }
-  }
-  return quote;
+    const state = { quote, flow };
+    // (An escape can step past `at`; the placeholder is then skipped from where the scan is.)
+    if (i <= at) {
+      i = at + skip;
+      if (quote === null) last = 'x';
+    }
+    return state;
+  };
 }
 
 /** Whether `date` is a real day written `YYYY-MM-DD`. */

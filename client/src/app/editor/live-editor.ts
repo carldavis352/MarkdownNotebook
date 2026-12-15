@@ -4,7 +4,9 @@ import { syntaxTree } from '@codemirror/language';
 import { EditorSelection, EditorState, StateField, Transaction, type Extension, type Range, type StateCommand } from '@codemirror/state';
 import { Decoration, drawSelection, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { fileDrops, fileEmbeds, redrawFiles } from './file-embeds';
+import type { NoteIndex } from '../links/wikilinks';
 import { firstEditable, frontmatterEnd, FromFile, hiddenFrontmatter } from './hidden-frontmatter';
+import { wikilinks } from './wikilinks-live';
 
 /**
  * The note in a CodeMirror editor, in one of two modes:
@@ -36,6 +38,12 @@ export interface EditorOptions {
   onPaste(data: DataTransfer): string | null;
   /** Files dropped or pasted into the note, to attach; the cursor is where they go. */
   onFiles(files: File[]): void;
+  /** The notebook's notes, for `[[wikilinks]]`. */
+  notes(): NoteIndex;
+  /** The note being edited. */
+  notePath(): string;
+  /** A `[[wikilink]]` was clicked: what was written between the brackets. */
+  onOpenWikilink(target: string): void;
 }
 
 export interface NoteEditor {
@@ -45,6 +53,8 @@ export interface NoteEditor {
   insert(text: string): void;
   /** Draw pictures and players again (the list of files changed). */
   redraw(): void;
+  /** Put the cursor at `pos` (a heading, say) and scroll it into view. */
+  goTo(pos: number): void;
   focus(): void;
   destroy(): void;
 }
@@ -365,6 +375,7 @@ export function createNoteEditor(o: EditorOptions): NoteEditor {
         ]),
         live ? [blocks(o.render), drawing, fileEmbeds(o.render), hiddenFrontmatter()] : [],
         fileDrops(o.onFiles),
+        wikilinks({ notes: o.notes, notePath: o.notePath, open: o.onOpenWikilink }, live),
         events(o),
         EditorView.updateListener.of((u) => {
           if (u.docChanged && !u.transactions.some((t) => t.annotation(FromFile))) o.onChange(u.state.sliceDoc());
@@ -400,6 +411,10 @@ export function createNoteEditor(o: EditorOptions): NoteEditor {
       view.dispatch(view.state.replaceSelection(start + text.split('\n').join(sep)), { userEvent: 'input', scrollIntoView: true });
     },
     redraw: () => view.dispatch({ effects: redrawFiles.of(null) }),
+    goTo(pos) {
+      const at = Math.min(Math.max(pos, 0), view.state.doc.length);
+      view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: 'start', yMargin: 40 }) });
+    },
     focus: () => view.focus(),
     destroy: () => view.destroy(),
   };

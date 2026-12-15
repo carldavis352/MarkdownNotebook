@@ -1,0 +1,47 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest';
+import { NoteIndex } from '../links/wikilinks';
+import { renderMarkdown } from './markdown';
+
+const ctx = { note: 'Meetings/Acme Co kickoff.md', notes: new NoteIndex(['Recipes/Tomato soup.md', 'Welcome.md']) };
+const parse = (html: string): HTMLElement => {
+  const div = document.createElement('div');
+  div.innerHTML = html;
+  return div;
+};
+
+describe('wikilinks in the preview', () => {
+  it('links the notes they name, with their words and headings', () => {
+    const root = parse(renderMarkdown('[[Tomato soup]], [[Recipes/Tomato soup#Method|the method]], [[welcome#Start]] and ![[Welcome]]', ctx));
+    expect(Array.from(root.querySelectorAll('a'), (a) => [a.textContent, a.getAttribute('data-note'), a.getAttribute('data-heading'), a.getAttribute('href')])).toEqual([
+      ['Tomato soup', 'Recipes/Tomato soup.md', null, '?note=Recipes/Tomato+soup.md'],
+      ['the method', 'Recipes/Tomato soup.md', 'Method', '?note=Recipes/Tomato+soup.md'],
+      ['welcome › Start', 'Welcome.md', 'Start', '?note=Welcome.md'],
+      ['Welcome', 'Welcome.md', null, '?note=Welcome.md'],
+    ]);
+  });
+
+  it('marks links to notes not made yet', () => {
+    const a = parse(renderMarkdown('Ask [[Kit Harlow]].', ctx)).querySelector('a')!;
+    expect(a.className).toBe('wikilink unresolved');
+    expect(a.getAttribute('data-new')).toBe('Meetings/Kit Harlow.md');
+    expect(a.hasAttribute('data-note')).toBe(false);
+  });
+
+  it('leaves code, file embeds and fakes alone', () => {
+    const root = parse(renderMarkdown('`[[Welcome]]` ![[photo.png]] <a href="Welcome.md" data-wikilink="x" data-note="Welcome.md">fake</a> [[javascript:alert(1)]]', ctx));
+    expect(root.querySelector('code')?.textContent).toBe('[[Welcome]]');
+    // A picture embed is drawn by embeds.ts, not made a link.
+    expect(root.querySelector('img')?.getAttribute('alt')).toBe('photo.png');
+    expect(root.querySelectorAll('[data-note], [data-wikilink]')).toHaveLength(0);
+    expect(Array.from(root.querySelectorAll('a'), (a) => a.getAttribute('href'))).toEqual(['Welcome.md', null]);
+  });
+
+  it('draws long notes full of broken links in linear time', () => {
+    for (const text of ['[['.repeat(40_000), '![['.repeat(30_000), `[[${'a'.repeat(120_000)}`]) {
+      const started = performance.now();
+      renderMarkdown(text, ctx);
+      expect(performance.now() - started).toBeLessThan(1500);
+    }
+  });
+});

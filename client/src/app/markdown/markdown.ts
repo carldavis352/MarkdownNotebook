@@ -1,7 +1,17 @@
 import DOMPurify, { type DOMPurify as DOMPurifyInstance } from 'dompurify';
 import { Marked, type Tokens } from 'marked';
-import { embedExtension, showFiles, type FileContext } from './embeds';
+import type { FileIndex } from '../files/files';
+import type { NoteIndex } from '../links/wikilinks';
+import { embedExtension, showFiles } from './embeds';
 import { highlightCode } from './highlight';
+import { showWikilinks, wikilinkExtension } from './wikilinks-render';
+
+/** Where a note is, and the notebook's files and notes, for what its links and embeds name. */
+export interface RenderContext {
+  note: string;
+  files?: FileIndex;
+  notes?: NoteIndex;
+}
 import { splitFrontmatter } from './tasks';
 
 /**
@@ -40,7 +50,7 @@ function code({ text, lang, escaped }: Tokens.Code): string {
 let stamp = '';
 const checkbox = ({ checked }: Tokens.Checkbox): string => `<input type="checkbox" data-task="${stamp}"${checked ? ' checked' : ''}> `;
 
-const marked = new Marked({ gfm: true, breaks: true, renderer: { code, checkbox }, extensions: [embedExtension(() => stamp)] });
+const marked = new Marked({ gfm: true, breaks: true, renderer: { code, checkbox }, extensions: [embedExtension(() => stamp), wikilinkExtension(() => stamp)] });
 
 /**
  * Whether a picture or media address stays on this page's own server: a path in the notebook
@@ -158,18 +168,19 @@ function decorateCodeBlocks(root: DocumentFragment): void {
 }
 
 /**
- * Markdown (no frontmatter) as safe HTML. With `files` (the note's path and the notebook's files),
- * pictures, recordings and embeds point at the files the note means; see embeds.ts.
+ * Markdown (no frontmatter) as safe HTML. With a context (the note's path, the notebook's files and
+ * notes), pictures, recordings and embeds point at the files the note means (see embeds.ts), and
+ * `[[wikilinks]]` lead to the notes they name (see wikilinks-render.ts).
  */
-export function renderMarkdown(markdown: string, files?: FileContext): string {
+export function renderMarkdown(markdown: string, ctx?: RenderContext): string {
   stamp = `t${Math.random().toString(36).slice(2)}`;
   const raw = marked.parse(markdown, { async: false });
   const clean = sanitizer().sanitize(raw, {
     // `data-task` is a checkbox's number and `data-lang` a code block's language; the app writes
     // both, and reads them back only as a number and a label. No other data-* attribute is kept,
     // so a note can't pose as one of the app's own controls (`data-code-copy`).
-    // `data-embed` marks an `![[embed]]`, with the same stamp as a task.
-    ADD_ATTR: ['data-task', 'data-lang', 'data-embed'],
+    // `data-embed` marks an `![[embed]]` and `data-wikilink` a [[wikilink]], with the same stamp as a task.
+    ADD_ATTR: ['data-task', 'data-lang', 'data-embed', 'data-wikilink'],
     ALLOW_DATA_ATTR: false,
     ADD_TAGS: ['mark', 'u'],
     FORBID_TAGS: ['style', 'form', 'textarea', 'select', 'button'],
@@ -179,7 +190,8 @@ export function renderMarkdown(markdown: string, files?: FileContext): string {
   });
   if (!clean) return ''; // DOMPurify can't run here: show nothing rather than unsanitized HTML
   numberTasks(clean);
-  showFiles(clean, stamp, files);
+  showFiles(clean, stamp, ctx?.files ? { note: ctx.note, files: ctx.files } : undefined);
+  showWikilinks(clean, stamp, ctx?.notes ? { note: ctx.note, notes: ctx.notes } : undefined);
   externalLinks(clean);
   decorateCodeBlocks(clean);
   const out = document.createElement('div');
@@ -188,6 +200,6 @@ export function renderMarkdown(markdown: string, files?: FileContext): string {
 }
 
 /** A whole note for the preview, without its frontmatter: the properties panel above it shows that. */
-export function renderNote(text: string, files?: FileContext): string {
-  return renderMarkdown(splitFrontmatter(text).body, files);
+export function renderNote(text: string, ctx?: RenderContext): string {
+  return renderMarkdown(splitFrontmatter(text).body, ctx);
 }

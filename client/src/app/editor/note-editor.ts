@@ -1,5 +1,6 @@
 import { Component, DestroyRef, ElementRef, effect, inject, input, output, untracked, viewChild } from '@angular/core';
 import { AttachService } from '../files/attach.service';
+import { newNotePath, splitLink } from '../links/wikilinks';
 import { copyCodeBlock } from '../markdown/clipboard';
 import { renderMarkdown } from '../markdown/markdown';
 import { NotebookService } from '../notebook.service';
@@ -60,8 +61,12 @@ export class NoteEditorComponent {
           onChange: (text) => this.textChange.emit(text),
           onSave: () => this.save.emit(),
           onOpenLink: (href) => this.openLink.emit(href),
-          render: (markdown) => renderMarkdown(markdown, { note: untracked(this.path), files: untracked(this.notebook.fileIndex) }),
+          render: (markdown) =>
+            renderMarkdown(markdown, { note: untracked(this.path), files: untracked(this.notebook.fileIndex), notes: untracked(this.notebook.noteIndex) }),
           onFiles: (files) => void this.attach(files),
+          notes: () => untracked(this.notebook.noteIndex),
+          notePath: () => untracked(this.path),
+          onOpenWikilink: (target) => this.followWikilink(target),
           onPaste: (data) => pasteAsMarkdown(data.getData('text/html'), data.getData('text/plain')),
         });
         // Not while a dialog is open (the find box, say): it keeps the keys.
@@ -93,7 +98,29 @@ export class NoteEditorComponent {
     if (markdown) this.insert(markdown);
   }
 
+  /** Put the cursor at `pos` and scroll there. */
+  goTo(pos: number): void {
+    this.editor?.goTo(pos);
+  }
+
+  private followWikilink(inner: string): void {
+    const { target, heading } = splitLink(inner);
+    const path = this.notebook.noteIndex().resolve(target);
+    if (path) void this.notebook.openLink({ path, heading });
+    else if (target) void this.notebook.openLink({ create: newNotePath(target, untracked(this.path)) });
+  }
+
   onClick(ev: MouseEvent): void {
+    // A [[wikilink]] in a table or other block drawn whole (set after sanitizing, see wikilinks-render.ts).
+    const wiki = (ev.target as HTMLElement).closest?.<HTMLAnchorElement>('.lp-rendered a.wikilink');
+    if (wiki) {
+      ev.preventDefault();
+      const note = wiki.getAttribute('data-note');
+      const created = wiki.getAttribute('data-new');
+      if (note) void this.notebook.openLink({ path: note, heading: wiki.getAttribute('data-heading') ?? '' });
+      else if (created) void this.notebook.openLink({ create: created });
+      return;
+    }
     if (copyCodeBlock(ev.target)) ev.preventDefault();
     const link = (ev.target as HTMLElement).closest?.<HTMLAnchorElement>('.lp-rendered a[href]');
     if (link) {

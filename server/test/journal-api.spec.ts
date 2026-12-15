@@ -141,6 +141,46 @@ describe('placeholders and dates', () => {
     expect(fillTemplate('---\nk: [a{{title}}]\n---\n', { title: 'true', date: '', time: '' })).toBe('---\nk: [atrue]\n---\n');
   });
 
+  it('fills a map inside a list item, and nested maps, as values of their own', () => {
+    both('k:\n  - a: {{title}}', 'a: b', map([['k', [map([['a', 'a: b']])]]]));
+    both('k:\n  - a: {{title}}\n    b: {{title}} notes', 'a: b', map([['k', [map([['a', 'a: b'], ['b', 'a: b notes']])]]]));
+    both('- - {{title}}', 'true', [['true']]);
+    both('k:\n  a: {{title}}\n  b: x {{title}}', '#1, [x]', map([['k', map([['a', '#1, [x]'], ['b', 'x #1, [x]']])]]));
+    for (const name of ['true', '1e3', '2026-01-01', '<<']) both('k:\n  - a: {{title}}', name, map([['k', [map([['a', name]])]]]));
+  });
+
+  it('quotes a name after an anchor or a tag', () => {
+    for (const name of ['true', '1e3', 'null', 'a: b', '#1', '<<']) {
+      both('k: &a {{title}}', name, map([['k', name]]));
+      both('k: !!str {{title}}', name, map([['k', name]]));
+      both('k: &a !!str {{title}}', name, map([['k', name]]));
+      both('- &a {{title}}', name, [name]);
+      both('k: &a "{{title}}"', name, map([['k', name]]));
+      both('m: {a: &x {{title}}, b: 1}', name, map([['m', map([['a', name], ['b', 1]])]]));
+      both('tags: [x, !!str {{title}}]', name, map([['tags', ['x', name]]]));
+    }
+    // An alias is left alone.
+    expect(fillTemplate('---\na: &x 1\nk: *x\n---\n', { title: 'x', date: '', time: '' })).toBe('---\na: &x 1\nk: *x\n---\n');
+  });
+
+  it('puts a name in a block text as it is, keeping its indentation', () => {
+    const name = `Robin: "plans" #1, [x]`;
+    both('k: |\n  {{title}}\n    and {{title}}\nnext: {{title}}', name, map([['k', `${name}\n  and ${name}\n`], ['next', name]]));
+    both('k: >-\n  {{title}}\n\n  more', name, map([['k', `${name}\nmore`]]));
+    both('- |\n  {{title}}\n- {{title}}', name, [`${name}\n`, name]);
+    both('k:\n  - a: |\n      {{title}}\n    b: {{title}}', name, map([['k', [map([['a', `${name}\n`], ['b', name]])]]]));
+    both('k: !!str | # notes\n  {{title}}', 'true', map([['k', 'true\n']]));
+    // (A line break by YAML 1.1's reckoning would end the block early; it becomes a space.)
+    both('k: |\n  {{title}}', 'Kit\u2028evil: yes', map([['k', 'Kit evil: yes\n']]));
+    expect(fillTemplate('---\nk: |\r\n  {{title}}\r\n---\r\n', { title: 'a: b', date: '', time: '' })).toBe('---\nk: |\r\n  a: b\r\n---\r\n');
+  });
+
+  it('quotes a name YAML 1.1 would read as a merge key', () => {
+    both('{{title}}: 1', '<<', map([['<<', 1]]));
+    both('m: {{{title}}: 1}', '<<', map([['m', map([['<<', 1]])]]));
+    both('k: {{title}}', '<<', map([['k', '<<']]));
+  });
+
   it('leaves a date bare where {{date}} is the whole value, and quotes a time', () => {
     const filled = fillTemplate('---\nday: {{date}}\nat: {{time}}\n---\n', { title: 'x', date: '2026-03-14', time: '09:05' });
     expect(filled).toBe('---\nday: 2026-03-14\nat: "09:05"\n---\n');
@@ -159,6 +199,10 @@ describe('placeholders and dates', () => {
       `${'k'.repeat(120_000)}`,
       `${'a '.repeat(60_000)}: {{title}}`,
       `[${'{{title}}: {{date}}, '.repeat(10_000)}]`,
+      `k: ${'&a !!str '.repeat(12_000)}{{title}}`,
+      `m: [${'&a !b{{title}} {{title}}, '.repeat(5_000)}]`,
+      `${'- '.repeat(30_000)}a: ${'&a{{title}}'.repeat(10_000)}`,
+      `k: |\n${'  {{title}} x\n'.repeat(10_000)}`,
     ];
     for (const line of lines) {
       expect(line.length).toBeGreaterThan(100_000);

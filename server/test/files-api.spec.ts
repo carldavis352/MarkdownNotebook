@@ -8,6 +8,7 @@ import { normalizeConfig } from '../src/config.js';
 import { pathToFileURL } from 'node:url';
 import { mentioned, nameTrie, uploadName } from '../src/notes/attachments.js';
 import { normalisedText, percentDecoded, rawReferences } from '../src/notes/file-refs.js';
+import { decodeEntities } from '../src/notes/html-entities.js';
 import { serving, sniffed } from '../src/notes/files.js';
 import { bestTime, timeLimit } from './timing.js';
 
@@ -291,6 +292,37 @@ describe('unused attachments, linked the way the app links them', () => {
     expect(normalisedText('A\\(1\\)%20&#x28;&amp;\\x')).toBe('a(1) (&/x');
   });
 
+  it('keeps a file a note names only with rarer character references', async () => {
+    const files = ['p20 (1).png', 'p21 #2.png', 'p22 100%.png', 'p23 a&b.png', 'p24 Café.png', 'p25 plan.png', 'p26 x.png', 'gone (1).png'];
+    mkdirSync(join(root, 'attachments'));
+    for (const name of files) writeFileSync(join(root, 'attachments', name), PNG);
+    writeFileSync(
+      join(root, 'Note.md'),
+      [
+        '<img src="attachments&sol;p20&#32&lpar;1&rpar;&period;png">',
+        '![](attachments&bsol;p21&#x20&num;2&period;png)',
+        '<img src="attachments/p22&#32;100&percnt;.png">',
+        '<img src="attachments/p23 a&ampb&period;png">',
+        '<img src="attachments/p24 Caf&eacute.png">',
+        '<img src="attachments/p25&#0000000032;plan.png">',
+        '<img src="attachments/p26&#x000020x&period;png">',
+      ].join('\n'),
+    );
+    const res = await request(app()).get('/api/attachments/unused').set('Host', HOST).expect(200);
+    expect(res.body.files.map((f: { path: string }) => f.path)).toEqual(['attachments/gone (1).png']);
+  });
+
+  it('decodes character references as a browser does', () => {
+    expect(decodeEntities('&period;&NewLine;&Tab;&lpar;&rpar;&sol;&bsol;&percnt;&num;&amp;&AMP;&quot')).toBe('.\n\t()/\\%#&&"');
+    expect(decodeEntities('&#32x &#x28y &#40;&#0040; &#X29;')).toBe(' x (y (( )');
+    expect(decodeEntities('&eacute &Eacute; &copy2026 &notit; &nbsp;&times;')).toBe('é É ©2026 ¬it; \u00a0×');
+    // Unknown names, and known ones that need a `;`, stay as written.
+    expect(decodeEntities('&lpar &bogus; &; & &#; &#x;')).toBe('&lpar &bogus; &; & &#; &#x;');
+    // Out of range, nothing, a surrogate: U+FFFD. 128-159 are windows-1252.
+    expect(decodeEntities('&#0;&#xD800;&#1114112;&#99999999999999;&#146;&#150;&#129;')).toBe('\ufffd\ufffd\ufffd\ufffd\u2019\u2013\u0081');
+    expect(normalisedText('A&period;PNG &#32x')).toBe('a.png  x');
+  });
+
   it('reads destinations, src attributes, references and wikilinks, decoding safely', () => {
     const text = '![a](<x y.png>) [b](p%20%281%29.png#frag "t") <img src="q.png"> <audio src=r.mp3>\n[ref]: s%ZZ.png\n![[t.png|300]] [[u#h]]';
     expect(rawReferences(text).map((r) => r.target).sort()).toEqual(['p%20%281%29.png#frag', 'q.png', 'r.mp3', 's%ZZ.png', 't.png', 'u', 'x y.png']);
@@ -298,12 +330,13 @@ describe('unused attachments, linked the way the app links them', () => {
   });
 
   it('reads long, hostile notes in linear time', () => {
-    for (const text of ['](('.repeat(40_000), '](<'.repeat(40_000), 'src="'.repeat(30_000), 'src=a'.repeat(200_000), `src="${'a'.repeat(1990)}`.repeat(300), '[['.repeat(60_000), '[x]: '.repeat(30_000), `](${'a'.repeat(150_000)}`, '%E2%82'.repeat(30_000), '%F0'.repeat(50_000)]) {
+    for (const text of ['](('.repeat(40_000), '](<'.repeat(40_000), 'src="'.repeat(30_000), 'src=a'.repeat(200_000), `src="${'a'.repeat(1990)}`.repeat(300), '[['.repeat(60_000), '[x]: '.repeat(30_000), `](${'a'.repeat(150_000)}`, '%E2%82'.repeat(30_000), '%F0'.repeat(50_000), '&#'.repeat(60_000), `&#${'0'.repeat(150_000)}`, `&${'a'.repeat(150_000)}`, '&ampx'.repeat(30_000), `&#x${'f'.repeat(150_000)}`]) {
       expect(
         bestTime(() => {
           rawReferences(text);
           percentDecoded(text);
           normalisedText(text);
+          decodeEntities(text);
         }),
       ).toBeLessThan(timeLimit());
     }

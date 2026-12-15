@@ -1,49 +1,9 @@
+/* The page and the shared controls. Colours are tokens from styles/theme.css. */
 :root {
-  color-scheme: light dark;
-  --bg: #fbfaf7;
-  --panel: #ffffff;
-  --sidebar: #f6f4ef;
-  --text: #22252a;
-  --muted: #5f6670;
-  --faint: #8b9099;
-  --line: #e3e0d8;
-  --accent: #2f6f5e;
-  --on-accent: #ffffff;
-  --hover: rgb(0 0 0 / 0.05);
-  --selected: rgb(47 111 94 / 0.14);
-  --warn: #9a5b00;
-  --warn-bg: #fff6e5;
-  --danger: #b3261e;
-  --danger-bg: #fdecea;
-  --info-bg: #eef5f2;
-  --code-bg: #f3f1ec;
-  --code-inline-bg: rgb(0 0 0 / 0.06);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 16px;
   line-height: 1.5;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1b1d21;
-    --panel: #24272c;
-    --sidebar: #202327;
-    --text: #e6e6e3;
-    --muted: #a3a8b0;
-    --faint: #7d838c;
-    --line: #363a40;
-    --accent: #7fc4ad;
-    --on-accent: #10201b;
-    --hover: rgb(255 255 255 / 0.06);
-    --selected: rgb(127 196 173 / 0.18);
-    --warn: #f0b45a;
-    --warn-bg: #3a2f1c;
-    --danger: #ff8a80;
-    --danger-bg: #3d2424;
-    --info-bg: #1f2d29;
-    --code-bg: #2b2e34;
-    --code-inline-bg: rgb(255 255 255 / 0.08);
-  }
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
 html,
@@ -54,19 +14,21 @@ body {
   color: var(--text);
 }
 
+::selection { background: var(--selection); color: var(--text); }
+
 button {
   font: inherit;
   color: var(--text);
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--surface);
+  border: 1px solid var(--border-control);
   border-radius: 5px;
   padding: 0.3rem 0.75rem;
   cursor: pointer;
 }
 button:hover { background: var(--hover); }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-button.primary.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+button.primary.danger { background: var(--danger); border-color: var(--danger); color: var(--danger-contrast); }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;

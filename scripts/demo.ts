@@ -1,6 +1,6 @@
 // A throw-away Markdown Notebook with the invented demo notebook (scripts/demo/notebook): a copy
 // in a temporary folder, deleted when it stops. For trying a change by hand (npm run demo, on port
-// 8871) and for the documentation's pictures (npm run docs:screenshots). Needs npm run build.
+// 8871, or DEMO_PORT) and for the documentation's pictures (npm run docs:screenshots). Needs npm run build.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,7 +17,7 @@ export interface Demo {
 /** The app only ever shows the notebook folder's own name, so the temporary path stays private. */
 export const DEMO_NOTEBOOK = 'Demo Notebook';
 
-export async function startDemo({ port = 8871 } = {}): Promise<Demo> {
+export async function startDemo({ port = Number(process.env.DEMO_PORT) || 8871 } = {}): Promise<Demo> {
   if (!existsSync(join(root, 'server/dist/server.js'))) throw new Error('Run npm run build first.');
   const folder = mkdtempSync(join(tmpdir(), 'markdown-notebook-demo-'));
   const notes = join(folder, DEMO_NOTEBOOK);

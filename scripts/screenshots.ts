@@ -195,6 +195,16 @@ if (only !== 'drive') {
     await page.locator('#appearance-panel').waitFor();
     await shot(page, 'appearance');
 
+    // The same in the Sage palette.
+    page = await fresh();
+    await page.addInitScript(() => localStorage.setItem('markdown-notebook.palette', 'sage'));
+    await page.goto(`${demo.base}/?note=${encodeURIComponent('Garden Journal/Spring planting.md')}`);
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    await page.getByTestId('preview').waitFor();
+    await page.getByTestId('appearance').click();
+    await page.locator('#appearance-panel').waitFor();
+    await shot(page, 'appearance-sage');
+
     // Typing [[ offers the notes. (It types into the demo's Welcome note.)
     page = await openNote(demo.base, 'Welcome.md', 'Live');
     await page.locator('.cm-line').last().click();

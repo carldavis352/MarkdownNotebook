@@ -6,7 +6,7 @@
 }
 .block-toolbar {
   display: flex; gap: 2px; align-items: center; padding: 4px;
-  border-bottom: 1px solid var(--border); background: var(--bg-sidebar); font-size: 12px;
+  border-bottom: 1px solid var(--border); background: var(--toolbar-bg); font-size: 12px;
 }
 .block-toolbar .spacer { flex: 1; }
 .block-toolbar button,

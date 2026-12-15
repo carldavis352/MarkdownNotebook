@@ -8,6 +8,7 @@
  * hostile note takes time in proportion to its length. Links in code count too: keeping a file
  * that isn't used is the harmless mistake.
  */
+import { decodeEntities } from './html-entities.js';
 
 const MAX_TARGET = 2000;
 
@@ -114,25 +115,14 @@ export function referencedPaths(text: string, notePath: string): { paths: Set<st
   return { paths, names };
 }
 
-const ENTITIES: Record<string, string> = {
-  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', lpar: '(', rpar: ')', lsqb: '[', rsqb: ']',
-  lbrack: '[', rbrack: ']', num: '#', percnt: '%', sol: '/', bsol: '\\', excl: '!', plus: '+', equals: '=', comma: ',',
-};
-
 /**
  * A note's text the way a reader of it might see a file name in it: HTML character references
- * decoded (`&#40;`, `&lpar;`), backslash escapes removed (`\(`), `%xx` decoded, `\` read as `/`,
- * in lower case. One pass per step.
+ * decoded (`&#40;`, `&lpar;`, `&period;`, `&#40`: see html-entities.ts), backslash escapes removed
+ * (`\(`), `%xx` decoded, `\` read as `/`, in lower case. One pass per step.
  */
 export function normalisedText(text: string): string {
   return percentDecoded(
-    text
-      .replace(/&(#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]{2,8});/g, (all, ref: string) => {
-        if (ref[0] !== '#') return ENTITIES[ref.toLowerCase()] ?? all;
-        const code = ref[1] === 'x' || ref[1] === 'X' ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
-        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
-      })
-      .replace(/\\([!-/:-@[-`{-~])/g, '$1'),
+    decodeEntities(text).replace(/\\([!-/:-@[-`{-~])/g, '$1'),
   )
     .replace(/\\/g, '/')
     .toLowerCase();

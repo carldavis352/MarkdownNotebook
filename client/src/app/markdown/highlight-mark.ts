@@ -8,6 +8,8 @@ import type { TokenizerAndRendererExtension, Tokens } from 'marked';
  */
 
 const MAX_SPAN = 2000;
+/** How far ahead `start` looks for a `==`. */
+const SCAN = 1024;
 const isSpace = (ch: string | undefined): boolean => ch === undefined || ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r';
 
 /** Where the `==` closing a highlight at the start of `src` is, or -1. */
@@ -26,9 +28,12 @@ export function highlightExtension(): TokenizerAndRendererExtension {
   return {
     name: 'highlightMark',
     level: 'inline',
+    // marked asks this before every piece of inline text, so it looks only a little way ahead:
+    // searching a whole long paragraph each time would take time growing with its square. With
+    // no `==` near, it stops the text there, and is asked again from that point.
     start: (src: string) => {
-      const at = src.indexOf('==');
-      return at < 0 ? undefined : at;
+      const at = src.slice(0, SCAN + 1).indexOf('==');
+      return at >= 0 ? at : src.length > SCAN ? SCAN - 1 : undefined;
     },
     tokenizer(src: string): Tokens.Generic | undefined {
       const end = closingMark(src);

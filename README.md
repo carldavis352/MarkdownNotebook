@@ -8,7 +8,11 @@ A note-taking app for plain Markdown files, on your own computer.
 - Sync between computers by putting your notes in a folder OneDrive, Dropbox or Google Drive for desktop already syncs, or with the built-in Google Drive sync.
 - Works offline. No account, no telemetry.
 
-> **Status:** early. The app is being built piece by piece; see the [roadmap](docs/roadmap.md).
+> **Status:** early. The app is being built piece by piece; see the [roadmap](docs/roadmap.md). So far: the app itself, its settings, and a Windows installer with a tray icon.
+
+![Markdown Notebook's start page, with an invented demo notebook](docs/images/app-shell.png)
+
+The [user guide](docs/user-guide.md) explains how it works and what it does.
 
 ## Install
 

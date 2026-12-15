@@ -14,7 +14,22 @@ npm run typecheck
 npm test
 ```
 
-To work on the app, `npm run dev` starts it on port 8871 with its own settings and a sample notebook in `data/dev` (gitignored), so it never touches notes you use.
+To work on the app:
+
+```sh
+npm run dev             # the server on port 8871, restarting on changes
+npm run dev:client      # the web app with live reload on http://localhost:4871 (in a second terminal)
+npm run build           # the server and web app, served together by npm start
+npm run demo            # the built app on port 8871 with the invented demo notebook, deleted afterwards
+```
+
+`npm run dev` uses its own settings and a copy of the demo notebook in `data/dev` (gitignored), so it never touches notes you use. Port 8870 belongs to the installed app.
+
+The layout: `server/` (Express, TypeScript) owns the notes folder and serves the API and the built web app; `client/` is the Angular web app; `installer/` is the Windows installer and its tray program; `scripts/` holds development, packaging and checking scripts. [Releasing](docs/releasing.md) covers the packaging.
+
+## Documentation and pictures
+
+A change people can see updates the [user guide](docs/user-guide.md). Its pictures come from the invented notebook in `scripts/demo/notebook`, never from real notes: after `npm run build`, `npm run docs:screenshots` retakes them into `docs/images`. It drives Edge (or Chrome, with `SCREENSHOT_BROWSER=chrome`) and downloads no browser.
 
 ## Making a change
 
@@ -23,7 +38,7 @@ To work on the app, `npm run dev` starts it on port 8871 with its own settings a
 3. Commit with [conventional commits](https://www.conventionalcommits.org), such as `feat: …` or `fix: …`. The type decides the [next version](docs/releasing.md).
 4. Open a pull request. Every CI check must pass, and the maintainer reviews it before it is squash-merged.
 
-`npm run docs:check` finds broken links in the documentation.
+`npm run docs:check` finds broken links and missing pictures in the documentation.
 
 ## Keep personal details out
 

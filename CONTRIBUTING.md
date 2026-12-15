@@ -21,7 +21,7 @@ To work on the app, `npm run dev` starts it on port 8871 with its own settings a
 1. Branch from `master`.
 2. Add tests. They use no network, no Google account and no real notes.
 3. Commit with [conventional commits](https://www.conventionalcommits.org), such as `feat: …` or `fix: …`. The type decides the [next version](docs/releasing.md).
-4. Open a pull request.
+4. Open a pull request. Every CI check must pass, and the maintainer reviews it before it is squash-merged.
 
 `npm run docs:check` finds broken links in the documentation.
 

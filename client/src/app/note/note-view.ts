@@ -1,6 +1,7 @@
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { ApiError } from '../api/notebook-api';
+import { DailyNavComponent } from '../daily/daily-nav';
 import { NoteEditorComponent } from '../editor/note-editor';
 import { copyCodeBlock } from '../markdown/clipboard';
 import { renderNote } from '../markdown/markdown';
@@ -31,7 +32,7 @@ const STATE_LABEL: Record<SaveState, string> = {
 /** The open note: a header with its place and the mode buttons, then the note itself. */
 @Component({
   selector: 'app-note-view',
-  imports: [NoteEditorComponent, PropertiesPanelComponent],
+  imports: [NoteEditorComponent, PropertiesPanelComponent, DailyNavComponent],
   templateUrl: './note-view.html',
   styleUrl: './note-view.css',
   host: { '(window:keydown)': 'onKey($event)', '(window:beforeunload)': 'onLeave()' },

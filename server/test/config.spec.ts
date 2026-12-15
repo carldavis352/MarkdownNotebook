@@ -47,6 +47,19 @@ describe('the settings', () => {
     expect(() => normalizeConfig([], folder)).toThrow(ConfigError);
   });
 
+  it('take only folder names the notebook can use for daily notes, templates and attachments', () => {
+    for (const key of ['dailyFolder', 'templatesFolder', 'attachmentsDir']) {
+      for (const bad of ['.git', '.obsidian', 'con', 'NUL.txt', 'Daily ', 'Daily.', ' Daily', 'Journal/.git', 'Journal//Daily', '../Daily', '/Daily', 'C:\\Daily', 'a:b', '', 7]) {
+        expect(() => normalizeConfig({ [key]: bad }, folder), `${key}: ${String(bad)}`).toThrow(ConfigError);
+        expect(() => normalizeConfig({ [key]: bad }, folder)).toThrow(key);
+      }
+    }
+    expect(() => normalizeConfig({ dailyFolder: '.git' }, folder)).toThrow(/names starting with a dot/);
+    const config = normalizeConfig({ dailyFolder: 'Journal/Daily', templatesFolder: 'Garden Journal Templates' }, folder);
+    expect(config.dailyFolder).toBe('Journal/Daily');
+    expect(config.templatesFolder).toBe('Garden Journal Templates');
+  });
+
   it('are read from a file, with or without a byte-order mark, and a missing file is fine', () => {
     const file = join(folder, 'config.json');
     expect(loadConfig(file).notesRoot).toBeNull();

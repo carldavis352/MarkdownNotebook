@@ -5,6 +5,7 @@
   "bind": "127.0.0.1",
   "attachmentsDir": "attachments",
   "dailyFolder": "Daily",
+  "templatesFolder": "Templates",
   "history": true,
   "historyGitDir": "C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\history.git",
   "historyBackupPath": "",

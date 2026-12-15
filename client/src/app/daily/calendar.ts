@@ -40,19 +40,19 @@ import { addMonths, isoDay, longDay, monthGrid, monthLabel, weekdayNames } from 
     </div>
   `,
   styles: `
-    .cal { width: 15.5rem; padding: 0.6rem; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
+    .cal { width: 15.5rem; padding: 0.6rem; background: var(--surface-overlay); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px var(--shadow); }
     .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.35rem; }
     .month { font-weight: 600; font-size: 0.92rem; }
     .step { border: 0; background: none; font-size: 1.1rem; padding: 0 0.5rem; }
     .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
-    .wd { text-align: center; font-size: 0.72rem; color: var(--muted); padding-bottom: 0.15rem; }
+    .wd { text-align: center; font-size: 0.72rem; color: var(--text-secondary); padding-bottom: 0.15rem; }
     .day { position: relative; border: 1px solid transparent; background: none; padding: 0.2rem 0; font-size: 0.82rem; border-radius: 5px; }
-    .day.out { color: var(--faint); }
+    .day.out { color: var(--text-muted); }
     .day.has { font-weight: 700; }
     .day.has::after { content: ''; position: absolute; left: 50%; bottom: 2px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent); }
     .day.today { border-color: var(--accent); }
-    .day.on { background: var(--accent); color: var(--on-accent); }
-    .day.on::after { background: var(--on-accent); }
+    .day.on { background: var(--accent); color: var(--accent-contrast); }
+    .day.on::after { background: var(--accent-contrast); }
     .to-today { display: block; width: 100%; margin-top: 0.45rem; font-size: 0.82rem; padding: 0.2rem; }
   `,
 })

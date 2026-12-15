@@ -3,7 +3,7 @@
 ## Windows
 
 1. Download `markdown-notebook-setup-X.Y.Z.exe` from the latest [release](../../../releases).
-2. Run it. It needs no administrator rights, and bundles its own Node.js.
+2. Run it. It needs no administrator rights, and bundles its own Node.js 26, so you need not install Node.js.
 3. It asks where your notes should live. To have them in the cloud, choose a folder inside OneDrive or Dropbox: see [Syncing with OneDrive, Dropbox and others](cloud-folder-sync.md). A folder that already holds Markdown notes is fine.
 4. Markdown Notebook starts in the notification area (the tray). Click the icon to open it in your browser. Its menu can also open the notes folder, stop and start the server, show the log, and quit.
 

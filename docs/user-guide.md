@@ -9,6 +9,10 @@ What Markdown Notebook does and how it works. The pictures are taken from an inv
 - **On Windows it lives in the notification area.** The installer adds a tray icon: click it to open the app. Its menu also opens the notes folder, stops or starts the server, shows the log, and quits.
 - **Settings are in `config.json`.** The Windows installer writes it to `%LOCALAPPDATA%\Markdown Notebook\config.json`. On Linux and macOS it is `~/.config/markdown-notebook/config.json`, or `config.json` beside the app. [`config.example.json`](../config.example.json) lists every setting; `notesRoot` is the notes folder. Version history, when it arrives, is kept beside the settings, outside the notes folder.
 
+### Light and dark
+
+The app follows your system's light or dark setting, and changes with it. Text, code and controls are drawn to stay easy to read in both. A switch to choose one yourself comes with a later piece of the [roadmap](roadmap.md). The pictures in this guide show the dark theme.
+
 ### Where it runs
 
 On a Windows PC or Mac, or on your own always-on Linux server that all your devices open over Tailscale. See [Choosing a setup](choosing-a-setup.md) and [Running on a Linux server](server-setup.md).

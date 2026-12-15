@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { TEMP_MARK } from '../notes/atomicWrite.js';
 import { createNote, readNote, saveNote } from '../notes/notes.js';
 import { checkPath, isNotePath, locate, nameProblem, NotebookError } from '../notes/paths.js';
@@ -89,11 +89,26 @@ export class LocalVault implements Vault {
     const file = this.checked(path, 'file');
     if (!isTextPath(file)) throw new VaultPathError(`"${path}" is not a text file. Only notes and other text can be read as text.`);
     const full = this.located(file, 'file');
-    const stat = statSync(full, { throwIfNoEntry: false });
-    if (!stat) throw new VaultPathError(`No file at "${path}".`);
-    if (stat.isDirectory()) throw new VaultPathError(`"${path}" is a folder.`);
-    if (stat.size > MAX_READ_BYTES) throw new VaultPathError(`"${path}" is too large to read here (over ${MAX_READ_BYTES / 1024 / 1024} MB).`);
-    return { path: file, text: readFileSync(full, 'utf8'), writable: this.toEntry(file, false, null).writable };
+    // One open file, checked and read: what is read is what was checked.
+    let fd: number;
+    try {
+      fd = openSync(full, 'r');
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT') throw new VaultPathError(`No file at "${path}".`);
+      if (code === 'EISDIR') throw new VaultPathError(`"${path}" is a folder.`);
+      throw asVaultError(err);
+    }
+    try {
+      const stat = fstatSync(fd);
+      if (stat.isDirectory()) throw new VaultPathError(`"${path}" is a folder.`);
+      if (stat.size > MAX_READ_BYTES) throw new VaultPathError(`"${path}" is too large to read here (over ${MAX_READ_BYTES / 1024 / 1024} MB).`);
+      return { path: file, text: readFileSync(fd, 'utf8'), writable: this.toEntry(file, false, null).writable };
+    } catch (err) {
+      throw asVaultError(err);
+    } finally {
+      closeSync(fd);
+    }
   }
 
   async search(query: string, limit: number): Promise<VaultEntry[]> {

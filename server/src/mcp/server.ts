@@ -260,7 +260,10 @@ async function main(): Promise<void> {
   const host = new VaultHost({ appDir });
   await createMcpServer(host).connect(new StdioServerTransport());
   const state = host.state();
-  console.error(`[markdown-notebook-mcp] ${state.mode} mode, ${state.ready ? 'ready' : `not set up yet: ${state.reason}`}`);
+  // One line, whatever a folder's name holds.
+  // eslint-disable-next-line no-control-regex
+  const reason = (state.reason ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ');
+  console.error(`[markdown-notebook-mcp] ${state.mode} mode, ${state.ready ? 'ready' : `not set up yet: ${reason}`}`);
 }
 
 if (isMain()) {

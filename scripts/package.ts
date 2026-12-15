@@ -92,9 +92,10 @@ export async function stageApp(dir: string, version: string): Promise<void> {
   for (const part of PARTS) await cp(join(root, part), join(dir, part), { recursive: true });
 
   // Installing here must not run the repository's own setup (git hooks), and needs no build scripts.
+  // No bin links either (some packages have programs): the archive may hold no links.
   stampVersion(dir, version);
   dropExtraneous(join(dir, 'package-lock.json'));
-  await run(process.execPath, [npmCli(), 'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], dir);
+  await run(process.execPath, [npmCli(), 'ci', '--omit=dev', '--ignore-scripts', '--no-bin-links', '--no-audit', '--no-fund'], dir);
   // Links from the workspaces to themselves: nothing loads them, and an installer would copy them twice.
   await rm(join(dir, 'node_modules/@markdown-notebook'), { recursive: true, force: true });
 

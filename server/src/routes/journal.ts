@@ -15,7 +15,7 @@ import { rootHandler, text } from './notebook.js';
  *                                         { note, created }
  */
 export function journalRouter(config: Config, now: () => Date = () => new Date()): Router {
-  const router = Router();
+  const router = Router({ caseSensitive: true, strict: true });
   const withRoot = rootHandler(config);
 
   router.get('/settings', (_req, res) => {

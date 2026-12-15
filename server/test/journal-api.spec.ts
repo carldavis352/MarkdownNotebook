@@ -153,3 +153,12 @@ describe('templates', () => {
     expect((await request(app).get('/api/templates').expect(200)).body).toEqual([]);
   });
 });
+
+describe('the daily-note and template routes', () => {
+  it('match their paths exactly, like the rest of the API', async () => {
+    await request(server).get('/api/settings').expect(200);
+    await request(server).get('/api/Settings').expect(404);
+    await request(server).get('/api/templates/').expect(404);
+    await request(server).post('/api/DAILY').send({}).expect(404);
+  });
+});

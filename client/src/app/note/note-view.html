@@ -6,6 +6,7 @@
       }
       <h1>{{ title() }}</h1>
     </div>
+    <app-daily-nav />
     <span class="save-state" [class.bad]="state() === 'conflict' || state() === 'error' || state() === 'gone'" role="status">{{ stateLabel() }}</span>
     <div class="modes" role="group" aria-label="View">
       @for (m of modes; track m.id) {

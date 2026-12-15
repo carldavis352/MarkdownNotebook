@@ -1,10 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, parse } from 'node:path';
+import { join, parse, sep } from 'node:path';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
-import { normalizeConfig, type Config } from '../src/config.js';
+import { isLoopback, normalizeConfig, type Config } from '../src/config.js';
 import { MAX_NOTEBOOKS, readEntries, slugify } from '../src/notebooks/registry.js';
 import { checkNotebookRoot, parseRootInput, type RootRules } from '../src/notebooks/roots.js';
 import { Notebooks, type NotebookServices } from '../src/notebooks/runtime.js';
@@ -28,7 +28,7 @@ beforeEach(() => {
 
 const config = (raw: Record<string, unknown> = {}): Config => normalizeConfig({ notesRoot: defaultRoot, notebookRoots: [home], history: false, ...raw }, base);
 
-const notebooks = (cfg = config(), services: NotebookServices = {}) => new Notebooks(cfg, { stateDir: state, home: join(base, 'elsewhere'), protectedDirs: [join(base, 'app')], services, log: () => undefined });
+const notebooks = (cfg = config(), services: NotebookServices = {}) => new Notebooks(cfg, { stateDir: state, home, protectedDirs: [join(base, 'app')], services, log: () => undefined });
 
 const server = (nbs = notebooks()) => createApp(config(), '1.2.3', { notebooks: nbs });
 
@@ -138,7 +138,7 @@ describe('the notebook list', () => {
   it("lists config.json's notebook as default, and adds, renames and removes others", async () => {
     const app = server();
     let res = await request(app).get('/api/notebooks').expect(200);
-    expect(res.body.notebooks).toEqual([{ id: 'default', name: 'Notes', isDefault: true, root: defaultRoot, notes: 'ready', history: false }]);
+    expect(res.body.notebooks).toEqual([{ id: 'default', name: 'Notes', isDefault: true, root: `~${sep}Notes`, notes: 'ready', history: false }]);
     expect(res.body.canAdd).toBe(true);
 
     res = await post(app, '/api/notebooks/check', { name: 'Garden Journal', root: join(home, 'Garden Journal') }).expect(200);
@@ -146,7 +146,7 @@ describe('the notebook list', () => {
     expect(readEntries(state)).toEqual([]); // checking changes nothing
 
     res = await post(app, '/api/notebooks', { name: 'Garden Journal', root: join(home, 'Garden Journal') }).expect(201);
-    expect(res.body.notebook).toMatchObject({ id: 'garden-journal', name: 'Garden Journal', root: join(home, 'Garden Journal'), notes: 'ready' });
+    expect(res.body.notebook).toMatchObject({ id: 'garden-journal', name: 'Garden Journal', root: `~${sep}Garden Journal`, notes: 'ready' });
     expect(readEntries(state)).toEqual([{ id: 'garden-journal', name: 'Garden Journal', root: join(home, 'Garden Journal') }]);
 
     await post(app, '/api/notebooks', { name: 'garden journal' }).expect(409);
@@ -175,7 +175,8 @@ describe('the notebook list', () => {
     // The same name again (after a rename) gets its own folder and id.
     await request(app).patch('/api/notebooks/acme-co').set('Content-Type', 'application/json').send({ name: 'Acme old' }).expect(200);
     res = await post(app, '/api/notebooks', { name: 'Acme Co' }).expect(201);
-    expect(res.body.notebook).toMatchObject({ id: 'acme-co-2', root: join(state, 'notebooks', 'Acme Co 2') });
+    expect(res.body.notebook).toMatchObject({ id: 'acme-co-2', root: 'Acme Co 2' });
+    expect(readEntries(state).map((e) => e.root)).toContain(join(state, 'notebooks', 'Acme Co 2'));
   });
 
   it('refuses what is not JSON, and other websites', async () => {
@@ -305,5 +306,103 @@ describe("each notebook's API", () => {
     const res = await request(app).get('/api/notebooks').expect(200);
     expect(res.body).toMatchObject({ canAdd: false, notebooks: [{ id: 'default' }] });
     await post(app, '/api/notebooks', { name: 'Acme Co' }).expect(400);
+  });
+});
+
+describe('a notebook in use is checked again', () => {
+  it('stops serving a folder swapped for a junction or link, and reads nothing through it', async () => {
+    const nbs = notebooks();
+    const acme = nbs.add({ name: 'Acme Co', root: join(home, 'Acme Co') });
+    const app = server(nbs);
+    await request(app).get('/api/notebooks/acme-co/notes/Secret%20plans.md').expect(200);
+    // Swapped: the folder moved away, a junction to somewhere else in its place.
+    mkdirSync(join(base, 'outside'));
+    writeFileSync(join(base, 'outside', 'Private.md'), 'not for the browser');
+    renameSync(join(home, 'Acme Co'), join(home, 'Acme Co moved'));
+    symlinkSync(join(base, 'outside'), join(home, 'Acme Co'), 'junction');
+    expect(acme.rootProblem(Date.now() + 5_000)).toMatch(/link/);
+    await request(app).get('/api/notebooks/acme-co/notes/Private.md').expect(503);
+    await request(app).get('/api/notebooks/acme-co/tree').expect(503);
+    await post(app, '/api/notebooks/acme-co/notes', { path: 'x.md', content: 'x' }).expect(503);
+    expect(existsSync(join(base, 'outside', 'x.md'))).toBe(false);
+    expect((await request(app).get('/api/notebooks/acme-co/health').expect(200)).body.notes).toBe('missing');
+    expect((await request(app).get('/api/notebooks')).body.notebooks.find((n: { id: string }) => n.id === 'acme-co').notes).toBe('missing');
+    expect(acme.running).toBe(false);
+  });
+
+  it('checks a folder that was missing at start in full once it appears', async () => {
+    writeFileSync(
+      join(state, 'notebooks.json'),
+      JSON.stringify({
+        notebooks: [
+          { id: 'later', name: 'Later', root: join(home, 'Later') },
+          { id: 'linked-later', name: 'Linked later', root: join(home, 'Linked later') },
+          { id: 'outside-later', name: 'Outside later', root: join(base, 'Outside later') },
+          { id: 'dotted', name: 'Dotted', root: join(home, '.secret') },
+        ],
+      }),
+    );
+    const nbs = notebooks();
+    expect(nbs.all().map((nb) => nb.id)).toEqual(['default', 'later', 'linked-later']);
+    const app = server(nbs);
+    await request(app).get('/api/notebooks/later/tree').expect(503);
+    mkdirSync(join(home, 'Later'));
+    mkdirSync(join(base, 'outside'));
+    symlinkSync(join(base, 'outside'), join(home, 'Linked later'), 'junction');
+    for (const nb of nbs.all()) nb.rootProblem(Date.now() + 5_000);
+    await request(app).get('/api/notebooks/later/tree').expect(200);
+    await request(app).get('/api/notebooks/linked-later/tree').expect(503);
+  });
+
+  it('stops serving a notebook outside a narrowed notebookRoots', () => {
+    notebooks().add({ name: 'Acme Co', root: join(home, 'Acme Co') });
+    expect(notebooks(config({ notebookRoots: [join(home, 'Garden Journal')] })).all().map((nb) => nb.id)).toEqual(['default']);
+  });
+});
+
+describe('the folder for new notebooks', () => {
+  it('can not be a home folder, and does not widen what can be added', async () => {
+    const nbs = notebooks(config({ notebooksDir: home, notebookRoots: [join(home, 'Garden Journal')] }));
+    expect(() => nbs.plan({ name: 'Acme Co' })).toThrow(/notebooksDir/);
+    mkdirSync(join(home, '.ssh'));
+    mkdirSync(join(home, 'Documents'));
+    for (const folder of ['.ssh', 'Documents', 'Acme Co']) expect(() => nbs.plan({ name: 'x', root: join(home, folder) })).toThrow(/notebookRoots/);
+  });
+
+  it('keeps the dot-folder and system rules inside the default one', () => {
+    const nbs = notebooks();
+    mkdirSync(join(state, 'notebooks', '.hidden'), { recursive: true });
+    mkdirSync(join(state, 'notebooks', 'Old one'), { recursive: true });
+    expect(() => nbs.plan({ name: 'x', root: join(state, 'notebooks', '.hidden') })).toThrow(/dot/);
+    expect(nbs.plan({ name: 'x', root: join(state, 'notebooks', 'Old one') }).root).toBe(join(state, 'notebooks', 'Old one'));
+  });
+
+  it('refuses folders inside the app, its settings or its history, not only ones holding them', () => {
+    mkdirSync(join(base, 'app', 'dist'), { recursive: true });
+    const nbs = notebooks(config({ notebookRoots: [base] }));
+    expect(() => nbs.plan({ name: 'x', root: join(base, 'app', 'dist') })).toThrow(/own files/);
+    expect(() => nbs.plan({ name: 'x', root: join(base, 'app') })).toThrow(/own files/);
+  });
+});
+
+describe('an app reachable from other computers', () => {
+  it('knows loopback addresses', () => {
+    for (const a of ['127.0.0.1', '127.8.9.10', '::1', '[::1]', 'localhost']) expect(isLoopback(a), a).toBe(true);
+    for (const a of ['0.0.0.0', '::', '100.64.0.10', '192.0.2.1', '::ffff:192.0.2.1']) expect(isLoopback(a), a).toBe(false);
+  });
+
+  it('adds existing folders only when notebookRoots is set in config.json', () => {
+    const open = notebooks(normalizeConfig({ notesRoot: defaultRoot, bind: ['127.0.0.1', '100.64.0.10'], history: false }, base));
+    expect(() => open.plan({ name: 'Acme Co', root: join(home, 'Acme Co') })).toThrow(/reached from other computers/);
+    expect(open.plan({ name: 'Acme Co' }).create).toBe(true);
+    const everywhere = notebooks(normalizeConfig({ notesRoot: defaultRoot, bind: '0.0.0.0', history: false }, base));
+    expect(() => everywhere.plan({ name: 'Acme Co', root: join(home, 'Acme Co') })).toThrow(/reached from other computers/);
+    const listed = notebooks(normalizeConfig({ notesRoot: defaultRoot, bind: ['100.64.0.10'], notebookRoots: [home], history: false }, base));
+    expect(listed.plan({ name: 'Acme Co', root: join(home, 'Acme Co') }).root).toBe(join(home, 'Acme Co'));
+  });
+
+  it('never takes a route word as an id', async () => {
+    expect(slugify('Check')).toBe('notebook');
+    expect(notebooks().add({ name: 'Check' }).id).toBe('notebook');
   });
 });

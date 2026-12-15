@@ -30,7 +30,9 @@ export const MAX_NOTEBOOKS = 20;
 export const MAX_NAME = 80;
 
 const ID = /^[a-z0-9-]{1,40}$/;
-export const validId = (id: unknown): id is string => typeof id === 'string' && ID.test(id);
+/** Words in the notebooks API's own routes (`/api/notebooks/check`): never a notebook's id. */
+const RESERVED = new Set(['check']);
+export const validId = (id: unknown): id is string => typeof id === 'string' && ID.test(id) && !RESERVED.has(id);
 
 export interface NotebookEntry {
   /** In URLs (`/api/notebooks/<id>/…`) and the browser's keys; it never changes. */
@@ -66,7 +68,7 @@ export function slugify(name: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 32)
     .replace(/-+$/, '');
-  return slug && slug !== DEFAULT_ID ? slug : 'notebook';
+  return slug && slug !== DEFAULT_ID && validId(slug) ? slug : 'notebook';
 }
 
 /** A folder name for a new notebook from its name, safe on Windows, macOS and Linux. */

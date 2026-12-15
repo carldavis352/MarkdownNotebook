@@ -1,5 +1,4 @@
-import { Router } from 'express';
-import { notesState } from '../config.js';
+import { Router, type Request } from 'express';
 import type { DriveConnection } from '../drive/connection.js';
 import type { HistoryState } from '../history/history.js';
 import { clientId, type Changed } from '../live/events.js';
@@ -28,6 +27,26 @@ export interface Health {
   history: { state: HistoryState; message: string | null; warning: string | null };
 }
 
+/** What `/health` answers for a notebook. Its folder's state is asked each time. */
+export function healthOf(nb: Notebook, req: Request): Health {
+  const config = nb.config;
+  const notes = nb.notesState();
+  const drive = req.app.get('drive') as DriveConnection | undefined;
+  const history = nb.history;
+  return {
+    ok: true,
+    app: 'markdown-notebook',
+    version: String(req.app.get('version') ?? 'unknown'),
+    configured: notes === 'ready',
+    notes,
+    notebook: config.notesRoot ? nb.name : null,
+    drive: !config.drive.enabled || !drive ? 'off' : drive.connected() ? 'connected' : 'not-connected',
+    history: history
+      ? { state: history.status().state, message: history.status().message, warning: history.status().warning }
+      : { state: 'off', message: config.history ? null : 'Version history is turned off in the settings.', warning: null },
+  };
+}
+
 /**
  * One notebook's whole API: everything under `/api/notebooks/<id>/`, and under `/api/` for
  * config.json's notebook, so every page, script and bookmark made before there were several
@@ -40,21 +59,7 @@ export function notebookApi(nb: Notebook): Router {
   const history = nb.history;
 
   router.get('/health', (req, res) => {
-    const notes = notesState(config);
-    const drive = req.app.get('drive') as DriveConnection | undefined;
-    const health: Health = {
-      ok: true,
-      app: 'markdown-notebook',
-      version: String(req.app.get('version') ?? 'unknown'),
-      configured: notes === 'ready',
-      notes,
-      notebook: config.notesRoot ? nb.name : null,
-      drive: !config.drive.enabled || !drive ? 'off' : drive.connected() ? 'connected' : 'not-connected',
-      history: history
-        ? { state: history.status().state, message: history.status().message, warning: history.status().warning }
-        : { state: 'off', message: config.history ? null : 'Version history is turned off in the settings.', warning: null },
-    };
-    res.json(health);
+    res.json(healthOf(nb, req));
   });
 
   // A change made here is in the next search at once, in the next version saved, and every other

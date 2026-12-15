@@ -1,14 +1,14 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import type { Router } from 'express';
-import { notesState, type Config, type NotesState } from '../config.js';
+import { listensBeyondThisComputer, notesState, type Config, type NotesState } from '../config.js';
 import type { History } from '../history/history.js';
 import { ChangeHub, type ChangeEvent } from '../live/events.js';
 import { NotebookError } from '../notes/paths.js';
 import { notesChanged } from '../notes/search.js';
 import { notebookApi } from './api.js';
 import { DEFAULT_ID, folderNameFor, MAX_NOTEBOOKS, nameIssue, NOTEBOOK_STATE_DIR, readEntries, slugify, validId, writeEntries, type NotebookEntry } from './registry.js';
-import { checkNotebookRoot, rootsOverlap, type RootRules } from './roots.js';
+import { checkNotebookRoot, checkRootByName, displayPath, notebooksDirProblem, rootsOverlap, verifyRoot, type RootRules } from './roots.js';
 
 /**
  * The notebooks this app serves, each one live: its folder, its settings, its change stream, its
@@ -38,7 +38,10 @@ export interface NotebookInfo {
   id: string;
   name: string;
   isDefault: boolean;
-  /** The folder's full path on the server (null: config.json has none yet). */
+  /**
+   * Where its folder is, for showing: `~/…` under the home folder, else the folder's own name (null:
+   * config.json has none yet). Full paths are only shown while adding one.
+   */
   root: string | null;
   notes: NotesState;
   history: boolean;
@@ -48,12 +51,21 @@ interface Closable {
   close(): void | Promise<void>;
 }
 
+/** A notebook's folder is checked again at most this often (see verifyRoot in roots.ts). */
+export const VERIFY_MS = 1_000;
+/** And at least this often while it runs, so a swapped folder stops its watcher and history too. */
+const VERIFY_EVERY_MS = 2_000;
+
 /** One notebook, live. */
 export class Notebook {
   readonly hub: ChangeHub;
   private api: Router | null = null;
   private historyRef: History | null = null;
   private started = false;
+  private stopping: Promise<void> | null = null;
+  private watchdog: ReturnType<typeof setInterval> | null = null;
+  private checkedAt = Number.NEGATIVE_INFINITY;
+  private problem: string | null = null;
   private readonly services: Closable[] = [];
   private readonly listeners = new Set<(event: ChangeEvent) => void>();
 
@@ -66,6 +78,9 @@ export class Notebook {
     readonly stateDir: string | null,
     private readonly plug: NotebookServices,
     hub?: ChangeHub,
+    /** Checks its folder is still the one added: null, or why not (see verifyRoot). None for config.json's. */
+    private readonly verify: (() => string | null) | null = null,
+    private readonly log: (m: string) => void = () => undefined,
   ) {
     this.hub = hub ?? new ChangeHub();
   }
@@ -82,14 +97,57 @@ export class Notebook {
     return this.started;
   }
 
-  /** Start its history, watcher and attached services, once. */
+  /**
+   * Why its folder can't be used now, or null: checked again at most once a second. A folder that
+   * fails (swapped for a link, outside a narrowed notebookRoots, not there) is served as missing,
+   * and whatever ran for it stops until it passes again.
+   */
+  rootProblem(now = Date.now()): string | null {
+    if (!this.verify) return null;
+    if (now - this.checkedAt < VERIFY_MS) return this.problem;
+    this.checkedAt = now;
+    const before = this.problem;
+    this.problem = this.verify();
+    if (this.problem !== before && this.problem && this.problem !== 'missing') this.log(`notebook "${this.id}" is not served: ${this.problem}`);
+    if (this.problem && this.started) void this.stop();
+    return this.problem;
+  }
+
+  /** Start its history, watcher and attached services, once (again after a stop). */
   start(): void {
-    if (this.started) return;
+    if (this.started || this.stopping || this.rootProblem()) return;
     this.started = true;
     this.historyRef = this.plug.history?.(this) ?? null;
     const watcher = this.plug.watch?.(this, (paths) => this.changedOutside(paths));
     if (watcher) this.services.push(watcher);
     this.plug.attach?.(this);
+    if (this.verify) {
+      this.watchdog = setInterval(() => this.rootProblem(), VERIFY_EVERY_MS);
+      this.watchdog.unref?.();
+    }
+  }
+
+  /** Stop what runs for it (not its change stream): its folder can't be used now. */
+  private stop(): Promise<void> {
+    this.started = false;
+    this.api = null;
+    if (this.watchdog) clearInterval(this.watchdog);
+    this.watchdog = null;
+    this.listeners.clear();
+    const services = this.services.splice(0).reverse();
+    const history = this.historyRef;
+    this.historyRef = null;
+    this.stopping = (async () => {
+      for (const service of services) {
+        try {
+          await service.close();
+        } catch (err) {
+          console.error('[markdown-notebook] stopping a notebook service failed', err);
+        }
+      }
+      await history?.close();
+    })().finally(() => (this.stopping = null));
+    return this.stopping;
   }
 
   /** Its API (see api.ts), started on first use. */
@@ -131,21 +189,20 @@ export class Notebook {
     this.services.push(service);
   }
 
-  info(): NotebookInfo {
-    return { id: this.id, name: this.name, isDefault: this.isDefault, root: this.config.notesRoot, notes: notesState(this.config), history: this.config.history };
+  /** Whether its folder can be used now: config.json's rule, and for the others the checks in roots.ts too. */
+  notesState(): NotesState {
+    const state = notesState(this.config);
+    return state === 'ready' && this.rootProblem() ? 'missing' : state;
+  }
+
+  info(home?: string): NotebookInfo {
+    const root = this.config.notesRoot ? displayPath(this.config.notesRoot, home) : null;
+    return { id: this.id, name: this.name, isDefault: this.isDefault, root, notes: this.notesState(), history: this.config.history };
   }
 
   /** Stop everything it runs; versions not saved yet are saved first. */
   async close(): Promise<void> {
-    this.listeners.clear();
-    for (const service of this.services.splice(0).reverse()) {
-      try {
-        await service.close();
-      } catch (err) {
-        console.error('[markdown-notebook] stopping a notebook service failed', err);
-      }
-    }
-    await this.historyRef?.close();
+    await (this.started ? this.stop() : this.stopping);
     this.hub.close();
   }
 }
@@ -198,15 +255,10 @@ export class Notebooks {
       }
       // The same rules as when it was added, again: notebookRoots may have narrowed since, or the
       // folder been swapped for a link. A folder that is not there now (a drive not plugged in) is
-      // kept, and shows as missing.
-      try {
-        if (existsSync(entry.root)) checkNotebookRoot(entry.root, this.rules(), process.platform, { writable: false });
-        else {
-          const clash = this.list.find((nb) => nb.config.notesRoot && rootsOverlap(nb.config.notesRoot, entry.root!));
-          if (clash) throw new Error(`its folder overlaps the notebook "${clash.id}"`);
-        }
-      } catch (err) {
-        this.log(`notebook "${entry.id}" is not served: ${(err as Error).message}`);
+      // kept if its path alone passes, shows as missing, and is checked in full when it appears.
+      const problem = verifyRoot(entry.root, this.rules(), process.platform);
+      if (problem && problem !== 'missing') {
+        this.log(`notebook "${entry.id}" is not served: ${problem}`);
         continue;
       }
       this.list.push(this.build({ ...entry, root: entry.root }));
@@ -230,7 +282,13 @@ export class Notebooks {
       // One backup file names one notebook: config.json's.
       historyBackupPath: null,
     };
-    return new Notebook(entry.id, entry.name, config, stateDir, this.opts.services ?? {});
+    const root = entry.root;
+    return new Notebook(entry.id, entry.name, config, stateDir, this.opts.services ?? {}, undefined, () => verifyRoot(root, this.rules(entry.id)), this.log);
+  }
+
+  /** What the list shows of a notebook. */
+  info(nb: Notebook): NotebookInfo {
+    return nb.info(this.opts.home);
   }
 
   all(): Notebook[] {
@@ -268,19 +326,28 @@ export class Notebooks {
     return trimmed;
   }
 
-  private rules(): RootRules {
+  /** The rules a notebook's folder must keep to (see roots.ts); `except` is the notebook being checked. */
+  private rules(except?: string): RootRules {
     return {
       allowed: this.base.notebookRoots,
       stateDir: this.opts.stateDir,
-      notebooksDir: this.notebooksDir(),
-      protectedDirs: [...(this.opts.protectedDirs ?? []), ...(this.base.historyGitDir ? [this.base.historyGitDir] : [])],
-      notebooks: this.list.filter((nb) => nb.config.notesRoot).map((nb) => ({ name: nb.name, root: nb.config.notesRoot! })),
+      notebooksDir: this.notebooksDir().dir,
+      protectedDirs: this.protectedDirs(),
+      notebooks: this.list.filter((nb) => nb.id !== except && nb.config.notesRoot).map((nb) => ({ name: nb.name, root: nb.config.notesRoot! })),
       ...(this.opts.home ? { home: this.opts.home } : {}),
     };
   }
 
-  private notebooksDir(): string | null {
-    return this.base.notebooksDir ?? (this.opts.stateDir ? join(this.opts.stateDir, 'notebooks') : null);
+  private protectedDirs(): string[] {
+    return [...(this.opts.protectedDirs ?? []), ...(this.base.historyGitDir ? [this.base.historyGitDir] : [])];
+  }
+
+  /** Where new notebooks' folders go: `notebooksDir`, or `<state>/notebooks`; null (and why) when it can't be used. */
+  private notebooksDir(): { dir: string | null; problem: string | null } {
+    if (!this.opts.stateDir) return { dir: null, problem: 'Other notebooks need the app’s state folder, which this app does not have.' };
+    const dir = this.base.notebooksDir ?? join(this.opts.stateDir, 'notebooks');
+    const problem = notebooksDirProblem(dir, { stateDir: this.opts.stateDir, protectedDirs: this.protectedDirs(), ...(this.opts.home ? { home: this.opts.home } : {}) }, this.base.notebooksDir === null);
+    return problem ? { dir: null, problem: `"notebooksDir" in config.json (${dir}) can't be used: ${problem}.` } : { dir, problem: null };
   }
 
   /** Check a request to add a notebook, without changing anything: what would be made, and where. */
@@ -293,10 +360,20 @@ export class Notebooks {
     for (let n = 2; taken(id); n++) id = `${slugify(name)}-${n}`;
 
     const chosen = typeof input.root === 'string' && input.root.trim() !== '';
-    if (chosen) return { id, name, root: checkNotebookRoot(input.root, this.rules()), create: false };
+    if (chosen) {
+      // Reached from other computers, the app hands out only folders the settings name themselves.
+      if (listensBeyondThisComputer(this.base) && !this.base.notebookRootsSet) {
+        throw new NotebookError(
+          'BAD_REQUEST',
+          'This app can be reached from other computers, so it adds existing folders only from the folders "notebookRoots" in config.json lists. Set it (see the user guide, Notebooks), or leave the folder empty for a new notebook.',
+        );
+      }
+      return { id, name, root: checkNotebookRoot(input.root, this.rules()), create: false };
+    }
     if (input.root !== undefined && typeof input.root !== 'string') throw new NotebookError('BAD_REQUEST', 'The folder must be given as text.');
 
-    const dir = this.notebooksDir()!;
+    const { dir, problem } = this.notebooksDir();
+    if (!dir) throw new NotebookError('BAD_REQUEST', problem!);
     const folder = folderNameFor(name);
     let root = join(dir, folder);
     for (let n = 2; existsSync(root); n++) root = join(dir, `${folder} ${n}`);
@@ -305,6 +382,7 @@ export class Notebooks {
     if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) throw new NotebookError('BAD_REQUEST', 'That name cannot be a folder name.');
     const clash = this.list.find((nb) => nb.config.notesRoot && rootsOverlap(nb.config.notesRoot, root));
     if (clash) throw new NotebookError('EXISTS', `New notebooks' folder (${dir}) overlaps the notebook "${clash.name}". Set "notebooksDir" in config.json to somewhere else.`);
+    checkRootByName(root, this.rules());
     return { id, name, root, create: true };
   }
 

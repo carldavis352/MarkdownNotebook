@@ -113,14 +113,18 @@ Now open `http://100.64.0.10:8870`, or `http://notes-server.example.ts.net:8870`
 `notesRoot` is your first notebook. More can be added from the app (the notebook menu at the top left, then **New notebook…**); the list is kept in `~/.local/state/markdown-notebook/notebooks.json`, never in `config.json`, which the service may not change.
 
 - **A new, empty notebook** gets a folder in `~/.local/state/markdown-notebook/notebooks/`, which the service may already write to: nothing else to do.
-- **An existing folder** must be inside one of the folders in `notebookRoots` (by default your home folder), must not be a link, and must not be inside another notebook or hold one. The service may only write to the folders in its `ReadWritePaths`, so add the folder there first, for example with `sudo systemctl edit markdown-notebook`:
+- **An existing folder** takes three steps, because on a server the app is reached from your other devices and adding a folder hands it to all of them:
+  1. List the folder, or a folder it is in, in `notebookRoots` in `config.json`, for example `"notebookRoots": ["/home/ubuntu/Work-notes"]`. While the app listens on anything but `127.0.0.1` (as it does here, on the Tailscale address too), it adds no existing folder at all until `notebookRoots` is set in `config.json` itself: the home-folder default doesn't count.
+  2. Let the service write there: it may only write to the folders in its `ReadWritePaths`. For example with `sudo systemctl edit markdown-notebook`:
 
-  ```ini
-  [Service]
-  ReadWritePaths=/home/ubuntu/Work-notes
-  ```
+     ```ini
+     [Service]
+     ReadWritePaths=/home/ubuntu/Work-notes
+     ```
 
-  Then `sudo systemctl restart markdown-notebook`, and add it in the app as `/home/ubuntu/Work-notes`.
+  3. `sudo systemctl restart markdown-notebook`, and add it in the app as `/home/ubuntu/Work-notes`.
+
+  The folder must not be a link, a dot-folder, a system folder, or inside or holding another notebook or the app's own folders.
 
 Each notebook's version history is in `~/.local/state/markdown-notebook/notebook-state/<id>/history.git`. Removing a notebook from the list never deletes its folder or its history. Back up `~/.local/state/markdown-notebook/notebooks` too if you keep notebooks there.
 

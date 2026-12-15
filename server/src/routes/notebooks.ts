@@ -1,13 +1,15 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { NotebookError } from '../notes/paths.js';
 import { MAX_NOTEBOOKS, validId } from '../notebooks/registry.js';
+import { healthOf } from '../notebooks/api.js';
 import type { Notebooks } from '../notebooks/runtime.js';
 
 /**
  * The list of notebooks, and each one's API.
  *
  *   GET    /api/notebooks                 { notebooks: [{ id, name, isDefault, root, notes, history }],
- *                                         max, canAdd }
+ *                                         max, canAdd }. `root` is for showing: `~/…` or the
+ *                                         folder's own name, never the whole path.
  *   POST   /api/notebooks/check           { name, root? }: what adding would do, changing nothing:
  *                                         { id, name, root, create }. `root` is the folder's real
  *                                         full path, shown to the person before they confirm.
@@ -50,7 +52,7 @@ export function notebooksRouter(notebooks: Notebooks): Router {
 
   router.get('/notebooks', (_req, res) => {
     const all = notebooks.all();
-    res.json({ notebooks: all.map((nb) => nb.info()), max: MAX_NOTEBOOKS, canAdd: notebooks.enabled && all.length < MAX_NOTEBOOKS });
+    res.json({ notebooks: all.map((nb) => notebooks.info(nb)), max: MAX_NOTEBOOKS, canAdd: notebooks.enabled && all.length < MAX_NOTEBOOKS });
   });
 
   router.post(
@@ -67,7 +69,7 @@ export function notebooksRouter(notebooks: Notebooks): Router {
     json,
     run((req, res) => {
       const b = body(req);
-      res.status(201).json({ notebook: notebooks.add({ name: b['name'], root: b['root'] }).info() });
+      res.status(201).json({ notebook: notebooks.info(notebooks.add({ name: b['name'], root: b['root'] })) });
     }),
   );
 
@@ -75,7 +77,7 @@ export function notebooksRouter(notebooks: Notebooks): Router {
     '/notebooks/:id',
     json,
     run((req, res) => {
-      res.json({ notebook: notebooks.rename(id(req), body(req)['name']).info() });
+      res.json({ notebook: notebooks.info(notebooks.rename(id(req), body(req)['name'])) });
     }),
   );
 
@@ -92,6 +94,13 @@ export function notebooksRouter(notebooks: Notebooks): Router {
     const nb = validId(req.params['id']) ? notebooks.get(req.params['id']) : undefined;
     if (!nb) {
       res.status(404).json({ error: 'There is no such notebook.', code: 'NOT_FOUND' });
+      return;
+    }
+    // Its folder is checked again (at most once a second): one swapped for a link, or one that
+    // appeared where it may not be, is served as missing and nothing in it is read or written.
+    if (nb.rootProblem()) {
+      if (req.method === 'GET' && req.path === '/health') res.json(healthOf(nb, req));
+      else next(new NotebookError('NO_NOTEBOOK', "This notebook's folder is not available. It may have been moved, or replaced by a link."));
       return;
     }
     nb.router(req, res, next);

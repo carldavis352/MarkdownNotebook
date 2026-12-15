@@ -49,6 +49,12 @@ export interface Config {
    * be added. Default: the user's home folder.
    */
   notebookRoots: string[];
+  /**
+   * Whether config.json sets `notebookRoots` itself. When the app listens beyond this computer
+   * (`bind` has an address other than loopback), existing folders can be added as notebooks only
+   * if it does.
+   */
+  notebookRootsSet: boolean;
   /** Where a new notebook's folder is made when none is chosen. Null: `notebooks` in the state folder. */
   notebooksDir: string | null;
   /** The built web app to serve. Found beside the server when not set. */
@@ -165,6 +171,7 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
     drive: driveConfig(o.drive, baseDir, notesRoot),
     historyMaxFileMB: maxMB as number,
     notebookRoots: (rawRoots as string[]).map((r) => absolute(r.trim(), baseDir)),
+    notebookRootsSet: o.notebookRoots !== undefined,
     notebooksDir: optionalPath(o, 'notebooksDir', baseDir),
   };
   const within = (inner: string | null, outer: string | null): boolean => {
@@ -291,3 +298,14 @@ export function notesState(config: Pick<Config, 'notesRoot'>): NotesState {
     return 'missing';
   }
 }
+
+/** Whether an address in `bind` reaches only this computer: 127.0.0.0/8, ::1 or localhost. */
+export function isLoopback(address: string): boolean {
+  const a = address.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (a === 'localhost' || a === '::1' || a === '0:0:0:0:0:0:0:1') return true;
+  const v4 = a.startsWith('::ffff:') ? a.slice(7) : a;
+  return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v4);
+}
+
+/** Whether the app can be reached from other computers (any `bind` address that is not loopback, 0.0.0.0 and :: included). */
+export const listensBeyondThisComputer = (config: Pick<Config, 'bind'>): boolean => config.bind.some((b) => !isLoopback(b));

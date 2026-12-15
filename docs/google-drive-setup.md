@@ -6,9 +6,11 @@ The app ships with **no Google credentials**. You make your own OAuth client in 
 
 ## What the app can see
 
-The app asks for one permission: `https://www.googleapis.com/auth/drive.file`. With it, the app can see and change **only the files and folders it created**, which is the notebook folder it makes in your Drive. It cannot see the rest of your Drive.
+The app asks for one permission, and only this one: `https://www.googleapis.com/auth/drive.file`. With it, the app can see and change **only the files and folders it created**: the notebook folder it makes in your Drive (named `Markdown Notebook` unless you set `drive.folderName`), and what is in it. It cannot see or change anything else in your Drive, including folders you made yourself, even ones with notes in them. There is no setting for wider access.
 
 Because `drive.file` is a non-sensitive scope, your OAuth app needs no review by Google.
+
+> Two-way sync arrives with the next update of [piece 14](roadmap.md). Until then the app connects to your Drive and shows that it is connected, but copies nothing.
 
 ## 1. Create a Google Cloud project
 
@@ -30,7 +32,7 @@ Because `drive.file` is a non-sensitive scope, your OAuth app needs no review by
 5. Under **Audience**, add your own Google address as a **test user**.
 6. **Publish the app.** Under **Audience → Publishing status**, choose **Publish app** to move it to **In production**.
 
-   This step matters. While an External app is in *Testing*, Google expires its sign-ins after 7 days, and sync would stop every week. An app in production that asks only for `drive.file` needs no review by Google.
+   This step matters. While an External app is in *Testing*, Google expires its sign-ins after 7 days, and sync would stop every week. An app **In production** that asks only for `drive.file` needs no review by Google, and its sign-in lasts until you disconnect.
 
 ## 4. Create the OAuth client
 
@@ -42,25 +44,41 @@ Because `drive.file` is a non-sensitive scope, your OAuth app needs no review by
 ## 5. Give the file to the app
 
 1. Rename the downloaded file to `secrets.json`. It looks like [secrets.example.json](../secrets.example.json).
-2. Put it in the app's settings folder, **not** in your notes folder. On Windows that's `%LOCALAPPDATA%\Markdown Notebook\secrets.json`.
+2. Put it in the app's settings folder, beside `config.json`, **not** in your notes folder:
 
-   Keeping it out of your notes folder means it is never synced, never shared, and never in your history.
-3. In `config.json`, set `drive.enabled` to `true`, and set `drive.secretsPath` if you put the file somewhere else.
+   | | `secrets.json` (you put it there) | `drive-token.json` (the app writes it) |
+   | --- | --- | --- |
+   | Windows | `%LOCALAPPDATA%\Markdown Notebook\secrets.json` | `%LOCALAPPDATA%\Markdown Notebook\drive-token.json` |
+   | Linux server | `~/.config/markdown-notebook/secrets.json` | `~/.local/state/markdown-notebook/drive-token.json` |
+   | macOS | `~/.config/markdown-notebook/secrets.json` | `~/.local/state/markdown-notebook/drive-token.json` |
+
+   Keeping them out of your notes folder means they are never synced, never shared, and never in your history. The app refuses a `secrets.json` or token path inside the notes folder. On Linux and macOS, make the file readable only by you: `chmod 600 ~/.config/markdown-notebook/secrets.json`.
+3. In `config.json`, turn it on:
+
+   ```json
+   "drive": { "enabled": true }
+   ```
+
+   Set `drive.secretsPath` or `drive.tokenPath` only if you keep the files somewhere else. The token goes in the app's *state* folder because on a Linux server the service may write there, and not to its settings folder. Restart the app.
 
 ## 6. Connect
 
-1. Open the app, then **Google Drive → Connect**.
-2. Your browser opens Google's sign-in. Choose your account and allow access.
+1. Open the app. At the foot of the sidebar, choose **Google Drive**, then **Connect…**.
+2. Google's sign-in page opens in a new tab. Choose your account and allow access.
 3. Google shows **"Google hasn't verified this app"**. That's expected: the app is your own, and you made it in step 4. Choose **Advanced → Go to Markdown Notebook (unsafe)**. This screen only appears because your personal app hasn't been through Google's review, which it doesn't need.
-4. Google sends you back to `http://127.0.0.1:…` on your own computer, and the app finishes connecting.
+4. Google sends your browser back to `http://127.0.0.1:…` with a one-time code. What happens next depends on where the app runs:
+   - **The app is on this computer:** the app is listening there, finishes connecting by itself, and the tab says *Connected to Google Drive*. Close it; the panel in the app says **connected**.
+   - **The app runs on a server:** that address is your own device, not the server, so the browser shows *"This site can't be reached"*. That's expected. Copy the **whole address** from the address bar (it starts with `http://127.0.0.1:` and contains `state=…&code=…`), paste it into the box in the app's Google Drive panel, and choose **Finish connecting**.
 
-   **If the app runs on a server**, that address is your own device, not the server, so the browser shows *"This site can't be reached"*. Copy the whole address from the address bar (it contains `?code=…`), paste it into the box the app shows, and choose **Finish connecting**.
+     ![The Google Drive panel waiting for the address to be pasted back](images/drive-paste.png)
 
-The app saves a refresh token in `drive-token.json`, beside `secrets.json`. The first sync creates a folder named `Markdown Notebook` in your Drive and uploads your notes.
+The app checks the pasted address before using it: it must be a `http://127.0.0.1` (or `localhost`) address on the port this sign-in used, from this sign-in (its `state` must match), and contain a code. The code can be used once, only together with a secret the app kept to itself (PKCE), and the sign-in expires after ten minutes.
+
+The app then keeps a refresh token in `drive-token.json`, in its state folder (see the table above), readable only by you. The token never leaves the server: it is not shown in the app, sent to the browser or written to the log.
 
 ## Using it on a second computer
 
-Install the app on the other computer and copy your `secrets.json` to it (the same OAuth client is fine). Then connect with the same Google account. That's all: the app finds its notebook folder in your Drive and downloads it.
+Install the app on the other computer and copy your `secrets.json` to it. It must be the **same OAuth client**: `drive.file` lets an app see the files made by *its own* client, so a second client can't see the first one's folder. Then connect with the same Google account. The app finds its notebook folder in your Drive and downloads it.
 
 Don't copy `drive-token.json`. Each computer gets its own token when it connects.
 
@@ -68,11 +86,12 @@ Don't copy `drive-token.json`. Each computer gets its own token when it connects
 
 - Changes go both ways every minute, and right after you save.
 - If a note changed on both computers since the last sync, neither copy is lost. Yours stays, and the other is saved beside it as `Note (conflict from Drive 2026-01-31 14-05).md`, for you to merge.
-- `.git` folders, and anything in `drive.exclude`, are never uploaded.
+- `.git` and other folders whose names start with a dot, and anything matching `drive.exclude` (for example `"Private/**"`), are never uploaded.
+- Google Docs, Sheets and other Google-native files in the folder are left alone: they aren't files the app can keep as plain text.
 
 ## Disconnecting
 
-**Google Drive → Disconnect** in the app deletes the token. To be thorough, also remove the app at <https://myaccount.google.com/permissions>. Your notes stay both on your computer and in Drive.
+**Google Drive → Disconnect…** in the app deletes the token and asks Google to revoke it. If Google can't be reached, the token is deleted anyway; then also remove the app at <https://myaccount.google.com/permissions>. Your notes stay both on your computer and in Drive.
 
 ## Troubleshooting
 
@@ -82,4 +101,6 @@ Don't copy `drive-token.json`. Each computer gets its own token when it connects
 | Sync stops after about a week | The app is still in *Testing*. Publish it, then connect again. |
 | `redirect_uri_mismatch` | The OAuth client isn't a **Desktop app**. Make a new one of that type. |
 | `invalid_client` | `secrets.json` is not the file you downloaded, or the client was deleted. Download it again. |
-| The app can't see an older Drive folder | Expected with `drive.file`: it only sees folders it made. Let it make its own, or move your notes into the folder it creates. |
+| The app can't see an older Drive folder | Expected with `drive.file`: it only sees folders it made. Let it make its own, and put your notes in the notebook folder on your computer; the app uploads them. |
+| *That address is from another attempt to connect* | You pasted the address from an earlier sign-in. Choose **Connect…** again and paste the new one. |
+| *Access to the files the app makes was not allowed* | On Google's consent page, the box for Drive access was unticked. Connect again and leave it ticked. |

@@ -3,11 +3,13 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { notesState, type Config } from './config.js';
+import { DriveConnection } from './drive/connection.js';
 import { ChangeHub, clientId, type Changed } from './live/events.js';
 import type { History, HistoryState } from './history/history.js';
 import { NotebookError } from './notes/paths.js';
 import { notesChanged } from './notes/search.js';
 import { guard } from './platform/guard.js';
+import { driveRouter } from './routes/drive.js';
 import { filesRouter } from './routes/files.js';
 import { historyRouter } from './routes/history.js';
 import { journalRouter } from './routes/journal.js';
@@ -35,6 +37,8 @@ export interface Health {
   notes: 'ready' | 'not-set' | 'missing';
   /** The notes folder's own name, for display. Never the whole path: the page may be shared. */
   notebook: string | null;
+  /** Google Drive sync: off, or whether it is connected. Nothing more about it. */
+  drive: 'off' | 'connected' | 'not-connected';
   /** Version history: whether it is working, and if not, why (in words, without paths). */
   history: { state: HistoryState; message: string | null; warning: string | null };
 }
@@ -44,13 +48,19 @@ export interface AppServices {
   history?: History | null;
   /** Where change events for the open pages go (see live/events.ts). */
   hub?: ChangeHub;
+  /** The link to Google Drive (see drive/connection.ts). */
+  drive?: DriveConnection;
 }
 
 /**
  * The Express app. Separate from `server.ts` so tests can drive it over HTTP (supertest) with a
  * temporary folder.
  */
-export function createApp(config: Config, version = appVersion(), { history = null, hub = new ChangeHub() }: AppServices = {}): Express {
+export function createApp(
+  config: Config,
+  version = appVersion(),
+  { history = null, hub = new ChangeHub(), drive = new DriveConnection(config.drive) }: AppServices = {},
+): Express {
   const app = express();
   app.disable('x-powered-by');
   // Paths match exactly: /API/tree and /api/tree/ are not /api/tree. Set before the first route.
@@ -69,6 +79,7 @@ export function createApp(config: Config, version = appVersion(), { history = nu
       configured: notes === 'ready',
       notes,
       notebook: config.notesRoot ? basename(config.notesRoot) : null,
+      drive: !config.drive.enabled ? 'off' : drive.connected() ? 'connected' : 'not-connected',
       history: history
         ? { state: history.status().state, message: history.status().message, warning: history.status().warning }
         : { state: 'off', message: config.history ? null : 'Version history is turned off in the settings.', warning: null },
@@ -96,6 +107,7 @@ export function createApp(config: Config, version = appVersion(), { history = nu
   app.use('/api', filesRouter(config));
   app.use('/api', linksRouter(config));
   app.use('/api', historyRouter(config, history));
+  app.use('/api', driveRouter(drive));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });

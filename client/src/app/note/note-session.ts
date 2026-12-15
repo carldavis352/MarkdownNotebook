@@ -12,7 +12,7 @@ import type { DraftStore } from './drafts';
  * When the file changes on disk (`check`, called when the server says so), a note with nothing
  * unsaved simply shows the new text; one with unsaved edits goes to `conflict` at once, before a
  * save is even tried. Unsaved text is also kept as a draft in the browser (`DraftStore`) until it
- * is saved, and `restoreDraft` puts it back after a reload.
+ * is saved, and `restoreDraft` puts it back after a reload, for the person to keep or drop.
  */
 
 export type SaveState = 'saved' | 'unsaved' | 'saving' | 'conflict' | 'error' | 'gone';
@@ -182,8 +182,9 @@ export class NoteSession {
   }
 
   /**
-   * Put back text typed here before a reload that never reached the file. If the file has not
-   * changed since, the draft is the note's text again and is saved; if it has, it is a conflict.
+   * Put back text typed here before a reload that never reached the file. It is never saved by
+   * itself: the person chooses, as after a conflict, between keeping it and showing the file. (A
+   * draft can outlive its note: the file it was typed over may be a different note by now.)
    */
   restoreDraft(): boolean {
     const draft = this.drafts.get(this.saved.path);
@@ -194,13 +195,8 @@ export class NoteSession {
     }
     this.current = draft.text;
     this.events.replaced(draft.text);
-    if (draft.baseHash === this.saved.hash) {
-      this.set('unsaved');
-      this.schedule();
-    } else {
-      this.theirHash = this.saved.hash;
-      this.set('conflict', 'draft');
-    }
+    this.theirHash = this.saved.hash;
+    this.set('conflict', 'draft');
     return true;
   }
 

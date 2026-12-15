@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Router } from 'express';
 import type { Config } from '../config.js';
 import { createNote, readNote, type Note } from '../notes/notes.js';
@@ -8,18 +11,34 @@ import { changed, rootHandler, text } from './notebook.js';
 /**
  * Daily notes and templates.
  *
- *   GET  /api/settings                    { dailyFolder, templatesFolder }
+ *   GET  /api/settings                    { dailyFolder, templatesFolder, notebookId }
  *   GET  /api/templates                   [{ name, path }] in the templates folder
  *   POST /api/daily                       { date: 'YYYY-MM-DD' }: that day's note, made if it isn't
  *                                         there yet (from the Daily template, when there is one).
  *                                         { note, created }
  */
+/**
+ * A stable id for the notebook, for keys in the browser (unsaved drafts): a hash of the folder's
+ * location, never the location itself.
+ */
+export function notebookId(root: string | null): string {
+  if (!root) return '';
+  let where = resolve(root);
+  try {
+    where = realpathSync.native(where);
+  } catch {
+    // not there right now: the configured path will do
+  }
+  if (process.platform === 'win32' || process.platform === 'darwin') where = where.toLowerCase();
+  return createHash('sha256').update(`markdown-notebook:${where}`).digest('hex').slice(0, 16);
+}
+
 export function journalRouter(config: Config, now: () => Date = () => new Date()): Router {
   const router = Router({ caseSensitive: true, strict: true });
   const withRoot = rootHandler(config);
 
   router.get('/settings', (_req, res) => {
-    res.json({ dailyFolder: config.dailyFolder, templatesFolder: config.templatesFolder });
+    res.json({ dailyFolder: config.dailyFolder, templatesFolder: config.templatesFolder, notebookId: notebookId(config.notesRoot) });
   });
 
   router.get(

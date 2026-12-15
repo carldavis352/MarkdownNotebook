@@ -131,7 +131,11 @@ describe('templates', () => {
       { name: 'Daily', path: 'Templates/Daily.md' },
       { name: 'Meeting', path: 'Templates/Meeting.md' },
     ]);
-    expect((await request(server).get('/api/settings').expect(200)).body).toEqual({ dailyFolder: 'Daily', templatesFolder: 'Templates' });
+    const settings = (await request(server).get('/api/settings').expect(200)).body as Record<string, string>;
+    expect(settings).toMatchObject({ dailyFolder: 'Daily', templatesFolder: 'Templates' });
+    // An id for the notebook, the same each time, that does not give its location away.
+    expect(settings['notebookId']).toMatch(/^[0-9a-f]{16}$/);
+    expect((await request(server).get('/api/settings').expect(200)).body.notebookId).toBe(settings['notebookId']);
   });
 
   it('starts a new note from a template, making its folders when asked', async () => {

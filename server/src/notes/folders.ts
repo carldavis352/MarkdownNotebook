@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { registerPath } from '../live/writeRegistry.js';
+import { registerPath, registerTree } from '../live/writeRegistry.js';
 import { isSameEntry, locate, nameProblem, NotebookError, parentOf, recheck } from './paths.js';
 
 /**
@@ -110,8 +110,7 @@ export function moveFolder(root: string, from: string, to: string): void {
   if (existsSync(target) && !isSameEntry(source, target)) throw new NotebookError('EXISTS', `"${to}" already exists.`);
   recheck(root, from, source, 'folder');
   recheck(root, to, target, 'folder');
-  registerPath(source);
-  registerPath(target);
+  registerTree(source, target);
   renameSync(source, target);
 }
 
@@ -135,7 +134,7 @@ export function deleteFolder(root: string, path: string): { notes: number; files
   const full = existingFolder(root, path);
   const removed = contents(full);
   recheck(root, path, full, 'folder');
-  registerPath(full);
+  registerTree(full);
   rmSync(full, { recursive: true });
   return removed;
 }

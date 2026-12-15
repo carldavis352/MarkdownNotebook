@@ -10,7 +10,7 @@ import { NotebookService } from '../notebook.service';
 import { PropertiesPanelComponent } from '../properties/properties-panel';
 import { noteTitle, parentOf } from '../tree/tree-model';
 import { touches } from '../live/live-changes';
-import { localDrafts } from './drafts';
+import { localDrafts, pruneDrafts } from './drafts';
 import { NoteSession, type SaveState } from './note-session';
 import { linkTarget } from './links';
 
@@ -70,6 +70,7 @@ export class NoteViewComponent {
 
   constructor() {
     this.notebook.flushOpen = () => this.session?.flush() ?? Promise.resolve();
+    pruneDrafts();
     effect(() => {
       const path = this.notebook.openPath();
       untracked(() => void this.show(path));
@@ -111,7 +112,9 @@ export class NoteViewComponent {
     this.loading.set(true);
     try {
       const note = await this.notebook.api.read(path);
+      await this.notebook.settingsReady;
       if (load !== this.loads) return;
+      const notebookId = this.notebook.settings().notebookId;
       this.session = new NoteSession(
         note,
         this.notebook.api,
@@ -127,7 +130,7 @@ export class NoteViewComponent {
           },
         },
         undefined,
-        localDrafts,
+        notebookId ? localDrafts(notebookId) : undefined,
       );
       this.text.set(note.content);
       this.editorText.set(note.content);

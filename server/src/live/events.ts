@@ -5,7 +5,8 @@ import { Router, type Request, type Response } from 'express';
  * changes made in another tab, and changes made outside the app (another editor, a sync program).
  *
  *   GET /api/events     a Server-Sent Events stream of `changed` events:
- *                       { paths, moves?, origin }
+ *                       { paths, moves?, origin }, or { paths: [], everything: true, origin }
+ *                       when more than MAX_PATHS changed at once: look at everything again.
  *
  * `paths` and `moves` are notebook-relative, never full paths. `origin` is the tab that made the
  * change (the `X-Client-Id` it sends with its requests), or null for a change from outside the
@@ -22,7 +23,12 @@ export interface ChangeEvent {
   paths: string[];
   moves?: Move[];
   origin: string | null;
+  /** Too much changed to list: re-read everything. */
+  everything?: boolean;
 }
+
+/** More paths than this in one event are sent as "everything changed" instead. */
+export const MAX_PATHS = 500;
 
 /** What a route sets in `res.locals.changed` when it changed the notebook. */
 export interface Changed {
@@ -49,7 +55,8 @@ export class ChangeHub {
   }
 
   publish(event: ChangeEvent): void {
-    if (event.paths.length === 0) return;
+    if (event.paths.length === 0 && !event.everything) return;
+    if (event.paths.length > MAX_PATHS || (event.moves?.length ?? 0) > MAX_PATHS) event = { paths: [], everything: true, origin: event.origin };
     const frame = `event: changed\ndata: ${JSON.stringify(event)}\n\n`;
     for (const res of this.listeners) res.write(frame);
   }

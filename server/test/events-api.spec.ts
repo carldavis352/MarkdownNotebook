@@ -98,6 +98,14 @@ describe('the change stream', () => {
     expect(JSON.stringify(events)).not.toContain(tmpdir());
   });
 
+  it('says "everything" instead of listing a huge burst', async () => {
+    const { events } = await listen();
+    await until(() => hub.size === 1);
+    hub.publish({ paths: Array.from({ length: 501 }, (_, i) => `Bulk/${i}.md`), origin: null });
+    await until(() => events.length === 1);
+    expect(events[0]).toEqual({ paths: [], everything: true, origin: null });
+  });
+
   it('is refused to other websites', async () => {
     const { res } = await listen({ Origin: 'https://example.com', 'Sec-Fetch-Site': 'cross-site' });
     expect(res.status).toBe(403);

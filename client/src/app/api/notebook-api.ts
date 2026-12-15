@@ -44,6 +44,8 @@ export interface SearchResult {
 export interface Settings {
   dailyFolder: string;
   templatesFolder: string;
+  /** A stable id for the notebook (not its location), for keys in the browser. */
+  notebookId?: string;
 }
 
 export interface Template {

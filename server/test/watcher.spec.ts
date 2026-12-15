@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { isIgnored, watchFolder, type FolderWatcher } from '../src/live/watcher.js';
-import { clearWriteRegistry, isOwnChange, registerPath, registerWrite } from '../src/live/writeRegistry.js';
+import { clearWriteRegistry, isOwnChange, registerTree, registerWrite } from '../src/live/writeRegistry.js';
 import { writeFileAtomic } from '../src/notes/atomicWrite.js';
 import { createFolder, deleteFolder, moveFolder } from '../src/notes/folders.js';
 import { createNote, moveNote, saveNote } from '../src/notes/notes.js';
@@ -54,15 +54,19 @@ describe('ignored paths', () => {
 });
 
 describe('the write registry', () => {
-  it('knows a write by its bytes, and a move or delete by its path and everything under it', () => {
+  it('knows a write by its bytes, and a move or delete by the exact paths of the files in it', () => {
     const file = join(root, 'Welcome.md');
     registerWrite(file, 'mine');
     const seen = (text: string, mtimeMs = 0) => ({ mtimeMs, read: () => Buffer.from(text) });
     expect(isOwnChange(file, seen('mine'))).toBe(true);
     expect(isOwnChange(file, seen('theirs'))).toBe(false);
     expect(isOwnChange(join(root, 'Other.md'), seen('mine'))).toBe(false);
-    registerPath(join(root, 'Plans'));
+    registerTree(join(root, 'Plans'), join(root, 'Plots'));
     expect(isOwnChange(join(root, 'Plans', 'Spring planting.md'), null)).toBe(true);
+    expect(isOwnChange(join(root, 'Plots', 'Spring planting.md'), seen('moved here', Date.now() - 60_000))).toBe(true);
+    // A file that wasn't there when the folder moved (a sync program's) is someone else's.
+    expect(isOwnChange(join(root, 'Plans', 'Arrived meanwhile.md'), null)).toBe(false);
+    expect(isOwnChange(join(root, 'Plots', 'Arrived meanwhile.md'), seen('new', 0))).toBe(false);
     expect(isOwnChange(join(root, 'Plans', 'Spring planting.md'), seen('moved here', Date.now() - 60_000))).toBe(true);
     // Written after the app moved it: someone else's change.
     expect(isOwnChange(join(root, 'Plans', 'Spring planting.md'), seen('edited', Date.now() + 1000))).toBe(false);

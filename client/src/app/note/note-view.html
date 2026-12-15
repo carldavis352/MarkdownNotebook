@@ -18,7 +18,7 @@
   @if (state() === 'conflict') {
     <div class="banner" role="alert">
       @if (message() === 'draft') {
-        <p><strong>Your unsaved edits from last time are back,</strong> but the note changed since (in another editor, another tab, or a sync). They are not saved yet.</p>
+        <p><strong>Your unsaved edits from last time are back.</strong> They are not saved yet: keep them, or show the note as the file has it now.</p>
       } @else {
         <p><strong>This note changed outside this window</strong> since you opened it (another editor, another tab, or a sync). Your latest edits are not saved.</p>
       }

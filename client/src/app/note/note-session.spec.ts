@@ -162,13 +162,17 @@ describe('drafts', () => {
     expect(drafts.all.size).toBe(0);
   });
 
-  it('puts a draft back after a reload, and saves it when the file has not changed', async () => {
+  it('puts a draft back after a reload, and saves it only when the person says so', async () => {
     const drafts = memoryDrafts();
     drafts.set('Recipes/Soup.md', { text: '# Soup\nTyped before the reload', baseHash: hash('# Soup\n'), savedAt: 1 });
     const t = open('# Soup\n', drafts);
     expect(t.session.restoreDraft()).toBe(true);
     expect(t.replaced).toEqual(['# Soup\nTyped before the reload']);
-    await vi.advanceTimersByTimeAsync(600);
+    // Even over the very file it was typed on: that file may since be another note of the same name.
+    expect(t.session.state).toBe('conflict');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(t.saves).toHaveLength(0);
+    await t.session.keepMine();
     expect(t.disk.content).toBe('# Soup\nTyped before the reload');
     expect(drafts.all.size).toBe(0);
   });

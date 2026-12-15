@@ -84,12 +84,12 @@ Note and folder names must work the same on Windows, macOS and Linux, so a name 
 
 ### Changes from other programs
 
-The app watches the notebook folder. When a note or folder changes outside the app (you edit a note in another editor, a script writes one, or OneDrive, Dropbox or Google Drive for desktop brings in a change from your other computer), the folder tree updates by itself within a second or two. Browser tabs open on the same notebook stay in step the same way: a note saved in one tab shows its new text in the others.
+The app watches the notebook folder. When a note or folder changes outside the app (you edit a note in another editor, a script writes one, or OneDrive, Dropbox or Google Drive for desktop brings in a change from your other computer), the folder tree updates by itself within a second or two. Browser tabs open on the same notebook stay in step the same way: a note saved in one tab shows its new text in the others. However many tabs are open, the browser keeps a single connection to the app for this.
 
 - **The open note, with nothing unsaved,** simply shows the new text. You don't have to do anything.
 - **The open note, while you have unsaved edits,** stops saving and says so, so neither version is lost. Choose **Show the file and drop my edits** to see the note as it is now, or **Keep my version** to save yours over it.
 - **A note deleted or moved by another program** while it is open says so; anything you typed is still on the screen to copy. A note renamed or moved in another tab of the app stays open under its new name.
-- **Unsaved edits survive a reload.** Until a note is saved, what you typed is also kept in the browser. If the page is closed or reloaded, or the server was not running, opening the note again brings your edits back and saves them. If the note changed in the meantime, you choose, as above.
+- **Unsaved edits survive a reload.** Until a note is saved, what you typed is also kept in the browser. If the page is closed or reloaded, or the server was not running, opening the note again brings your edits back, unsaved, and you choose: **Keep my version** saves them, **Show the file and drop my edits** discards them. Unsaved edits are kept in this browser only, for 30 days at most.
 
 Every save also says which version of the note it replaces, so even a change the app hasn't noticed yet is never overwritten: the save is refused and you get the same choice.
 

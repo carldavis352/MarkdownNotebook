@@ -50,12 +50,18 @@ export class NotebookService {
     }
   }
 
+  private settingsDone: () => void = () => undefined;
+  /** Resolves once the settings have been read (or failed to be). */
+  readonly settingsReady = new Promise<void>((resolve) => (this.settingsDone = resolve));
+
   /** Read the settings once, when the notebook is ready. */
   async load(): Promise<void> {
     try {
       this.settings.set(await this.api.settings());
     } catch (err) {
       this.fail(err);
+    } finally {
+      this.settingsDone();
     }
     await this.refresh();
     this.live.start();

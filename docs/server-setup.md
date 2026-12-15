@@ -135,8 +135,6 @@ Use `tailscale serve`, never `tailscale funnel`: Funnel puts the address on the 
 
 Google Drive for desktop doesn't exist for Linux, so on a server the app syncs with Google Drive itself.
 
-> Built-in Google Drive sync arrives with piece 14 of the [roadmap](roadmap.md). Until then, notes live only on the server, so back them up (below).
-
 1. Make your own OAuth client: [Setting up Google Drive sync](google-drive-setup.md), steps 1 to 4.
 2. Copy the downloaded JSON to the server as `~/.config/markdown-notebook/secrets.json`, and protect it:
 
@@ -145,13 +143,13 @@ Google Drive for desktop doesn't exist for Linux, so on a server the app syncs w
    ssh ubuntu@100.64.0.10 chmod 600 .config/markdown-notebook/secrets.json
    ```
 
-3. Turn it on in `config.json` (`"drive": { "enabled": true, "secretsPath": "/home/ubuntu/.config/markdown-notebook/secrets.json", "tokenPath": "/home/ubuntu/.local/state/markdown-notebook/drive-token.json" }`), then `sudo systemctl restart markdown-notebook`. The token goes in the state folder because the service may not write to its settings folder.
-4. Connect from a browser on one of your devices: **Google Drive → Connect**. On a server there's one extra step, because Google sends your browser back to `http://127.0.0.1:…`, which is *your* device, not the server:
+3. Turn it on in `config.json` with `"drive": { "enabled": true }`, then `sudo systemctl restart markdown-notebook`. The app reads `secrets.json` beside `config.json`, and keeps its token and sync state in `~/.local/state/markdown-notebook`, because the service may write there and not to its settings folder.
+4. Connect from a browser on one of your devices: **Google Drive** at the foot of the sidebar, then **Connect…**. On a server there's one extra step, because Google sends your browser back to `http://127.0.0.1:…`, which is *your* device, not the server:
    1. Sign in to Google and allow access.
    2. Your browser then shows *"This site can't be reached"*. That's expected.
    3. Copy the whole address from the address bar (it contains `?code=…`), paste it into the box the app shows, and choose **Finish connecting**.
 
-The app keeps the token in `drive-token.json`, in its state folder and outside the notes folder, and syncs from then on, also while no browser is open.
+The app keeps the token in `drive-token.json`, in its state folder and outside the notes folder, readable only by you, and syncs from then on, every minute and soon after each save, also while no browser is open. The first sync makes a `Markdown Notebook` folder in your Drive and uploads the notebook. `journalctl -u markdown-notebook` shows what each sync did.
 
 ## Updating
 

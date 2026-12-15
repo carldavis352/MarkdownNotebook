@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { NotebookService } from '../notebook.service';
 import { dailyDays, dayOf, longDay, neighbours } from './dates';
 
@@ -25,7 +25,9 @@ import { dailyDays, dayOf, longDay, neighbours } from './dates';
 })
 export class DailyNavComponent {
   private readonly notebook = inject(NotebookService);
-  readonly day = computed(() => dayOf(this.notebook.openPath(), this.notebook.settings().dailyFolder));
+  /** The note shown in this pane. */
+  readonly path = input<string | null>(null);
+  readonly day = computed(() => dayOf(this.path(), this.notebook.settings().dailyFolder));
   readonly around = computed(() => {
     const day = this.day();
     return day ? neighbours(dailyDays(this.notebook.tree(), this.notebook.settings().dailyFolder), day) : { previous: null, next: null };

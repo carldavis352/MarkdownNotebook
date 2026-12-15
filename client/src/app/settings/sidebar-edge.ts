@@ -44,7 +44,9 @@ export class SidebarEdgeComponent {
   }
 
   move(ev: PointerEvent): void {
-    if (this.drag) this.prefs.setSidebarWidth(this.drag.width + ev.clientX - this.drag.x);
+    // On the right, dragging left widens it.
+    const sign = this.prefs.sidebarSide() === 'left' ? 1 : -1;
+    if (this.drag) this.prefs.setSidebarWidth(this.drag.width + sign * (ev.clientX - this.drag.x));
   }
 
   end(ev: PointerEvent): void {
@@ -61,7 +63,8 @@ export class SidebarEdgeComponent {
 
   key(ev: KeyboardEvent): void {
     const now = this.prefs.sidebarWidth();
-    const next: Record<string, number> = { ArrowLeft: now - STEP, ArrowRight: now + STEP, Home: SIDEBAR_MIN, End: SIDEBAR_MAX };
+    const step = this.prefs.sidebarSide() === 'left' ? STEP : -STEP;
+    const next: Record<string, number> = { ArrowLeft: now - step, ArrowRight: now + step, Home: SIDEBAR_MIN, End: SIDEBAR_MAX };
     if (!(ev.key in next)) return;
     ev.preventDefault();
     this.prefs.setSidebarWidth(next[ev.key]!);

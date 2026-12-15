@@ -86,7 +86,7 @@ describe('the repository setup', () => {
   });
 
   it('pins every action to a commit, and semantic-release to versions', () => {
-    for (const file of ['.github/workflows/ci.yml', '.github/workflows/installer.yml', '.github/workflows/release.yml', '.github/actions/build-installer/action.yml']) {
+    for (const file of ['.github/workflows/ci.yml', '.github/workflows/codeql.yml', '.github/workflows/installer.yml', '.github/workflows/release.yml', '.github/actions/build-installer/action.yml']) {
       for (const [, uses] of read(file).matchAll(/uses: (\S+)/g)) {
         assert.ok(uses!.startsWith('./') || /@[0-9a-f]{40}$/.test(uses!), `${file}: ${uses}`);
       }

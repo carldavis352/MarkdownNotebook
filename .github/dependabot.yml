@@ -1,0 +1,24 @@
+# Weekly pull requests for outdated dependencies and actions. Security fixes come as soon as
+# they are published. Each is a normal pull request: CI and the maintainer's review apply.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: fix
+      prefix-development: chore
+      include: scope
+    groups:
+      angular:
+        patterns: ['@angular/*', '@angular-devkit/*']
+      codemirror:
+        patterns: ['@codemirror/*', '@lezer/*']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci

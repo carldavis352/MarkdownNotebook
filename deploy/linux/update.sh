@@ -152,7 +152,7 @@ health() {
     try { c = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); } catch {}
     const bind = [].concat(c.bind ?? "127.0.0.1");
     const host = bind.includes("127.0.0.1") ? "127.0.0.1" : String(bind[0]);
-    console.log(`${host.includes(":") ? `[${host}]` : host}:${c.port ?? 8870}`);
+    console.log((host.includes(":") ? "[" + host + "]" : host) + ":" + (c.port ?? 8870));
   ' "$config")
   for _ in $(seq 1 30); do
     reply=$(curl -fsS --max-time 2 "http://$hostport/api/health" 2>/dev/null) || reply=''

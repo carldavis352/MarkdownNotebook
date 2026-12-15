@@ -85,7 +85,7 @@ else
   node -e '
     const [file, notes, port, state, ts] = process.argv.slice(1);
     const bind = ["127.0.0.1", ...(ts ? [ts] : [])];
-    const config = { notesRoot: notes, port: Number(port), bind, allowedHosts: [], historyGitDir: `${state}/history.git` };
+    const config = { notesRoot: notes, port: Number(port), bind, allowedHosts: [], historyGitDir: state + "/history.git" };
     require("fs").writeFileSync(file, JSON.stringify(config, null, 2) + "\n", { flag: "wx" });
   ' "$config" "$notes" "$port" "$state_dir" "$tailscale_ip"
   say "Wrote $config"

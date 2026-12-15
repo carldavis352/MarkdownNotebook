@@ -23,6 +23,8 @@ export class HistoryPanelComponent {
   readonly status = signal<HistoryStatus | null>(null);
   readonly versions = signal<Version[]>([]);
   readonly deleted = signal<DeletedNote[]>([]);
+  /** Where the next page of deleted notes starts, if there is one. */
+  readonly deletedNext = signal<string | null>(null);
   readonly selected = signal<Version | null>(null);
   readonly diff = signal<DiffLine[]>([]);
   readonly cut = signal(false);
@@ -51,7 +53,11 @@ export class HistoryPanelComponent {
       this.status.set(await this.notebook.api.historyStatus());
       if (!this.working()) return;
       this.loading.set(true);
-      if (tab === 'deleted') this.deleted.set((await this.notebook.api.deletedNotes()).notes);
+      if (tab === 'deleted') {
+        const page = await this.notebook.api.deletedNotes();
+        this.deleted.set(page.notes);
+        this.deletedNext.set(page.next);
+      }
       else if (path) {
         const { versions } = await this.notebook.api.versions(path);
         this.versions.set(versions);
@@ -61,6 +67,20 @@ export class HistoryPanelComponent {
       this.error.set(err instanceof Error ? err.message : String(err));
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  /** The next page of deleted notes. */
+  async moreDeleted(): Promise<void> {
+    const before = this.deletedNext();
+    if (!before) return;
+    try {
+      const page = await this.notebook.api.deletedNotes(before);
+      const seen = new Set(this.deleted().map((d) => d.path));
+      this.deleted.update((list) => [...list, ...page.notes.filter((n) => !seen.has(n.path))]);
+      this.deletedNext.set(page.next);
+    } catch (err) {
+      this.error.set(err instanceof Error ? err.message : String(err));
     }
   }
 

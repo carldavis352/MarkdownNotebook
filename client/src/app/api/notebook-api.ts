@@ -58,6 +58,8 @@ export interface HistoryStatus {
   lastCommit: string | null;
   lastBackup: string | null;
   backupError: string | null;
+  /** What the history leaves out and why, or null. */
+  warning: string | null;
 }
 
 /** One saved version of a note (see server/src/history/versions.ts). */
@@ -202,8 +204,9 @@ export class NotebookApi {
     return this.call('GET', `/api/history/diff?${q.toString()}`);
   }
 
-  deletedNotes(): Promise<{ notes: DeletedNote[] }> {
-    return this.call('GET', '/api/history/deleted');
+  /** Deleted notes, a page at a time: `before` is the previous page's `next`. */
+  deletedNotes(before?: string): Promise<{ notes: DeletedNote[]; next: string | null }> {
+    return this.call('GET', `/api/history/deleted${before ? `?${new URLSearchParams({ before }).toString()}` : ''}`);
   }
 
   /** Save a version of the whole notebook now. */

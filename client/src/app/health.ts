@@ -7,7 +7,7 @@ export interface Health {
   notes: 'ready' | 'not-set' | 'missing';
   notebook: string | null;
   /** Version history: working, off, or why not. */
-  history?: { state: 'off' | 'starting' | 'ready' | 'unavailable' | 'error'; message: string | null };
+  history?: { state: 'off' | 'starting' | 'ready' | 'unavailable' | 'error'; message: string | null; warning?: string | null };
 }
 
 export interface Status {

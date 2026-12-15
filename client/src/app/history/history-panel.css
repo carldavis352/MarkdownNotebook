@@ -8,6 +8,7 @@ h2 { margin: 0; font-size: 1rem; font-weight: 600; }
 .bar { padding: 0.6rem 0.9rem 0; }
 .off, .problem, .empty { margin: 0.75rem 0.9rem; color: var(--text-muted); font-size: 0.9rem; }
 .problem { color: var(--danger); }
+.warning { margin: 0.75rem 0.9rem; padding: 0.4rem 0.6rem; border: 1px solid var(--warn); border-radius: 6px; background: var(--warn-bg); font-size: 0.85rem; overflow-wrap: anywhere; }
 .versions, .deleted { list-style: none; margin: 0.5rem 0; padding: 0 0.5rem; }
 .versions button {
   display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left;

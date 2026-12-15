@@ -141,6 +141,9 @@ export class App implements OnInit {
       if (!res.ok) throw new Error(`The server answered ${res.status}.`);
       this.health.set((await res.json()) as Health);
       if (this.ready()) await this.notebook.load();
+      // What version history leaves out (a folder that is a git repository, a huge file).
+      const warning = this.health()?.history?.warning;
+      if (warning && !this.notebook.notice()) this.notebook.notice.set({ text: warning, tone: 'info' });
     } catch (e) {
       this.error.set(e instanceof Error ? e.message : String(e));
     }

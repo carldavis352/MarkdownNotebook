@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
@@ -8,6 +8,7 @@ import { createApp } from '../src/app.js';
 import { normalizeConfig } from '../src/config.js';
 import { AUTHOR_EMAIL, AUTHOR_NAME, git } from '../src/history/git.js';
 import { commitMessage, History } from '../src/history/history.js';
+import { ignoreLine } from '../src/history/scan.js';
 import { deletedNotes, diffVersion, listVersions, readVersion } from '../src/history/versions.js';
 
 const hasGit = (() => {
@@ -50,6 +51,13 @@ function open(extra: Partial<ConstructorParameters<typeof History>[0]> = {}): Hi
 }
 
 const log = (format: string) => git({ gitDir, workTree: root, stateDir: state }, ['log', `--format=${format}`], { bare: true });
+
+describe('the exclude list', () => {
+  it('matches exactly the path given, whatever is in its name', () => {
+    expect(ignoreLine('Plans/#1 [draft]!*?.md  ')).toBe('/Plans/\\#1 \\[draft\\]\\!\\*\\?.md\\ \\ ');
+    expect(ignoreLine('Project', true)).toBe('/Project/');
+  });
+});
 
 describe('commit messages', () => {
   it('name the notebook paths that changed, and nothing else', () => {
@@ -145,11 +153,97 @@ describe.skipIf(!hasGit)('version history', () => {
     rmSync(join(root, 'Plans', 'Spring planting.md'));
     await h.commitNow();
     const exists = (p: string) => existsSync(join(root, p));
-    const deleted = await deletedNotes(h.place, exists);
+    const { notes: deleted, next } = await deletedNotes(h.place, exists);
+    expect(next).toBeNull();
     expect(deleted.map((d) => d.path)).toEqual(['Plans/Spring planting.md']);
     expect(await readVersion(h.place, deleted[0]!.id, deleted[0]!.path)).toBe('# Spring\n\nSow peas.\n');
     writeFileSync(join(root, 'Plans', 'Spring planting.md'), 'back');
-    expect(await deletedNotes(h.place, exists)).toEqual([]);
+    expect((await deletedNotes(h.place, exists)).notes).toEqual([]);
+  });
+
+  it('pages through deleted notes', async () => {
+    const h = open();
+    await h.ready;
+    for (const name of ['One', 'Two', 'Three']) {
+      writeFileSync(join(root, `${name}.md`), name);
+      await h.commitNow();
+      rmSync(join(root, `${name}.md`));
+      await h.commitNow();
+    }
+    const exists = (p: string) => existsSync(join(root, p));
+    const first = await deletedNotes(h.place, exists, { page: 2 });
+    expect(first.notes.map((n) => n.path)).toEqual(['Three.md', 'Two.md']);
+    expect(first.next).toMatch(/^[0-9a-f]{40}$/);
+    const second = await deletedNotes(h.place, exists, { before: first.next, page: 2 });
+    expect(second.notes.map((n) => n.path)).toEqual(['One.md']);
+    expect(second.next).toBeNull();
+  });
+
+  it('runs no program a .gitattributes in the notebook or any git settings could name', async () => {
+    const marker = join(base, 'evil-ran');
+    const evil = join(base, 'evil.cjs');
+    writeFileSync(evil, `require('fs').writeFileSync(${JSON.stringify(marker)}, 'ran'); process.stdin.pipe(process.stdout);\n`);
+    const driver = `node "${evil.replace(/\\/g, '/')}"`;
+    const config = `[filter "evil"]\n\tclean = ${driver}\n\tsmudge = ${driver}\n\trequired = true\n[diff "evil"]\n\tcommand = ${driver}\n\ttextconv = ${driver}\n`;
+    // Wherever git might look for settings: the state folder (the old HOME), the app's git home,
+    // a GIT_CONFIG_GLOBAL from the environment.
+    mkdirSync(join(state, 'git-home'), { recursive: true });
+    writeFileSync(join(state, '.gitconfig'), config);
+    writeFileSync(join(state, 'git-home', '.gitconfig'), config);
+    writeFileSync(join(base, 'global.gitconfig'), config);
+    writeFileSync(join(root, '.gitattributes'), '* filter=evil diff=evil\n');
+    writeFileSync(join(root, 'Plans', '.gitattributes'), '*.md filter=evil diff=evil\n');
+    const before = process.env['GIT_CONFIG_GLOBAL'];
+    process.env['GIT_CONFIG_GLOBAL'] = join(base, 'global.gitconfig');
+    try {
+      const h = open();
+      await h.ready;
+      // Even a driver defined in the repository's own settings is not used.
+      writeFileSync(join(gitDir, 'config'), `${readFileSync(join(gitDir, 'config'), 'utf8')}${config}`);
+      writeFileSync(join(root, 'Welcome.md'), '# Welcome, changed\n');
+      await h.commitNow();
+      const versions = await listVersions(h.place, 'Welcome.md');
+      const { diff } = await diffVersion(h.place, versions[0]!.id, 'Welcome.md', { id: versions[1]!.id, path: 'Welcome.md' });
+      expect(diff).toContain('+# Welcome, changed');
+      expect(await readVersion(h.place, versions[0]!.id, 'Welcome.md')).toBe('# Welcome, changed\n');
+      expect(h.status().state).toBe('ready');
+    } finally {
+      if (before === undefined) delete process.env['GIT_CONFIG_GLOBAL'];
+      else process.env['GIT_CONFIG_GLOBAL'] = before;
+    }
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it('leaves out folders that are git repositories of their own, and says so', async () => {
+    // One with no commits (git would refuse every save), one with commits (git would store a pointer).
+    mkdirSync(join(root, 'Empty repo'));
+    execFileSync('git', ['init', '--quiet', join(root, 'Empty repo')]);
+    writeFileSync(join(root, 'Empty repo', 'a.md'), 'a');
+    const project = join(root, 'Project');
+    mkdirSync(project);
+    execFileSync('git', ['init', '--quiet', project]);
+    writeFileSync(join(project, 'b.md'), 'b');
+    execFileSync('git', ['-C', project, '-c', 'user.name=Kit Harlow', '-c', 'user.email=kit@example.com', 'add', '.']);
+    execFileSync('git', ['-C', project, '-c', 'user.name=Kit Harlow', '-c', 'user.email=kit@example.com', 'commit', '--quiet', '-m', 'b']);
+    const h = open();
+    await h.ready;
+    expect(h.status().state).toBe('ready');
+    expect(h.status().warning).toContain('Empty repo, Project');
+    const files = await git(h.place, ['ls-tree', '-r', '--name-only', 'HEAD'], { bare: true });
+    expect(files.trim().split('\n').sort()).toEqual(['Plans/Spring planting.md', 'Welcome.md']);
+    writeFileSync(join(root, 'Welcome.md'), 'still saved');
+    expect(await h.commitNow()).toBe(true);
+    const app = createApp(normalizeConfig({ notesRoot: root }, base), '1', { history: h });
+    expect((await request(app).get('/api/health').expect(200)).body.history.warning).toContain('Project');
+  });
+
+  it('leaves out files over the size limit, and says so', async () => {
+    writeFileSync(join(root, 'Plans', 'video [1].bin'), Buffer.alloc(2048));
+    const h = open({ maxFileBytes: 1024 });
+    await h.ready;
+    const files = await git(h.place, ['ls-tree', '-r', '--name-only', 'HEAD'], { bare: true });
+    expect(files).not.toContain('video');
+    expect(h.status().warning).toContain('Plans/video [1].bin');
   });
 
   it('writes a verified backup bundle, and keeps it out of the history when it is in the notebook', async () => {

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
@@ -9,9 +9,14 @@ import { join } from 'node:path';
  *     interpreted;
  *   - always `--git-dir` (the history repository, outside the notebook) and `--work-tree` (the
  *     notebook), so the notebook never holds a `.git` folder or file for a sync program to trip on;
- *   - with none of the computer's or the person's own git settings: no system config
- *     (`GIT_CONFIG_NOSYSTEM`), `HOME` set to the app's state folder (so no `~/.gitconfig`), hooks
- *     pointed at an empty folder, no commit signing, no pager, no prompts, no colour;
+ *   - with none of the computer's or the person's own git settings, so nothing configured
+ *     anywhere can make git run a program: no system config or attributes
+ *     (`GIT_CONFIG_NOSYSTEM`, `GIT_ATTR_NOSYSTEM`), a global config that is an empty file of the
+ *     app's own (`GIT_CONFIG_GLOBAL`), `HOME` a folder of the app's own, no attributes or
+ *     excludes file, hooks pointed at an empty folder, no LFS filters, no transports, no commit
+ *     signing, no pager, no prompts, no colour. The repository's own `info/attributes` (written
+ *     by history.ts) switches off filters and diff drivers that a `.gitattributes` in the
+ *     notebook could name;
  *   - with a fixed, impersonal author, so no name or email address ends up in the history;
  *   - with `GIT_*` variables from the environment removed, so a `GIT_DIR` set elsewhere can't
  *     redirect it.
@@ -44,14 +49,40 @@ export class GitError extends Error {
 /** Git's paths with forward slashes, as it writes them in `safe.directory`. */
 const slashed = (path: string): string => path.replace(/\\/g, '/');
 
+/** git's own folder in the state folder: its HOME, an empty config file, an empty hooks folder. */
+interface GitHome {
+  home: string;
+  empty: string;
+  hooks: string;
+}
+
+const homes = new Map<string, GitHome>();
+
+function gitHome(stateDir: string): GitHome {
+  const known = homes.get(stateDir);
+  if (known && existsSync(known.empty)) return known;
+  const home = join(stateDir, 'git-home');
+  const hooks = join(home, 'hooks');
+  const empty = join(home, 'empty-config');
+  mkdirSync(hooks, { recursive: true });
+  writeFileSync(empty, '');
+  const made = { home, empty, hooks };
+  homes.set(stateDir, made);
+  return made;
+}
+
 function environment(stateDir: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(process.env)) if (!k.toUpperCase().startsWith('GIT_')) env[k] = v;
+  const { home, empty } = gitHome(stateDir);
   return {
     ...env,
-    HOME: stateDir,
-    XDG_CONFIG_HOME: stateDir,
+    HOME: home,
+    XDG_CONFIG_HOME: home,
+    GIT_CONFIG_GLOBAL: empty,
     GIT_CONFIG_NOSYSTEM: '1',
+    GIT_ATTR_NOSYSTEM: '1',
+    GIT_NO_REPLACE_OBJECTS: '1',
     GIT_TERMINAL_PROMPT: '0',
     GIT_OPTIONAL_LOCKS: '0',
     GIT_PAGER: 'cat',
@@ -67,10 +98,16 @@ function environment(stateDir: string): NodeJS.ProcessEnv {
 
 /** The `-c` settings every command gets. */
 function settings(place: GitPlace): string[] {
-  const hooks = join(place.stateDir, 'history-hooks');
-  mkdirSync(hooks, { recursive: true });
+  const { hooks, empty } = gitHome(place.stateDir);
   return [
     `core.hooksPath=${slashed(hooks)}`,
+    `core.attributesFile=${slashed(empty)}`,
+    `core.excludesFile=${slashed(empty)}`,
+    'filter.lfs.process=',
+    'filter.lfs.clean=',
+    'filter.lfs.smudge=',
+    'filter.lfs.required=false',
+    'protocol.allow=never',
     'commit.gpgsign=false',
     'tag.gpgsign=false',
     'core.autocrlf=false',

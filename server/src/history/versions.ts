@@ -124,15 +124,31 @@ export async function diffVersion(place: GitPlace, id: string, path: string, bef
   return out.length > LIMIT ? { diff: out.slice(0, LIMIT), cut: true } : { diff: out, cut: false };
 }
 
-/** Notes that were deleted and are not back, newest deletion first. */
-export async function deletedNotes(place: GitPlace, exists: (path: string) => boolean, limit = MAX_VERSIONS): Promise<DeletedNote[]> {
-  if (!(await hasCommits(place))) return [];
+/** How many versions that deleted something are read for one page of deleted notes. */
+export const DELETED_PAGE = 200;
+
+/**
+ * Notes that were deleted and are not back, newest deletion first, one page at a time. A page
+ * starts at the version before `before` (or at the newest), and `next` is the `before` of the
+ * next page (null when there is no more).
+ */
+export async function deletedNotes(
+  place: GitPlace,
+  exists: (path: string) => boolean,
+  { before = null as string | null, page = DELETED_PAGE } = {},
+): Promise<{ notes: DeletedNote[]; next: string | null }> {
+  if (!(await hasCommits(place))) return { notes: [], next: null };
+  const start = before ? `${checkId(before)}^` : 'HEAD';
   // Renames are found (-M), so a renamed note isn't listed as deleted under its old name.
-  const out = await git(place, ['log', '--diff-filter=D', '-M', '--name-only', '-z', `--format=${RS}%H${US}%aI${US}%P`, 'HEAD'], { bare: true });
+  const out = await git(
+    place,
+    ['log', '--diff-filter=D', '-M', `--max-count=${page}`, '--name-only', '-z', `--format=${RS}%H${US}%aI${US}%P`, start],
+    { bare: true },
+  );
+  const records = out.split(RS).filter(Boolean);
   const seen = new Set<string>();
   const notes: DeletedNote[] = [];
-  for (const record of out.split(RS)) {
-    if (!record) continue;
+  for (const record of records) {
     const [id, date, paths, parent] = parseRecord(record);
     // The text is in the version before the one that deleted it.
     if (!ID.test(id) || !ID.test(parent)) continue;
@@ -146,8 +162,8 @@ export async function deletedNotes(place: GitPlace, exists: (path: string) => bo
       }
       if (exists(p)) continue;
       notes.push({ path: p, deleted: date, id: parent });
-      if (notes.length >= limit) return notes;
     }
   }
-  return notes;
+  const last = records.length === page ? parseRecord(records[records.length - 1]!)[0] : '';
+  return { notes, next: ID.test(last) ? last : null };
 }

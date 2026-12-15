@@ -37,6 +37,8 @@ export interface Config {
   historyGitDir: string | null;
   /** A backup of the history (one file), somewhere that is synced. */
   historyBackupPath: string | null;
+  /** Files bigger than this many megabytes are left out of the history. */
+  historyMaxFileMB: number;
   /** The built web app to serve. Found beside the server when not set. */
   clientDir?: string;
 }
@@ -104,6 +106,9 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
   const history = o.history ?? true;
   if (typeof history !== 'boolean') fail('"history" must be true or false');
 
+  const maxMB = o.historyMaxFileMB ?? 50;
+  if (typeof maxMB !== 'number' || !(maxMB > 0) || maxMB > 2000) fail('"historyMaxFileMB" must be a number of megabytes, from 1 to 2000');
+
   const config: Config = {
     notesRoot: optionalPath(o, 'notesRoot', baseDir),
     port: port as number,
@@ -115,6 +120,7 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
     history: history as boolean,
     historyGitDir: optionalPath(o, 'historyGitDir', baseDir),
     historyBackupPath: optionalPath(o, 'historyBackupPath', baseDir),
+    historyMaxFileMB: maxMB as number,
   };
   const within = (inner: string | null, outer: string | null): boolean => {
     if (!inner || !outer) return false;

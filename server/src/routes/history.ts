@@ -15,7 +15,8 @@ import { locate, NotebookError } from '../notes/paths.js';
  *   GET  /api/history/version?id=&path=   { content }: the note's text in that version
  *   GET  /api/history/diff?id=&path=[&beforeId=&beforePath=]
  *                                         { diff, cut }: what changed, as a unified diff
- *   GET  /api/history/deleted             { notes: [{ path, deleted, id }] }: deleted notes
+ *   GET  /api/history/deleted[?before=id] { notes: [{ path, deleted, id }], next }: deleted notes,
+ *                                         a page at a time (`next` is the next page's `before`)
  *   POST /api/history/save                { saved }: save a version of everything now
  */
 
@@ -40,7 +41,7 @@ export function historyRouter(config: Config, history: History | null): Router {
     };
 
   router.get('/history', (_req, res) => {
-    res.json(history ? history.status() : { state: 'off', message: off().message, lastCommit: null, lastBackup: null, backupError: null });
+    res.json(history ? history.status() : { state: 'off', message: off().message, lastCommit: null, lastBackup: null, backupError: null, warning: null });
   });
 
   router.get(
@@ -72,7 +73,8 @@ export function historyRouter(config: Config, history: History | null): Router {
 
   router.get(
     '/history/deleted',
-    withHistory(async (_req, res, h) => {
+    withHistory(async (req, res, h) => {
+      const before = query(req, 'before');
       const root = config.notesRoot!;
       const exists = (path: string): boolean => {
         try {
@@ -81,7 +83,7 @@ export function historyRouter(config: Config, history: History | null): Router {
           return false;
         }
       };
-      res.json({ notes: await deletedNotes(h.place, exists) });
+      res.json(await deletedNotes(h.place, exists, { before: before ? checkId(before) : null }));
     }),
   );
 

@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { TEMP_MARK } from '../notes/atomicWrite.js';
-import { git, GitError, gitVersion, type GitPlace } from './git.js';
+import { git, gitVersion, type GitPlace } from './git.js';
+import { ignoreLine, scanNotebook } from './scan.js';
 
 /**
  * Version history: the notebook's changes committed to a git repository kept outside it.
@@ -34,6 +35,8 @@ export interface HistoryStatus {
   /** When the backup bundle was last written (ISO). */
   lastBackup: string | null;
   backupError: string | null;
+  /** What the history leaves out and why (folders that are git repositories, big files), or null. */
+  warning: string | null;
 }
 
 export interface HistoryOptions extends GitPlace {
@@ -43,6 +46,8 @@ export interface HistoryOptions extends GitPlace {
   maxWaitMs?: number;
   sweepMs?: number;
   backupEveryMs?: number;
+  /** Files bigger than this are left out of the history. */
+  maxFileBytes?: number;
   log?(message: string): void;
 }
 
@@ -54,6 +59,15 @@ export const BACKUP_EVERY_MS = 60 * 60_000;
 /** Left out of the history: tool folders and files (dot names), and other programs' temporary files. */
 const EXCLUDES = ['.*', `*${TEMP_MARK}*`, '~$*', '*~', '*.tmp'];
 
+export const MAX_FILE_BYTES = 50 * 1024 * 1024;
+
+/**
+ * Attributes for every path, above any `.gitattributes` in the notebook (git reads the
+ * repository's own `info/attributes` first): no filters (which run programs), no conversions, and
+ * git's own diff and merge, never a driver a note's folder names.
+ */
+const ATTRIBUTES = '* -filter !diff !merge -text -ident -working-tree-encoding -crlf -export-subst -export-ignore\n';
+
 export class History {
   readonly place: GitPlace;
   private state: HistoryState = 'starting';
@@ -61,6 +75,8 @@ export class History {
   private lastCommit: string | null = null;
   private lastBackup: string | null = null;
   private backupError: string | null = null;
+  private warning: string | null = null;
+  private excludeText = '';
   private lastBackupAt = 0;
   private quiet: ReturnType<typeof setTimeout> | null = null;
   private firstPending = 0;
@@ -78,7 +94,14 @@ export class History {
   }
 
   status(): HistoryStatus {
-    return { state: this.state, message: this.message, lastCommit: this.lastCommit, lastBackup: this.lastBackup, backupError: this.backupError };
+    return {
+      state: this.state,
+      message: this.message,
+      lastCommit: this.lastCommit,
+      lastBackup: this.lastBackup,
+      backupError: this.backupError,
+      warning: this.warning,
+    };
   }
 
   /** Whether history can be read now. */
@@ -128,14 +151,33 @@ export class History {
       await git(this.place, ['init', '--quiet', '--bare', '--initial-branch=main', gitDir], { bare: true });
       this.log('started a new version history');
     }
-    const excludes = [...EXCLUDES];
-    const backup = this.opts.backupPath ? relative(this.opts.workTree, this.opts.backupPath) : '';
-    if (backup && !backup.startsWith('..') && !backup.includes(':')) excludes.push(`/${backup.split(sep).join('/')}`);
     const info = join(gitDir, 'info');
     mkdirSync(info, { recursive: true });
-    const text = `# Written by Markdown Notebook: never part of the history.\n${excludes.join('\n')}\n`;
-    // Written each start (it is a few bytes), so it always matches the settings.
-    writeFileSync(join(info, 'exclude'), text);
+    // Written each start, whatever was there: it is what keeps git from running programs.
+    writeFileSync(join(info, 'attributes'), ATTRIBUTES);
+    this.excludeText = '';
+  }
+
+  /**
+   * Bring the exclude list up to date: the fixed patterns, the backup bundle if it is in the
+   * notebook, and what a scan finds (nested repositories, big files), which is also reported.
+   */
+  private updateExcludes(): void {
+    const lines = ['# Written by Markdown Notebook: never part of the history.', ...EXCLUDES];
+    const backup = this.opts.backupPath ? relative(this.opts.workTree, this.opts.backupPath) : '';
+    if (backup && !backup.startsWith('..') && !isAbsolute(backup)) lines.push(ignoreLine(backup.split(sep).join('/')));
+    const { repos, big } = scanNotebook(this.opts.workTree, this.opts.maxFileBytes ?? MAX_FILE_BYTES);
+    for (const r of repos) lines.push(ignoreLine(r, true));
+    for (const b of big) lines.push(ignoreLine(b));
+    const problems: string[] = [];
+    if (repos.length) problems.push(`these folders are git repositories of their own, so they are left out: ${list(repos)}`);
+    if (big.length) problems.push(`these files are too big to keep versions of: ${list(big)}`);
+    this.warning = problems.length ? `Version history: ${problems.join('; ')}.` : null;
+    const text = `${lines.join('\n')}\n`;
+    if (text !== this.excludeText) {
+      writeFileSync(join(this.opts.gitDir, 'info', 'exclude'), text);
+      this.excludeText = text;
+    }
   }
 
   /** Something changed: commit once things have been quiet for a while. */
@@ -171,6 +213,7 @@ export class History {
   private async commit(message?: string): Promise<boolean> {
     // A notes folder on a drive that isn't there now is not a notebook whose notes were deleted.
     if (!statSync(this.opts.workTree, { throwIfNoEntry: false })?.isDirectory()) return false;
+    this.updateExcludes();
     await git(this.place, ['add', '--all', '--', '.']);
     const staged = await git(this.place, ['diff', '--cached', '--name-status', '-z', '--no-renames']);
     const changes = parseNameStatus(staged);
@@ -229,6 +272,11 @@ export class History {
     if (pending) await this.commitNow();
     await this.chain;
   }
+}
+
+/** A few paths, for a message. */
+function list(paths: string[]): string {
+  return paths.length > 5 ? `${paths.slice(0, 5).join(', ')} and ${paths.length - 5} more` : paths.join(', ');
 }
 
 export interface Change {

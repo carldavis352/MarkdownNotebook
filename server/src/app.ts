@@ -33,7 +33,7 @@ export interface Health {
   /** The notes folder's own name, for display. Never the whole path: the page may be shared. */
   notebook: string | null;
   /** Version history: whether it is working, and if not, why (in words, without paths). */
-  history: { state: HistoryState; message: string | null };
+  history: { state: HistoryState; message: string | null; warning: string | null };
 }
 
 export interface AppServices {
@@ -65,8 +65,8 @@ export function createApp(config: Config, version = appVersion(), { history = nu
       notes,
       notebook: config.notesRoot ? basename(config.notesRoot) : null,
       history: history
-        ? { state: history.status().state, message: history.status().message }
-        : { state: 'off', message: config.history ? null : 'Version history is turned off in the settings.' },
+        ? { state: history.status().state, message: history.status().message, warning: history.status().warning }
+        : { state: 'off', message: config.history ? null : 'Version history is turned off in the settings.', warning: null },
     };
     res.json(health);
   });

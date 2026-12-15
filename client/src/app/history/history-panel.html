@@ -17,6 +17,9 @@
     @if (s.backupError) {
       <p class="problem" role="alert">{{ s.backupError }}</p>
     }
+    @if (s.warning) {
+      <p class="warning" role="status" data-testid="history-warning">{{ s.warning }}</p>
+    }
     <div class="bar">
       <button type="button" [disabled]="busy()" (click)="saveNow()" title="Save a version of every note as it is now">Save a version now</button>
     </div>
@@ -59,7 +62,7 @@
     } @else {
       @if (loading()) {
         <p class="empty">Reading the history…</p>
-      } @else if (deleted().length === 0) {
+      } @else if (deleted().length === 0 && !deletedNext()) {
         <p class="empty">No deleted notes. A note deleted after history started is listed here, to bring back.</p>
       } @else {
         <ul class="deleted" data-testid="deleted">
@@ -71,6 +74,9 @@
             </li>
           }
         </ul>
+        @if (deletedNext()) {
+          <div class="bar"><button type="button" (click)="moreDeleted()">Show older deleted notes</button></div>
+        }
       }
     }
   }

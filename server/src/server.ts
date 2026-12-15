@@ -76,7 +76,9 @@ function startHistory(config: Config): History | null {
     return null;
   }
   log(`version history in ${gitDir}`);
-  return new History({ gitDir, workTree: config.notesRoot, stateDir: dirname(gitDir), backupPath: config.historyBackupPath });
+  return new History({ gitDir, workTree: config.notesRoot, stateDir: dirname(gitDir), backupPath: config.historyBackupPath,
+    maxFileBytes: config.historyMaxFileMB * 1024 * 1024,
+  });
 }
 
 main();

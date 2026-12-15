@@ -9,7 +9,9 @@ import {
   readLineWidth,
   readSidebarHidden,
   readSidebarWidth,
+  readPalette,
   readTheme,
+  PALETTE_KEY,
   SIDEBAR_DEFAULT,
   SIDEBAR_MAX,
   SIDEBAR_MIN,
@@ -56,6 +58,8 @@ describe('appearance settings', () => {
     expect(readSidebarWidth(store)).toBe(SIDEBAR_DEFAULT);
     expect(readSidebarHidden(store)).toBe(false);
     expect(readTheme(memory({ [THEME_KEY]: 'x'.repeat(10_000) }))).toBe('system');
+    expect(readPalette(memory({ [PALETTE_KEY]: 'indigo' }))).toBe('classic');
+    expect(readPalette(memory({ [PALETTE_KEY]: 'sage' }))).toBe('sage');
   });
 
   it('works with storage turned off or full', () => {
@@ -78,5 +82,7 @@ describe('appearance settings', () => {
     const script = readFileSync(join(__dirname, '../../../public/theme.js'), 'utf8');
     expect(script).toContain(`'${THEME_KEY}'`);
     expect(script).toContain("theme === 'light' || theme === 'dark'");
+    expect(script).toContain(`'${PALETTE_KEY}'`);
+    expect(script).toContain("palette === 'sage'");
   });
 });

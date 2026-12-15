@@ -112,7 +112,7 @@ describe('rendering hostile notes', () => {
     ].join('\n\n');
     const root = parse(renderMarkdown(md));
     expectHarmless(root);
-    expect(attributes(root).filter((a) => a.includes('example.com'))).toEqual([]);
+    expect(root.querySelectorAll('[srcset], [poster], video[src], audio[src], image[href], image[*|href]')).toHaveLength(0);
     expect(Array.from(root.querySelectorAll('img[src]'), (img) => img.getAttribute('src'))).toEqual([
       'x.png',
       'attachments/seed-tray.svg',

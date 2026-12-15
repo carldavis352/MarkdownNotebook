@@ -143,7 +143,7 @@ A template is an ordinary note in the `Templates` folder (or the folder `templat
 | `{{date}}` | the date, such as `2026-03-14` (for a daily note, its own day) |
 | `{{time}}` | the time it was made, such as `09:05` |
 
-In the template's properties (its frontmatter), a placeholder is written as YAML, in quotes where needed, so a note named `Robin: plans` still has a valid `title`.
+In the template's properties (its frontmatter), a placeholder is written as YAML, in quotes where needed, so a note named `Robin: plans` still has a valid `title`. In a block of text (a property written `summary: |` with the text on the lines below), the name goes in as it is.
 
 - **A new daily note** starts from the template called `Daily`, when there is one. Without it, a daily note starts empty.
 - **A new note** (**+ Note**) can start from any template: once the `Templates` folder holds one, the dialog asks what to start from, a blank note or a template.

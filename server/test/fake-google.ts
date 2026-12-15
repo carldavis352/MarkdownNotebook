@@ -55,6 +55,8 @@ export class FakeGoogle {
   readonly refreshTokens = new Set<string>();
   readonly accessTokens = new Set<string>();
   readonly revoked: string[] = [];
+  /** Give a new refresh token on each renewal, retiring the old one (Google may). */
+  rotateRefresh = false;
   /** The scopes the next consent grants (people can untick a box). */
   grantScope: string | null = null;
   private readonly codes = new Map<string, Grant>();
@@ -137,8 +139,14 @@ export class FakeGoogle {
       return json(200, { access_token: this.issue(), refresh_token: refresh, expires_in: 3599, scope: grant.scope, token_type: 'Bearer' });
     }
     if (form.get('grant_type') === 'refresh_token') {
-      if (!this.refreshTokens.has(form.get('refresh_token') ?? '')) return json(400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' });
-      return json(200, { access_token: this.issue(), expires_in: 3599, token_type: 'Bearer' });
+      const old = form.get('refresh_token') ?? '';
+      if (!this.refreshTokens.has(old)) return json(400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' });
+      if (!this.rotateRefresh) return json(200, { access_token: this.issue(), expires_in: 3599, token_type: 'Bearer' });
+      this.refreshTokens.delete(old);
+      const fresh = `1//fake-refresh-${randomBytes(16).toString('base64url')}`;
+      this.refreshTokens.add(fresh);
+      this.secrets.add(fresh);
+      return json(200, { access_token: this.issue(), refresh_token: fresh, expires_in: 3599, token_type: 'Bearer' });
     }
     return json(400, { error: 'unsupported_grant_type' });
   }

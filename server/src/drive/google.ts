@@ -32,7 +32,8 @@ export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
 /**
  * Something about Google Drive went wrong, in words the person can act on. The message never holds
- * a token, a code or the client secret: it may be shown in the app and written to the log.
+ * a token, a code, the client secret or a full path: it may be shown in the app. A file is named
+ * by its name and its folder's (the settings folder, the state folder); `forLog` has the full path.
  */
 export class DriveProblem extends Error {
   constructor(
@@ -43,6 +44,8 @@ export class DriveProblem extends Error {
     readonly googleStatus?: number,
     /** Google's machine-readable reason (`rateLimitExceeded`, `notFound`), when it sent one. */
     readonly reason?: string,
+    /** The same, with full paths: for the server's log only, never for the browser. */
+    readonly forLog?: string,
   ) {
     super(message);
     this.name = 'DriveProblem';

@@ -79,17 +79,36 @@ export class DriveConnection {
     try {
       token = this.store.load();
     } catch (err) {
-      return { ...base, state: 'error', detail: (err as Error).message };
+      return { ...base, state: 'error', detail: this.told(err) };
     }
     if (token) return { ...base, state: this.problem ? 'error' : 'connected', detail: this.problem, account: token.account };
     if (this.pending) return { ...base, state: 'connecting', detail: null };
     try {
       loadClient(this.config.secretsPath);
     } catch (err) {
-      return { ...base, state: 'no-client', detail: (err as Error).message };
+      return { ...base, state: 'no-client', detail: this.told(err) };
     }
     return { ...base, state: 'not-connected', detail: null };
   }
+
+  private lastLogged: string | null = null;
+
+  /** A problem's words for the browser; its full paths go to the server's log, once. */
+  private told(err: unknown): string {
+    const message = (err as Error).message;
+    const forLog = err instanceof DriveProblem ? (err.forLog ?? message) : message;
+    if (forLog !== this.lastLogged) {
+      this.lastLogged = forLog;
+      this.log(forLog);
+    }
+    return message;
+  }
+
+  /** Google replaced the refresh token: keep the new one. */
+  private readonly rotate = (refreshToken: string): void => {
+    const token = this.store.load();
+    if (token) this.store.save({ ...token, refreshToken });
+  };
 
   /** Whether a token is stored (what the health check says, and nothing more). */
   connected(): boolean {
@@ -110,7 +129,7 @@ export class DriveConnection {
     if (this.access) return this.access;
     const token = this.connected() ? this.store.load() : null;
     if (!token) return null;
-    this.access = new AccessTokens(this.fetcher, loadClient(this.config.secretsPath), token.refreshToken, this.endpoints);
+    this.access = new AccessTokens(this.fetcher, loadClient(this.config.secretsPath), token.refreshToken, this.endpoints, this.rotate);
     return this.access;
   }
 
@@ -150,7 +169,7 @@ export class DriveConnection {
     // A code works once: whatever happens next, this sign-in is used up.
     this.cancel();
     const granted = await exchangeCode(this.fetcher, pending.client, code, pending.redirectUri, pending.pkce, this.endpoints);
-    const access = new AccessTokens(this.fetcher, pending.client, granted.token.refreshToken, this.endpoints);
+    const access = new AccessTokens(this.fetcher, pending.client, granted.token.refreshToken, this.endpoints, this.rotate);
     access.prime(granted.accessToken, granted.expiresIn);
     const account = await this.accountOf(access);
     this.store.save({ ...granted.token, account });

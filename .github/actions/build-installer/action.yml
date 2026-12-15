@@ -1,0 +1,59 @@
+name: Build the Windows installer
+description: >
+  Installs the pinned Inno Setup (checked by its SHA-256 before it runs), builds
+  installer/output/markdown-notebook-setup-<version>.exe, then installs it in a temporary folder
+  and checks that it starts with the chosen notes folder. The caller has checked out the code and
+  run npm ci and npm run build.
+
+inputs:
+  version:
+    description: The version to build (v1.2.3 or 1.2.3). Empty makes a development build.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Inno Setup (pinned, checked)
+      shell: pwsh
+      env:
+        INNO_VERSION: 6.7.3
+        INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe
+        INNO_SHA256: 9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732
+      run: |
+        $setup = Join-Path $env:RUNNER_TEMP "innosetup-$env:INNO_VERSION.exe"
+        Invoke-WebRequest -Uri $env:INNO_URL -OutFile $setup
+        $hash = (Get-FileHash -Algorithm SHA256 $setup).Hash.ToLower()
+        if ($hash -ne $env:INNO_SHA256) { throw "Inno Setup $env:INNO_VERSION does not match its pinned SHA-256 ($hash)" }
+        $dir = Join-Path $env:RUNNER_TEMP 'inno'
+        $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/CURRENTUSER', "/DIR=$dir" -Wait -PassThru
+        if ($p.ExitCode -ne 0) { throw "Inno Setup did not install ($($p.ExitCode))" }
+        "ISCC=$(Join-Path $dir 'ISCC.exe')" >> $env:GITHUB_ENV
+    - name: Build
+      shell: pwsh
+      env:
+        VERSION: ${{ inputs.version }}
+      run: node scripts/build-installer.ts "$env:VERSION"
+    - name: Install it, and check that it starts
+      shell: pwsh
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        $setup = Get-Item installer/output/markdown-notebook-setup-*.exe
+        $expected = if ($env:VERSION) { $env:VERSION -replace '^v', '' } else { '0.0.0-development' }
+        $app = Join-Path $env:RUNNER_TEMP 'app'
+        $notes = Join-Path $env:RUNNER_TEMP 'My notes'
+        $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=', "/DIR=`"$app`"", "/NOTESDIR=`"$notes`"" -Wait -PassThru
+        if ($p.ExitCode -ne 0) { throw "The installer failed ($($p.ExitCode))" }
+        if (-not (Test-Path $notes)) { throw 'The notes folder was not made' }
+        $config = Get-Content (Join-Path $env:LOCALAPPDATA 'Markdown Notebook\config.json') -Raw | ConvertFrom-Json
+        if ($config.notesRoot -ne $notes) { throw "config.json names another notes folder: $($config.notesRoot)" }
+        Start-Process (Join-Path $app 'MarkdownNotebook.exe') '--background'
+        $health = $null
+        for ($i = 0; $i -lt 60; $i++) { try { $health = Invoke-RestMethod http://127.0.0.1:8870/api/health; break } catch { Start-Sleep -Milliseconds 500 } }
+        if (-not $health) { throw 'Markdown Notebook did not start' }
+        $health | ConvertTo-Json
+        if (-not $health.configured) { throw 'Markdown Notebook did not start with the chosen notes folder' }
+        if ($health.version -ne $expected) { throw "Markdown Notebook says version $($health.version), not $expected" }
+        $q = Start-Process (Join-Path $app 'MarkdownNotebook.exe') '--quit' -Wait -PassThru
+        if ($q.ExitCode -ne 0) { throw 'Markdown Notebook did not quit' }

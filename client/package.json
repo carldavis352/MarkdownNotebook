@@ -1,0 +1,25 @@
+{
+  "name": "@markdown-notebook/client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Markdown Notebook web app",
+  "scripts": {
+    "ng": "ng",
+    "start": "ng serve",
+    "build": "ng build",
+    "test": "vitest run",
+    "typecheck": "ngc -p tsconfig.app.json --noEmit"
+  },
+  "devDependencies": {
+    "@angular/build": "^21.2.33",
+    "@angular/cli": "^21.2.33",
+    "@angular/common": "^21.2.27",
+    "@angular/compiler": "^21.2.27",
+    "@angular/compiler-cli": "^21.2.27",
+    "@angular/core": "^21.2.27",
+    "@angular/platform-browser": "^21.2.27",
+    "rxjs": "~7.8.2",
+    "tslib": "^2.9.1"
+  },
+  "license": "MIT"
+}

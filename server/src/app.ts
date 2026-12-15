@@ -1,0 +1,83 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
+import { notesState, type Config } from './config.js';
+import { guard } from './platform/guard.js';
+
+/** The release's version (its tag), or the development placeholder. */
+export function appVersion(): string {
+  try {
+    const path = resolve(dirname(fileURLToPath(import.meta.url)), '../../package.json');
+    return (JSON.parse(readFileSync(path, 'utf8')) as { version: string }).version;
+  } catch {
+    return 'unknown';
+  }
+}
+
+export interface Health {
+  ok: true;
+  app: 'markdown-notebook';
+  version: string;
+  /** A notes folder is set and is there. */
+  configured: boolean;
+  /** Why not: none chosen, or the folder can't be found (a cloud drive not yet mounted, say). */
+  notes: 'ready' | 'not-set' | 'missing';
+  /** The notes folder's own name, for display. Never the whole path: the page may be shared. */
+  notebook: string | null;
+}
+
+/**
+ * The Express app. Separate from `server.ts` so tests can drive it over HTTP (supertest) with a
+ * temporary folder.
+ */
+export function createApp(config: Config, version = appVersion()): Express {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(guard(config.allowedHosts));
+  app.use(express.json({ limit: '1mb' }));
+
+  app.get('/api/health', (_req, res) => {
+    const notes = notesState(config);
+    const health: Health = {
+      ok: true,
+      app: 'markdown-notebook',
+      version,
+      configured: notes === 'ready',
+      notes,
+      notebook: config.notesRoot ? basename(config.notesRoot) : null,
+    };
+    res.json(health);
+  });
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });
+  });
+
+  // The built web app, from the same process and port. Its own routes all lead to index.html.
+  if (config.clientDir && existsSync(join(config.clientDir, 'index.html'))) {
+    const clientDir = config.clientDir;
+    app.use(express.static(clientDir, { index: 'index.html' }));
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      res.sendFile(join(clientDir, 'index.html'));
+    });
+  }
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (res.headersSent) {
+      res.end();
+      return;
+    }
+    // express.json's parse and size errors carry their own status.
+    const status = (err as { status?: number }).status;
+    if (typeof status === 'number' && status >= 400 && status < 500) {
+      res.status(status).json({ error: (err as Error).message });
+      return;
+    }
+    // Anything else is a fault here. Its message may name a path, so it goes to the log only.
+    console.error('[markdown-notebook]', err);
+    res.status(500).json({ error: 'Something went wrong in the Markdown Notebook server. Its log has the details.' });
+  });
+  return app;
+}

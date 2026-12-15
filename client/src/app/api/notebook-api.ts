@@ -118,6 +118,10 @@ export interface HistoryStatus {
   backupError: string | null;
   /** What the history leaves out and why, or null. */
   warning: string | null;
+  /** Whether this computer keeps the history (turned on or off in the app, else the settings). */
+  enabled?: boolean;
+  /** Whether that can be changed from the app here. */
+  switchable?: boolean;
 }
 
 /** One saved version of a note (see server/src/history/versions.ts). */
@@ -349,6 +353,11 @@ export class NotebookApi {
 
   historyStatus(): Promise<HistoryStatus> {
     return this.call('GET', `${this.base}/history`);
+  }
+
+  /** Turn version history on or off on this computer. Off keeps the history saved so far. */
+  setHistoryEnabled(enabled: boolean): Promise<HistoryStatus> {
+    return this.call('PUT', '/api/history', { enabled });
   }
 
   versions(path: string): Promise<{ versions: Version[] }> {

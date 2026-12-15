@@ -275,6 +275,13 @@ if (only !== 'drive') {
     await page.getByTestId('deleted').locator('li').first().waitFor();
     await shot(page, 'history-deleted');
 
+    // Turning history off on this computer: it says the history is kept.
+    await page.getByRole('tab', { name: 'This note' }).click();
+    await page.getByTestId('history-toggle').click();
+    await page.getByRole('button', { name: 'Turn off', exact: true }).click();
+    await page.getByTestId('history-off').waitFor();
+    await shot(page, 'history-switch');
+
     // Notebooks: adding one, with the folder on the server shown before it is added. The folder in
     // the picture is an invented one (the check's answer is replaced), never the demo's real path.
     await api('notebooks', { method: 'POST', body: JSON.stringify({ name: 'Garden Journal' }) });

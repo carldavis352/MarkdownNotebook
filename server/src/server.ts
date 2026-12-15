@@ -108,7 +108,8 @@ function main(): void {
 /** A notebook's version history, if it is on and it has a folder. Git's absence is reported by the history itself. */
 function startHistory(nb: Notebook): History | null {
   const config = nb.config;
-  if (!config.history || !config.notesRoot) return null;
+  // On or off on this computer: the choice made in the app (history-enabled.json), else the settings.
+  if (!nb.historyEnabled || !config.notesRoot) return null;
   const gitDir = historyGitDir(config);
   const rel = relative(config.notesRoot, gitDir);
   if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) {
@@ -116,7 +117,12 @@ function startHistory(nb: Notebook): History | null {
     return null;
   }
   log(`version history${nb.isDefault ? '' : ` of notebook "${nb.id}"`} in ${gitDir}`);
-  return new History({ gitDir, workTree: config.notesRoot, stateDir: dirname(gitDir), backupPath: config.historyBackupPath,
+  return new History({
+    gitDir,
+    workTree: config.notesRoot,
+    stateDir: dirname(gitDir),
+    backupPath: config.historyBackupPath,
+    backupEveryMs: config.historyBackupMinutes * 60_000,
     maxFileBytes: config.historyMaxFileMB * 1024 * 1024,
   });
 }

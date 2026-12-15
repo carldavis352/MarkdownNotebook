@@ -1,6 +1,9 @@
-import type { DriveConfig } from '../config.js';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { DriveConfig, DriveScope } from '../config.js';
+import { writeFileAtomic } from '../notes/atomicWrite.js';
 import { AccessTokens, authUrl, createPkce, exchangeCode, newState, revokeToken, TokenStore, type Pkce, type StoredToken } from './auth.js';
-import { defaultLog, DriveProblem, GOOGLE, type FetchLike, type GoogleEndpoints, type Log } from './google.js';
+import { defaultLog, DRIVE_FULL_SCOPE, DriveProblem, GOOGLE, scopeUrl, type FetchLike, type GoogleEndpoints, type Log } from './google.js';
 import { listenOnce, type Loopback } from './loopback.js';
 import { codeFromRedirect } from './redirect.js';
 import { loadClient, type OAuthClient } from './secrets.js';
@@ -26,9 +29,16 @@ export interface DriveStatus {
   account: string | null;
   /** The folder the notebook syncs with, in My Drive. */
   folderName: string;
+  /**
+   * What the app can reach in the Drive: `file`, only what it makes; `full`, the whole Drive (a
+   * notebook can then sync with any folder). Once connected, what Google granted; before, what the
+   * next sign-in asks for.
+   */
+  scope: DriveScope;
 }
 
 interface Pending {
+  scope: DriveScope;
   client: OAuthClient;
   pkce: Pkce;
   state: string;
@@ -72,8 +82,56 @@ export class DriveConnection {
     this.onChange = options.onChange ?? null;
   }
 
+  /** The file that remembers the access chosen in the panel, beside the token. */
+  private get accessPath(): string {
+    return join(dirname(this.config.tokenPath), 'drive-access.json');
+  }
+
+  /** What the next sign-in asks for: the panel's choice, else config.json's `drive.scope`. */
+  wantedScope(): DriveScope {
+    try {
+      const { scope } = JSON.parse(readFileSync(this.accessPath, 'utf8')) as { scope?: unknown };
+      if (scope === 'file' || scope === 'full') return scope;
+    } catch {
+      // Not chosen in the panel.
+    }
+    return this.config.scope;
+  }
+
+  /** What the stored sign-in can reach, or null when not connected. */
+  grantedScope(): DriveScope | null {
+    try {
+      const token = this.config.enabled ? this.store.load() : null;
+      return token ? (token.scope.split(' ').includes(DRIVE_FULL_SCOPE) ? 'full' : 'file') : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Whether the app can reach the whole Drive now (connected with full access). */
+  fullAccess(): boolean {
+    return this.grantedScope() === 'full';
+  }
+
+  /**
+   * Choose what the app may reach. Changing it while connected disconnects (the old sign-in is
+   * revoked at Google): the next Connect asks Google again, for the new access.
+   */
+  async setScope(scope: unknown): Promise<DriveStatus> {
+    if (scope !== 'file' && scope !== 'full') throw new DriveProblem('Say "file" or "full".');
+    if (!this.config.enabled) throw new DriveProblem('Google Drive sync is off in config.json.', 409);
+    this.cancel();
+    writeFileAtomic(this.accessPath, `${JSON.stringify({ scope })}\n`, { mode: 0o600 });
+    const granted = this.grantedScope();
+    if (granted && granted !== scope) {
+      this.log(`switching to ${scope === 'full' ? 'full access to Google Drive' : 'access to only the files the app makes'}: disconnecting first`);
+      await this.disconnect();
+    }
+    return this.status();
+  }
+
   status(): DriveStatus {
-    const base = { account: null, folderName: this.config.folderName };
+    const base = { account: null, folderName: this.config.folderName, scope: this.grantedScope() ?? this.wantedScope() };
     if (!this.config.enabled) return { ...base, state: 'off', detail: 'Google Drive sync is off. Turn it on in config.json ("drive": { "enabled": true }).' };
     let token: StoredToken | null;
     try {
@@ -141,6 +199,7 @@ export class DriveConnection {
     this.cancel();
     const pkce = createPkce();
     const state = newState();
+    const scope = this.wantedScope();
     let listener: Loopback | null = null;
     if (this.options.listen !== false) {
       listener = await listenOnce(async (url) => {
@@ -156,9 +215,9 @@ export class DriveConnection {
     const redirectUri = listener?.redirectUri ?? `http://127.0.0.1:${49152 + Math.floor(Math.random() * 16000)}/`;
     const expires = setTimeout(() => this.cancel(), SIGN_IN_MS);
     expires.unref();
-    this.pending = { client, pkce, state, redirectUri, listener, expires };
-    this.log('waiting for Google sign-in');
-    return { authUrl: authUrl(client, redirectUri, pkce, state, this.endpoints) };
+    this.pending = { scope, client, pkce, state, redirectUri, listener, expires };
+    this.log(`waiting for Google sign-in${scope === 'full' ? ' (full access to the Drive)' : ''}`);
+    return { authUrl: authUrl(client, redirectUri, pkce, state, this.endpoints, scopeUrl(scope)) };
   }
 
   /** Finish a sign-in with the address Google sent the browser to. */
@@ -168,7 +227,7 @@ export class DriveConnection {
     const code = codeFromRedirect(redirectUrl, pending);
     // A code works once: whatever happens next, this sign-in is used up.
     this.cancel();
-    const granted = await exchangeCode(this.fetcher, pending.client, code, pending.redirectUri, pending.pkce, this.endpoints);
+    const granted = await exchangeCode(this.fetcher, pending.client, code, pending.redirectUri, pending.pkce, this.endpoints, scopeUrl(pending.scope));
     const access = new AccessTokens(this.fetcher, pending.client, granted.token.refreshToken, this.endpoints, this.rotate);
     access.prime(granted.accessToken, granted.expiresIn);
     const account = await this.accountOf(access);

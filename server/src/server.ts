@@ -43,13 +43,15 @@ function main(): void {
   const history = startHistory(config);
   const hub = new ChangeHub();
   const app = createApp(config, appVersion(), { history, hub });
-  // Changes made outside the app (another editor, a sync program) reach the open pages too.
+  // Changes made outside the app (another editor, a sync program) reach the open pages too, and
+  // are saved as a version once they have settled (30 s without another change).
   if (config.notesRoot) {
     watchFolder(config.notesRoot, {
       onChange: (paths) => {
         log(`${paths.length} change${paths.length === 1 ? '' : 's'} from outside the app`);
         notesChanged();
         hub.publish({ paths, origin: null });
+        history?.record();
       },
     });
   }

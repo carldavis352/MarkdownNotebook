@@ -197,6 +197,20 @@ function fields(lines: readonly string[]): Field[] {
   return out;
 }
 
+/**
+ * The frontmatter's lines that are not part of any property shown: comments, a key written a
+ * second time, lines too long to read, and anything else that isn't `key: value`. Blank lines are
+ * left out. The properties panel shows these as written, so nothing in a note's frontmatter (one
+ * that came from a synced folder, say) can be kept out of sight.
+ */
+export function unreadLines(text: string): string[] {
+  const { lines } = split(text);
+  if (lines === null) return [];
+  const read = new Set<number>();
+  for (const f of fields(lines)) for (let i = f.from; i < f.to; i++) read.add(i);
+  return lines.filter((line, i) => !read.has(i) && line.trim() !== '');
+}
+
 /** The note's properties, in the order they are written. */
 export function readProperties(text: string): Property[] {
   const { lines } = split(text);
@@ -223,25 +237,39 @@ export function isPropertyKey(key: string): boolean {
   return /^[A-Za-z0-9_][A-Za-z0-9_ .-]*$/.test(key) && key === key.trim() && key.length <= 100;
 }
 
-/** A text value as YAML: bare where that reads back the same, quoted where it would not. */
+/**
+ * A text value as YAML: bare where that reads back the same, quoted where it would not. Line
+ * breaks of any kind (`\u0085`, `\u2028` and `\u2029` are line breaks to some YAML readers) are
+ * written as escapes inside the quotes, so the value always stays on its own line.
+ */
 export function yamlValue(value: string, { inList = false } = {}): string {
   if (value === '') return inList ? '""' : '';
   const risky =
     value !== value.trim() ||
     /^[-?:,[\]{}#&*!|>'"%@`]/.test(value) ||
-    /:(?:\s|$)|\s#|[\r\n\t]/.test(value) ||
+    /:(?:\s|$)|\s#|[\r\n\t\u0085\u2028\u2029]/.test(value) ||
     (inList && /[,[\]{}]/.test(value));
-  return risky ? JSON.stringify(value) : value;
+  if (!risky) return value;
+  return JSON.stringify(value).replace(/[\u0085\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
 
+const tooLong = (): Error => new Error(`That is too long for a property (over ${MAX_LINE} characters on one line): put it in the note instead.`);
+
 function fieldLines(key: string, value: string | readonly string[], inline: boolean): string[] {
+  // A longer line would not be read back (see MAX_LINE).
   if (typeof value === 'string') {
     const v = yamlValue(value);
-    return [v === '' ? `${key}:` : `${key}: ${v}`];
+    const line = v === '' ? `${key}:` : `${key}: ${v}`;
+    if (line.length > MAX_LINE) throw tooLong();
+    return [line];
   }
   const items = value.map((v) => v.trim()).filter(Boolean);
-  if (inline || items.length === 0) return [`${key}: [${items.map((v) => yamlValue(v, { inList: true })).join(', ')}]`];
-  return [`${key}:`, ...items.map((v) => `  - ${yamlValue(v, { inList: true })}`)];
+  const one = `${key}: [${items.map((v) => yamlValue(v, { inList: true })).join(', ')}]`;
+  // A list too long for one line is written one item a line.
+  if ((inline || items.length === 0) && one.length <= MAX_LINE) return [one];
+  const lines = [`${key}:`, ...items.map((v) => `  - ${yamlValue(v, { inList: true })}`)];
+  if (lines.some((l) => l.length > MAX_LINE)) throw tooLong();
+  return lines;
 }
 
 /** Replace lines `from`–`to` of the frontmatter with `next`; every other line keeps its bytes. */
@@ -293,5 +321,5 @@ export function renameProperty(text: string, key: string, next: string): string 
   const all = fields(s.lines);
   const field = all.find((f) => f.key === key);
   if (!field || all.some((f) => f.key === next)) return text;
-  return splice(text, s, field.from, field.from + 1, [(s.lines[field.from] ?? '').replace(/^[^:]*?[ \t]*:/, `${next}:`)]);
+  return splice(text, s, field.from, field.from + 1, [(s.lines[field.from] ?? '').replace(/^[^:]*:/, `${next}:`)]);
 }

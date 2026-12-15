@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bodyOf, hasFrontmatter, isPropertyKey, MAX_LINE, readProperties, removeProperty, renameProperty, setProperty, tagsOf, yamlValue } from '../src/notes/frontmatter.js';
+import { bodyOf, hasFrontmatter, isPropertyKey, MAX_LINE, readProperties, removeProperty, renameProperty, setProperty, tagsOf, unreadLines, yamlValue } from '../src/notes/frontmatter.js';
 
 const NOTE = [
   '---',
@@ -149,5 +149,34 @@ describe('frontmatter written to be slow to read', () => {
     expect(readProperties('---\ndue date \t:   2026-03-02  \nnot:a key\n:\n---\n')).toEqual([
       { key: 'due date', kind: 'text', value: '2026-03-02', items: [], inline: false },
     ]);
+  });
+});
+
+describe('nothing in the frontmatter is out of sight', () => {
+  it('quotes line separators, which some YAML readers take for line breaks', () => {
+    for (const c of ['\u0085', '\u2028', '\u2029']) {
+      const value = `first${c}second`;
+      expect(yamlValue(value)).toBe(`"first\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}second"`);
+      const text = setProperty('---\n---\n', 'k', value);
+      expect(text.split('\n')).toHaveLength(4);
+      expect(readProperties(text)[0]?.value).toBe(value);
+      expect(readProperties(setProperty('', 'tags', [value]))[0]?.items).toEqual([value]);
+    }
+  });
+
+  it('lists the lines that are not a property shown, as written', () => {
+    const long = `x${'y'.repeat(MAX_LINE)}: z`;
+    const text = `---\ntitle: Shown\n# a comment\n\nhidden text with no key\ntitle: written twice\n  indented under it\n${long}\n---\nBody\n`;
+    expect(unreadLines(text)).toEqual(['# a comment', 'hidden text with no key', 'title: written twice', '  indented under it', long]);
+    expect(unreadLines(NOTE)).toEqual(['# a comment the app must keep']);
+    expect(unreadLines('No frontmatter\nhere: x\n')).toEqual([]);
+  });
+
+  it('refuses a value too long to read back, and puts a long list one item a line', () => {
+    expect(() => setProperty('', 'notes', 'x'.repeat(MAX_LINE))).toThrow(/too long/);
+    const items = Array.from({ length: 600 }, (_, i) => `tag-${i}`);
+    const text = setProperty('---\ntags: [a]\n---\n', 'tags', items);
+    expect(text).toContain('tags:\n  - tag-0\n');
+    expect(readProperties(text)[0]?.items).toEqual(items);
   });
 });

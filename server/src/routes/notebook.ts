@@ -7,6 +7,7 @@ import { moveFolderKeepingLinks, moveNoteKeepingLinks } from '../notes/link-upda
 import { createNote, deleteNote, freeNoteName, moveNote, readNote, saveNote } from '../notes/notes.js';
 import { deleteLayout, deleteLayoutFolder, moveLayout, moveLayoutFolder, readLayout, writeLayout } from '../notes/layouts.js';
 import { layoutFileOf, LAYOUT_DIR, NotebookError } from '../notes/paths.js';
+import { privateDestination } from '../notes/private.js';
 import { fromTemplate } from '../notes/templates.js';
 
 /**
@@ -25,10 +26,14 @@ import { fromTemplate } from '../notes/templates.js';
  *   POST   /api/folders                   { path }
  *   POST   /api/folders/move              { from, to, updateLinks? }: rename or move a folder
  *   DELETE /api/folders/<path>            the folder and everything in it
+ *   POST   /api/private                   { path, kind: 'note' | 'folder', updateLinks? }: make it
+ *                                         private, moving it to `private/<path>` (the server picks
+ *                                         the place): { from, to, updatedLinks? }
  *   GET    /api/layout/<path>             where the note's blocks sit on its board (notes/layouts.ts)
  *   PUT    /api/layout/<path>             { view, blocks }: save that; answers with what was kept
  *
- * A note's layout goes with it when it is renamed, moved or deleted, and with its folder.
+ * A note's layout goes with it when it is renamed, moved or deleted (made private too), and with
+ * its folder.
  */
 
 /** The `*path` part of a URL, decoded, as one notebook-relative path. */
@@ -158,6 +163,29 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
       moveLayoutFolder(root, from, to);
       changed(res, [from, to, ...updated], [{ from, to }]);
       res.json({ path: to, updatedLinks: updated });
+    }),
+  );
+
+  // Make a note or folder private (see notes/private.ts): a move to `private/` and its own path.
+  router.post(
+    '/private',
+    withRoot((req, res, root) => {
+      const body = req.body as Record<string, unknown> | undefined;
+      const from = text(body, 'path');
+      const kind = body?.['kind'];
+      if (kind !== 'note' && kind !== 'folder') throw new NotebookError('BAD_REQUEST', '"kind" must be "note" or "folder".');
+      const to = privateDestination(root, from, kind);
+      let updated: string[] = [];
+      if (body?.['updateLinks'] === true) {
+        updated = (kind === 'note' ? moveNoteKeepingLinks : moveFolderKeepingLinks)(root, [config.attachmentsDir], from, to).updated;
+      } else if (kind === 'note') moveNote(root, from, to);
+      else moveFolder(root, from, to);
+      if (kind === 'note') {
+        moveLayout(root, from, to);
+        layoutsWrote(res, [from, to]);
+      } else moveLayoutFolder(root, from, to);
+      changed(res, [from, to, ...updated], [{ from, to }]);
+      res.json({ from, to, updatedLinks: updated });
     }),
   );
 

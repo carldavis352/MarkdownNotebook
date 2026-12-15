@@ -38,7 +38,7 @@ let dragging: { pane: number; tab: number } | null = null;
           (dragend)="dragEnd()"
         >
           <span class="name">{{ title(tab) }}</span>
-          <button type="button" class="x" tabindex="-1" [attr.aria-label]="'Close ' + title(tab)" title="Close (Ctrl+W)" (click)="close(i, $event)">×</button>
+          <button type="button" class="x" tabindex="-1" [attr.aria-label]="'Close ' + title(tab)" title="Close (Ctrl+W)" (click)="close(i, $event)">✕</button>
         </div>
       }
       <span class="end" [class.insert]="insertAt() === pane().tabs.length"></span>
@@ -53,25 +53,26 @@ let dragging: { pane: number; tab: number } | null = null;
     </div>
   `,
   styles: `
-    :host { display: flex; align-items: flex-end; gap: 0.25rem; padding: 0.3rem 0.4rem 0; background: var(--bg-sidebar); border-bottom: 1px solid var(--border); min-width: 0; }
-    .tabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+    /* The original app's tab strip: rounded tabs on the page colour, the one in front raised. */
+    :host { display: flex; align-items: flex-end; gap: 2px; padding: 6px 6px 0; background: var(--bg); border-bottom: 1px solid var(--border); min-width: 0; }
+    .tabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
     .tab {
-      display: flex; align-items: center; gap: 0.2rem; flex: 0 1 12rem; min-width: 5.5rem; box-sizing: border-box;
-      padding: 0.3rem 0.25rem 0.3rem 0.7rem; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0;
-      border-left: 2px solid transparent; color: var(--text-secondary); font-size: 0.85rem; cursor: pointer; user-select: none;
+      display: flex; align-items: center; gap: 4px; flex: 0 1 190px; min-width: 84px; box-sizing: border-box;
+      padding: 6px 6px 6px 12px; border-radius: 8px 8px 0 0; border-left: 2px solid transparent;
+      color: var(--text-muted); font-size: 13px; cursor: pointer; user-select: none;
     }
     .tab:hover { background: var(--hover); }
-    .tab.active { background: var(--bg); color: var(--text); border-color: var(--border); border-left-width: 1px; }
+    .tab.active { background: var(--bg-sidebar); color: var(--text); }
     .tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-    .tab.insert, .end.insert { box-shadow: inset 2px 0 0 var(--accent); }
-    .end { flex: none; width: 0.5rem; align-self: stretch; }
+    .tab.insert, .end.insert { border-left-color: var(--accent); }
+    .end { flex: none; width: 0.5rem; align-self: stretch; border-left: 2px solid transparent; }
     .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .x { flex: none; border: 0; background: none; color: inherit; padding: 0 0.35rem; font-size: 1rem; line-height: 1.2; border-radius: 4px; visibility: hidden; }
+    .x { flex: none; border: 0; background: none; color: inherit; padding: 2px 5px; font-size: 13px; line-height: 1; border-radius: 4px; visibility: hidden; }
     .tab:hover .x, .tab.active .x, .tab:focus-within .x { visibility: visible; }
-    .x:hover { background: var(--hover); color: var(--text); }
-    .tools { display: flex; gap: 0.15rem; padding-bottom: 0.2rem; }
-    .tools button { border: 0; background: none; color: var(--text-secondary); padding: 0.1rem 0.4rem; font-size: 1rem; }
-    .tools button:hover { color: var(--text); background: var(--hover); }
+    .x:hover { background: var(--toolbar-hover); color: var(--text); }
+    .tools { display: flex; gap: 2px; padding-bottom: 2px; }
+    .tools button { border: 0; background: none; color: var(--text-muted); padding: 5px 8px; font-size: 14px; border-radius: 4px; }
+    .tools button:hover { color: var(--text); background: var(--toolbar-hover); }
     .tools .down { transform: rotate(90deg); }
   `,
 })

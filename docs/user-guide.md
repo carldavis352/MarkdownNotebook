@@ -64,6 +64,14 @@ Note and folder names must work the same on Windows, macOS and Linux, so a name 
 
 ![Deleting a folder says what it holds first](images/delete-folder.png)
 
+#### Private notes
+
+**Make private…** in a note's or folder's **⋯** menu hides it from AI tools. It moves to a folder named `private` at the top of the notebook, keeping its own path inside it (`Recipes/Tomato soup.md` becomes `private/Recipes/Tomato soup.md`), and the app asks first. It is still yours: the app shows, searches and edits it like any other note, version history keeps it, and sync (Google Drive, OneDrive and the like) carries it as before. What skips the `private` folder is everything that hands notes to an AI: the export for AI tools and the MCP server, when they come. To undo, move it back out of `private`.
+
+Private is a place, not a mark in the note, so nothing has to read a note to know to leave it out. Any folder named `private` at the top of the notebook counts, in any letter case.
+
+![Making a note private asks first](images/make-private.png)
+
 ### Tabs and split panes
 
 Each note you open has a tab above it, so you can keep several notes to hand and go back and forth between them. The editor area can also be split in two, to read one note while you write another.
@@ -80,6 +88,21 @@ On a narrow screen such as a phone the two panes are stacked one above the other
 
 ![Three notes in tabs, and a fourth in a second pane beside them](images/tabs-split.png)
 
+### The sidebar
+
+The sidebar has the notebook's name at the top, then two tabs and a row of small buttons:
+
+- **Notes** shows **Today**, the calendar, the search box and the folder tree.
+- **Insights** shows the notes you edited most recently, and **Attachments**, where you can find and delete attachments no note uses (see [Attachments](#attachments)).
+- **«** hides the sidebar, so the notes have the whole window. A thin bar with **»** stays at the edge to bring it back; **Ctrl+\** does both.
+- **⇄** moves the sidebar to the other side of the window. The app remembers which.
+- **☾** or **☀** switches between dark and light (the same choice as **Theme** under [Appearance](#appearance)).
+- **◈** opens Google Drive sync, when it is turned on. It shows **◈!** when sync needs you: to connect, or to confirm a large deletion (see [Google Drive sync](#google-drive-sync)).
+
+If version history stops working (the disk is full, say, or git can't be found), a red note at the top of the sidebar says so, in the server's own words, until it works again. It is checked every minute. Nothing shows while history works or is turned off.
+
+![The sidebar's Insights tab](images/sidebar-insights.png)
+
 ### Appearance
 
 The **Appearance** button at the top right opens a small panel. Changes apply at once and are remembered in this browser (each browser, and each computer, keeps its own).
@@ -88,7 +111,7 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 - **Colours:** **Classic** (the default: greys with an indigo accent) or **Sage** (warm greys with a green accent). Each has a light and a dark version, so the theme above still chooses between them.
 - **Text size:** **A−** and **A+** make the notes' text smaller or larger (13 to 22 pixels; 16 is usual), in every view. The rest of the app stays the same size; your browser's zoom (Ctrl and + or −) changes everything.
 - **Note width:** how wide a line of a note can be: **Narrow**, **Medium** (the usual), **Wide**, or **Full width** to use the whole pane.
-- **Sidebar:** untick **Show the sidebar** (or press **Ctrl+\**, or the **☰** button at the top left) to hide the folder tree and give the notes the whole window. Drag the sidebar's right edge to make it wider or narrower, or focus the edge with Tab and use the arrow keys; double-click it for the usual width.
+- **Sidebar:** untick **Show the sidebar** (or press **Ctrl+\**, or **«** in the sidebar's tab row; **»** at the window's edge brings it back) to hide the folder tree and give the notes the whole window. Drag the bar between the sidebar and the notes to make it wider or narrower, or focus the edge with Tab and use the arrow keys; double-click it for the usual width.
 - **Reset all** goes back to how the app comes.
 
 ![The Appearance panel](images/appearance.png)
@@ -244,7 +267,7 @@ The app only shows files from the notebook; a picture from another website still
 
 #### Unused attachments
 
-Deleting a link from a note leaves its file in the attachments folder, in case another note uses it, or you want it back. **Unused attachments…**, at the foot of the folder tree, lists the files there that no note mentions (by name, in any form). Tick the ones to delete and click **Delete selected…**; the app asks once more first. Nothing is ever deleted without that, and a file that a note started using in the meantime is kept. Deleted files can't be brought back from the app.
+Deleting a link from a note leaves its file in the attachments folder, in case another note uses it, or you want it back. **Find unused attachments…**, under **Attachments** in the sidebar's **Insights** tab, lists the files there that no note mentions (by name, in any form). Tick the ones to delete and click **Delete selected…**; the app asks once more first. Nothing is ever deleted without that, and a file that a note started using in the meantime is kept. Deleted files can't be brought back from the app.
 
 ![Unused attachments, one ticked to delete](images/unused-attachments.png)
 
@@ -337,7 +360,7 @@ The installed app keeps a copy of itself (its page, scripts and icons) so it ope
 
 The app can keep a copy of the notebook in your Google Drive, in a folder it makes there (`Markdown Notebook`). It is off until you turn it on, and uses an OAuth client you make in your own Google account, so your notes go straight from your computer to your Drive. The app asks only for access to the files it makes itself (`drive.file`), never the rest of your Drive. [Setting up Google Drive sync](google-drive-setup.md) has the ten-minute setup.
 
-- **Connect:** with `"drive": { "enabled": true }` in `config.json`, **Google Drive** appears at the foot of the sidebar, with its state beside it. Choose it, then **Connect…**. Google's sign-in page opens in a new tab: choose your account and allow access.
+- **Connect:** with `"drive": { "enabled": true }` in `config.json`, **◈** appears in the sidebar's tab row (pointing at it says how sync is going). Choose it, then **Connect…**. Google's sign-in page opens in a new tab: choose your account and allow access.
 - **On this computer** Google then sends the browser back to the app, which finishes connecting by itself.
 - **On a server** the browser ends on a page that can't be reached, at an address starting `http://127.0.0.1:`. Copy the whole address from the address bar, paste it into the box in the panel, and choose **Finish connecting**. The app accepts only that kind of address, from the sign-in it started.
 - **Disconnect…** forgets the app's access to your Drive, here and at Google. Your notes stay on the computer and in Drive.
@@ -348,7 +371,7 @@ Once connected, the app syncs every minute and a few seconds after you save, als
 
 #### The Google Drive panel
 
-The label beside **Google Drive** at the foot of the sidebar says how it is going: *synced*, *syncing…*, *sync failed*, or how many notes changed on both sides. Choose it to open the panel:
+Point at **◈** in the sidebar's tab row to see how it is going: *synced*, *syncing…*, *sync failed*, or how many notes changed on both sides. It shows **◈!** when sync needs you. Choose it to open the panel:
 
 - **Last synced** says when, and what that sync did (uploaded, downloaded, moved, deleted).
 - **Sync now** syncs at once, instead of waiting for the next minute.
@@ -363,6 +386,33 @@ The label beside **Google Drive** at the foot of the sidebar says how it is goin
 ![The Google Drive panel: connected, the last sync, and a note that changed on both sides](images/drive-panel.png)
 
 The panel shows only the account's address and the state of the sync. The sign-in itself (a refresh token) stays in the app's own state folder, outside the notes folder, readable only by you; it is never shown in the app or written to the log.
+
+### Notebooks
+
+A *notebook* is one folder of notes. The one in `config.json` (`notesRoot`) is your first; you can add more, say one for a **Garden Journal** and one for work at **Acme Co**, and switch between them. Each keeps its own folders, search, daily notes, attachments and version history, and nothing in one can reach the files of another.
+
+- **Switch:** click the notebook's name at the top left and choose another. The page loads again with that notebook, after saving what you were writing. The address says which notebook is open (`?notebook=acme-co`), so a bookmark or a second tab can keep one open; opening the app without one brings back the notebook you used last.
+- **Add one:** **New notebook…** in the same menu. Give it a name. Leave the folder empty and the app makes a new, empty folder for it, in its own folder (`%LOCALAPPDATA%\Markdown Notebook\notebooks` on Windows, `~/.local/state/markdown-notebook/notebooks` elsewhere). Or type the full path of a folder of notes you already have, on the computer that runs Markdown Notebook. Before anything is added, the app shows the folder's full path and asks you to confirm: the notebook can read and change every file in it.
+- **Rename:** **Rename…** changes only the name the app shows; the folder keeps its name.
+- **Remove from the list:** **Remove … from the list…** forgets the notebook. Its folder, every note in it and its version history stay where they are, and you can add the folder again later. The notebook in `config.json` can't be removed; change `notesRoot` instead.
+
+![Switching notebooks](images/notebooks.png)
+
+![Adding a notebook from a folder you already have](images/notebook-new.png)
+
+![The full path is shown before it is added](images/notebook-confirm.png)
+
+**Which folders can be added.** Adding a folder gives anyone who can open the app that folder, so the app is careful about which ones:
+
+- It must be inside your home folder (`C:\Users\you`, `/home/you`), or inside a folder listed in `notebookRoots` in `config.json`, for example `"notebookRoots": ["C:\\Users\\you", "D:\\Notes"]`.
+- **When the app can be reached from other computers** (`bind` has an address other than `127.0.0.1`, such as a Tailscale address), it adds an existing folder only if `notebookRoots` is set in `config.json` itself: the home-folder default doesn't count, as everyone who can reach the app would get the folder. New, empty notebooks can always be made.
+- It must already exist, and be a real folder: not a shortcut, link or junction, and not reached through one.
+- Not the whole home folder, a whole Documents, Downloads, Desktop or OneDrive folder (a folder inside one is fine), a system folder, the top of a drive, or a folder whose name starts with a dot.
+- Not inside another notebook or holding one, and not inside or holding the app's own files (its program, settings or state).
+
+The app keeps checking: if a notebook's folder is later replaced by a link, or moved, the notebook shows as missing and nothing in it is read or changed until the folder is back. The list shows where each notebook is as `~/…` (or just the folder's name); the full path is shown only while adding one.
+
+**Where the list is kept.** In `notebooks.json` in the app's own folder (beside `history.git`), never in `config.json` or a notes folder. Each notebook's version history is in `notebook-state/<id>/history.git` there. Up to 20 notebooks; each one starts watching its folder only when it is first opened. [Google Drive sync](#google-drive-sync) syncs the notebook in `config.json`; the others are not synced with Drive yet. On a Linux server, see [More than one notebook](server-setup.md#more-than-one-notebook).
 
 ### Windows installer
 

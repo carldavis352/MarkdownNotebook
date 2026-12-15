@@ -155,6 +155,13 @@ describe('the layout follows its note', () => {
     expect(existsSync(layoutOnDisk('Plans/Bed board.md'))).toBe(true);
   });
 
+  it('when the note or its folder is made private', async () => {
+    await request(server).post('/api/private').send({ path: 'Plans/Bed board.md', kind: 'note' }).expect(200);
+    expect((await request(server).get(url('private/Plans/Bed board.md'))).body.view).toBe('freeform');
+    await request(server).post('/api/private').send({ path: 'Plans/Beds', kind: 'folder' }).expect(200);
+    expect((await request(server).get(url('private/Plans/Beds/North.md'))).body.blocks).toEqual({ '1': BOXES['1'] });
+  });
+
   it('when the note is deleted', async () => {
     await request(server).delete('/api/notes/Plans/Bed%20board.md').expect(204);
     expect(existsSync(layoutOnDisk('Plans/Bed board.md'))).toBe(false);

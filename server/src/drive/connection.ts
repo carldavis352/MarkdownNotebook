@@ -58,6 +58,8 @@ export class DriveConnection {
   private pending: Pending | null = null;
   private access: AccessTokens | null = null;
   private problem: string | null = null;
+  /** Told when the app has just connected, or has just been disconnected. */
+  onChange: ((connected: boolean) => void) | null;
 
   constructor(
     readonly config: DriveConfig,
@@ -67,6 +69,7 @@ export class DriveConnection {
     this.endpoints = options.endpoints ?? GOOGLE;
     this.log = options.log ?? defaultLog;
     this.store = new TokenStore(config.tokenPath);
+    this.onChange = options.onChange ?? null;
   }
 
   status(): DriveStatus {
@@ -154,7 +157,7 @@ export class DriveConnection {
     this.access = access;
     this.problem = null;
     this.log('connected to Google Drive');
-    this.options.onChange?.(true);
+    this.onChange?.(true);
     return this.status();
   }
 
@@ -178,7 +181,7 @@ export class DriveConnection {
     this.store.clear();
     this.access = null;
     this.problem = null;
-    this.options.onChange?.(false);
+    this.onChange?.(false);
     if (token) {
       try {
         await revokeToken(this.fetcher, token.refreshToken, this.endpoints);

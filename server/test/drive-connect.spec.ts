@@ -138,13 +138,22 @@ describe('the pasted address', () => {
     ];
     for (const [input, why] of cases) expect(() => codeFromRedirect(input, expected), String(input)).toThrow(why);
   });
+
+  it('is quick on adversarial input', () => {
+    const started = performance.now();
+    for (const input of [`http://127.0.0.1:50123/?state=S7aTe-value&code=${'a'.repeat(120_000)}`, `${'http://'.repeat(20_000)}`, `http://127.0.0.1:50123/?${'state=a&'.repeat(15_000)}`]) {
+      expect(() => codeFromRedirect(input, expected)).toThrow();
+    }
+    expect(codeFromRedirect(`http://127.0.0.1:50123/?state=S7aTe-value&code=${'a/'.repeat(1000)}`, expected)).toHaveLength(2000);
+    expect(performance.now() - started).toBeLessThan(1500);
+  });
 });
 
 describe('connecting through the API', () => {
   it('connects by pasting the address back, and keeps the token private', async () => {
     const { app } = setup();
     let res = await request(app).get('/api/drive').expect(200);
-    expect(res.body).toEqual({ state: 'not-connected', detail: null, account: null, folderName: 'Markdown Notebook' });
+    expect(res.body).toEqual({ state: 'not-connected', detail: null, account: null, folderName: 'Markdown Notebook', sync: null });
     expect((await request(app).get('/api/health')).body.drive).toBe('not-connected');
 
     res = await request(app).post('/api/drive/connect').expect(200);

@@ -1,0 +1,439 @@
+import { posix } from 'node:path';
+import { NotebookError } from '../notes/paths.js';
+import { DriveApiError, FOLDER, isGoogleNative, type DriveClient, type DriveFile } from './client.js';
+import { defaultLog, type Log } from './google.js';
+import * as local from './local.js';
+import { conflictPath, existsIn, foldKey, join, mimeOf, newSkipped, parentOf, walkRemote, type Skipped } from './remote.js';
+import { SyncState, type Baseline, type ConflictRecord } from './syncState.js';
+
+/**
+ * Two-way sync between the notebook folder and the app's folder in Google Drive.
+ *
+ * For each file, both sides are compared with what they last agreed on (see `syncState.ts`):
+ *
+ *   - Changed on one side only: the change is copied to the other.
+ *   - Changed on both: **nothing is lost.** The local file keeps its name and goes to Drive; the
+ *     Drive version is saved beside it as `Name (conflict from Drive YYYY-MM-DD HH-mm).md`.
+ *   - Deleted on one side: the delete is copied only if the other side hasn't changed since; if it
+ *     has, the file is brought back. Drive deletes go to Drive's trash, never for good.
+ *   - Renamed or moved: followed on the other side (by Drive id one way, by content the other), so
+ *     a rename is not a delete and a new upload.
+ *
+ * The first sync, and every so often after, lists both sides in full. In between, Drive's list of
+ * changes since a saved page token says what changed there (one request when nothing did), and a
+ * look at file sizes and times says what changed here.
+ */
+
+export interface SyncOptions {
+  root: string;
+  folderName: string;
+  statePath: string;
+  exclusions: local.Exclusions;
+  maxBytes: number;
+  hooks?: local.WriteHooks;
+  log?: Log;
+  now?: () => Date;
+  caseInsensitive?: boolean;
+  /** How often to list both sides in full anyway. */
+  fullEveryMs?: number;
+}
+
+export interface PassResult {
+  full: boolean;
+  uploaded: number;
+  downloaded: number;
+  deletedLocal: number;
+  trashedRemote: number;
+  moved: number;
+  conflicts: ConflictRecord[];
+  /** Notebook paths the pass changed here, for the open pages to refresh. */
+  changedLocal: string[];
+}
+
+const SIX_HOURS = 6 * 3600_000;
+type Remote = DriveFile | null;
+
+export class SyncEngine {
+  readonly state: SyncState;
+  skipped: Skipped = newSkipped();
+  private readonly log: Log;
+  private readonly now: () => Date;
+  private readonly caseInsensitive: boolean;
+  private result!: PassResult;
+
+  constructor(
+    private readonly client: DriveClient,
+    private readonly o: SyncOptions,
+  ) {
+    this.state = new SyncState(o.statePath, o.root, o.folderName);
+    this.log = o.log ?? defaultLog;
+    this.now = o.now ?? (() => new Date());
+    this.caseInsensitive = o.caseInsensitive ?? (process.platform === 'win32' || process.platform === 'darwin');
+  }
+
+  /** One sync. The caller makes sure only one runs at a time. */
+  async pass({ full = false } = {}): Promise<PassResult> {
+    this.result = { full: false, uploaded: 0, downloaded: 0, deletedLocal: 0, trashedRemote: 0, moved: 0, conflicts: [], changedLocal: [] };
+    this.skipped = newSkipped();
+    try {
+      await this.ensureFolder();
+      const due = Date.now() - this.state.lastFull > (this.o.fullEveryMs ?? SIX_HOURS);
+      if (full || due || !this.state.pageToken || !(await this.deltaPass())) await this.fullPass();
+      this.state.lastSync = this.now().toISOString();
+    } finally {
+      this.state.save(); // what was agreed so far is kept, even when the pass stops part way
+    }
+    return this.result;
+  }
+
+  /** The notebook's folder in Drive: the one remembered, or the app's by name, or a new one. */
+  private async ensureFolder(): Promise<void> {
+    if (this.state.folderId) {
+      const f = await this.client.getFile(this.state.folderId);
+      if (f && !f.trashed && f.mimeType === FOLDER) {
+        this.state.folders.set('', f.id);
+        return;
+      }
+      // Gone or in the trash. Starting afresh compares both sides again and deletes nothing here.
+      this.log(`the folder "${this.o.folderName}" is no longer in Google Drive; syncing to a new one`);
+      this.state.reset();
+    }
+    const found = (await this.client.findFolder(this.o.folderName)) ?? (await this.client.createFolder(this.o.folderName, null));
+    this.state.folderId = found.id;
+    this.state.folders.set('', found.id);
+  }
+
+  private async fullPass(): Promise<void> {
+    this.result.full = true;
+    this.state.lastFull = Date.now();
+    // The token first: a change made while listing is then still in the next list of changes.
+    const token = await this.client.startPageToken();
+    const remote = await walkRemote(this.client, this.state.folderId!, this.o.exclusions, this.skipped, this.caseInsensitive);
+    const here = local.walkLocal(this.o.root, this.o.exclusions);
+    this.matchCase(remote.files, here.files);
+    const oldFolders = new Map(this.state.folders);
+    // Only the folders Drive has now: one trashed there is made again if files here still need it.
+    this.state.folders.clear();
+    for (const [path, id] of remote.folders) this.state.folders.set(path, id);
+
+    await this.followRemoteMoves(remote.files, here.files);
+    const remoteOf = (path: string): Remote => remote.files.get(path) ?? null;
+    await this.followLocalMoves(here.files, remoteOf, [...here.files.keys()].filter((p) => !this.state.files.has(p) && !remote.files.has(p)));
+    const paths = new Set([...remote.files.keys(), ...here.files.keys(), ...this.state.files.keys()]);
+    for (const path of [...paths].sort()) await this.settle(path, remoteOf(path), here.files.get(path) ?? null);
+    await this.settleFolders(remote.folders, here.folders, oldFolders);
+    this.state.pageToken = token;
+  }
+
+  /**
+   * What changed since the saved page token. False when a folder was renamed, moved or deleted in
+   * Drive, which a full listing handles better.
+   */
+  private async deltaPass(): Promise<boolean> {
+    const changed = new Map<string, Remote>();
+    let token = this.state.pageToken!;
+    for (;;) {
+      const page = await this.client.changes(token);
+      for (const c of page.changes) changed.set(c.fileId, c.removed || !c.file || c.file.trashed ? null : c.file);
+      if (page.newStartPageToken) {
+        token = page.newStartPageToken;
+        break;
+      }
+      if (!page.nextPageToken) break;
+      token = page.nextPageToken;
+    }
+    const filesById = new Map([...this.state.files].map(([path, b]) => [b.id, path]));
+    const foldersById = new Map([...this.state.folders].map(([path, id]) => [id, path]));
+    const cache = new Map<string, DriveFile | null>();
+    const remoteAt = new Map<string, Remote>();
+    for (const [id, file] of changed) {
+      if (id === this.state.folderId) continue;
+      const known = foldersById.get(id);
+      if (known !== undefined) {
+        if (!file || (await this.resolve(file, foldersById, cache)) !== known) return false;
+        continue;
+      }
+      const path = file && !(file.mimeType !== FOLDER && isGoogleNative(file.mimeType)) ? await this.resolve(file, foldersById, cache) : null;
+      if (file?.mimeType === FOLDER) {
+        if (path !== null) {
+          this.state.folders.set(path, id);
+          foldersById.set(id, path);
+          local.makeFolder(this.o.root, path);
+        }
+        continue;
+      }
+      const before = filesById.get(id);
+      if (before !== undefined && path !== null && before !== path) return false; // moved in Drive
+      if (before !== undefined && path === null) remoteAt.set(before, null);
+      if (path !== null) remoteAt.set(path, file);
+    }
+    const here = local.walkLocal(this.o.root, this.o.exclusions);
+    this.matchCase(remoteAt, here.files);
+    const touched = new Set(remoteAt.keys());
+    for (const [path, stat] of here.files) {
+      const b = this.state.files.get(path);
+      if (!b || b.size !== stat.size || b.mtimeMs !== stat.mtimeMs) touched.add(path);
+    }
+    for (const path of this.state.files.keys()) if (!here.files.has(path)) touched.add(path);
+    const remoteOf = (path: string): Remote => (remoteAt.has(path) ? remoteAt.get(path)! : this.asRemote(path));
+    await this.followLocalMoves(here.files, remoteOf, [...touched].filter((p) => here.files.has(p) && !this.state.files.has(p) && !remoteOf(p)), touched);
+    for (const path of [...touched].sort()) await this.settle(path, remoteOf(path), here.files.get(path) ?? null);
+    for (const path of here.folders) if (!this.state.folders.has(path)) await this.remoteFolder(path);
+    this.state.pageToken = token;
+    return true;
+  }
+
+  /** Where a Drive file is in the notebook, by its folders; null when it is not in it. */
+  private async resolve(file: DriveFile, foldersById: Map<string, string>, cache: Map<string, DriveFile | null>): Promise<string | null> {
+    const names = [file.name];
+    let parent = file.parents?.[0];
+    for (let depth = 0; parent && depth < 32; depth++) {
+      const known = foldersById.get(parent);
+      if (known !== undefined) {
+        const path = names.reduce((acc, n) => join(acc, n), known);
+        if (this.o.exclusions.excluded(path)) return null;
+        if (local.unsyncableName(path)) {
+          this.skipped.badNames.add(path);
+          return null;
+        }
+        return path;
+      }
+      if (!cache.has(parent)) cache.set(parent, await this.client.getFile(parent));
+      const p = cache.get(parent);
+      if (!p || p.trashed) return null;
+      names.unshift(p.name);
+      parent = p.parents?.[0];
+    }
+    return null;
+  }
+
+  /** On a disk that ignores case, a Drive name that differs only in case is the same local file. */
+  private matchCase(remote: Map<string, Remote>, here: Map<string, local.LocalFile>): void {
+    if (!this.caseInsensitive) return;
+    const folded = new Map([...here.keys()].map((p) => [foldKey(p, true), p]));
+    for (const [path, file] of [...remote]) {
+      const mine = folded.get(foldKey(path, true));
+      if (mine && mine !== path && !remote.has(mine)) {
+        remote.delete(path);
+        remote.set(mine, file);
+      }
+    }
+  }
+
+  /** What Drive has at a path that its list of changes didn't mention: what was agreed. */
+  private asRemote(path: string): Remote {
+    const b = this.state.files.get(path);
+    return b ? { id: b.id, name: posix.basename(path), mimeType: mimeOf(path), md5Checksum: b.md5, size: String(b.size) } : null;
+  }
+
+  /** Files moved or renamed in Drive (the same id at a new path) are moved here too. */
+  private async followRemoteMoves(remote: Map<string, DriveFile>, here: Map<string, local.LocalFile>): Promise<void> {
+    const pathById = new Map([...remote].map(([path, f]) => [f.id, path]));
+    for (const [from, b] of [...this.state.files]) {
+      const to = pathById.get(b.id);
+      if (to === undefined || to === from) continue;
+      this.state.files.delete(from);
+      // Moved here too only when it is where it was and the new place is free; otherwise both are compared afresh.
+      if (!here.has(from) || here.has(to)) continue;
+      await this.guard(from, async () => {
+        const stat = local.moveLocal(this.o.root, from, to, this.o.hooks);
+        here.delete(from);
+        if (stat) here.set(to, { size: stat.size, mtimeMs: stat.mtimeMs });
+        this.state.files.set(to, { ...b, size: stat?.size ?? b.size, mtimeMs: stat?.mtimeMs ?? b.mtimeMs });
+        this.result.moved++;
+        this.result.changedLocal.push(from, to);
+        this.log(`moved here, as in Google Drive: ${from} -> ${to}`);
+      });
+    }
+  }
+
+  /**
+   * Files moved or renamed here: a new file with exactly the bytes of one that went missing, when
+   * Drive's copy hasn't changed. Drive's file is moved, keeping its history there.
+   */
+  private async followLocalMoves(here: Map<string, local.LocalFile>, remoteOf: (p: string) => Remote, newcomers: string[], touched?: Set<string>): Promise<void> {
+    const gone = [...this.state.files].filter(([path, b]) => !here.has(path) && remoteOf(path)?.md5Checksum === b.md5);
+    if (!gone.length || !newcomers.length) return;
+    const byMd5 = new Map<string, [string, Baseline][]>();
+    for (const g of gone) byMd5.set(g[1].md5, [...(byMd5.get(g[1].md5) ?? []), g]);
+    for (const to of newcomers) {
+      const stat = here.get(to)!;
+      if (!gone.some(([, b]) => b.size === stat.size)) continue; // no candidate: don't read it
+      const md5 = await local.hashFile(this.o.root, to);
+      const candidates = byMd5.get(md5);
+      if (candidates?.length !== 1) continue;
+      const [from, b] = candidates[0]!;
+      byMd5.delete(md5);
+      await this.guard(to, async () => {
+        const fromDir = parentOf(from);
+        const toDir = parentOf(to);
+        const parent = fromDir === toDir ? undefined : await this.remoteFolder(toDir);
+        await this.client.move(b.id, {
+          name: posix.basename(to) === posix.basename(from) ? undefined : posix.basename(to),
+          addParent: parent,
+          removeParent: parent ? this.state.folders.get(fromDir) : undefined,
+        });
+        this.state.files.delete(from);
+        this.state.files.set(to, { id: b.id, md5, size: stat.size, mtimeMs: stat.mtimeMs });
+        touched?.delete(from);
+        touched?.delete(to);
+        this.result.moved++;
+        this.log(`moved in Google Drive, as here: ${from} -> ${to}`);
+      });
+    }
+  }
+
+  /** Make one path agree on both sides. */
+  private async settle(path: string, remote: Remote, mine: local.LocalFile | null): Promise<void> {
+    if (!this.state.files.has(path) && !remote && !mine) return;
+    await this.guard(path, async () => {
+      const b = this.state.files.get(path);
+      if ((remote && Number(remote.size ?? 0) > this.o.maxBytes) || (mine && mine.size > this.o.maxBytes)) {
+        this.skipped.tooLarge.add(path);
+        return;
+      }
+      if (!mine && !remote) {
+        this.state.files.delete(path);
+      } else if (mine && !remote) {
+        if (b && !(await this.changedHere(path, mine, b))) {
+          local.deleteLocal(this.o.root, path, this.o.hooks);
+          this.state.files.delete(path);
+          this.result.deletedLocal++;
+          this.result.changedLocal.push(path);
+          this.log(`deleted here, as in Google Drive: ${path}`);
+        } else {
+          if (b) this.log(`kept: ${path} changed here after it was deleted in Google Drive`);
+          await this.upload(path, mine, null);
+        }
+      } else if (!mine && remote) {
+        if (b && remote.md5Checksum === b.md5) {
+          await this.client.trash(remote.id);
+          this.state.files.delete(path);
+          this.result.trashedRemote++;
+          this.log(`moved to the Google Drive trash, as deleted here: ${path}`);
+        } else {
+          if (b) this.log(`brought back: ${path} changed in Google Drive after it was deleted here`);
+          await this.download(path, remote, null);
+        }
+      } else if (mine && remote) {
+        if (b && b.id === remote.id && b.size === mine.size && b.mtimeMs === mine.mtimeMs && b.md5 === remote.md5Checksum) return;
+        const md5 = await local.hashFile(this.o.root, path);
+        if (md5 === remote.md5Checksum) {
+          this.state.files.set(path, { id: remote.id, md5, size: mine.size, mtimeMs: mine.mtimeMs });
+          return;
+        }
+        const changedHere = !b || md5 !== b.md5;
+        const changedThere = !b || remote.md5Checksum !== b.md5;
+        if (changedHere && !changedThere) await this.upload(path, mine, remote.id);
+        else if (!changedHere && changedThere) await this.download(path, remote, mine);
+        else await this.conflict(path, remote, mine);
+      }
+    });
+  }
+
+  /** Whether a local file differs from what was agreed (read only if its size or time moved). */
+  private async changedHere(path: string, mine: local.LocalFile, b: Baseline): Promise<boolean> {
+    if (mine.size === b.size && mine.mtimeMs === b.mtimeMs) return false;
+    return (await local.hashFile(this.o.root, path)) !== b.md5;
+  }
+
+  private async upload(path: string, mine: local.LocalFile, id: string | null): Promise<string> {
+    const bytes = local.readLocal(this.o.root, path);
+    if (bytes.length > this.o.maxBytes) {
+      this.skipped.tooLarge.add(path);
+      return '';
+    }
+    const target = id ? { id } : { name: posix.basename(path), parentId: await this.remoteFolder(parentOf(path)) };
+    const file = await this.client.put(bytes, mimeOf(path), target);
+    // The size and time from before the read: if the file changed while it was read, the next sync sees it.
+    this.state.files.set(path, { id: file.id, md5: local.md5Of(bytes), size: mine.size, mtimeMs: mine.mtimeMs });
+    this.result.uploaded++;
+    return file.id;
+  }
+
+  private async download(path: string, remote: DriveFile, mine: local.LocalFile | null): Promise<void> {
+    const bytes = await this.client.download(remote, this.o.maxBytes);
+    // Changed here while it downloaded (someone typing): leave it for the next sync to compare.
+    const now = local.localStat(this.o.root, path);
+    if ((now === null) !== (mine === null) || (now && mine && (now.size !== mine.size || now.mtimeMs !== mine.mtimeMs))) return;
+    const stat = local.writeLocal(this.o.root, path, bytes, this.o.hooks);
+    this.state.files.set(path, { id: remote.id, md5: local.md5Of(bytes), size: stat.size, mtimeMs: stat.mtimeMs });
+    this.result.downloaded++;
+    this.result.changedLocal.push(path);
+  }
+
+  /** Changed on both sides: this computer's version keeps the name; Drive's is saved beside it. */
+  private async conflict(path: string, remote: DriveFile, mine: local.LocalFile): Promise<void> {
+    const bytes = await this.client.download(remote, this.o.maxBytes);
+    const copy = conflictPath(path, this.now(), existsIn((p) => local.fileAt(this.o.root, p)));
+    const stat = local.writeLocal(this.o.root, copy, bytes, this.o.hooks);
+    this.result.changedLocal.push(copy);
+    await this.upload(copy, stat, null);
+    await this.upload(path, mine, remote.id);
+    const record = { path, copy, at: this.now().toISOString() };
+    this.state.addConflict(record);
+    this.result.conflicts.push(record);
+    this.log(`changed on both sides: ${path}. This computer's version kept the name; Google Drive's is saved as ${copy}`);
+  }
+
+  /** The Drive id of a notebook folder, making it (and those above it) when needed. */
+  private async remoteFolder(path: string): Promise<string> {
+    const known = this.state.folders.get(path);
+    if (known) return known;
+    const parent = await this.remoteFolder(parentOf(path));
+    const made = await this.client.createFolder(posix.basename(path), parent);
+    this.state.folders.set(path, made.id);
+    return made.id;
+  }
+
+  /** Folders: new ones are made on the other side; a deleted one is deleted there once empty. */
+  private async settleFolders(remote: Map<string, string>, here: Set<string>, before: Map<string, string>): Promise<void> {
+    for (const [path, id] of [...remote].sort().reverse()) {
+      if (!path || here.has(path)) continue;
+      if (!before.has(path)) {
+        await this.guard(path, async () => local.makeFolder(this.o.root, path));
+        continue;
+      }
+      // Deleted here. Trashed in Drive only when nothing is left in it there.
+      await this.guard(path, async () => {
+        for await (const _ of this.client.children(id)) return;
+        await this.client.trash(id);
+        this.state.folders.delete(path);
+      });
+    }
+    for (const path of [...here].sort().reverse()) {
+      if (remote.has(path) || this.state.folders.has(path)) continue; // there, or made again for its files
+      if (before.has(path)) {
+        // Deleted in Drive, and nothing in it here needed it again: removed here when empty.
+        local.removeEmptyFolder(this.o.root, path, this.o.hooks);
+      } else {
+        await this.guard(path, async () => void (await this.remoteFolder(path)));
+      }
+    }
+  }
+
+  /**
+   * One path's trouble stays with that path: a name the notebook can't hold, or Drive refusing one
+   * file, is noted and the sync goes on. Anything else (no network, the sign-in refused) stops it.
+   */
+  private async guard(path: string, fn: () => Promise<void>): Promise<void> {
+    try {
+      await fn();
+    } catch (err) {
+      if (err instanceof NotebookError) {
+        this.skipped.badNames.add(path);
+        return;
+      }
+      if (err instanceof DriveApiError && err.status === 413) {
+        this.skipped.tooLarge.add(path);
+        return;
+      }
+      if (err instanceof DriveApiError && (err.googleStatus === 403 || err.googleStatus === 404 || err.googleStatus === 400)) {
+        this.skipped.failed.add(path);
+        this.log(`skipped ${path}: ${err.message}`);
+        return;
+      }
+      throw err;
+    }
+  }
+}

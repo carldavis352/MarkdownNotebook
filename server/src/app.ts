@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { notesState, type Config } from './config.js';
 import { DriveConnection } from './drive/connection.js';
+import { DriveSync } from './drive/runner.js';
 import { NotebookError } from './notes/paths.js';
 import { notesChanged } from './notes/search.js';
 import { guard } from './platform/guard.js';
@@ -42,7 +43,12 @@ export interface Health {
  * The Express app. Separate from `server.ts` so tests can drive it over HTTP (supertest) with a
  * temporary folder.
  */
-export function createApp(config: Config, version = appVersion(), drive = new DriveConnection(config.drive)): Express {
+export function createApp(
+  config: Config,
+  version = appVersion(),
+  drive = new DriveConnection(config.drive),
+  sync = new DriveSync(config, drive, { onLocalChange: () => notesChanged() }),
+): Express {
   const app = express();
   app.disable('x-powered-by');
   // Paths match exactly: /API/tree and /api/tree/ are not /api/tree. Set before the first route.
@@ -66,9 +72,14 @@ export function createApp(config: Config, version = appVersion(), drive = new Dr
     res.json(health);
   });
 
-  // A change made here is in the next search at once.
+  // A change made here is in the next search at once, and goes to Google Drive soon after.
   app.use('/api', (req, res, next) => {
-    if (req.method !== 'GET' && req.method !== 'HEAD') res.on('finish', notesChanged);
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.on('finish', () => {
+        notesChanged();
+        if (res.statusCode < 400 && !req.path.startsWith('/drive')) sync.nudge();
+      });
+    }
     next();
   });
   app.use('/api', notebookRouter(config));
@@ -76,7 +87,7 @@ export function createApp(config: Config, version = appVersion(), drive = new Dr
   app.use('/api', journalRouter(config));
   app.use('/api', filesRouter(config));
   app.use('/api', linksRouter(config));
-  app.use('/api', driveRouter(drive));
+  app.use('/api', driveRouter(drive, sync));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });

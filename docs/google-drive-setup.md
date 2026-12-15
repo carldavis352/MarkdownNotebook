@@ -10,8 +10,6 @@ The app asks for one permission, and only this one: `https://www.googleapis.com/
 
 Because `drive.file` is a non-sensitive scope, your OAuth app needs no review by Google.
 
-> Two-way sync arrives with the next update of [piece 14](roadmap.md). Until then the app connects to your Drive and shows that it is connected, but copies nothing.
-
 ## 1. Create a Google Cloud project
 
 1. Go to <https://console.cloud.google.com/> and sign in with the Google account whose Drive you want to use.
@@ -84,10 +82,14 @@ Don't copy `drive-token.json`. Each computer gets its own token when it connects
 
 ## How sync behaves
 
-- Changes go both ways every minute, and right after you save.
-- If a note changed on both computers since the last sync, neither copy is lost. Yours stays, and the other is saved beside it as `Note (conflict from Drive 2026-01-31 14-05).md`, for you to merge.
+- Changes go both ways every minute (`drive.intervalSeconds`), and a few seconds after you save. The first sync uploads the whole notebook, or downloads it on a computer whose notebook is empty.
+- Renaming or moving a note or folder, here or in Drive, is done on the other side too, as a move (Drive keeps the file's history).
+- A note deleted on one side is deleted on the other only if it hasn't changed there since the last sync; otherwise it's brought back. Deleted files go to Drive's trash, where Drive keeps them for 30 days.
+- If a note changed on both sides since the last sync, neither version is lost. This computer's stays at its name (and goes to Drive), and Drive's is saved beside it as `Note (conflict from Drive 2026-01-31 14-05).md`, for you to merge.
 - `.git` and other folders whose names start with a dot, and anything matching `drive.exclude` (for example `"Private/**"`), are never uploaded.
-- Google Docs, Sheets and other Google-native files in the folder are left alone: they aren't files the app can keep as plain text.
+- Google Docs, Sheets and other Google-native files in the folder are left alone: they aren't files the app can keep as plain text. So are files larger than `drive.maxFileMB` (100 MB unless you change it), and names a notebook can't hold (such as `a:b.md`).
+- If Google asks the app to slow down, or doesn't answer, it waits and tries again, waiting longer each time.
+- The app keeps what it last agreed with Drive in `drive-sync.json`, beside the token in its state folder. Deleting that file is safe: the next sync compares both sides afresh, and keeps both versions of anything that differs.
 
 ## Disconnecting
 

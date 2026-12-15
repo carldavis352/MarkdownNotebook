@@ -1,0 +1,384 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DriveClient, MULTIPART_LIMIT } from '../src/drive/client.js';
+import { Exclusions } from '../src/drive/local.js';
+import { conflictPath } from '../src/drive/remote.js';
+import { SyncEngine } from '../src/drive/sync.js';
+import { FakeDrive } from './fake-drive.js';
+import { FAKE } from './fake-google.js';
+
+let base: string;
+let drive: FakeDrive;
+let logged: string[];
+let sleeps: number[];
+let tick = 0;
+const WHEN = new Date(2026, 2, 14, 9, 30);
+
+beforeEach(() => {
+  base = mkdtempSync(join(tmpdir(), 'notebook-drive-sync-'));
+  drive = new FakeDrive();
+  logged = [];
+  sleeps = [];
+  for (const level of ['log', 'warn', 'error', 'info', 'debug'] as const) {
+    vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void logged.push(args.map(String).join(' ')));
+  }
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** One computer: a notebook folder, its sync state, and the engine. */
+function computer(name = 'pc', { exclude = [] as string[], maxBytes = 10 * 1024 * 1024 } = {}) {
+  const root = join(base, name, 'Garden Journal');
+  mkdirSync(root, { recursive: true });
+  const client = new DriveClient(drive.grant(), { fetcher: drive.fetch, endpoints: FAKE, sleep: async (ms) => void sleeps.push(ms), random: () => 0.5 });
+  const make = () =>
+    new SyncEngine(client, {
+      root,
+      folderName: 'Markdown Notebook',
+      statePath: join(base, name, 'state', 'drive-sync.json'),
+      exclusions: new Exclusions(exclude, root),
+      maxBytes,
+      log: (m) => logged.push(m),
+      now: () => WHEN,
+      caseInsensitive: false,
+    });
+  let engine = make();
+  const at = (path: string) => join(root, ...path.split('/'));
+  return {
+    root,
+    client,
+    get engine() {
+      return engine;
+    },
+    /** As if the app restarted: a new engine from the saved state. */
+    restart() {
+      engine = make();
+    },
+    sync: (full = false) => engine.pass({ full }),
+    write(path: string, text: string | Buffer) {
+      mkdirSync(dirname(at(path)), { recursive: true });
+      writeFileSync(at(path), text);
+      // A later time, as a real edit a moment later would have.
+      const t = new Date(Date.now() + ++tick * 2000);
+      utimesSync(at(path), t, t);
+    },
+    read: (path: string) => (existsSync(at(path)) ? readFileSync(at(path), 'utf8') : undefined),
+    remove: (path: string) => rmSync(at(path), { recursive: true }),
+    rename(from: string, to: string) {
+      mkdirSync(dirname(at(to)), { recursive: true });
+      const text = readFileSync(at(from));
+      rmSync(at(from));
+      writeFileSync(at(to), text);
+    },
+    files(): string[] {
+      const out: string[] = [];
+      const walk = (dir: string, prefix: string) => {
+        for (const e of readdirSync(dir, { withFileTypes: true })) {
+          const p = prefix ? `${prefix}/${e.name}` : e.name;
+          if (e.isDirectory()) walk(join(dir, e.name), p);
+          else out.push(p);
+        }
+      };
+      walk(root, '');
+      return out.sort();
+    },
+  };
+}
+
+describe('the first sync', () => {
+  it('makes the app’s folder in My Drive and uploads the notebook, leaving out what never syncs', async () => {
+    const pc = computer('pc', { exclude: ['Private', '**/*.bak'] });
+    pc.write('Welcome.md', '# Welcome\n');
+    pc.write('Recipes/Tomato soup.md', 'Serves 4.\n');
+    pc.write('attachments/seedlings.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
+    pc.write('.git/config', '[core]');
+    pc.write('.obsidian/app.json', '{}');
+    pc.write('Private/diary.md', 'secret thoughts');
+    pc.write('Recipes/old.bak', 'x');
+    pc.write('Recipes/.Tomato soup.md.mn-tmp-1-1', 'half');
+    drive.foreign('Someone else’s note.md');
+
+    const result = await pc.sync();
+    expect(result).toMatchObject({ full: true, uploaded: 3, downloaded: 0 });
+    expect(drive.appFolder()?.parents).toEqual(['root']);
+    expect(drive.remotePaths()).toEqual(['Recipes/Tomato soup.md', 'Welcome.md', 'attachments/seedlings.png']);
+    // Nothing of the state is in the notebook.
+    expect(pc.files().filter((p) => p.includes('drive-sync'))).toEqual([]);
+    expect(existsSync(join(base, 'pc', 'state', 'drive-sync.json'))).toBe(true);
+  });
+
+  it('on a second computer, downloads the notebook from the same folder', async () => {
+    const pc = computer('pc');
+    pc.write('Welcome.md', '# Welcome\n');
+    pc.write('Garden/Seeds/Beans.md', 'Plant in May.\n');
+    await pc.sync();
+    const laptop = computer('laptop');
+    const result = await laptop.sync();
+    expect(result).toMatchObject({ downloaded: 2, uploaded: 0 });
+    expect(laptop.files()).toEqual(['Garden/Seeds/Beans.md', 'Welcome.md']);
+    expect(laptop.read('Garden/Seeds/Beans.md')).toBe('Plant in May.\n');
+    expect(laptop.files().some((p) => p.includes('mn-tmp'))).toBe(false); // written whole
+  });
+
+  it('keeps both when the same note differs on each side before any sync', async () => {
+    const pc = computer('pc');
+    pc.write('Tasks.md', 'from the pc');
+    await pc.sync();
+    const laptop = computer('laptop');
+    laptop.write('Tasks.md', 'from the laptop');
+    const result = await laptop.sync();
+    expect(result.conflicts).toHaveLength(1);
+    expect(laptop.read('Tasks.md')).toBe('from the laptop');
+    expect(laptop.read('Tasks (conflict from Drive 2026-03-14 09-30).md')).toBe('from the pc');
+  });
+
+  it('leaves Google Docs, and names a notebook can’t hold, alone', async () => {
+    const pc = computer('pc');
+    await pc.sync();
+    drive.remoteGoogleDoc('Plan');
+    drive.remoteWrite('a:b.md', 'colon');
+    drive.remoteWrite('con.md', 'device');
+    drive.remoteWrite('Fine.md', 'ok');
+    await pc.sync(true);
+    expect(pc.files()).toEqual(['Fine.md']);
+    expect([...pc.engine.skipped.badNames].sort()).toEqual(['a:b.md', 'con.md']);
+    expect(pc.engine.skipped.native.size).toBe(1);
+  });
+});
+
+describe('changes after that', () => {
+  it('copies edits each way, using the list of changes from the saved page token', async () => {
+    const pc = computer('pc');
+    pc.write('Welcome.md', 'one');
+    pc.write('Tasks.md', 'tasks');
+    await pc.sync();
+    const token = pc.engine.state.pageToken;
+    expect(token).not.toBeNull();
+
+    pc.write('Welcome.md', 'one, edited here');
+    drive.remoteWrite('Tasks.md', 'tasks, edited in Drive');
+    drive.remoteWrite('New from phone.md', 'hello');
+    const result = await pc.sync();
+    expect(result).toMatchObject({ full: false, uploaded: 1, downloaded: 2, conflicts: [] });
+    expect(drive.remoteRead('Welcome.md')).toBe('one, edited here');
+    expect(pc.read('Tasks.md')).toBe('tasks, edited in Drive');
+    expect(pc.read('New from phone.md')).toBe('hello');
+    expect(pc.engine.state.pageToken).not.toBe(token);
+
+    // Nothing changed: the folder check and one page of changes, no listing.
+    pc.client.requests = 0;
+    const quiet = await pc.sync();
+    expect(quiet).toMatchObject({ uploaded: 0, downloaded: 0 });
+    expect(pc.client.requests).toBeLessThanOrEqual(3);
+  });
+
+  it('follows the page token across pages, and after a restart', async () => {
+    const pc = computer('pc');
+    await pc.sync();
+    drive.pageSize = 2;
+    for (let i = 1; i <= 7; i++) drive.remoteWrite(`Notes/${i}.md`, `note ${i}`);
+    pc.restart();
+    const result = await pc.sync();
+    expect(result.full).toBe(false);
+    expect(result.downloaded).toBe(7);
+    expect(pc.files()).toHaveLength(7);
+    const saved = JSON.parse(readFileSync(join(base, 'pc', 'state', 'drive-sync.json'), 'utf8'));
+    expect(saved.pageToken).toBe(pc.engine.state.pageToken);
+  });
+
+  it('on a conflict keeps the local note at its name and saves Drive’s beside it', async () => {
+    const pc = computer('pc');
+    pc.write('Recipes/Tomato soup.md', 'Serves 4.');
+    await pc.sync();
+    pc.write('Recipes/Tomato soup.md', 'Serves 6, here.');
+    drive.remoteWrite('Recipes/Tomato soup.md', 'Serves 2, in Drive.');
+    const result = await pc.sync();
+    const copy = 'Recipes/Tomato soup (conflict from Drive 2026-03-14 09-30).md';
+    expect(result.conflicts).toEqual([{ path: 'Recipes/Tomato soup.md', copy, at: WHEN.toISOString() }]);
+    expect(pc.read('Recipes/Tomato soup.md')).toBe('Serves 6, here.');
+    expect(pc.read(copy)).toBe('Serves 2, in Drive.');
+    expect(drive.remoteRead('Recipes/Tomato soup.md')).toBe('Serves 6, here.');
+    expect(drive.remoteRead(copy)).toBe('Serves 2, in Drive.');
+    expect(pc.engine.state.conflicts).toHaveLength(1);
+    // Settled: the next sync changes nothing.
+    expect(await pc.sync()).toMatchObject({ uploaded: 0, downloaded: 0, conflicts: [] });
+  });
+
+  it('names conflict copies so they never overwrite each other', () => {
+    const taken = new Set(['Tasks (conflict from Drive 2026-03-14 09-30).md']);
+    expect(conflictPath('Tasks.md', WHEN, (p) => taken.has(p))).toBe('Tasks (conflict from Drive 2026-03-14 09-30 2).md');
+    expect(conflictPath('A/photo.jpg', WHEN, () => false)).toBe('A/photo (conflict from Drive 2026-03-14 09-30).jpg');
+  });
+
+  it('copies a delete only when the other side hasn’t changed, and otherwise brings the file back', async () => {
+    const pc = computer('pc');
+    for (const n of ['a', 'b', 'c', 'd']) pc.write(`${n}.md`, n);
+    await pc.sync();
+    pc.remove('a.md'); // deleted here, unchanged in Drive: trashed there
+    drive.remoteTrash('b.md'); // trashed in Drive, unchanged here: deleted here
+    pc.remove('c.md'); // deleted here, edited in Drive: brought back
+    drive.remoteWrite('c.md', 'c edited');
+    drive.remoteTrash('d.md'); // trashed in Drive, edited here: uploaded again
+    pc.write('d.md', 'd edited');
+    const result = await pc.sync();
+    expect(result).toMatchObject({ trashedRemote: 1, deletedLocal: 1 });
+    expect(pc.files()).toEqual(['c.md', 'd.md']);
+    expect(pc.read('c.md')).toBe('c edited');
+    expect(drive.remotePaths()).toEqual(['c.md', 'd.md']);
+    expect(drive.remoteRead('d.md')).toBe('d edited');
+    expect([...drive.items.values()].find((i) => i.name === 'a.md')?.trashed).toBe(true); // in the trash, not gone
+  });
+
+  it('follows renames and moves made in Drive without downloading again', async () => {
+    const pc = computer('pc');
+    pc.write('Inbox/Seed swap.md', 'swap');
+    pc.write('Garden/Beans.md', 'beans');
+    pc.write('Garden/Peas.md', 'peas');
+    await pc.sync();
+    const id = drive.find('Inbox/Seed swap.md')!.id;
+    drive.remoteMove('Inbox/Seed swap.md', 'Events/Seed swap 2026.md');
+    drive.remoteMove('Garden', 'Vegetable garden');
+    const result = await pc.sync();
+    expect(result.downloaded).toBe(0);
+    expect(result.moved).toBe(3);
+    expect(pc.files()).toEqual(['Events/Seed swap 2026.md', 'Vegetable garden/Beans.md', 'Vegetable garden/Peas.md']);
+    expect(drive.find('Events/Seed swap 2026.md')!.id).toBe(id);
+  });
+
+  it('follows renames and moves made here by moving Drive’s file, keeping its id', async () => {
+    const pc = computer('pc');
+    pc.write('Inbox/Seed swap.md', 'swap');
+    pc.write('Garden/Beans.md', 'beans');
+    await pc.sync();
+    const ids = [drive.find('Inbox/Seed swap.md')!.id, drive.find('Garden/Beans.md')!.id];
+    pc.rename('Inbox/Seed swap.md', 'Events/Seed swap 2026.md');
+    pc.rename('Garden/Beans.md', 'Vegetables/Beans.md');
+    pc.remove('Garden');
+    const result = await pc.sync();
+    expect(result).toMatchObject({ moved: 2, uploaded: 0, trashedRemote: 0 });
+    expect(drive.find('Events/Seed swap 2026.md')!.id).toBe(ids[0]);
+    expect(drive.find('Vegetables/Beans.md')!.id).toBe(ids[1]);
+    // The emptied folder goes too, at the next full listing.
+    await pc.sync(true);
+    expect(drive.find('Garden')).toBeUndefined();
+  });
+
+  it('never syncs excluded paths either way', async () => {
+    const pc = computer('pc', { exclude: ['Private/**', 'Scratch.md'] });
+    await pc.sync();
+    drive.remoteWrite('Private/plans.md', 'from Drive');
+    drive.remoteWrite('.obsidian/workspace.json', '{}');
+    pc.write('Scratch.md', 'scratch');
+    pc.write('Private/here.md', 'here');
+    await pc.sync();
+    await pc.sync(true);
+    expect(pc.files()).toEqual(['Private/here.md', 'Scratch.md']);
+    expect(drive.remotePaths()).toEqual(['.obsidian/workspace.json', 'Private/plans.md']);
+  });
+
+  it('starts afresh when the Drive folder is trashed, deleting nothing here', async () => {
+    const pc = computer('pc');
+    pc.write('Welcome.md', 'hi');
+    await pc.sync();
+    const old = drive.appFolder()!;
+    old.trashed = true;
+    await pc.sync();
+    expect(pc.files()).toEqual(['Welcome.md']);
+    expect(drive.appFolder()!.id).not.toBe(old.id);
+    expect(drive.remotePaths()).toEqual(['Welcome.md']);
+  });
+});
+
+describe('limits and trouble', () => {
+  it('waits and tries again on 429, 5xx, rate-limit 403s and a dropped connection, with jitter', async () => {
+    const pc = computer('pc');
+    pc.write('Welcome.md', 'hi');
+    drive.trouble.push({ status: 429 }, { status: 503 }, { status: 403, reason: 'userRateLimitExceeded' }, { status: 0, drop: true }, { status: 500, retryAfter: '2' });
+    const result = await pc.sync();
+    expect(result.uploaded).toBe(1);
+    // Full jitter: half (random 0.5) of 500, 1000, 2000, 4000 ms; then Retry-After's two seconds.
+    expect(sleeps).toEqual([250, 500, 1000, 2000, 2000]);
+  });
+
+  it('gives up after a few tries, keeping what was agreed, and goes on next time', async () => {
+    const pc = computer('pc');
+    pc.write('Welcome.md', 'hi');
+    await pc.sync();
+    pc.write('Welcome.md', 'edited');
+    for (let i = 0; i < 6; i++) drive.trouble.push({ status: 500 });
+    await expect(pc.sync()).rejects.toThrow(/HTTP 500/);
+    expect(pc.engine.state.files.has('Welcome.md')).toBe(true);
+    await pc.sync();
+    expect(drive.remoteRead('Welcome.md')).toBe('edited');
+  });
+
+  it('skips one file Drive refuses (a permanent 403) and syncs the rest', async () => {
+    const pc = computer('pc');
+    pc.write('a.md', 'a');
+    pc.write('b.md', 'b');
+    await pc.sync();
+    pc.write('a.md', 'a2');
+    pc.write('b.md', 'b2');
+    drive.trouble.push({ status: 403, reason: 'insufficientFilePermissions', when: (url) => url.includes('/upload/') });
+    await pc.sync();
+    expect([...pc.engine.skipped.failed]).toEqual(['a.md']);
+    expect(drive.remoteRead('b.md')).toBe('b2');
+  });
+
+  it('leaves files over the size limit out, both ways, and uses a resumable upload for large ones', async () => {
+    const pc = computer('pc', { maxBytes: 8 * 1024 * 1024 });
+    pc.write('attachments/big.pdf', Buffer.alloc(MULTIPART_LIMIT + 1024, 1));
+    pc.write('attachments/huge.mp4', Buffer.alloc(9 * 1024 * 1024, 2));
+    pc.write('Small.md', 'small');
+    await pc.sync();
+    expect(drive.remotePaths()).toEqual(['Small.md', 'attachments/big.pdf']);
+    expect(drive.uploads.sort()).toEqual(['multipart', 'resumable']);
+    expect([...pc.engine.skipped.tooLarge]).toEqual(['attachments/huge.mp4']);
+    drive.remoteWrite('attachments/from-drive.mov', Buffer.alloc(9 * 1024 * 1024, 3));
+    await pc.sync();
+    expect(pc.files()).not.toContain('attachments/from-drive.mov');
+    expect([...pc.engine.skipped.tooLarge]).toEqual(['attachments/from-drive.mov', 'attachments/huge.mp4']);
+  });
+
+  it('never writes a token to the log', async () => {
+    const pc = computer('pc');
+    pc.write('Welcome.md', 'hi');
+    await pc.sync();
+    drive.remoteWrite('Welcome.md', 'there');
+    pc.write('Welcome.md', 'here');
+    await pc.sync();
+    expect(logged.length).toBeGreaterThan(0);
+    expect(drive.leaks(logged.join('\n'))).toEqual([]);
+  });
+});
+
+describe('a folder trashed in Drive', () => {
+  it('deletes its files here when they are unchanged, and keeps the ones changed here', async () => {
+    const pc = computer('pc');
+    pc.write('Old/a.md', 'a');
+    pc.write('Old/b.md', 'b');
+    await pc.sync();
+    drive.remoteTrash('Old');
+    pc.write('Old/b.md', 'b, edited here');
+    await pc.sync();
+    expect(pc.files()).toEqual(['Old/b.md']);
+    expect(drive.remotePaths()).toEqual(['Old/b.md']);
+    expect(drive.remoteRead('Old/b.md')).toBe('b, edited here');
+  });
+});
+
+describe('reading names and patterns', () => {
+  it('is quick on adversarial input', () => {
+    const exclusions = new Exclusions(['**/a*a*a*a*a*b', 'Private/**', '*.tmp'], base);
+    const long = `${'a/'.repeat(4000)}${'a'.repeat(100_000)}`;
+    const started = performance.now();
+    expect(exclusions.excluded(long)).toBe(false);
+    expect(exclusions.excluded(`${'.x/'.repeat(30_000)}y`)).toBe(true);
+    conflictPath(`${'x'.repeat(100_000)}.md`, WHEN, () => false);
+    expect(performance.now() - started).toBeLessThan(1500);
+  });
+});

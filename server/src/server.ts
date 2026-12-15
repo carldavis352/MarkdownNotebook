@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { appVersion, createApp } from './app.js';
 import { configPath, ConfigError, loadConfig, notesState, portFromEnv, type Config } from './config.js';
 import { DriveConnection } from './drive/connection.js';
+import { DriveSync } from './drive/runner.js';
+import { notesChanged } from './notes/search.js';
 
 /** Markdown Notebook's entry point. Where its settings come from: see `config.ts`. */
 
@@ -42,7 +44,9 @@ function main(): void {
     const status = drive.status();
     log(`Google Drive sync: ${status.state}${status.detail ? ` (${status.detail})` : ''}`);
   }
-  const app = createApp(config, appVersion(), drive);
+  const sync = new DriveSync(config, drive, { onLocalChange: () => notesChanged() });
+  sync.start();
+  const app = createApp(config, appVersion(), drive, sync);
   for (const bind of config.bind) {
     const server = app.listen(config.port, bind, () => log(`open http://${bind.includes(':') ? `[${bind}]` : bind}:${config.port}`));
     server.on('error', (err: NodeJS.ErrnoException) => {

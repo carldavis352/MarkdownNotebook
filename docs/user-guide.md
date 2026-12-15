@@ -64,6 +64,14 @@ Note and folder names must work the same on Windows, macOS and Linux, so a name 
 
 ![Deleting a folder says what it holds first](images/delete-folder.png)
 
+#### Private notes
+
+**Make private…** in a note's or folder's **⋯** menu hides it from AI tools. It moves to a folder named `private` at the top of the notebook, keeping its own path inside it (`Recipes/Tomato soup.md` becomes `private/Recipes/Tomato soup.md`), and the app asks first. It is still yours: the app shows, searches and edits it like any other note, version history keeps it, and sync (Google Drive, OneDrive and the like) carries it as before. What skips the `private` folder is everything that hands notes to an AI: the export for AI tools and the MCP server, when they come. To undo, move it back out of `private`.
+
+Private is a place, not a mark in the note, so nothing has to read a note to know to leave it out. Any folder named `private` at the top of the notebook counts, in any letter case.
+
+![Making a note private asks first](images/make-private.png)
+
 ### Tabs and split panes
 
 Each note you open has a tab above it, so you can keep several notes to hand and go back and forth between them. The editor area can also be split in two, to read one note while you write another.

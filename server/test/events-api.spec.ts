@@ -32,10 +32,10 @@ afterEach(async () => {
 });
 
 /** Open the stream and collect its `changed` events. */
-async function listen(headers: Record<string, string> = {}): Promise<{ events: ChangeEvent[]; res: Response }> {
+async function listen(headers: Record<string, string> = {}, query = ''): Promise<{ events: ChangeEvent[]; res: Response }> {
   const abort = new AbortController();
   streams.push(abort);
-  const res = await fetch(`${base}/api/events`, { headers, signal: abort.signal });
+  const res = await fetch(`${base}/api/events${query}`, { headers, signal: abort.signal });
   const events: ChangeEvent[] = [];
   if (res.ok && res.body) {
     void (async () => {
@@ -110,6 +110,28 @@ describe('the change stream', () => {
     const { res } = await listen({ Origin: 'https://example.com', 'Sec-Fetch-Site': 'cross-site' });
     expect(res.status).toBe(403);
     expect(hub.size).toBe(0);
+  });
+
+  it('keeps one stream per browser: a newer one ends the older', async () => {
+    const browser = '0123456789abcdef';
+    const first = await fetch(`${base}/api/events?browser=${browser}`);
+    const reader = first.body!.getReader();
+    await until(() => hub.size === 1);
+    const { events } = await listen({}, `?browser=${browser}`);
+    await until(() => hub.size === 1);
+    // The first stream has ended.
+    for (;;) {
+      const { done } = await reader.read();
+      if (done) break;
+    }
+    hub.publish({ paths: ['Welcome.md'], origin: null });
+    await until(() => events.length === 1);
+    expect(events).toHaveLength(1);
+    // Another browser, or none named, is not affected; a malformed id is ignored.
+    await listen({}, '?browser=fedcba9876543210');
+    await listen({}, '?browser=../../x');
+    await until(() => hub.size === 3);
+    expect(hub.size).toBe(3);
   });
 
   it('lets a page go when it closes', async () => {

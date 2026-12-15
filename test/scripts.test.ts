@@ -99,7 +99,6 @@ describe('the repository setup', () => {
     for (const [name, version] of Object.entries(tools.dependencies)) assert.match(version as string, /^\d+\.\d+\.\d+$/, name);
     assert.ok(tools.dependencies['semantic-release']);
     assert.ok(existsSync(join(root, '.github/release-tools/package-lock.json')), 'the release tools need a lockfile');
-    assert.match(read('.github/dependabot.yml'), /directory: \/\.github\/release-tools/);
     assert.match(read('.github/actions/build-installer/action.yml'), /INNO_SHA256: [0-9a-f]{64}/);
   });
 

@@ -52,7 +52,8 @@ This repository is public. Nothing personal may appear in tracked files, file na
 
 - Conventional commits; they decide version numbers and release notes, which are public. Write them for someone who hasn't seen the code.
 - AI-written commits end with a `Co-Authored-By: … <noreply@…>` line, and nothing that links to a private conversation.
-- One branch and pull request per piece of work, squash-merged. `master` takes no direct pushes, and every CI check must pass.
+- One branch and pull request per roadmap piece, or smaller: split a big piece into several pull requests (say the server, then the interface), each leaving a working app. Never bundle pieces. Each is squash-merged, so it becomes one commit on `master`.
+- `master` takes no direct pushes, and every CI check must pass.
 - Pull requests from anyone but the maintainer need the maintainer's review. The maintainer's own pull requests, including ones an agent opens on the maintainer's account, may be merged without one (`gh pr merge --squash --admin`), but an agent merges only when the maintainer asks it to.
 
 ## Documentation

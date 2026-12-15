@@ -11,6 +11,8 @@
   "historyGitDir": "C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\history.git",
   "historyBackupPath": "C:\\Users\\you\\OneDrive\\Notes-history.bundle",
   "historyMaxFileMB": 50,
+  "notebookRoots": ["C:\\Users\\you"],
+  "notebooksDir": "C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\notebooks",
   "drive": {
     "enabled": false,
     "secretsPath": "C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\secrets.json",

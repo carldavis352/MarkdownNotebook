@@ -41,6 +41,14 @@ export interface Config {
   historyBackupPath: string | null;
   /** Files bigger than this many megabytes are left out of the history. */
   historyMaxFileMB: number;
+  /**
+   * Folders that other notebooks may be added from (see notebooks/roots.ts). Adding a notebook
+   * gives the browser read and write access to its folder, so only folders under one of these can
+   * be added. Default: the user's home folder.
+   */
+  notebookRoots: string[];
+  /** Where a new notebook's folder is made when none is chosen. Null: `notebooks` in the state folder. */
+  notebooksDir: string | null;
   /** The built web app to serve. Found beside the server when not set. */
   clientDir?: string;
 }
@@ -117,6 +125,11 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
   const maxMB = o.historyMaxFileMB ?? 50;
   if (typeof maxMB !== 'number' || !(maxMB > 0) || maxMB > 2000) fail('"historyMaxFileMB" must be a number of megabytes, from 1 to 2000');
 
+  const rawRoots = o.notebookRoots ?? ['~'];
+  if (!Array.isArray(rawRoots) || rawRoots.length > 50 || rawRoots.some((r) => typeof r !== 'string' || r.trim() === '')) {
+    fail('"notebookRoots" must be a list of folders');
+  }
+
   const config: Config = {
     notesRoot: optionalPath(o, 'notesRoot', baseDir),
     port: port as number,
@@ -130,6 +143,8 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
     historyGitDir: optionalPath(o, 'historyGitDir', baseDir),
     historyBackupPath: optionalPath(o, 'historyBackupPath', baseDir),
     historyMaxFileMB: maxMB as number,
+    notebookRoots: (rawRoots as string[]).map((r) => absolute(r.trim(), baseDir)),
+    notebooksDir: optionalPath(o, 'notebooksDir', baseDir),
   };
   const within = (inner: string | null, outer: string | null): boolean => {
     if (!inner || !outer) return false;
@@ -152,10 +167,12 @@ export function userConfigPath(env: NodeJS.ProcessEnv = process.env, platform: N
 }
 
 /**
- * The app's own state folder (version history), outside the notes and the settings:
- * `%LOCALAPPDATA%\Markdown Notebook` on Windows, `~/.local/state/markdown-notebook` elsewhere.
+ * The app's own state folder (version history, the list of notebooks), outside the notes and the
+ * settings: `%LOCALAPPDATA%\Markdown Notebook` on Windows, `~/.local/state/markdown-notebook`
+ * elsewhere, or the folder in `MARKDOWN_NOTEBOOK_STATE_DIR` (development and the demo use their own).
  */
 export function stateDir(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
+  if (env.MARKDOWN_NOTEBOOK_STATE_DIR) return resolve(env.MARKDOWN_NOTEBOOK_STATE_DIR);
   if (platform === 'win32') return join(env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'Markdown Notebook');
   return join(env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'markdown-notebook');
 }

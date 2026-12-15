@@ -2,29 +2,29 @@
 .actions { display: flex; gap: 0.35rem; padding: 0.6rem 0.6rem 0.4rem; align-items: center; }
 .actions button { padding: 0.2rem 0.55rem; font-size: 0.85rem; white-space: nowrap; }
 .sort { flex: 1; min-width: 0; }
-.sort select { font: inherit; font-size: 0.8rem; width: 100%; padding: 0.15rem; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--muted); }
+.sort select { font: inherit; font-size: 0.8rem; width: 100%; padding: 0.15rem; border: 1px solid var(--border-control); border-radius: 4px; background: var(--surface); color: var(--text-secondary); }
 .tree { flex: 1; overflow: auto; padding: 0.2rem 0.3rem 2rem; }
-.tree.drop { outline: 2px dashed var(--accent); outline-offset: -4px; }
+.tree.drop { outline: 2px dashed var(--focus-ring); outline-offset: -4px; }
 ul { list-style: none; margin: 0; padding: 0; }
 .row { position: relative; display: flex; align-items: center; border-radius: 4px; }
 .row:hover { background: var(--hover); }
 .row.current { background: var(--selected); }
-.row.drop { outline: 2px solid var(--accent); }
+.row.drop { outline: 2px solid var(--focus-ring); }
 .name {
   flex: 1; min-width: 0; display: block; padding: 0.22rem 0.3rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: inherit; font-size: 0.92rem; text-align: left; color: var(--text); text-decoration: none; background: none; border: 0; cursor: pointer;
 }
 .folder { font-weight: 500; }
-.chevron { display: inline-block; width: 1rem; text-align: center; margin-right: 0.15rem; color: var(--muted); font-size: 1.1em; line-height: 1; transition: transform 0.1s; }
+.chevron { display: inline-block; width: 1rem; text-align: center; margin-right: 0.15rem; color: var(--text-secondary); font-size: 1.1em; line-height: 1; transition: transform 0.1s; }
 .chevron.down { transform: rotate(90deg); }
 .note { padding-left: 1.3rem; }
-.more { opacity: 0; border: 0; background: none; color: var(--muted); padding: 0 0.4rem; cursor: pointer; font-size: 1rem; }
+.more { opacity: 0; border: 0; background: none; color: var(--text-secondary); padding: 0 0.4rem; cursor: pointer; font-size: 1rem; }
 .row:hover .more, .row:focus-within .more, .row.current .more, .more[aria-expanded="true"] { opacity: 1; }
 .menu {
   position: absolute; right: 0.25rem; top: 100%; z-index: 5; display: flex; flex-direction: column; min-width: 11rem;
-  padding: 0.25rem; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.15);
+  padding: 0.25rem; background: var(--surface-overlay); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px var(--shadow);
 }
 .menu button { text-align: left; border: 0; background: none; padding: 0.35rem 0.6rem; border-radius: 4px; font: inherit; font-size: 0.9rem; color: var(--text); cursor: pointer; }
 .menu button:hover, .menu button:focus-visible { background: var(--hover); }
 .menu .danger { color: var(--danger); }
-.empty { color: var(--muted); font-size: 0.9rem; padding: 0.5rem; }
+.empty { color: var(--text-secondary); font-size: 0.9rem; padding: 0.5rem; }

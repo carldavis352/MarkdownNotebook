@@ -77,8 +77,8 @@ export class SyncService {
   }
 
   /** Keep one side. The note's open pages reload, and the list is looked at again. */
-  async resolve(copy: string, keep: 'original' | 'copy'): Promise<boolean> {
-    const done = await this.run(() => this.notebook.api.syncResolve(copy, keep));
+  async resolve(cmp: ConflictCompare, keep: 'original' | 'copy'): Promise<boolean> {
+    const done = await this.run(() => this.notebook.api.syncResolve(cmp, keep));
     if (!done) return false;
     this.notebook.rewritten.set({ paths: new Set([done.original]) });
     await Promise.all([this.refreshConflicts(), this.notebook.refresh()]);

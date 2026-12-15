@@ -198,6 +198,102 @@ describe('a replica', () => {
   });
 });
 
+describe('what a replica takes from a server', () => {
+  const many = (dir: string, n: number) => {
+    mkdirSync(join(dir, 'Many'), { recursive: true });
+    for (let i = 0; i < n; i++) writeFileSync(join(dir, 'Many', `Note ${i}.md`), `note ${i}\n`);
+  };
+
+  it('holds back many deletes from the server until they are allowed', async () => {
+    many(hubRoot, 25);
+    const r = replica();
+    await r.syncNow();
+    rmSync(join(hubRoot, 'Many'), { recursive: true });
+    writeFileSync(join(hubRoot, 'Welcome.md'), '# Welcome, still synced\n');
+    await r.syncNow();
+    expect(readdirSync(join(here, 'Many'))).toHaveLength(25);
+    expect(readHere('Welcome.md')).toBe('# Welcome, still synced\n');
+    expect(r.status().waiting).toEqual([expect.objectContaining({ direction: 'local', count: 25 })]);
+    r.decide('local', true);
+    await r.syncNow();
+    expect(existsSync(join(here, 'Many'))).toBe(false);
+    expect(r.status().waiting).toEqual([]);
+  });
+
+  it('can keep them instead: they go back to the server', async () => {
+    many(hubRoot, 25);
+    const r = replica();
+    await r.syncNow();
+    rmSync(join(hubRoot, 'Many'), { recursive: true });
+    await r.syncNow();
+    r.decide('local', false);
+    await r.syncNow();
+    expect(readdirSync(join(hubRoot, 'Many'))).toHaveLength(25);
+  });
+
+  it('holds back many deletes made here, and never takes an empty server as "delete everything"', async () => {
+    many(hubRoot, 25);
+    const r = replica();
+    await r.syncNow();
+    rmSync(join(here, 'Many'), { recursive: true });
+    await r.syncNow();
+    expect(readdirSync(join(hubRoot, 'Many'))).toHaveLength(25);
+    expect(r.status().waiting).toEqual([expect.objectContaining({ direction: 'remote', count: 25 })]);
+
+    // A server that suddenly lists nothing (a disk not mounted, say): two files are not "many",
+    // but nothing is deleted here either.
+    const other = join(base, 'small');
+    const s = replica('Kit desktop', other);
+    rmSync(join(hubRoot, 'Many'), { recursive: true });
+    await s.syncNow();
+    rmSync(join(hubRoot, 'Welcome.md'));
+    rmSync(join(hubRoot, 'Plans'), { recursive: true });
+    await s.syncNow();
+    expect(readFileSync(join(other, 'Welcome.md'), 'utf8')).toBe('# Welcome\n');
+    expect(s.status().waiting).toEqual([expect.objectContaining({ direction: 'local', count: 2 })]);
+  });
+
+  it('takes no file larger than the server said, or than it allows', async () => {
+    const { createServer } = await import('node:http');
+    const hash = (await import('node:crypto')).createHash('sha256').update('abc').digest('hex');
+    const fake = createServer((req, res) => {
+      res.setHeader('Content-Type', 'application/json');
+      if (req.url!.startsWith('/sync/manifest')) res.end(JSON.stringify({ epoch: 'e', generation: 1, files: [{ path: 'Lie.md', size: 3, mtimeMs: 1, hash }, { path: 'Big.md', size: 900 * 1024 * 1024, mtimeMs: 1, hash }] }));
+      else if (req.url!.startsWith('/sync/file')) res.end('x'.repeat(100_000));
+      else res.end('{}');
+    });
+    fake.listen(0, '127.0.0.1');
+    await new Promise((res) => fake.once('listening', res));
+    try {
+      const r = replica('Robin laptop', here, { remote: `http://127.0.0.1:${(fake.address() as AddressInfo).port}` });
+      await r.syncNow();
+      expect(existsSync(join(here, 'Lie.md'))).toBe(false);
+      expect(existsSync(join(here, 'Big.md'))).toBe(false);
+      expect(r.status().skipped.map((s) => s.path).sort()).toEqual(['Big.md', 'Lie.md']);
+      expect(readdirSync(here)).toEqual([]);
+    } finally {
+      await new Promise((res) => fake.close(res));
+    }
+  });
+
+  it('takes no plugin files from a server that has them', async () => {
+    mkdirSync(join(hubRoot, '.obsidian', 'plugins', 'p'), { recursive: true });
+    writeFileSync(join(hubRoot, '.obsidian', 'plugins', 'p', 'main.js'), 'run me');
+    writeFileSync(join(hubRoot, '.obsidian', 'app.json'), '{}');
+    const config = normalizeConfig({ notesRoot: hubRoot, history: false, sync: { allowPluginFiles: true } }, base);
+    const permissive = createApp(config, '1.2.3', { notebooks: new Notebooks(config, { stateDir: join(base, 'hub-state-2'), log: () => undefined }) });
+    const s2 = permissive.listen(0, '127.0.0.1');
+    await new Promise((res) => s2.once('listening', res));
+    try {
+      await replica('Robin laptop', here, { remote: `http://127.0.0.1:${(s2.address() as AddressInfo).port}/api` }).syncNow();
+      expect(existsSync(join(here, '.obsidian', 'app.json'))).toBe(true);
+      expect(existsSync(join(here, '.obsidian', 'plugins'))).toBe(false);
+    } finally {
+      await new Promise((res) => s2.close(res));
+    }
+  });
+});
+
 describe('the sync client’s settings', () => {
   const ok = { server: 'http://100.64.0.10:8870', device: 'Robin laptop', folders: [{ notebook: 'garden-journal', path: join(tmpdir(), 'Garden Journal') }] };
 

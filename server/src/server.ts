@@ -73,6 +73,7 @@ function main(): void {
       },
     },
   });
+  if (config.sync.allowPluginFiles) log('WARNING: sync.allowPluginFiles is on: Obsidian plugins and .vscode sync, so any device that can reach this app can make your other computers run its code');
   const others = notebooks.all().length - 1;
   if (others > 0) log(`${others} other notebook${others === 1 ? '' : 's'} (started when first opened)`);
   const app = createApp(config, appVersion(), { notebooks, drive, sync });

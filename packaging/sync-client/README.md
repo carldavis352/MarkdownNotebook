@@ -41,5 +41,19 @@ From a copy of the repository, `npm run build:sync-client` builds `packaging/syn
 | `folders[].notebook` | The notebook's id on the server (in its address: `/api/notebooks/<id>`), or `default` for the notebook in the server's `config.json`. |
 | `folders[].path` | The folder on this computer. Made if it isn't there. |
 | `folders[].exclude` | Folders or files in it never to sync, such as `["Private"]`. |
+| `maxFileMB` | The largest file taken from the server. Default 512. |
+| `maxDeletesPerPass` | More deletes than this in one pass (or more than a tenth of the files), either way, wait to be allowed. Default 20. |
+| `allowPluginFiles` | `true` also syncs Obsidian plugins and snippets and `.vscode`, which programs run. Only if every computer that can reach the server is yours. Default `false`. |
+
+## When many files would be deleted
+
+If one pass would delete many files at once (more than 20, or more than a tenth of the folder), on either side, or the server suddenly lists no files at all (a disk not mounted, say), nothing is deleted: the log says how many wait, and everything else keeps syncing. To settle it, stop the client (on Windows: `Stop-ScheduledTask "Markdown Notebook Sync"`), then run one pass:
+
+```sh
+node sync-client.mjs --config sync-client.json --once --allow-deletes   # make the deletes
+node sync-client.mjs --config sync-client.json --once --keep-files      # or put the files back where they went
+```
+
+and start the client again (`Start-ScheduledTask "Markdown Notebook Sync"`).
 
 One client can sync several folders with several notebooks.

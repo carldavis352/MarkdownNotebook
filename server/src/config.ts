@@ -68,6 +68,12 @@ export interface SyncConfig {
   exclude: string[];
   /** The largest file a device may send, in megabytes. */
   maxFileMB: number;
+  /** Also sync files other programs run (Obsidian plugins and snippets, .vscode). Off: see remote/manifest.ts. */
+  allowPluginFiles: boolean;
+  /** The most the notebook may hold, in megabytes, after a device's file is written. */
+  maxNotebookMB: number;
+  /** Space that must stay free on the disk, in megabytes, after a device's file is written. */
+  minFreeMB: number;
 }
 
 export interface DriveConfig {
@@ -261,7 +267,19 @@ function syncConfig(raw: unknown): SyncConfig {
   if (typeof maxFileMB !== 'number' || !Number.isFinite(maxFileMB) || maxFileMB <= 0 || maxFileMB > 4096) {
     fail('"sync.maxFileMB" must be a number of megabytes from 1 to 4096');
   }
-  return { exclude: (exclude as string[]).map((e) => e.trim()), maxFileMB: maxFileMB as number };
+  const allowPluginFiles = o.allowPluginFiles ?? false;
+  if (typeof allowPluginFiles !== 'boolean') fail('"sync.allowPluginFiles" must be true or false');
+  const maxNotebookMB = o.maxNotebookMB ?? 20_480;
+  if (typeof maxNotebookMB !== 'number' || !Number.isFinite(maxNotebookMB) || maxNotebookMB <= 0) fail('"sync.maxNotebookMB" must be a number of megabytes');
+  const minFreeMB = o.minFreeMB ?? 1024;
+  if (typeof minFreeMB !== 'number' || !Number.isFinite(minFreeMB) || minFreeMB < 0) fail('"sync.minFreeMB" must be a number of megabytes');
+  return {
+    exclude: (exclude as string[]).map((e) => e.trim()),
+    maxFileMB: maxFileMB as number,
+    allowPluginFiles: allowPluginFiles as boolean,
+    maxNotebookMB: maxNotebookMB as number,
+    minFreeMB: minFreeMB as number,
+  };
 }
 
 /** The user's own settings file (it may not exist yet). */

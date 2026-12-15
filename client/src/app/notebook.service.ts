@@ -1,4 +1,5 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { notebookHome } from './api/notebooks';
 import { NotebookApi, type NotebookFile, type Settings, type Template, type TreeFolder } from './api/notebook-api';
 import { dailyPath } from './daily/dates';
 import { LiveChanges, type Heard } from './live/live-changes';
@@ -88,7 +89,7 @@ export class NotebookService {
     const replace = this.replaceUrl;
     this.replaceUrl = false;
     if (openFromSearch(window.location.search) === path) return;
-    const url = path ? noteHref(path) : window.location.pathname;
+    const url = path ? noteHref(path) : notebookHome();
     if (replace) window.history.replaceState(null, '', url);
     else window.history.pushState(null, '', url);
   }

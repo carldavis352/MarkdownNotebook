@@ -9,6 +9,7 @@ import { normalizeConfig } from '../src/config.js';
 import { Notebooks } from '../src/notebooks/runtime.js';
 import { checkSyncPath, syncNameProblem } from '../src/notes/paths.js';
 import { HashCache, isSyncExcluded, scanTree, unwritableHere } from '../src/remote/manifest.js';
+import { Exclusions } from '../src/drive/local.js';
 import { RateLimit } from '../src/remote/rate.js';
 import { fileKind, isStoredOnHub } from '../src/remote/storage.js';
 
@@ -210,6 +211,51 @@ describe('paths that could lead elsewhere', () => {
     expect(existsSync(join(outside, 'new.md'))).toBe(false);
     const manifest = await request(server).get('/api/sync/manifest').set(DEVICE).expect(200);
     expect(JSON.stringify(manifest.body)).not.toContain('secret');
+  });
+});
+
+describe('what could harm other computers or the server', () => {
+  it('never syncs files other programs run, unless the settings allow it', async () => {
+    for (const path of ['.obsidian/plugins/evil/main.js', '.obsidian/snippets/x.css', '.obsidian/community-plugins.json', '.vscode/tasks.json']) {
+      await put(path, 'run me', null).expect(403);
+      expect(isSyncExcluded(path)).toBe(true);
+      expect(isSyncExcluded(path, { allowPluginFiles: true })).toBe(false);
+    }
+    mkdirSync(join(root, '.obsidian', 'plugins', 'p'), { recursive: true });
+    writeFileSync(join(root, '.obsidian', 'plugins', 'p', 'main.js'), 'x');
+    const manifest = (await request(server).get('/api/sync/manifest').set(DEVICE).expect(200)).body;
+    expect(JSON.stringify(manifest)).not.toContain('plugins');
+    await request(server).get('/api/sync/file?path=.obsidian/plugins/p/main.js').set(DEVICE).expect(403);
+    server = app({ sync: { allowPluginFiles: true } });
+    await put('.obsidian/plugins/p/data.json', '{}', null).expect(200);
+    // Google Drive sync leaves every dot folder out.
+    expect(new Exclusions([], root).excluded('.obsidian/plugins/p/main.js')).toBe(true);
+  });
+
+  it('refuses a file that would take the notebook past its quota (507)', async () => {
+    server = app({ sync: { maxNotebookMB: 0.0001 } });
+    await put('Big.md', 'x'.repeat(200), null).expect(507);
+    expect(existsSync(join(root, 'Big.md'))).toBe(false);
+    server = app({ sync: { minFreeMB: 1e12 } });
+    await put('Small.md', 'x', null).expect(507);
+  });
+
+  it('checks the device name before writing anything', async () => {
+    await put('Named.md', 'x', null, { 'X-Sync-Device': 'bad/name' }).expect(400);
+    expect(existsSync(join(root, 'Named.md'))).toBe(false);
+  });
+
+  it('caps a listing, checks it by name only, and keeps each device’s in a file of its own', async () => {
+    const entry = (i: number) => ({ path: `Big/file-${i}.zip`, size: 1, mtimeMs: 1, hash: 'a'.repeat(64) });
+    const send = (device: string, files: unknown[]) =>
+      request(server).put('/api/sync/listing').set({ ...DEVICE, 'X-Sync-Device': device }).set('Content-Type', 'application/octet-stream').send(Buffer.from(JSON.stringify({ root: '', files })));
+    await send('Robin laptop', Array.from({ length: 20_001 }, (_, i) => entry(i))).expect(413);
+    const started = Date.now();
+    await send('Robin laptop', Array.from({ length: 20_000 }, (_, i) => entry(i))).expect(200);
+    expect(Date.now() - started).toBeLessThan(5000);
+    await send('Kit desktop', [entry(1)]).expect(200);
+    const files = readdirSync(join(state, 'sync', 'listings'));
+    expect(files).toHaveLength(2);
   });
 });
 

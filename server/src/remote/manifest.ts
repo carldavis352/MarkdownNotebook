@@ -57,10 +57,34 @@ export const HASH_RE = /^[0-9a-f]{64}$/;
 const NEVER_DIRS = new Set(['.git']);
 const NEVER_FILES = new Set(['desktop.ini', 'thumbs.db', '.ds_store']);
 
-/** Whether a notebook-relative path is left out of peer sync; `extra` are the person's own folders or files. */
-export function isSyncExcluded(path: string, extra: readonly string[] = []): boolean {
+/**
+ * Files other programs RUN when they open the folder: Obsidian's community plugins (and the list
+ * that turns them on) and CSS snippets, and VS Code's workspace settings and tasks. Synced, a
+ * device that can reach the server could make every other computer run its code. So they are left
+ * out unless `sync.allowPluginFiles` says otherwise (on every computer that should take them).
+ */
+const PLUGIN_DIRS = ['.obsidian/plugins', '.obsidian/snippets', '.vscode'];
+const PLUGIN_FILES = new Set(['.obsidian/community-plugins.json']);
+
+export function isPluginFile(path: string): boolean {
+  const lower = path.toLowerCase();
+  return PLUGIN_FILES.has(lower) || PLUGIN_DIRS.some((d) => lower === d || lower.startsWith(`${d}/`));
+}
+
+/** What a computer leaves out of peer sync besides the built-in rules. */
+export interface SyncRules {
+  /** The person's own folders or files. */
+  exclude?: readonly string[];
+  /** Sync plugin files too (see isPluginFile). */
+  allowPluginFiles?: boolean;
+}
+
+/** Whether a notebook-relative path is left out of peer sync; a list is the person's own folders or files. */
+export function isSyncExcluded(path: string, rules: SyncRules | readonly string[] = {}): boolean {
+  const { exclude: extra = [], allowPluginFiles = false } = Array.isArray(rules) ? { exclude: rules as readonly string[] } : (rules as SyncRules);
   const names = path.split('/');
   if (names.some((n) => NEVER_DIRS.has(n.toLowerCase()))) return true;
+  if (!allowPluginFiles && isPluginFile(path)) return true;
   const name = names[names.length - 1] ?? '';
   if (name.includes(TEMP_MARK) || name.includes(SYNC_TMP_MARKER)) return true;
   if (NEVER_FILES.has(name.toLowerCase())) return true;
@@ -163,6 +187,11 @@ export class HashCache {
     if (this.entries.delete(path)) this.dirty = true;
   }
 
+  /** The size last seen for a path (0 when none). */
+  sizeOf(path: string): number {
+    return this.entries.get(path)?.size ?? 0;
+  }
+
   /** Keep only paths still there, so a deleted file's hash doesn't linger. */
   retain(paths: Set<string>): void {
     for (const path of this.entries.keys()) {
@@ -192,7 +221,7 @@ export const MAX_FILES = 200_000;
 export async function scanTree(
   root: string,
   cache: HashCache,
-  exclude: readonly string[] = [],
+  exclude: SyncRules | readonly string[] = {},
   unsyncable?: (path: string, reason: string) => void,
 ): Promise<Map<string, FileEntry>> {
   const out = new Map<string, FileEntry>();

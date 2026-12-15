@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import { bestTime, timeLimit } from '../../testing/timing';
+import { appendBlock, blockCount, parseNote, removeBlock, renumberMarkers, replaceBlock, serializeNote } from './blocks';
+
+const contents = (text: string): string[] => parseNote(text).blocks.map((b) => b.content);
+
+const BOARD = ['---', 'title: Bed board', '---', '# Bed board', '', '<!-- block 2 -->', '', '## North bed', '', '- [ ] Sow peas', '', '<!-- block 3 -->', '', '## South bed'].join('\n');
+
+describe('reading blocks', () => {
+  it('splits at markers, the first block unmarked and below the frontmatter', () => {
+    const parsed = parseNote(BOARD);
+    expect(parsed.frontmatter).toBe('---\ntitle: Bed board\n---\n');
+    expect(parsed.blocks.map((b) => b.content)).toEqual(['# Bed board', '## North bed\n\n- [ ] Sow peas', '## South bed']);
+    for (const b of parsed.blocks) expect(BOARD.slice(b.start, b.end)).toBe(b.content);
+  });
+
+  it('is one block, with no markers, for an ordinary note', () => {
+    expect(contents('# Soup\n\nTomatoes.\n')).toEqual(['# Soup\n\nTomatoes.\n']);
+    expect(contents('')).toEqual(['']);
+    expect(blockCount('just text')).toBe(1);
+  });
+
+  it('knows a block by its place: hand-edited numbers do not matter', () => {
+    const text = 'a\n\n<!-- block 2 -->\n\nb\n\n<!-- block 2 -->\n\nc\n\n<!-- block 9 -->\n\nd';
+    expect(contents(text)).toEqual(['a', 'b', 'c', 'd']);
+    expect(renumberMarkers(text)).toBe('a\n\n<!-- block 2 -->\n\nb\n\n<!-- block 3 -->\n\nc\n\n<!-- block 4 -->\n\nd');
+  });
+
+  it('leaves markers in fenced code, indented markers and prose about markers alone', () => {
+    const text = ['Intro', '```md', '<!-- block 2 -->', '```', '~~~~', '<!-- block 2 -->', '~~~', 'still code', '~~~~', '    <!-- block 2 -->', 'A <!-- block 2 --> in a sentence'].join('\n');
+    expect(blockCount(text)).toBe(1);
+    // An unclosed fence runs to the end of the note, as Markdown draws it.
+    expect(blockCount('```\n<!-- block 2 -->\n')).toBe(1);
+    // A fence with an info string does not close one.
+    expect(blockCount('```\n```js\n<!-- block 2 -->\n```\n')).toBe(1);
+  });
+
+  it('allows spaces after a marker, and keeps extra blank lines as the block’s own', () => {
+    expect(contents('a\n\n<!-- block 2 -->  \t\n\nb')).toEqual(['a', 'b']);
+    expect(contents('a\n\n\n<!-- block 2 -->\n\n\nb')).toEqual(['a\n', '\nb']);
+    expect(contents('a\n<!-- block 2 -->\nb')).toEqual(['a', 'b']);
+  });
+
+  it('treats frontmatter that never closes as text', () => {
+    expect(parseNote('---\ntitle: x\n\n<!-- block 2 -->\n\nb').frontmatter).toBeNull();
+    expect(parseNote('---\n---').frontmatter).toBe('---\n---');
+    expect(contents('---\n---')).toEqual(['']);
+  });
+});
+
+describe('changing blocks', () => {
+  it('replaces one block and leaves every other byte alone', () => {
+    const next = replaceBlock(BOARD, 1, '## North bed\n\n- [x] Sow peas');
+    expect(next).toBe(BOARD.replace('- [ ] Sow peas', '- [x] Sow peas'));
+    expect(replaceBlock(BOARD, 0, '# Board')).toBe(BOARD.replace('# Bed board\n', '# Board\n'));
+    expect(() => replaceBlock(BOARD, 3, 'x')).toThrow(RangeError);
+  });
+
+  it('adds a block at the end with the next number, or fills an empty note', () => {
+    expect(appendBlock(BOARD, 'New')).toEqual({ text: `${BOARD}\n\n<!-- block 4 -->\n\nNew`, index: 3 });
+    expect(appendBlock('', 'First')).toEqual({ text: 'First', index: 0 });
+    expect(appendBlock('---\na: 1\n---\n', 'First')).toEqual({ text: '---\na: 1\n---\nFirst', index: 0 });
+    const empty = appendBlock('Text').text;
+    expect(empty).toBe('Text\n\n<!-- block 2 -->\n\n');
+    expect(contents(empty)).toEqual(['Text', '']);
+  });
+
+  it('removes a block with its marker and renumbers the rest', () => {
+    expect(removeBlock(BOARD, 1)).toBe(['---', 'title: Bed board', '---', '# Bed board', '', '<!-- block 2 -->', '', '## South bed'].join('\n'));
+    expect(removeBlock(BOARD, 2)).toBe(BOARD.slice(0, BOARD.indexOf('\n\n<!-- block 3 -->')));
+    // The first block takes the next one's marker with it, so that one becomes the first.
+    expect(removeBlock(BOARD, 0)).toBe(['---', 'title: Bed board', '---', '## North bed', '', '- [ ] Sow peas', '', '<!-- block 2 -->', '', '## South bed'].join('\n'));
+    // The last block left: the frontmatter stays.
+    expect(removeBlock('---\na: 1\n---\nOnly', 0)).toBe('---\na: 1\n---\n');
+  });
+
+  it('writes notes the way it reads them', () => {
+    const text = serializeNote('---\na: 1\n---\n', ['One', 'Two', '', 'Four']);
+    expect(text).toBe('---\na: 1\n---\nOne\n\n<!-- block 2 -->\n\nTwo\n\n<!-- block 3 -->\n\n\n\n<!-- block 4 -->\n\nFour');
+    expect(contents(text)).toEqual(['One', 'Two', '', 'Four']);
+    expect(serializeNote(null, ['Only'])).toBe('Only');
+    // Replacing each block with itself gives back the same bytes, whatever the padding.
+    const odd = '---\nx: 1\n---\n\n\nA\n\n\n<!-- block 7 -->\n\nB\n<!-- block 2 -->\nC\n';
+    let same = odd;
+    parseNote(odd).blocks.forEach((b) => (same = replaceBlock(same, b.index, b.content)));
+    expect(same).toBe(odd);
+  });
+});
+
+describe('timing', () => {
+  it('reads and changes 100 KB+ notes built to be slow in linear time', () => {
+    const inputs = [
+      '<!-- block 2 -->\n'.repeat(20_000),
+      '<!-- block '.repeat(20_000),
+      '```\n'.repeat(40_000),
+      `---\n${'a: b\n'.repeat(40_000)}`,
+      `${'`'.repeat(150_000)}\n<!-- block 2 -->`,
+      `<!-- block ${'9'.repeat(150_000)} -->${' '.repeat(50_000)}x`,
+      '\n'.repeat(200_000),
+      '---\n'.repeat(30_000),
+    ];
+    for (const text of inputs) {
+      expect(bestTime(() => removeBlock(renumberMarkers(appendBlock(text, 'x').text), 0))).toBeLessThan(timeLimit());
+    }
+  });
+});

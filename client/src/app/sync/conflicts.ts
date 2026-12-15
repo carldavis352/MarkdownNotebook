@@ -155,7 +155,7 @@ export class ConflictsComponent implements OnInit {
   async keep(which: 'original' | 'copy'): Promise<void> {
     const cmp = this.selected();
     if (!cmp) return;
-    if (!(await this.sync.resolve(cmp.copy, which))) return;
+    if (!(await this.sync.resolve(cmp, which))) return;
     this.selected.set(null);
     if (this.sync.conflicts().length === 0) this.closed.emit();
   }

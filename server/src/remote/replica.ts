@@ -6,8 +6,31 @@ import { locateSync, recheckSync, syncPathProblem } from '../notes/paths.js';
 import { MERGE_MAX_BYTES, conflictCopyName, isText, mergeText } from './conflicts.js';
 import { exactName, pruneEmptyParents } from './files.js';
 import { dropTemp, HubClient, HubUnavailable, Stale } from './hub-client.js';
-import { HashCache, describe, hashBuffer, isSyncExcluded, scanTree, unwritableHere, type FileEntry } from './manifest.js';
-import { fileKind, isStoredOnHub } from './storage.js';
+import { HASH_RE, HashCache, describe, hashBuffer, isSyncExcluded, scanTree, unwritableHere, type FileEntry, type SyncRules } from './manifest.js';
+import { DEFAULT_STORAGE_POLICY, fileKind, isStoredOnHub, type StoragePolicy } from './storage.js';
+
+/** A manifest entry as it should be; anything else from the hub is ignored. */
+function validEntry(f: unknown): f is FileEntry {
+  const e = f as Partial<FileEntry> | null;
+  return (
+    !!e &&
+    typeof e.path === 'string' &&
+    e.path.length <= 1024 &&
+    typeof e.hash === 'string' &&
+    HASH_RE.test(e.hash) &&
+    typeof e.size === 'number' &&
+    Number.isFinite(e.size) &&
+    e.size >= 0 &&
+    typeof e.mtimeMs === 'number' &&
+    Number.isFinite(e.mtimeMs)
+  );
+}
+
+/** The hub's storage policy, if it is one; this side never stores more text than its own allows. */
+function validPolicy(p: unknown): StoragePolicy | null {
+  const t = (p as Partial<StoragePolicy> | null)?.textMaxBytes;
+  return typeof t === 'number' && Number.isFinite(t) && t >= 0 ? { textMaxBytes: Math.min(t, DEFAULT_STORAGE_POLICY.textMaxBytes) } : null;
+}
 
 /**
  * Keeps a folder on this computer in step with a notebook on another one (the hub), over plain
@@ -50,6 +73,14 @@ export interface ReplicaOptions {
   fullScanEveryMs?: number;
   /** Notebook-relative folders or files never synced, besides the built-in ones. */
   exclude?: string[];
+  /** Also sync files other programs run (Obsidian plugins, .vscode): see remote/manifest.ts. */
+  allowPluginFiles?: boolean;
+  /** The largest file taken from the hub, in megabytes. Default 512. */
+  maxFileMB?: number;
+  /** More deletes than this in one pass, either way, wait to be allowed. Default 20 (and a tenth of the files). */
+  maxDeletesPerPass?: number;
+  /** Allow every delete, however many (the client's `--allow-deletes`, for one run). */
+  allowAllDeletes?: boolean;
   /** Hears the notebook-relative paths a pass changed in `root`. */
   onLocalChange?: (paths: string[]) => void;
   log?: (message: string) => void;
@@ -80,6 +111,24 @@ export interface ReplicaStatus {
   conflicts: string[];
   /** Files the last pass could not sync, and why. */
   skipped: { path: string; reason: string }[];
+  /** Deletes held back because there were too many at once: they wait to be allowed. */
+  waiting: Waiting[];
+}
+
+/**
+ * Deletes a pass held back: `local`, files the hub no longer has (deleting them here); `remote`,
+ * files gone from here (deleting them on the hub).
+ */
+export interface Waiting {
+  direction: 'local' | 'remote';
+  count: number;
+  /** The first of them. */
+  paths: string[];
+}
+
+/** Whether `n` deletes out of `files` are too many to make without asking (Google Drive sync's rule too). */
+export function tooManyDeletes(n: number, files: number, max: number): boolean {
+  return n > max || (n >= 5 && n > files * 0.1);
 }
 
 interface PersistedState {
@@ -105,7 +154,13 @@ export class ReplicaSync {
   readonly trashDir: string;
   private readonly intervalMs: number;
   private readonly fullScanEveryMs: number;
-  private readonly exclude: string[];
+  private readonly rules: SyncRules;
+  private readonly maxFileBytes: number;
+  private readonly maxDeletes: number;
+  /** Deletes allowed for the next pass (from `decide`). */
+  private readonly allowed = new Set<'local' | 'remote'>();
+  /** The paths each held direction stood for, at the last pass. */
+  private heldPaths: Record<'local' | 'remote', string[]> = { local: [], remote: [] };
   private readonly now: () => Date;
   private readonly log: (message: string) => void;
   private readonly hub: HubClient;
@@ -131,7 +186,9 @@ export class ReplicaSync {
   constructor(private readonly opts: ReplicaOptions) {
     this.intervalMs = opts.intervalMs ?? 10_000;
     this.fullScanEveryMs = opts.fullScanEveryMs ?? 5 * 60_000;
-    this.exclude = opts.exclude ?? [];
+    this.rules = { exclude: opts.exclude ?? [], allowPluginFiles: opts.allowPluginFiles ?? false };
+    this.maxFileBytes = (opts.maxFileMB ?? 512) * 1024 * 1024;
+    this.maxDeletes = opts.maxDeletesPerPass ?? 20;
     this.now = opts.now ?? (() => new Date());
     this.log = opts.log ?? ((m) => console.log(`[sync] ${m}`));
     this.hub = new HubClient(opts.remote, opts.device, opts.fetch ?? fetch, this.now);
@@ -157,13 +214,14 @@ export class ReplicaSync {
       listed: 0,
       conflicts: [],
       skipped: [],
+      waiting: [],
     };
     this.loadState();
   }
 
   status(): ReplicaStatus {
     const contact = this.hub.lastContact?.toISOString() ?? null;
-    return { ...this.status_, lastContact: contact, conflicts: [...this.status_.conflicts], skipped: [...this.status_.skipped] };
+    return { ...this.status_, lastContact: contact, conflicts: [...this.status_.conflicts], skipped: [...this.status_.skipped], waiting: this.status_.waiting.map((w) => ({ ...w, paths: [...w.paths] })) };
   }
 
   // Running.
@@ -261,15 +319,30 @@ export class ReplicaSync {
     this.status_.state = 'syncing';
     this.dirty = false;
     const manifest = await this.hub.manifest();
-    const policy = manifest.policy ?? null;
-    const remote = new Map(manifest.files.map((f) => [f.path, f]));
-    const held = new Set((manifest.held ?? []).map((f) => f.path));
+    if (!manifest || typeof manifest !== 'object' || !Array.isArray(manifest.files)) throw new HubUnavailable('the server sent a list this client can not read');
+    const policy = validPolicy(manifest.policy);
     const skipped: { path: string; reason: string }[] = [];
+    // The hub's list, judged by this side's own rules too: what this side would never store or
+    // sync (a kind it only lists, a plugin, a file too large) is left alone, whatever the hub says.
+    const remote = new Map<string, FileEntry>();
+    const held = new Set<string>();
+    for (const f of [...manifest.files, ...(Array.isArray(manifest.held) ? manifest.held : [])]) {
+      if (!validEntry(f)) continue;
+      if (manifest.files.includes(f) && isStoredOnHub(f.path, f.size, DEFAULT_STORAGE_POLICY) && f.size <= this.maxFileBytes) remote.set(f.path, f);
+      else {
+        held.add(f.path);
+        if (manifest.files.includes(f) && f.size > this.maxFileBytes) skipped.push({ path: f.path, reason: 'larger than this client takes (maxFileMB)' });
+      }
+    }
     const local = new Map<string, FileEntry>();
     const listed = new Map<string, FileEntry>();
-    const scanned = await scanTree(this.opts.root, this.cache, this.exclude, (path, reason) => skipped.push({ path, reason: `can't be synced: ${reason}` }));
+    const scanned = await scanTree(this.opts.root, this.cache, this.rules, (path, reason) => skipped.push({ path, reason: `can't be synced: ${reason}` }));
     for (const [path, entry] of scanned) (policy && !isStoredOnHub(path, entry.size, policy) ? listed : local).set(path, entry);
     const paths = [...new Set([...local.keys(), ...listed.keys(), ...remote.keys(), ...this.base.keys()])].sort();
+
+    // Many deletes at once (or a hub that suddenly lists nothing) wait to be allowed: a hub that
+    // lost its disk, or one that means harm, must not empty this folder. Edits still sync.
+    const hold = this.holdDeletes(paths, local, remote, held, listed);
 
     // The hub's counter as it stands after OUR writes; any other move is someone else's.
     let generation = manifest.generation;
@@ -283,7 +356,8 @@ export class ReplicaSync {
     const changedHere: string[] = [];
     for (const path of paths) {
       if (this.stopped) break;
-      if (isSyncExcluded(path, this.exclude)) continue;
+      if (isSyncExcluded(path, this.rules)) continue;
+      if (hold.has(path)) continue;
       const problem = syncPathProblem(path);
       if (problem) {
         if (remote.has(path)) skipped.push({ path, reason: problem });
@@ -317,9 +391,69 @@ export class ReplicaSync {
     this.status_.passes++;
     this.status_.skipped = skipped.slice(0, SKIPPED_KEPT);
     this.status_.lastSync = this.now().toISOString();
-    this.status_.lastError = skipped.length ? `${skipped.length} file${skipped.length === 1 ? '' : 's'} could not sync` : null;
+    this.status_.lastError = this.status_.waiting.length
+      ? `${this.status_.waiting.reduce((n, w) => n + w.count, 0)} deletes are waiting to be allowed`
+      : skipped.length
+        ? `${skipped.length} file${skipped.length === 1 ? '' : 's'} could not sync`
+        : null;
     this.status_.state = 'idle';
     if (changedHere.length) this.opts.onLocalChange?.(changedHere);
+  }
+
+  /**
+   * The paths whose deletes this pass holds back. Counted per direction before anything is done;
+   * a direction allowed (by `decide`, or `allowAllDeletes`) goes ahead, once.
+   */
+  private holdDeletes(paths: string[], local: Map<string, FileEntry>, remote: Map<string, FileEntry>, held: Set<string>, listed: Map<string, FileEntry>): Set<string> {
+    const plan: Record<'local' | 'remote', string[]> = { local: [], remote: [] };
+    for (const path of paths) {
+      if (held.has(path) || listed.has(path) || isSyncExcluded(path, this.rules)) continue;
+      const b = this.base.get(path);
+      if (b === undefined) continue;
+      const here = local.get(path);
+      const there = remote.get(path);
+      if (here && !there && here.hash === b) plan.local.push(path);
+      else if (!here && there && there.hash === b) plan.remote.push(path);
+    }
+    const files = Math.max(local.size, remote.size, this.base.size);
+    const out = new Set<string>();
+    const waiting: Waiting[] = [];
+    for (const direction of ['local', 'remote'] as const) {
+      const list = plan[direction];
+      // A hub listing nothing at all, while this side has files, is never taken as "delete them all".
+      const empty = direction === 'local' && remote.size === 0 && list.length > 0;
+      const allowed = this.opts.allowAllDeletes || this.allowed.has(direction);
+      if ((empty || tooManyDeletes(list.length, files, this.maxDeletes)) && !allowed) {
+        for (const p of list) out.add(p);
+        waiting.push({ direction, count: list.length, paths: list.slice(0, 100) });
+      }
+      this.allowed.delete(direction);
+    }
+    if (waiting.length && JSON.stringify(waiting) !== JSON.stringify(this.status_.waiting)) {
+      for (const w of waiting) {
+        this.log(
+          w.direction === 'local'
+            ? `${w.count} files are gone from the server: nothing deleted here until that is allowed (run once with --allow-deletes, or --keep-files to send them back)`
+            : `${w.count} files were deleted here: nothing deleted on the server until that is allowed (run once with --allow-deletes, or --keep-files to bring them back)`,
+        );
+      }
+    }
+    this.status_.waiting = waiting;
+    this.heldPaths = { local: waiting.some((w) => w.direction === 'local') ? plan.local : [], remote: waiting.some((w) => w.direction === 'remote') ? plan.remote : [] };
+    return out;
+  }
+
+  /**
+   * Settle deletes that wait: allow them (the next pass makes them), or keep the files (the side
+   * that lost them gets them back: sent again to the hub, or fetched again from it).
+   */
+  decide(direction: 'local' | 'remote', allow: boolean): void {
+    if (allow) this.allowed.add(direction);
+    else for (const path of this.heldPaths[direction]) this.base.delete(path);
+    this.heldPaths[direction] = [];
+    this.status_.waiting = this.status_.waiting.filter((w) => w.direction !== direction);
+    this.saveState();
+    this.dirty = true;
   }
 
   /** Decide one path. See the table at the top of this file. */
@@ -407,7 +541,7 @@ export class ReplicaSync {
 
   /** Fetch the hub's version into a temporary file beside the note, checked against the manifest. */
   private async fetch(path: string, there: FileEntry): Promise<{ tmp: string; mtimeMs: number }> {
-    const { tmp, hash, mtimeMs } = await this.hub.fetchToTemp(path, this.at(path));
+    const { tmp, hash, mtimeMs } = await this.hub.fetchToTemp(path, this.at(path), Math.min(there.size, this.maxFileBytes));
     if (hash !== there.hash) {
       // It changed on the hub between the manifest and the fetch. The next pass sees the new one.
       dropTemp(tmp);

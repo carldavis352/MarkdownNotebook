@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { locate, nameProblem, NotebookError, parentOf } from './paths.js';
+import { isSameEntry, locate, nameProblem, NotebookError, parentOf, recheck } from './paths.js';
 
 /**
  * Folders, and the tree of folders and notes the sidebar shows. The tree is read from the disk
@@ -99,7 +99,9 @@ export function moveFolder(root: string, from: string, to: string): void {
   if (to.toLowerCase().startsWith(`${from.toLowerCase()}/`)) {
     throw new NotebookError('BAD_PATH', `Can't move "${from}" into itself.`);
   }
-  if (existsSync(target) && from.toLowerCase() !== to.toLowerCase()) throw new NotebookError('EXISTS', `"${to}" already exists.`);
+  if (existsSync(target) && !isSameEntry(source, target)) throw new NotebookError('EXISTS', `"${to}" already exists.`);
+  recheck(root, from, source, 'folder');
+  recheck(root, to, target, 'folder');
   renameSync(source, target);
 }
 
@@ -122,6 +124,7 @@ function contents(dir: string): { notes: number; files: number } {
 export function deleteFolder(root: string, path: string): { notes: number; files: number } {
   const full = existingFolder(root, path);
   const removed = contents(full);
+  recheck(root, path, full, 'folder');
   rmSync(full, { recursive: true });
   return removed;
 }

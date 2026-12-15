@@ -35,6 +35,7 @@ A note is a Markdown file (`.md`) in the notebook. The folder tree on the left l
 - **Three views.** The buttons at the top right switch between **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). The app remembers your choice. See [Editing](#editing).
 - **Properties** (YAML frontmatter, between `---` lines at the top) are shown above the note as they are written. They are kept exactly as they are when you save.
 - **Links** to web pages open in a new tab. A link to another note, such as `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here.
+- **Pictures from other websites** (`![](https://…)`) are not shown, so opening a note never tells someone else's server that you read it.
 - **New note:** click **+ Note**, type a name and press Enter. It is made in the folder of the note you have open (or at the top of the notebook). To make one in a particular folder, use **New note here** in that folder's **⋯** menu.
 - **Rename, move or delete** a note from its **⋯** menu in the tree (the menu appears when you point at the row). Renaming or moving a note keeps it open, with anything you were typing. Deleting asks first, and can't be undone.
 
@@ -52,6 +53,8 @@ Folders in the tree are the folders in your notebook, so a folder made in Explor
 - **Sorting:** the box beside the buttons orders each folder by name (A to Z or Z to A), by when notes were last changed, or by when they were made. Folders always come first. Sorted A to Z, notes named by date (`2026-03-14`) come newest first, like a journal.
 
 Folders starting with a dot (such as `.git` or `.obsidian`) belong to other programs and are not shown, nor is the attachments folder. Files that are not notes are not listed.
+
+Note and folder names must work the same on Windows, macOS and Linux, so a name can't contain `\ / : * ? " < > |`, start with a dot, or end with a dot or a space. It can't be a name Windows keeps for devices (`CON`, `NUL`, `COM1`, `LPT1`, `CONIN$` and the like), or end in `~` and a number (`Draft~1`), which Windows uses for short names. Notes and folders already named like that stay on disk but are not listed.
 
 ![A folder's menu](images/folder-menu.png)
 

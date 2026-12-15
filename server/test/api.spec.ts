@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
-import { hostAllowed, hostName } from '../src/platform/guard.js';
+import { CONTENT_SECURITY_POLICY, hostAllowed, hostName, needsSameOrigin } from '../src/platform/guard.js';
 import { normalizeConfig } from '../src/config.js';
 
 let folder: string;
@@ -56,6 +56,51 @@ describe('where requests may come from', () => {
     await request(server).get('/api/health').set('Host', '127.0.0.1:8870').expect(200);
   });
 
+  it('refuses other websites on the API whatever the case of its path', async () => {
+    mkdirSync(join(folder, 'Garden Journal'));
+    const server = app({ notesRoot: 'Garden Journal' });
+    const foreign = { Host: '127.0.0.1:8870', Origin: 'https://example.com' };
+    for (const path of ['/API/folders', '/Api/folders', '/api/FOLDERS', '/aPi/notes']) {
+      const res = await request(server).post(path).set(foreign).send({ path: 'Planted' }).expect(403);
+      expect(res.body.code).toBe('ORIGIN');
+      await request(server).post(path).set('Host', '127.0.0.1:8870').set('Sec-Fetch-Site', 'cross-site').send({ path: 'Planted' }).expect(403);
+    }
+    for (const path of ['/API/tree', '/Api/health', '/api/']) {
+      await request(server).get(path).set(foreign).expect(403);
+    }
+  });
+
+  it('refuses changes from other websites on every path, not only the API', async () => {
+    const server = app();
+    for (const method of ['post', 'put', 'delete', 'patch'] as const) {
+      const res = await request(server)[method]('/anything').set('Host', '127.0.0.1:8870').set('Origin', 'https://example.com').expect(403);
+      expect(res.body.code).toBe('ORIGIN');
+    }
+    expect(needsSameOrigin({ method: 'GET', path: '/notes/Garden' })).toBe(false);
+    expect(needsSameOrigin({ method: 'get', path: '/API' })).toBe(true);
+    expect(needsSameOrigin({ method: 'OPTIONS', path: '/' })).toBe(false);
+    expect(needsSameOrigin({ method: 'POST', path: '/' })).toBe(true);
+  });
+
+  it('matches API paths exactly, so another spelling is not the same route', async () => {
+    mkdirSync(join(folder, 'Garden Journal'));
+    const server = app({ notesRoot: 'Garden Journal' });
+    await request(server).get('/api/tree').expect(200);
+    expect((await request(server).get('/API/tree').expect(404)).body.code).toBeUndefined();
+    expect((await request(server).get('/api/TREE').expect(404)).body.code).toBe('NOT_FOUND');
+    expect((await request(server).get('/api/tree/').expect(404)).body.code).toBe('NOT_FOUND');
+    await request(server).post('/API/folders').send({ path: 'Planted' }).expect(404);
+  });
+
+  it('sends a Content-Security-Policy that allows only the app itself', async () => {
+    const res = await request(app()).get('/api/health').expect(200);
+    expect(res.headers['content-security-policy']).toBe(CONTENT_SECURITY_POLICY);
+    expect(CONTENT_SECURITY_POLICY).toContain("script-src 'self'");
+    expect(CONTENT_SECURITY_POLICY).toContain("img-src 'self' data: blob:");
+    expect(CONTENT_SECURITY_POLICY).toContain("frame-ancestors 'none'");
+    expect(CONTENT_SECURITY_POLICY).toContain("object-src 'none'");
+  });
+
   it('reads host names', () => {
     expect(hostName('[::1]:8870')).toBe('::1');
     expect(hostName('LocalHost:1')).toBe('localhost');
@@ -75,6 +120,8 @@ describe('the web app', () => {
     expect((await request(server).get('/notes/Garden').expect(200)).text).toContain('<app-root>');
     expect((await request(server).get('/main.js').expect(200)).text).toContain('console.log');
     expect((await request(server).get('/api/nothing').expect(404)).body.code).toBe('NOT_FOUND');
+    const page = await request(server).get('/').expect(200);
+    expect(page.headers['content-security-policy']).toBe(CONTENT_SECURITY_POLICY);
   });
 
   it('answers bad JSON with 400', async () => {

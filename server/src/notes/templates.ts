@@ -54,26 +54,87 @@ const valueOf = (values: Placeholders, name: string): string => values[name.toLo
 export function fillTemplate(template: string, values: Placeholders): string {
   const body = bodyOf(template);
   const head = template.slice(0, template.length - body.length);
+  const plain = (_all: string, name: string): string => valueOf(values, name);
+  // (Readers of YAML 1.1 take U+0085, U+2028 and U+2029 for line breaks, which would end a block
+  // text early, so in one they become spaces.)
+  const inBlock = (_all: string, name: string): string => valueOf(values, name).replace(/[\u0085\u2028\u2029]/g, ' ');
+  // The column a block text (`k: |` or `k: >`) must be indented past, while in one; else -1.
+  let block = -1;
   const filledHead = head
     .split('\n')
-    .map((line) => fillYamlLine(line, values))
+    .map((line) => {
+      const indent = line.search(/[^ \t\r]/);
+      if (block >= 0 && (indent < 0 || indent > block)) return line.replace(PLACEHOLDER, inBlock);
+      block = -1;
+      const lead = leadOf(line.endsWith('\r') ? line.slice(0, -1) : line);
+      // A block text's lines are text as they stand: a name goes in as it is, quotes and all.
+      if (lead && BLOCK_START.test(lead.value)) block = lead.parent;
+      return fillYamlLine(line, values);
+    })
     .join('\n');
-  return filledHead + body.replace(PLACEHOLDER, (_all, name: string) => valueOf(values, name));
+  return filledHead + body.replace(PLACEHOLDER, plain);
 }
 
-/** A `key: value` or `- item` line, split into its lead (`key: `) and its value. */
-const ITEM = /^((?:[A-Za-z0-9_][A-Za-z0-9_ .-]*:|[ \t]*-)[ \t]+)(.*)$/;
+/** A key at the start of a text: `key: `. */
+const KEY = /^[A-Za-z0-9_][A-Za-z0-9_ .-]*:[ \t]+/;
+/** A block text's first line, after its key: `|`, `>-`, `|2 # comment`. */
+const BLOCK_START = /^[|>][-+0-9]*[ \t]*(?:#.*)?$/;
+const isSpace = (c: string | undefined): boolean => c === ' ' || c === '\t';
+/** Characters that end an anchor or tag name (`&a`, `!!str`). */
+const isNameEnd = (c: string | undefined): boolean => c === undefined || isSpace(c) || ',[]{}'.includes(c);
+
+interface Lead {
+  /** Everything before the value: indentation, `- ` items, `key: `, and `&anchor`s and `!tag`s. */
+  lead: string;
+  value: string;
+  /** Whether the value is a list item's (`- x`), not a key's. */
+  inList: boolean;
+  /** The column of the value's key or `-`: a block text under it is indented further. */
+  parent: number;
+}
+
+/**
+ * A `key: value` or `- item` line split into its lead and its value: `  - a: &x !!str ` and the
+ * rest. Items and a key can nest on one line (`- - x`, `- a: x`). Null for any other line.
+ */
+function leadOf(text: string): Lead | null {
+  let i = 0;
+  while (isSpace(text[i])) i++;
+  let parent = i;
+  let inList = false;
+  while (text[i] === '-' && isSpace(text[i + 1])) {
+    parent = i;
+    inList = true;
+    i += 2;
+    while (isSpace(text[i])) i++;
+  }
+  const key = KEY.exec(text.slice(i));
+  if (key) {
+    parent = i;
+    inList = false;
+    i += key[0].length;
+  } else if (!inList) return null;
+  // Anchors and tags belong to the value, but are not part of it.
+  while (text[i] === '&' || text[i] === '!') {
+    let end = i;
+    while (!isNameEnd(text[end])) end++;
+    if (!isSpace(text[end])) break;
+    while (isSpace(text[end])) end++;
+    i = end;
+  }
+  return { lead: text.slice(0, i), value: text.slice(i), inList, parent };
+}
 /** A placeholder at the very start of a text. */
 const LEADING_PLACEHOLDER = /^\{\{[ \t]*(title|date|time)[ \t]*\}\}/i;
 
 /**
  * Whether YAML would read `value`, written bare, as something other than text: null, a yes/no,
  * a number (`1e3`, `0x1F`, `.inf`, `1:30`), or a date. YAML 1.1's wider rules (`yes`, `on`, `y`)
- * count too, as some tools still read frontmatter that way.
+ * count too, as some tools still read frontmatter that way, and so does its merge key, `<<`.
  */
 export function readsAsNonText(value: string): boolean {
   const v = value.trim();
-  if (/^(?:null|~|true|false|yes|no|on|off|y|n)$/i.test(v)) return true;
+  if (/^(?:null|~|true|false|yes|no|on|off|y|n|<<)$/i.test(v)) return true;
   if (/^[-+]?(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][-+]?\d+)?$/.test(v)) return true;
   if (/^[-+]?0(?:x[0-9a-f_]+|o[0-7_]+|b[01_]+)$/i.test(v)) return true;
   if (/^[-+]?\.(?:inf|nan)$/i.test(v)) return true;
@@ -101,14 +162,14 @@ function fillYamlLine(line: string, values: Placeholders): string {
   if (!/\{\{/.test(line)) return line;
   const eol = line.endsWith('\r') ? '\r' : '';
   const text = eol ? line.slice(0, -1) : line;
-  const item = ITEM.exec(text);
-  const value = item?.[2] ?? '';
-  // A value written bare: not quoted, not a [list] or {map}, not a block (`|`, `>`), not a
-  // `# comment`. A value that starts with a placeholder counts, even though it starts with `{`.
+  const item = leadOf(text);
+  const value = item?.value ?? '';
+  // A value written bare: not quoted, not a [list] or {map}, not a block (`|`, `>`), not an
+  // `*alias`, not a `# comment`. A value that starts with a placeholder counts, even though it
+  // starts with `{`.
   const bare = item !== null && (LEADING_PLACEHOLDER.test(value) || /^[^"'[{|>&*!#\s]/.test(value)) && !/\s#/.test(value);
   if (bare) {
-    const [, lead = ''] = item;
-    const inList = lead.trimStart().startsWith('-');
+    const { lead, inList } = item;
     const trimmed = value.trimEnd();
     const only = new RegExp(`^${LEADING_PLACEHOLDER.source}$`, 'i').exec(trimmed);
     if (only) return lead + wholeValue(only[1]!, valueOf(values, only[1]!), inList) + eol;
@@ -118,8 +179,11 @@ function fillYamlLine(line: string, values: Placeholders): string {
   // One pass along the line, so that a line of any length takes time in proportion to it.
   const scan = lineScanner(text);
   const indent = text.search(/\S/);
+  let floor = 0; // where the last placeholder ended
   return (
     text.replace(PLACEHOLDER, (all: string, name: string, at: number) => {
+      const from = floor;
+      floor = at + all.length;
       const v = valueOf(values, name);
       const { quote, flow } = scan(at, all.length);
       // Inside quotes: escaped for them. (A single-quoted text that isn't the whole value, such as
@@ -128,25 +192,37 @@ function fillYamlLine(line: string, values: Placeholders): string {
       if (quote === "'") return v.replace(/'/g, "''");
       // Elsewhere (in a `[list]` or `{map}`, or a key): a YAML value of its own, quoted when it would
       // read back as something else, if nothing but punctuation is next to it.
-      return alone(text, indent, at, all.length) ? wholeValue(name, v, flow > 0) : yamlValue(v, { inList: flow > 0 });
+      return alone(text, indent, at, all.length, from) ? wholeValue(name, v, flow > 0) : yamlValue(v, { inList: flow > 0 });
     }) + eol
   );
 }
 
 /**
  * Whether the placeholder at `at` stands on its own: at the start, or after `:` and a space, `,`,
- * `[`, `{`, or a `-`/`?` that starts the line; and then at the end, or before `,`, `]`, `}`, `:`
- * or a ` #` comment.
+ * `[`, `{`, or a `-`/`?` that starts the line, with only `&anchor`s and `!tag`s between; and then
+ * at the end, or before `,`, `]`, `}`, `:` or a ` #` comment. It looks back no further than
+ * `floor`, where the placeholder before it ended, so a line is read once however many it has.
  */
-function alone(text: string, indent: number, at: number, length: number): boolean {
+function alone(text: string, indent: number, at: number, length: number, floor: number): boolean {
+  let start = at; // the start of the value, anchors and tags included
   let before = at - 1;
-  while (before >= 0 && (text[before] === ' ' || text[before] === '\t')) before--;
-  let after = at + length;
-  while (after < text.length && (text[after] === ' ' || text[after] === '\t')) after++;
-  const b = text[before];
+  while (before >= floor && isSpace(text[before])) before--;
+  for (;;) {
+    let name = before;
+    while (name >= floor && !isNameEnd(text[name])) name--;
+    // Only a whole word that starts with `&` or `!`, and has a space after it.
+    const first = text[name + 1];
+    if (name === before || before >= start - 1 || (name < floor && floor > 0) || (first !== '&' && first !== '!')) break;
+    start = name + 1;
+    before = name;
+    while (before >= floor && isSpace(text[before])) before--;
+  }
+  const b = before < floor ? (floor > 0 ? 'x' : undefined) : text[before];
   const startsLine = (i: number): boolean => i === indent;
   const okBefore =
-    before < 0 || b === ',' || b === '[' || b === '{' || (b === ':' && before < at - 1) || ((b === '-' || b === '?') && before < at - 1 && startsLine(before));
+    b === undefined || b === ',' || b === '[' || b === '{' || (b === ':' && before < start - 1) || ((b === '-' || b === '?') && before < start - 1 && startsLine(before));
+  let after = at + length;
+  while (after < text.length && isSpace(text[after])) after++;
   const a = text[after];
   const okAfter = after >= text.length || a === ',' || a === ']' || a === '}' || a === ':' || (a === '#' && after > at + length);
   return okBefore && okAfter;
@@ -162,9 +238,12 @@ function lineScanner(text: string): (at: number, skip: number) => { quote: strin
   let quote: string | null = null;
   let flow = 0;
   let last = ''; // the last character outside quotes that isn't a space
+  let inName = false; // in an `&anchor` or `!tag`, which a quoted text can follow
   return (at, skip) => {
     for (; i < at; i++) {
       const c = text.charAt(i);
+      if (inName && !isNameEnd(c)) continue;
+      inName = false;
       if (quote === '"') {
         if (c === '\\') i++;
         else if (c === '"') [quote, last] = [null, c];
@@ -173,6 +252,8 @@ function lineScanner(text: string): (at: number, skip: number) => { quote: strin
         else if (c === "'") [quote, last] = [null, c];
       } else if ((c === '"' || c === "'") && (last === '' || ':-[,{'.includes(last))) {
         quote = c;
+      } else if ((c === '&' || c === '!') && (last === '' || ':-[,{?'.includes(last))) {
+        inName = true;
       } else if (c !== ' ' && c !== '\t') {
         if (c === '[' || c === '{') flow++;
         else if ((c === ']' || c === '}') && flow > 0) flow--;
@@ -184,6 +265,7 @@ function lineScanner(text: string): (at: number, skip: number) => { quote: strin
     if (i <= at) {
       i = at + skip;
       if (quote === null) last = 'x';
+      inName = false;
     }
     return state;
   };

@@ -61,7 +61,8 @@ export function showWikilinks(root: DocumentFragment, stamp: string, ctx?: LinkC
   for (const a of Array.from(root.querySelectorAll('a[data-wikilink]'))) {
     const ours = a.getAttribute('data-wikilink') === stamp;
     a.removeAttribute('data-wikilink');
-    if (!ours || !ctx) continue;
+    // A link to an attachment (`[[seed-tray.png]]`) is already a file link (see showFiles).
+    if (!ours || !ctx || a.hasAttribute('data-file')) continue;
     const { target, heading } = splitLink(a.getAttribute('href') ?? '');
     const path = target ? ctx.notes.resolve(target) : null;
     a.classList.add('wikilink');

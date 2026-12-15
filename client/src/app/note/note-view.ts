@@ -11,7 +11,7 @@ import { renderNote } from '../markdown/markdown';
 import { toggleTask } from '../markdown/tasks';
 import { NotebookService } from '../notebook.service';
 import { PropertiesPanelComponent } from '../properties/properties-panel';
-import { noteTitle, parentOf } from '../tree/tree-model';
+import { noteTitle } from '../tree/tree-model';
 import { touches } from '../live/live-changes';
 import { localDrafts, pruneDrafts } from './drafts';
 import { NoteSession, type SaveState } from './note-session';
@@ -76,7 +76,8 @@ export class NoteViewComponent {
   readonly loadError = signal('');
 
   readonly title = computed(() => noteTitle(this.path() ?? ''));
-  readonly folders = computed(() => (parentOf(this.path() ?? '') || '').split('/').filter(Boolean));
+  /** The note's place, as the original shows it: its path without `.md`. */
+  readonly where = computed(() => (this.path() ?? '').replace(/\.md$/i, ''));
   readonly stateLabel = computed(() => STATE_LABEL[this.state()]);
   readonly html = computed<SafeHtml>(() =>
     // renderNote sanitizes with DOMPurify; Angular's own sanitizer would also strip the checkboxes.
@@ -224,6 +225,10 @@ export class NoteViewComponent {
       }
       at += line.length + 1;
     }
+  }
+
+  findNote(): void {
+    this.notebook.finderOpen.set(true);
   }
 
   setMode(mode: ViewMode): void {

@@ -26,13 +26,17 @@ function renameRetrying(from: string, to: string): void {
   }
 }
 
-export function writeFileAtomic(path: string, text: string): void {
+/**
+ * `data` is text (written as UTF-8) or bytes. `mode` is the new file's permissions where the system
+ * has them (0o600: only its owner may read it), set from the start, never loosened afterwards.
+ */
+export function writeFileAtomic(path: string, data: string | Buffer, { mode = 0o666 }: { mode?: number } = {}): void {
   // A dot first, so the tree and other editors treat it as hidden while it exists.
   const slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
   const temp = `${path.slice(0, slash + 1)}.${path.slice(slash + 1)}${TEMP_MARK}${process.pid}-${counter++}`;
-  let fd: number | undefined = openSync(temp, 'wx');
+  let fd: number | undefined = openSync(temp, 'wx', mode);
   try {
-    writeSync(fd, Buffer.from(text, 'utf8'));
+    writeSync(fd, typeof data === 'string' ? Buffer.from(data, 'utf8') : data);
     fsyncSync(fd);
     closeSync(fd);
     fd = undefined;

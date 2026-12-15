@@ -17,14 +17,24 @@ export interface Demo {
 /** The app only ever shows the notebook folder's own name, so the temporary path stays private. */
 export const DEMO_NOTEBOOK = 'Demo Notebook';
 
-export async function startDemo({ port = Number(process.env.DEMO_PORT) || 8871 } = {}): Promise<Demo> {
+/**
+ * `drive` turns Google Drive sync on with an invented OAuth client (it can't sign in to Google), for
+ * pictures of the Google Drive panel.
+ */
+export async function startDemo({ port = Number(process.env.DEMO_PORT) || 8871, drive = false } = {}): Promise<Demo> {
   if (!existsSync(join(root, 'server/dist/server.js'))) throw new Error('Run npm run build first.');
   const folder = mkdtempSync(join(tmpdir(), 'markdown-notebook-demo-'));
   const notes = join(folder, DEMO_NOTEBOOK);
   cpSync(join(root, 'scripts/demo/notebook'), notes, { recursive: true });
   mkdirSync(join(folder, 'settings'));
   const config = join(folder, 'settings', 'config.json');
-  writeFileSync(config, JSON.stringify({ notesRoot: notes, historyGitDir: join(folder, 'settings', 'history.git') }, null, 2));
+  const settings: Record<string, unknown> = { notesRoot: notes, historyGitDir: join(folder, 'settings', 'history.git') };
+  if (drive) {
+    const client = { client_id: 'demo-client.apps.googleusercontent.com', client_secret: 'demo-not-a-secret', redirect_uris: ['http://127.0.0.1'] };
+    writeFileSync(join(folder, 'settings', 'secrets.json'), JSON.stringify({ installed: client }));
+    settings['drive'] = { enabled: true, secretsPath: join(folder, 'settings', 'secrets.json'), tokenPath: join(folder, 'state', 'drive-token.json') };
+  }
+  writeFileSync(config, JSON.stringify(settings, null, 2));
 
   const base = `http://127.0.0.1:${port}`;
   const child: ChildProcess = spawn(process.execPath, [join(root, 'server/dist/server.js')], {

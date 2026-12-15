@@ -1,6 +1,7 @@
 // Takes the pictures in docs/images (npm run docs:screenshots) from the invented demo notebook.
 // Needs a build, and Edge or Chrome (SCREENSHOT_BROWSER=chrome); no browser is downloaded. The pictures
-// show the dark theme. The demo runs on port 8871, or DEMO_PORT.
+// show the dark theme. The demo runs on port 8871, or DEMO_PORT. SCREENSHOTS_ONLY=drive takes only
+// the Google Drive pictures.
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +11,9 @@ import { DEMO_NOTEBOOK, startDemo } from './demo.ts';
 const out = resolve(fileURLToPath(import.meta.url), '../../docs/images');
 mkdirSync(out, { recursive: true });
 
-const demo = await startDemo();
+const only = process.env.SCREENSHOTS_ONLY;
+/** The running demo's address. */
+let base = '';
 const browser = await chromium.launch({ channel: process.env.SCREENSHOT_BROWSER ?? 'msedge' });
 
 /** A fresh browser profile each time, so no remembered mode or open folders carry over; dark, as the docs show it. */
@@ -30,129 +33,152 @@ async function shot(page: Page, name: string): Promise<void> {
 /** Open a note in one of the three views. */
 async function openNote(path: string, mode: 'Preview' | 'Live' | 'Source'): Promise<Page> {
   const page = await fresh();
-  await page.goto(`${demo.base}/?note=${encodeURIComponent(path)}`);
+  await page.goto(`${base}/?note=${encodeURIComponent(path)}`);
   await page.getByRole('button', { name: mode, exact: true }).click();
   if (mode === 'Preview') await page.getByTestId('preview').waitFor();
   else await page.locator(`[data-ready="${mode === 'Live' ? 'live' : 'source'}"] .cm-content`).waitFor();
   return page;
 }
 
+if (only !== 'drive') {
+  const demo = await startDemo();
+  base = demo.base;
+  try {
+    // The start page, as it looks when the notes folder can't be found.
+    let page = await fresh();
+    await page.route('**/api/health', async (route) => {
+      const health = (await (await route.fetch()).json()) as Record<string, unknown>;
+      await route.fulfill({ json: { ...health, configured: false, notes: 'missing', notebook: DEMO_NOTEBOOK } });
+    });
+    await page.goto(base);
+    await page.getByText('cannot be found').waitFor();
+    await shot(page, 'start-page');
+
+    page = await openNote('Recipes/Tomato soup.md', 'Preview');
+    await page.getByRole('button', { name: 'Garden Journal', exact: true }).click();
+    await shot(page, 'notes-preview');
+
+    page = await openNote('Meetings/Acme Co kickoff.md', 'Live');
+    // The cursor on one line shows its Markdown; the rest reads as the note.
+    await page.locator('.cm-line', { hasText: 'Robin Vale (Acme Co)' }).click();
+    await page.keyboard.press('End');
+    await shot(page, 'editor-live');
+
+    page = await openNote('Garden Journal/Spring planting.md', 'Source');
+    await shot(page, 'editor-source');
+
+    page = await openNote('Tasks.md', 'Preview');
+    await shot(page, 'task-list');
+
+    page = await openNote('Snippets/Rename photos.md', 'Preview');
+    await page.locator('.hljs-keyword').first().waitFor();
+    await shot(page, 'code-block');
+
+    page = await openNote('Recipes/Tomato soup.md', 'Preview');
+    await page.getByRole('button', { name: 'Actions for Garden Journal' }).click();
+    await page.getByRole('menuitem', { name: 'Rename…' }).waitFor();
+    await shot(page, 'folder-menu');
+
+    await page.getByRole('menuitem', { name: 'Delete…' }).click();
+    await page.locator('dialog .message').waitFor();
+    await shot(page, 'delete-folder');
+
+    // A daily note, with the calendar open on its month. The browser's clock says 16 March 2026.
+    page = await fresh();
+    await page.clock.setFixedTime(new Date(2026, 2, 16, 9, 0));
+    await page.goto(`${base}/?note=${encodeURIComponent('Daily/2026-03-13.md')}`);
+    await page.getByRole('button', { name: 'Live', exact: true }).click();
+    await page.locator('[data-ready="live"] .cm-content').waitFor();
+    await page.getByRole('button', { name: 'Pick a day' }).click();
+    await page.locator('app-calendar .day.on').waitFor();
+    await shot(page, 'daily-note');
+
+    // A new note can start from a template.
+    page = await openNote('Meetings/Acme Co kickoff.md', 'Preview');
+    await page.getByRole('button', { name: '+ Note' }).click();
+    await page.locator('dialog input[name=value]').fill('Seed group');
+    await page.locator('dialog select[name=extra]').selectOption('Meeting');
+    await shot(page, 'new-from-template');
+    await page.keyboard.press('Escape');
+
+    // The properties panel above a note, a tag being added.
+    page = await openNote('Garden Journal/Seed swap.md', 'Live');
+    await page.getByTestId('properties').waitFor();
+    await page.getByLabel('Add to tags').fill('swap');
+    await shot(page, 'properties');
+
+    // Search: results in place of the tree, with the words found marked.
+    page = await openNote('Recipes/Tomato soup.md', 'Preview');
+    await page.getByLabel('Search notes').fill('tomato');
+    await page.getByTestId('search-results').locator('mark').first().waitFor();
+    await shot(page, 'search');
+
+    // Find or create: part of a name, the closest notes, and the offer to make a new one.
+    page = await openNote('Garden Journal/Spring planting.md', 'Preview');
+    await page.keyboard.press('Control+o');
+    await page.getByTestId('quick-open').waitFor();
+    await page.waitForTimeout(150);
+    await page.keyboard.type('seed');
+    await page.getByTestId('quick-open').locator('mark').first().waitFor();
+    await shot(page, 'quick-open');
+
+    // A note with a picture, a recording and a PDF attached.
+    page = await openNote('Garden Journal/Seedlings.md', 'Preview');
+    await page.locator('[data-testid=preview] img').evaluate((img: HTMLImageElement) => img.decode());
+    await shot(page, 'attachments');
+
+    // Attachments no note uses, one picked to delete.
+    await page.getByRole('button', { name: 'Unused attachments…' }).click();
+    const unused = page.getByTestId('unused-attachments');
+    await unused.locator('li').first().waitFor();
+    await unused.locator('li input').first().check();
+    await unused.locator('li img').first().evaluate((img: HTMLImageElement) => img.decode());
+    await shot(page, 'unused-attachments');
+
+    // Wikilinks and backlinks: the notes that link to the soup, below it.
+    page = await openNote('Recipes/Tomato soup.md', 'Preview');
+    await page.getByTestId('backlinks').locator('li').first().waitFor();
+    await page.getByTestId('backlinks').evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    await shot(page, 'backlinks');
+
+    // Renaming a note that others link to: asked first, then every link is changed.
+    await page.getByRole('button', { name: 'Actions for Tomato soup' }).click();
+    await page.getByRole('menuitem', { name: 'Rename…' }).click();
+    await page.locator('dialog input[name=value]').fill('Roast tomato soup');
+    await page.locator('app-dialog dialog button.primary').click();
+    await page.locator('app-dialog dialog h2', { hasText: 'Update' }).waitFor();
+    await shot(page, 'rename-links');
+    await page.keyboard.press('Escape');
+
+    // Typing [[ offers the notes. (Last: it types into the demo's Welcome note.)
+    page = await openNote('Welcome.md', 'Live');
+    await page.locator('.cm-line').last().click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Soup ideas: [[to', { delay: 20 });
+    await page.locator('.cm-tooltip-autocomplete li').first().waitFor();
+    await shot(page, 'link-complete');
+  } finally {
+    await demo.stop();
+  }
+}
+
+// Google Drive, with an invented OAuth client. Google's own pages are never opened: the panel is
+// shown as the app draws it, and the connected state from an invented account.
+const driveDemo = await startDemo({ drive: true });
 try {
-  // The start page, as it looks when the notes folder can't be found.
-  let page = await fresh();
-  await page.route('**/api/health', async (route) => {
-    const health = (await (await route.fetch()).json()) as Record<string, unknown>;
-    await route.fulfill({ json: { ...health, configured: false, notes: 'missing', notebook: DEMO_NOTEBOOK } });
-  });
-  await page.goto(demo.base);
-  await page.getByText('cannot be found').waitFor();
-  await shot(page, 'start-page');
-
-  page = await openNote('Recipes/Tomato soup.md', 'Preview');
-  await page.getByRole('button', { name: 'Garden Journal', exact: true }).click();
-  await shot(page, 'notes-preview');
-
-  page = await openNote('Meetings/Acme Co kickoff.md', 'Live');
-  // The cursor on one line shows its Markdown; the rest reads as the note.
-  await page.locator('.cm-line', { hasText: 'Robin Vale (Acme Co)' }).click();
-  await page.keyboard.press('End');
-  await shot(page, 'editor-live');
-
-  page = await openNote('Garden Journal/Spring planting.md', 'Source');
-  await shot(page, 'editor-source');
-
-  page = await openNote('Tasks.md', 'Preview');
-  await shot(page, 'task-list');
-
-  page = await openNote('Snippets/Rename photos.md', 'Preview');
-  await page.locator('.hljs-keyword').first().waitFor();
-  await shot(page, 'code-block');
-
-  page = await openNote('Recipes/Tomato soup.md', 'Preview');
-  await page.getByRole('button', { name: 'Actions for Garden Journal' }).click();
-  await page.getByRole('menuitem', { name: 'Rename…' }).waitFor();
-  await shot(page, 'folder-menu');
-
-  await page.getByRole('menuitem', { name: 'Delete…' }).click();
-  await page.locator('dialog .message').waitFor();
-  await shot(page, 'delete-folder');
-
-  // A daily note, with the calendar open on its month. The browser's clock says 16 March 2026.
-  page = await fresh();
-  await page.clock.setFixedTime(new Date(2026, 2, 16, 9, 0));
-  await page.goto(`${demo.base}/?note=${encodeURIComponent('Daily/2026-03-13.md')}`);
-  await page.getByRole('button', { name: 'Live', exact: true }).click();
-  await page.locator('[data-ready="live"] .cm-content').waitFor();
-  await page.getByRole('button', { name: 'Pick a day' }).click();
-  await page.locator('app-calendar .day.on').waitFor();
-  await shot(page, 'daily-note');
-
-  // A new note can start from a template.
-  page = await openNote('Meetings/Acme Co kickoff.md', 'Preview');
-  await page.getByRole('button', { name: '+ Note' }).click();
-  await page.locator('dialog input[name=value]').fill('Seed group');
-  await page.locator('dialog select[name=extra]').selectOption('Meeting');
-  await shot(page, 'new-from-template');
-  await page.keyboard.press('Escape');
-
-  // The properties panel above a note, a tag being added.
-  page = await openNote('Garden Journal/Seed swap.md', 'Live');
-  await page.getByTestId('properties').waitFor();
-  await page.getByLabel('Add to tags').fill('swap');
-  await shot(page, 'properties');
-
-  // Search: results in place of the tree, with the words found marked.
-  page = await openNote('Recipes/Tomato soup.md', 'Preview');
-  await page.getByLabel('Search notes').fill('tomato');
-  await page.getByTestId('search-results').locator('mark').first().waitFor();
-  await shot(page, 'search');
-
-  // Find or create: part of a name, the closest notes, and the offer to make a new one.
-  page = await openNote('Garden Journal/Spring planting.md', 'Preview');
-  await page.keyboard.press('Control+o');
-  await page.getByTestId('quick-open').waitFor();
-  await page.waitForTimeout(150);
-  await page.keyboard.type('seed');
-  await page.getByTestId('quick-open').locator('mark').first().waitFor();
-  await shot(page, 'quick-open');
-
-  // A note with a picture, a recording and a PDF attached.
-  page = await openNote('Garden Journal/Seedlings.md', 'Preview');
-  await page.locator('[data-testid=preview] img').evaluate((img: HTMLImageElement) => img.decode());
-  await shot(page, 'attachments');
-
-  // Attachments no note uses, one picked to delete.
-  await page.getByRole('button', { name: 'Unused attachments…' }).click();
-  const unused = page.getByTestId('unused-attachments');
-  await unused.locator('li').first().waitFor();
-  await unused.locator('li input').first().check();
-  await unused.locator('li img').first().evaluate((img: HTMLImageElement) => img.decode());
-  await shot(page, 'unused-attachments');
-
-  // Wikilinks and backlinks: the notes that link to the soup, below it.
-  page = await openNote('Recipes/Tomato soup.md', 'Preview');
-  await page.getByTestId('backlinks').locator('li').first().waitFor();
-  await page.getByTestId('backlinks').evaluate((el) => el.scrollIntoView({ block: 'end' }));
-  await shot(page, 'backlinks');
-
-  // Renaming a note that others link to: asked first, then every link is changed.
-  await page.getByRole('button', { name: 'Actions for Tomato soup' }).click();
-  await page.getByRole('menuitem', { name: 'Rename…' }).click();
-  await page.locator('dialog input[name=value]').fill('Roast tomato soup');
-  await page.locator('app-dialog dialog button.primary').click();
-  await page.locator('app-dialog dialog h2', { hasText: 'Update' }).waitFor();
-  await shot(page, 'rename-links');
-  await page.keyboard.press('Escape');
-
-  // Typing [[ offers the notes. (Last: it types into the demo's Welcome note.)
-  page = await openNote('Welcome.md', 'Live');
-  await page.locator('.cm-line').last().click();
-  await page.keyboard.press('Control+End');
-  await page.keyboard.press('Enter');
-  await page.keyboard.type('Soup ideas: [[to', { delay: 20 });
-  await page.locator('.cm-tooltip-autocomplete li').first().waitFor();
-  await shot(page, 'link-complete');
+  const page = await fresh();
+  await page.context().route(/^https:\/\/accounts\.google\.com\//, (route) => route.abort());
+  await page.goto(`${driveDemo.base}/?note=${encodeURIComponent('Welcome.md')}`);
+  await page.getByRole('button', { name: /^Google Drive/ }).click();
+  const panel = page.getByTestId('drive-panel');
+  await panel.getByRole('button', { name: 'Connect…' }).click();
+  const paste = panel.getByLabel(/paste it here/);
+  await paste.fill('http://127.0.0.1:53682/?state=Xq3v9TfJk2Lm&code=4/0AbCdEfGh-invented-code&scope=https://www.googleapis.com/auth/drive.file');
+  await paste.press('Home');
+  await shot(page, 'drive-paste');
+  await panel.getByRole('button', { name: 'Cancel' }).click();
 } finally {
   await browser.close();
-  await demo.stop();
+  await driveDemo.stop();
 }

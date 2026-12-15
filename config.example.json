@@ -16,6 +16,7 @@
     "tokenPath": "C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\drive-token.json",
     "folderName": "Markdown Notebook",
     "intervalSeconds": 60,
-    "exclude": []
+    "exclude": [],
+    "maxFileMB": 100
   }
 }

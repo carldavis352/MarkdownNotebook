@@ -3,9 +3,11 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { notesState, type Config } from './config.js';
+import { DriveConnection } from './drive/connection.js';
 import { NotebookError } from './notes/paths.js';
 import { notesChanged } from './notes/search.js';
 import { guard } from './platform/guard.js';
+import { driveRouter } from './routes/drive.js';
 import { filesRouter } from './routes/files.js';
 import { journalRouter } from './routes/journal.js';
 import { linksRouter } from './routes/links.js';
@@ -32,13 +34,15 @@ export interface Health {
   notes: 'ready' | 'not-set' | 'missing';
   /** The notes folder's own name, for display. Never the whole path: the page may be shared. */
   notebook: string | null;
+  /** Google Drive sync: off, or whether it is connected. Nothing more about it. */
+  drive: 'off' | 'connected' | 'not-connected';
 }
 
 /**
  * The Express app. Separate from `server.ts` so tests can drive it over HTTP (supertest) with a
  * temporary folder.
  */
-export function createApp(config: Config, version = appVersion()): Express {
+export function createApp(config: Config, version = appVersion(), drive = new DriveConnection(config.drive)): Express {
   const app = express();
   app.disable('x-powered-by');
   // Paths match exactly: /API/tree and /api/tree/ are not /api/tree. Set before the first route.
@@ -57,6 +61,7 @@ export function createApp(config: Config, version = appVersion()): Express {
       configured: notes === 'ready',
       notes,
       notebook: config.notesRoot ? basename(config.notesRoot) : null,
+      drive: !config.drive.enabled ? 'off' : drive.connected() ? 'connected' : 'not-connected',
     };
     res.json(health);
   });
@@ -71,6 +76,7 @@ export function createApp(config: Config, version = appVersion()): Express {
   app.use('/api', journalRouter(config));
   app.use('/api', filesRouter(config));
   app.use('/api', linksRouter(config));
+  app.use('/api', driveRouter(drive));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });

@@ -20,7 +20,7 @@ On a Windows PC or Mac, or on your own always-on Linux server that all your devi
 ### Syncing between computers
 
 - **Any cloud folder (simplest):** choose a notes folder inside OneDrive, Dropbox or Google Drive for desktop, and that program syncs it. See [Syncing with OneDrive, Dropbox and others](cloud-folder-sync.md).
-- **Google Drive, built in:** see [Setting up Google Drive sync](google-drive-setup.md). It arrives with a later piece of the [roadmap](roadmap.md).
+- **Google Drive, built in:** the app syncs with Google Drive itself, through the Drive API. It's how a Linux server gets your notes into Drive. See [Google Drive sync](#google-drive-sync).
 
 ## Features
 
@@ -224,6 +224,21 @@ Press **Ctrl+O** or **Ctrl+P** (Cmd on a Mac), or click **Find or create a note�
 If no note has the name you typed, the last line offers to make it: choose it, or press **Shift+Enter**. A plain name is made in the folder of the note you have open; a name with a slash, such as `Recipes/Bread`, is a path from the top of the notebook, and any folders in it that aren't there yet are made too.
 
 ![Find or create a note](images/quick-open.png)
+
+### Google Drive sync
+
+The app can keep a copy of the notebook in your Google Drive, in a folder it makes there (`Markdown Notebook`). It is off until you turn it on, and uses an OAuth client you make in your own Google account, so your notes go straight from your computer to your Drive. The app asks only for access to the files it makes itself (`drive.file`), never the rest of your Drive. [Setting up Google Drive sync](google-drive-setup.md) has the ten-minute setup.
+
+> Two-way sync arrives with the next update of [piece 14](roadmap.md). Until then the app connects to your Drive and shows that it is connected, but copies nothing.
+
+- **Connect:** with `"drive": { "enabled": true }` in `config.json`, **Google Drive** appears at the foot of the sidebar, with its state beside it. Choose it, then **Connect…**. Google's sign-in page opens in a new tab: choose your account and allow access.
+- **On this computer** Google then sends the browser back to the app, which finishes connecting by itself.
+- **On a server** the browser ends on a page that can't be reached, at an address starting `http://127.0.0.1:`. Copy the whole address from the address bar, paste it into the box in the panel, and choose **Finish connecting**. The app accepts only that kind of address, from the sign-in it started.
+- **Disconnect…** forgets the app's access to your Drive, here and at Google. Your notes stay on the computer and in Drive.
+
+The app keeps its sign-in (a refresh token) in its own state folder, outside the notes folder, readable only by you. It is never shown in the app or written to the log.
+
+![The Google Drive panel, waiting for the address to be pasted back](images/drive-paste.png)
 
 ### Windows installer
 

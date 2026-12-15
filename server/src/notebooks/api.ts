@@ -3,6 +3,7 @@ import type { DriveConnection } from '../drive/connection.js';
 import type { HistoryState } from '../history/history.js';
 import { clientId, type Changed } from '../live/events.js';
 import { notesChanged } from '../notes/search.js';
+import { exportRouter } from '../routes/export.js';
 import { filesRouter } from '../routes/files.js';
 import { historyRouter } from '../routes/history.js';
 import { journalRouter } from '../routes/journal.js';
@@ -84,6 +85,7 @@ export function notebookApi(nb: Notebook): Router {
   router.use(journalRouter(config));
   router.use(filesRouter(config));
   router.use(linksRouter(config));
+  router.use(exportRouter(config));
   router.use(historyRouter(config, nb));
   router.use((_req, res) => {
     res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });

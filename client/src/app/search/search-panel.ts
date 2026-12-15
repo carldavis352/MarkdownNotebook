@@ -4,6 +4,7 @@ import { NotebookService } from '../notebook.service';
 import { parentOf } from '../tree/tree-model';
 import { markTerms, queryTerms, type Part } from './marks';
 import { noteHref } from '../note-link';
+import { wantsNewTab } from '../workspace/new-tab';
 
 const LIMIT = 50;
 
@@ -99,8 +100,11 @@ export class SearchPanelComponent {
     }
   }
 
-  open(path: string): void {
-    this.notebook.open(path);
+  /** Open a result; with Ctrl or the middle button, in a new tab. */
+  open(path: string, ev?: MouseEvent): void {
+    if (ev?.type === 'auxclick' && ev.button !== 1) return;
+    ev?.preventDefault();
+    this.notebook.open(path, { newTab: !!ev && wantsNewTab(ev) });
   }
 
   marks(text: string): Part[] {

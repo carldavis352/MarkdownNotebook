@@ -38,7 +38,7 @@ A note is a Markdown file (`.md`) in the notebook. The folder tree on the left l
 
 - **Three views.** The buttons at the top right switch between **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). The app remembers your choice. See [Editing](#editing).
 - **Properties** (YAML frontmatter, between `---` lines at the top) are shown in a panel above the note, where you can change them. See [Properties and tags](#properties-and-tags).
-- **Links** to web pages open in a new tab. A link to another note, such as `[[Tomato soup]]` or `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here, and a link to a picture or PDF in the notebook opens that file. See [Links and backlinks](#links-and-backlinks) and [Attachments](#attachments).
+- **Links** to web pages open in a new tab. A link to another note, such as `[[Tomato soup]]` or `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here (with Ctrl, in a new tab: see [Tabs and split panes](#tabs-and-split-panes)), and a link to a picture or PDF in the notebook opens that file. See [Links and backlinks](#links-and-backlinks) and [Attachments](#attachments).
 - **Pictures from other websites** (`![](https://…)`) are not shown, so opening a note never tells someone else's server that you read it.
 - **New note:** click **+ Note**, type a name and press Enter. It is made in the folder of the note you have open (or at the top of the notebook). To make one in a particular folder, use **New note here** in that folder's **⋯** menu.
 - **Rename, move or delete** a note from its **⋯** menu in the tree (the menu appears when you point at the row). Renaming or moving a note keeps it open, with anything you were typing. Deleting asks first, and can't be undone.
@@ -63,6 +63,22 @@ Note and folder names must work the same on Windows, macOS and Linux, so a name 
 ![A folder's menu](images/folder-menu.png)
 
 ![Deleting a folder says what it holds first](images/delete-folder.png)
+
+### Tabs and split panes
+
+Each note you open has a tab above it, so you can keep several notes to hand and go back and forth between them. The editor area can also be split in two, to read one note while you write another.
+
+- **Open a note in a new tab:** hold Ctrl (Cmd on a Mac) as you click it, or click it with the middle mouse button. This works in the folder tree, in search results, in the *Linked from* list and on links inside notes. A plain click shows the note in place of the tab in front, or goes to its tab if it already has one.
+- **Switch tabs** by clicking them. **Close** one with its **×**, with the middle mouse button, or with **Ctrl+W**. **Ctrl+Tab** goes to the next tab and **Ctrl+Shift+Tab** to the one before. Most browsers keep Ctrl+W and Ctrl+Tab for their own tabs, so the app also takes **Alt+W** to close and **Alt+PageDown** / **Alt+PageUp** to go round.
+- **Reorder** tabs by dragging them along the strip, or drag one onto the other pane's strip to move it there.
+- **Split:** the buttons at the right of the tab strip split the editor area into two panes, side by side (**Split right**) or one above the other (**Split down**). The new pane starts with the note you had in front. Each pane has its own tabs; the sidebar, Find (Ctrl+O) and the History panel work on the pane you last clicked in, which has a coloured line along its tab strip. Drag the bar between the panes to resize them. **Close this pane** moves its tabs into the other one, and closing a pane's last tab closes the pane.
+- **The same note in both panes** stays in step: what you type in one appears in the other once it is saved. Changes from other programs, renames and moves reach every tab.
+- **With the keyboard:** Tab moves onto a pane's tab strip; the arrow keys, Home and End go along it, Shift with an arrow moves the tab, and Delete closes it. The bar between the panes takes the arrow keys too.
+- **Remembered:** the tabs, the split and its size are kept in this browser for each notebook, and come back when you open the app again. Tabs of notes deleted meanwhile are left out. The address bar names the note in front, so a link to a note still opens that note.
+
+On a narrow screen such as a phone the two panes are stacked one above the other.
+
+![Three notes in tabs, and a fourth in a second pane beside them](images/tabs-split.png)
 
 ### Editing
 
@@ -261,12 +277,12 @@ The app keeps earlier versions of your notes, so a change you regret, or a note 
 
 The app can keep a copy of the notebook in your Google Drive, in a folder it makes there (`Markdown Notebook`). It is off until you turn it on, and uses an OAuth client you make in your own Google account, so your notes go straight from your computer to your Drive. The app asks only for access to the files it makes itself (`drive.file`), never the rest of your Drive. [Setting up Google Drive sync](google-drive-setup.md) has the ten-minute setup.
 
-> Two-way sync arrives with the next update of [piece 14](roadmap.md). Until then the app connects to your Drive and shows that it is connected, but copies nothing.
-
 - **Connect:** with `"drive": { "enabled": true }` in `config.json`, **Google Drive** appears at the foot of the sidebar, with its state beside it. Choose it, then **Connect…**. Google's sign-in page opens in a new tab: choose your account and allow access.
 - **On this computer** Google then sends the browser back to the app, which finishes connecting by itself.
 - **On a server** the browser ends on a page that can't be reached, at an address starting `http://127.0.0.1:`. Copy the whole address from the address bar, paste it into the box in the panel, and choose **Finish connecting**. The app accepts only that kind of address, from the sign-in it started.
 - **Disconnect…** forgets the app's access to your Drive, here and at Google. Your notes stay on the computer and in Drive.
+
+Once connected, the app syncs every minute and a few seconds after you save, also while no browser is open. A note changed on both sides keeps this computer's version at its name; Drive's is saved beside it as `Note (conflict from Drive 2026-03-14 09-30).md`. A delete is copied only when the other side hasn't changed the note; renames and moves are followed both ways. Notes the sync removes here (because they went from Drive) go to the app's own trash outside the notebook for 30 days: **Recently removed by Drive sync** in the panel lists them, each with **Restore**. If one sync would delete many files at once, either way, it waits and the panel asks whether to **keep them** or **allow** it. Folders whose names start with a dot (`.git`, `.obsidian`), and anything in `drive.exclude`, never sync. [How sync behaves](google-drive-setup.md#how-sync-behaves) has the details.
 
 The app keeps its sign-in (a refresh token) in its own state folder, outside the notes folder, readable only by you. It is never shown in the app or written to the log.
 

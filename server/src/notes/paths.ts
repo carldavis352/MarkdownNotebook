@@ -132,12 +132,28 @@ const outside = (path: string): never => {
   throw new NotebookError('BAD_PATH', `Can't use the path "${path}": it leads outside the notebook.`);
 };
 
+/** Notebook folders stored by their real location, which must stay their real location. */
+const exactRoots = new Set<string>();
+
+/**
+ * Require `root` to be its own real location from now on (a notebook added from the app: never a
+ * folder that became a link or junction afterwards). `false` forgets it.
+ */
+export function requireExactRoot(root: string, on = true): void {
+  if (on) exactRoots.add(resolve(root));
+  else exactRoots.delete(resolve(root));
+}
+
 /**
  * Where a located path really is on disk right now: inside the notebook, and each existing part
  * named as asked (case aside), never a dot name reached by another name.
  */
 export function confirmOnDisk(root: string, path: string, names: string[], full: string): void {
   const realRoot = realpathSync.native(root);
+  // A notebook added from the app must still be the very folder that was checked, every time.
+  if (exactRoots.has(resolve(root)) && !sameName(realRoot, resolve(root))) {
+    throw new NotebookError('NO_NOTEBOOK', "This notebook's folder is not available. It may have been moved, or replaced by a link.");
+  }
   const real = realExisting(full);
   if (!inside(realRoot, real)) outside(path);
   const rel = relative(realRoot, real);

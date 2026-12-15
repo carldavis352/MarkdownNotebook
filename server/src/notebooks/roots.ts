@@ -251,6 +251,19 @@ export function verifyRoot(root: string, rules: RootRules, platform: NodeJS.Plat
   }
 }
 
+/**
+ * The quick check made on every request, uncached: the folder is there, is not a link or junction,
+ * and is still its own real location. (`verifyRoot` checks the rest, at most once a second.)
+ */
+export function stillRealFolder(root: string): boolean {
+  try {
+    if (!lstatSync(root).isDirectory()) return false;
+    return same(realpathSync.native(root), root);
+  } catch {
+    return false;
+  }
+}
+
 /** Whether two notebook folders overlap (one is, or holds, the other). */
 export function rootsOverlap(a: string, b: string): boolean {
   return overlaps(real(a), real(b));

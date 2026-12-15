@@ -8,6 +8,7 @@ import { isLoopback, normalizeConfig, type Config } from '../src/config.js';
 import { MAX_NOTEBOOKS, readEntries, slugify } from '../src/notebooks/registry.js';
 import { checkNotebookRoot, parseRootInput, type RootRules } from '../src/notebooks/roots.js';
 import { Notebooks, type NotebookServices } from '../src/notebooks/runtime.js';
+import { locate } from '../src/notes/paths.js';
 
 let base: string;
 let home: string;
@@ -330,6 +331,22 @@ describe('a notebook in use is checked again', () => {
     expect(acme.running).toBe(false);
   });
 
+  it('refuses at once a folder swapped right after a request, with no time to read through it', async () => {
+    const nbs = notebooks();
+    nbs.add({ name: 'Acme Co', root: join(home, 'Acme Co') });
+    const app = server(nbs);
+    await request(app).get('/api/notebooks/acme-co/tree').expect(200);
+    await request(app).get('/api/notebooks/acme-co/notes/Secret%20plans.md').expect(200);
+    mkdirSync(join(base, 'outside'));
+    writeFileSync(join(base, 'outside', 'Private.md'), 'not for the browser');
+    renameSync(join(home, 'Acme Co'), join(home, 'Acme Co moved'));
+    symlinkSync(join(base, 'outside'), join(home, 'Acme Co'), 'junction');
+    // No waiting for the once-a-second check: the very next request is refused.
+    await request(app).get('/api/notebooks/acme-co/notes/Private.md').expect(503);
+    // And reading a path inside it is refused even by the path check itself.
+    expect(() => locate(join(home, 'Acme Co'), 'Private.md', 'note')).toThrow(/not available/);
+  });
+
   it('checks a folder that was missing at start in full once it appears', async () => {
     writeFileSync(
       join(state, 'notebooks.json'),
@@ -389,6 +406,13 @@ describe('an app reachable from other computers', () => {
   it('knows loopback addresses', () => {
     for (const a of ['127.0.0.1', '127.8.9.10', '::1', '[::1]', 'localhost']) expect(isLoopback(a), a).toBe(true);
     for (const a of ['0.0.0.0', '::', '100.64.0.10', '192.0.2.1', '::ffff:192.0.2.1']) expect(isLoopback(a), a).toBe(false);
+  });
+
+  it('counts notebookRoots as set only when it is a list', () => {
+    expect(() => normalizeConfig({ bind: '0.0.0.0', notebookRoots: null }, base)).toThrow(/notebookRoots/);
+    expect(() => normalizeConfig({ notebookRoots: 'C:\\Users\\you' }, base)).toThrow(/notebookRoots/);
+    expect(normalizeConfig({ bind: '0.0.0.0' }, base).notebookRootsSet).toBe(false);
+    expect(normalizeConfig({ bind: '0.0.0.0', notebookRoots: [] }, base)).toMatchObject({ notebookRootsSet: true, notebookRoots: [] });
   });
 
   it('adds existing folders only when notebookRoots is set in config.json', () => {

@@ -153,7 +153,9 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
   const maxMB = o.historyMaxFileMB ?? 50;
   if (typeof maxMB !== 'number' || !(maxMB > 0) || maxMB > 2000) fail('"historyMaxFileMB" must be a number of megabytes, from 1 to 2000');
 
-  const rawRoots = o.notebookRoots ?? ['~'];
+  // Set only when it is a list: null or any other value is refused, never taken as the default.
+  if (o.notebookRoots !== undefined && !Array.isArray(o.notebookRoots)) fail('"notebookRoots" must be a list of folders, such as ["~/Notes"]');
+  const rawRoots = o.notebookRoots === undefined ? ['~'] : o.notebookRoots;
   if (!Array.isArray(rawRoots) || rawRoots.length > 50 || rawRoots.some((r) => typeof r !== 'string' || r.trim() === '')) {
     fail('"notebookRoots" must be a list of folders');
   }
@@ -173,7 +175,7 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
     drive: driveConfig(o.drive, baseDir, notesRoot),
     historyMaxFileMB: maxMB as number,
     notebookRoots: (rawRoots as string[]).map((r) => absolute(r.trim(), baseDir)),
-    notebookRootsSet: o.notebookRoots !== undefined,
+    notebookRootsSet: Array.isArray(o.notebookRoots),
     notebooksDir: optionalPath(o, 'notebooksDir', baseDir),
   };
   const within = (inner: string | null, outer: string | null): boolean => {

@@ -162,7 +162,7 @@ export class History {
    * Bring the exclude list up to date: the fixed patterns, the backup bundle if it is in the
    * notebook, and what a scan finds (nested repositories, big files), which is also reported.
    */
-  private updateExcludes(): void {
+  private updateExcludes(): string[] {
     const lines = ['# Written by Markdown Notebook: never part of the history.', ...EXCLUDES];
     const backup = this.opts.backupPath ? relative(this.opts.workTree, this.opts.backupPath) : '';
     if (backup && !backup.startsWith('..') && !isAbsolute(backup)) lines.push(ignoreLine(backup.split(sep).join('/')));
@@ -178,6 +178,7 @@ export class History {
       writeFileSync(join(this.opts.gitDir, 'info', 'exclude'), text);
       this.excludeText = text;
     }
+    return [...repos, ...big];
   }
 
   /** Something changed: commit once things have been quiet for a while. */
@@ -213,7 +214,13 @@ export class History {
   private async commit(message?: string): Promise<boolean> {
     // A notes folder on a drive that isn't there now is not a notebook whose notes were deleted.
     if (!statSync(this.opts.workTree, { throwIfNoEntry: false })?.isDirectory()) return false;
-    this.updateExcludes();
+    const leftOut = this.updateExcludes();
+    // Excluding a path doesn't stop git from saving it if it is already in the history (a note
+    // that grew too big, a folder that became a repository): stop tracking it first. The files
+    // themselves are not touched; paths are literal (GIT_LITERAL_PATHSPECS).
+    for (let i = 0; i < leftOut.length; i += 100) {
+      await git(this.place, ['rm', '--cached', '-r', '--quiet', '--ignore-unmatch', '--', ...leftOut.slice(i, i + 100)]);
+    }
     await git(this.place, ['add', '--all', '--', '.']);
     const staged = await git(this.place, ['diff', '--cached', '--name-status', '-z', '--no-renames']);
     const changes = parseNameStatus(staged);

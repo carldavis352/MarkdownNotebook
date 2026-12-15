@@ -237,6 +237,23 @@ describe.skipIf(!hasGit)('version history', () => {
     expect((await request(app).get('/api/health').expect(200)).body.history.warning).toContain('Project');
   });
 
+  it('stops saving a tracked file that grows too big, and a tracked folder that becomes a repository', async () => {
+    writeFileSync(join(root, 'notes [big].md'), 'small');
+    const h = open({ maxFileBytes: 1024 });
+    await h.ready;
+    const tracked = async () => (await git(h.place, ['ls-tree', '-r', '--name-only', 'HEAD'], { bare: true })).trim().split('\n').sort();
+    expect(await tracked()).toEqual(['Plans/Spring planting.md', 'Welcome.md', 'notes [big].md']);
+    writeFileSync(join(root, 'notes [big].md'), 'x'.repeat(4096));
+    execFileSync('git', ['init', '--quiet', join(root, 'Plans')]);
+    writeFileSync(join(root, 'Welcome.md'), 'changed');
+    expect(await h.commitNow()).toBe(true);
+    expect(await tracked()).toEqual(['Welcome.md']);
+    expect(h.status().warning).toContain('Plans');
+    expect(h.status().warning).toContain('notes [big].md');
+    expect(existsSync(join(root, 'notes [big].md'))).toBe(true);
+    expect(existsSync(join(root, 'Plans', 'Spring planting.md'))).toBe(true);
+  });
+
   it('leaves out files over the size limit, and says so', async () => {
     writeFileSync(join(root, 'Plans', 'video [1].bin'), Buffer.alloc(2048));
     const h = open({ maxFileBytes: 1024 });

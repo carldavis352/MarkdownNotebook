@@ -16,6 +16,8 @@ export const FONT_KEY = 'markdown-notebook.font-size';
 export const WIDTH_KEY = 'markdown-notebook.line-width';
 export const SIDEBAR_WIDTH_KEY = 'markdown-notebook.sidebar-width';
 export const SIDEBAR_HIDDEN_KEY = 'markdown-notebook.sidebar-hidden';
+export const SIDEBAR_SIDE_KEY = 'markdown-notebook.sidebar-side';
+export type Side = 'left' | 'right';
 
 export const THEMES: { id: Theme; label: string }[] = [
   { id: 'system', label: 'System' },
@@ -73,6 +75,10 @@ export function readLineWidth(store: Store | null): LineWidth {
 export function readSidebarWidth(store: Store | null): number {
   const raw = get(store, SIDEBAR_WIDTH_KEY);
   return raw === null ? SIDEBAR_DEFAULT : clampSidebar(Number(raw));
+}
+
+export function readSidebarSide(store: Store | null): Side {
+  return get(store, SIDEBAR_SIDE_KEY) === 'right' ? 'right' : 'left';
 }
 
 export function readSidebarHidden(store: Store | null): boolean {

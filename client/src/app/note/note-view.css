@@ -1,8 +1,9 @@
 :host { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .note-head {
-  display: flex; align-items: center; gap: 1rem; padding: 0.55rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--surface);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.55rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--surface);
 }
-.place { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 0.35rem; white-space: nowrap; overflow: hidden; }
+/* In a narrow pane the buttons go below the title rather than squeezing it out. */
+.place { flex: 1 1 9rem; min-width: 0; display: flex; align-items: baseline; gap: 0.35rem; white-space: nowrap; overflow: hidden; }
 .crumb, .sep { color: var(--text-secondary); font-size: 0.9rem; }
 h1 { margin: 0; font-size: 1.05rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .attach { font-size: 0.85rem; padding: 0.25rem 0.75rem; }

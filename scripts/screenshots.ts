@@ -144,6 +144,21 @@ try {
   await shot(page, 'rename-links');
   await page.keyboard.press('Escape');
 
+  // Tabs and split panes: three notes in tabs on the left, a fourth beside them.
+  page = await openNote('Recipes/Tomato soup.md', 'Preview');
+  await page.locator('a.note', { hasText: 'Basil pesto' }).click({ modifiers: ['Control'] });
+  await page.locator('a.note', { hasText: 'Welcome' }).click({ modifiers: ['Control'] });
+  await page.getByRole('tab', { name: 'Tomato soup' }).click();
+  await page.getByTestId('split-right').click();
+  await page.getByRole('button', { name: 'Garden Journal', exact: true }).click();
+  await page.locator('a.note', { hasText: 'Spring planting' }).click();
+  await page.getByTestId('pane').nth(1).getByRole('button', { name: 'Live', exact: true }).click();
+  await page.locator('[data-ready="live"] .cm-content').waitFor();
+  await page.getByTestId('pane-divider').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.getByTestId('pane-divider').blur();
+  await shot(page, 'tabs-split');
+
   // Typing [[ offers the notes. (It types into the demo's Welcome note.)
   page = await openNote('Welcome.md', 'Live');
   await page.locator('.cm-line').last().click();

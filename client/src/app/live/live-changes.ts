@@ -32,10 +32,10 @@ export function movedTo(change: Change, path: string): string | null {
 /** Messages between the tabs of one browser (one origin) over a BroadcastChannel. */
 export type TabMessage =
   /** The leader is alive (sent every BEAT_MS, and on each tick from the server). */
-  | { t: 'beat'; id: string }
-  /** A tab wants to lead; the lowest id among those claiming wins. */
-  | { t: 'claim'; id: string }
-  /** The leader is going away (its page is closing). */
+  | { t: 'beat'; id: string; away?: boolean }
+  /** A tab wants to lead; the best claim wins (see `better`). */
+  | { t: 'claim'; id: string; away?: boolean }
+  /** The leader is going away (its page is closing, freezing, or giving the lead to a visible tab). */
   | { t: 'bye'; id: string }
   /** An event from the server, as it came, relayed by the leader. */
   | { t: 'changed'; data: string }
@@ -46,8 +46,10 @@ const SHARED = 'markdown-notebook-live';
 export const BEAT_MS = 2_000;
 /** Followers take over after this long without a beat. */
 export const SILENCE_MS = 5_000;
-/** How long a claim waits for a lower id to object. */
+/** How long a claim waits for a better one to object. */
 export const CLAIM_MS = 300;
+/** A leader hidden this long gives the lead to a visible tab, if there is one. */
+export const HANDOVER_MS = 30_000;
 
 export interface LiveDeps {
   channel(): Pick<BroadcastChannel, 'postMessage' | 'close'> & { onmessage: ((ev: MessageEvent<TabMessage>) => void) | null };
@@ -55,6 +57,26 @@ export interface LiveDeps {
   now(): number;
   /** A random id for this tab. */
   id(): string;
+  /** A random id for this browser, the same in all its tabs (see the server's live/events.ts). */
+  browserId(): string;
+  /** Whether this tab is on screen. */
+  visible(): boolean;
+}
+
+const randomId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+function browserId(): string {
+  const key = 'markdown-notebook.browser-id';
+  try {
+    let id = localStorage.getItem(key);
+    if (!id || !/^[0-9a-f]{16}$/.test(id)) {
+      id = randomId();
+      localStorage.setItem(key, id);
+    }
+    return id;
+  } catch {
+    return randomId();
+  }
 }
 
 const browserDeps = (): LiveDeps | null =>
@@ -64,8 +86,16 @@ const browserDeps = (): LiveDeps | null =>
         channel: () => new BroadcastChannel(SHARED) as ReturnType<LiveDeps['channel']>,
         events: (url) => new EventSource(url),
         now: () => Date.now(),
-        id: () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join(''),
+        id: randomId,
+        browserId,
+        visible: () => typeof document === 'undefined' || document.visibilityState === 'visible',
       };
+
+/** Whether claim or leader `a` should lead rather than `b`: an on-screen tab first, then the lower id. */
+export function better(a: { id: string; away?: boolean }, b: { id: string; away?: boolean }): boolean {
+  if (!!a.away !== !!b.away) return !a.away;
+  return a.id < b.id;
+}
 
 /**
  * Listens to the server's change stream. The browser reconnects by itself if the server restarts;
@@ -79,9 +109,14 @@ const browserDeps = (): LiveDeps | null =>
  *
  *   - the leader holds the stream, relays each event to the other tabs, and beats every 2 s (and
  *     on each 2 s tick from the server, which a background tab's throttled timers can't delay);
- *   - a tab that hears no beat for 5 s (or a `bye` from a closing leader) claims the lead; after
- *     300 ms without hearing a lower id it leads. Two leaders (a frozen tab waking up) settle it
- *     the same way: the higher id steps down;
+ *   - a tab that hears no beat for 5 s (or a `bye` from a leader going away) claims the lead;
+ *     after 300 ms without a better claim it leads. Two leaders settle it the same way;
+ *   - a leader that is frozen (`freeze`), closing (`pagehide`) or hidden for 30 s while another
+ *     tab is on screen gives the lead away and closes its stream;
+ *   - a leader that was paused (it ran nothing, not even the server's ticks, for over 5 s) steps
+ *     down before anything else, rather than reopening its stream;
+ *   - and the server keeps one stream per browser (`?browser=`): a new leader's stream ends any
+ *     older one, so a tab paused while holding the stream doesn't hold its connection;
  *   - a new leader's stream opens, and every tab re-checks what it shows.
  *
  * Without BroadcastChannel (very old browsers), each tab has its own stream.
@@ -94,9 +129,14 @@ export class LiveChanges {
   private id = '';
   private leaderId: string | null = null;
   private lastBeat = 0;
+  /** When this tab last ran anything (a timer, a message, a tick): a long gap means it was paused. */
+  private lastCheck = 0;
+  private hiddenSince: number | null = null;
   private url = '/api/events';
-  private timers: ReturnType<typeof setInterval>[] = [];
+  private watch: ReturnType<typeof setInterval> | null = null;
+  private beats: ReturnType<typeof setInterval> | null = null;
   private claimTimer: ReturnType<typeof setTimeout> | null = null;
+  private hooked = false;
 
   constructor(
     private readonly heard: (h: Heard) => void,
@@ -125,8 +165,35 @@ export class LiveChanges {
     this.channel.onmessage = (ev) => this.onMessage(ev.data);
     // A leader already there beats within BEAT_MS; until then, wait.
     this.lastBeat = deps.now() - SILENCE_MS + BEAT_MS + 500;
-    this.timers.push(setInterval(() => this.check(), 1000));
-    if (typeof window !== 'undefined') window.addEventListener('pagehide', () => this.stop());
+    this.lastCheck = deps.now();
+    this.hiddenSince = deps.visible() ? null : deps.now();
+    this.watch = setInterval(() => this.check(), 1000);
+    this.hook();
+  }
+
+  private hook(): void {
+    if (this.hooked || typeof window === 'undefined' || typeof document === 'undefined') return;
+    this.hooked = true;
+    window.addEventListener('pagehide', () => this.stop());
+    // Back from the back/forward cache: take part again.
+    window.addEventListener('pageshow', (ev) => {
+      if (ev.persisted) this.start(this.url);
+    });
+    // About to be frozen (a background tab, to save power): hand the stream on first.
+    document.addEventListener('freeze', () => this.resign());
+    // Back from frozen: other tabs have led meanwhile. Don't reopen a stream; take part afresh.
+    document.addEventListener('resume', () => {
+      if (this.role === 'leader') this.stepDown(null);
+    });
+    document.addEventListener('visibilitychange', () => {
+      const now = this.deps?.now() ?? 0;
+      this.hiddenSince = this.deps?.visible() ? null : (this.hiddenSince ?? now);
+    });
+  }
+
+  /** Hidden for so long that a tab on screen should lead instead. */
+  private away(): boolean {
+    return this.hiddenSince !== null && this.deps!.now() - this.hiddenSince > HANDOVER_MS;
   }
 
   private post(m: TabMessage): void {
@@ -138,12 +205,20 @@ export class LiveChanges {
   }
 
   private check(): void {
-    if (this.role === 'follower' && this.deps!.now() - this.lastBeat > SILENCE_MS) this.claim();
+    const now = this.deps!.now();
+    const late = now - this.lastCheck > SILENCE_MS;
+    this.lastCheck = now;
+    // Paused or frozen for a while: another tab has led meanwhile. Step down first, then see.
+    if (late && this.role === 'leader') {
+      this.stepDown(null);
+      return;
+    }
+    if (this.role === 'follower' && now - this.lastBeat > SILENCE_MS) this.claim();
   }
 
   private claim(): void {
     this.role = 'claiming';
-    this.post({ t: 'claim', id: this.id });
+    this.post({ t: 'claim', id: this.id, away: this.away() });
     if (this.claimTimer) clearTimeout(this.claimTimer);
     this.claimTimer = setTimeout(() => {
       this.claimTimer = null;
@@ -157,20 +232,34 @@ export class LiveChanges {
     this.lastBeat = this.deps!.now();
   }
 
+  private me(): { id: string; away: boolean } {
+    return { id: this.id, away: this.away() };
+  }
+
   private onMessage(m: TabMessage | null | undefined): void {
     if (!m || typeof m !== 'object') return;
+    if (this.role === 'leader' && this.deps!.now() - this.lastCheck > SILENCE_MS) {
+      this.check(); // woke from a pause: step down before acting on anything
+      return;
+    }
+    this.lastCheck = this.deps!.now();
     switch (m.t) {
       case 'beat':
         if (typeof m.id !== 'string') return;
         if (this.role === 'leader') {
-          if (m.id < this.id) this.stepDown(m.id);
+          if (better(m, this.me())) this.stepDown(m.id);
           else this.beat(); // let the other one hear us and step down
+        } else if (m.away && !this.away()) {
+          // The leader has been in the background a long time and this tab is on screen.
+          if (this.role !== 'claiming') this.claim();
         } else this.follow(m.id);
         return;
       case 'claim':
         if (typeof m.id !== 'string') return;
-        if (this.role === 'leader') this.beat();
-        else if (this.role === 'claiming' && m.id < this.id) this.follow(null);
+        if (this.role === 'leader') {
+          if (better(m, this.me())) this.resign();
+          else this.beat();
+        } else if (this.role === 'claiming' && better(m, this.me())) this.follow(null);
         else if (this.role === 'follower') this.lastBeat = this.deps!.now();
         return;
       case 'bye':
@@ -184,7 +273,7 @@ export class LiveChanges {
   }
 
   private beat(): void {
-    this.post({ t: 'beat', id: this.id });
+    this.post({ t: 'beat', id: this.id, away: this.away() });
   }
 
   /** Marks the page that holds the stream (`data-live-leader` on <html>), for tests and debugging. */
@@ -197,28 +286,44 @@ export class LiveChanges {
     this.mark(true);
     this.leaderId = this.id;
     this.beat();
-    const beats = setInterval(() => this.beat(), BEAT_MS);
-    this.timers.push(beats);
-    this.openStream(this.deps!.events(this.url));
+    if (this.beats) clearInterval(this.beats);
+    this.beats = setInterval(() => this.beat(), BEAT_MS);
+    const sep = this.url.includes('?') ? '&' : '?';
+    this.openStream(this.deps!.events(`${this.url}${sep}browser=${this.deps!.browserId()}`));
   }
 
-  private stepDown(leader: string): void {
+  /** Give the lead away now (freezing, or a better tab asked): say so, and close the stream. */
+  private resign(): void {
+    if (this.role !== 'leader') return;
+    this.post({ t: 'bye', id: this.id });
+    this.stepDown(null);
+  }
+
+  private stepDown(leader: string | null): void {
     this.mark(false);
     this.source?.close();
     this.source = null;
-    for (const t of this.timers.splice(1)) clearInterval(t); // keep the watch, drop the beats
+    if (this.beats) clearInterval(this.beats);
+    this.beats = null;
     this.follow(leader);
   }
 
   private openStream(source: ReturnType<LiveDeps['events']>): void {
     this.source = source;
     source.addEventListener('changed', (ev) => {
+      if (this.source !== source && this.deps) return;
       const data = (ev as MessageEvent<string>).data;
       this.receive({ t: 'changed', data });
       this.post({ t: 'changed', data });
     });
     // The server's tick: beat on it too, as a hidden tab's timers may be slowed right down.
-    source.addEventListener('tick', () => this.beat());
+    source.addEventListener('tick', () => {
+      if (this.source !== source || this.role !== 'leader') return;
+      // A throttled background tab still runs this every 2 s; a paused one doesn't.
+      if (this.deps && this.deps.now() - this.lastCheck > SILENCE_MS) return this.check();
+      if (this.deps) this.lastCheck = this.deps.now();
+      this.beat();
+    });
     // Each time the stream opens, the first time included: a change may have landed between
     // reading the note and the stream starting, while the server was away, or while the stream
     // passed from one tab to another.
@@ -251,7 +356,10 @@ export class LiveChanges {
   stop(): void {
     if (this.role === 'leader') this.post({ t: 'bye', id: this.id });
     this.role = 'off';
-    for (const t of this.timers.splice(0)) clearInterval(t);
+    this.mark(false);
+    if (this.watch) clearInterval(this.watch);
+    if (this.beats) clearInterval(this.beats);
+    this.watch = this.beats = null;
     if (this.claimTimer) clearTimeout(this.claimTimer);
     this.source?.close();
     this.source = null;

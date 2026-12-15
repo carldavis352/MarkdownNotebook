@@ -257,6 +257,20 @@ The app keeps earlier versions of your notes, so a change you regret, or a note 
 
 **Turning it off:** set `"history": false` in `config.json`. History is kept separately on each computer; sharing one history between computers is planned with [sync between your own computers](roadmap.md).
 
+### Install as an app
+
+Markdown Notebook can be installed from the browser as an app of its own: it gets an icon in the Start menu, the Dock or the home screen, and opens in its own window without the browser's address bar and tabs. It is still the same app served by Markdown Notebook on your computer or server. Installing copies none of your notes to the device.
+
+- **On a computer (Chrome or Edge):** open the app, then choose the **Install** icon at the right of the address bar, or **⋮ → Cast, save and share → Install page as app** (Edge: **⋯ → Apps → Install this site as an app**).
+- **On Android (Chrome):** **⋮ → Add to Home screen → Install**.
+- **On iPhone or iPad (Safari):** **Share → Add to Home Screen**.
+
+Browsers offer this only for a secure address: `http://127.0.0.1:8870` on the computer running Markdown Notebook, or an `https://` address. Over plain `http://` to another device, such as a [Linux server](#linux-server) on Tailscale (`http://100.64.0.10:8870`), the app works the same but can't be installed. Give it an HTTPS address on your tailnet with `tailscale serve`, as [Running on a Linux server](server-setup.md#https-on-your-tailnet-to-install-the-app) explains.
+
+The installed app keeps a copy of itself (its page, scripts and icons) so it opens quickly and gets updates as soon as the server has them. It never keeps notes, attachments or anything else from the notebook: those always come from Markdown Notebook. Without a connection to it, the app opens and says the server does not answer.
+
+![The app's icon](../client/public/icons/icon-192.png)
+
 ### Windows installer
 
 The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).

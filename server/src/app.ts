@@ -1,19 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
-import { notesState, type Config } from './config.js';
-import { ChangeHub, clientId, type Changed } from './live/events.js';
-import type { History, HistoryState } from './history/history.js';
+import type { Config } from './config.js';
+import type { History } from './history/history.js';
+import type { ChangeHub } from './live/events.js';
+import { Notebooks } from './notebooks/runtime.js';
 import { NotebookError } from './notes/paths.js';
-import { notesChanged } from './notes/search.js';
 import { guard } from './platform/guard.js';
-import { filesRouter } from './routes/files.js';
-import { historyRouter } from './routes/history.js';
-import { journalRouter } from './routes/journal.js';
-import { linksRouter } from './routes/links.js';
-import { notebookRouter } from './routes/notebook.js';
-import { searchRouter } from './routes/search.js';
+import { notebooksRouter } from './routes/notebooks.js';
 
 /** The release's version (its tag), or the development placeholder. */
 export function appVersion(): string {
@@ -25,34 +20,25 @@ export function appVersion(): string {
   }
 }
 
-export interface Health {
-  ok: true;
-  app: 'markdown-notebook';
-  version: string;
-  /** A notes folder is set and is there. */
-  configured: boolean;
-  /** Why not: none chosen, or the folder can't be found (a cloud drive not yet mounted, say). */
-  notes: 'ready' | 'not-set' | 'missing';
-  /** The notes folder's own name, for display. Never the whole path: the page may be shared. */
-  notebook: string | null;
-  /** Version history: whether it is working, and if not, why (in words, without paths). */
-  history: { state: HistoryState; message: string | null; warning: string | null };
-}
+export type { Health } from './notebooks/api.js';
 
 export interface AppServices {
-  /** Version history, when it is turned on. */
+  /** Version history of config.json's notebook, when there are no `notebooks` (tests). */
   history?: History | null;
-  /** Where change events for the open pages go (see live/events.ts). */
+  /** The change stream of config.json's notebook, when there are no `notebooks` (tests). */
   hub?: ChangeHub;
+  /** The notebooks to serve. Without it, config.json's notebook only, with `history` and `hub`. */
+  notebooks?: Notebooks;
 }
 
 /**
  * The Express app. Separate from `server.ts` so tests can drive it over HTTP (supertest) with a
  * temporary folder.
  */
-export function createApp(config: Config, version = appVersion(), { history = null, hub = new ChangeHub() }: AppServices = {}): Express {
+export function createApp(config: Config, version = appVersion(), { history = null, hub, notebooks }: AppServices = {}): Express {
   const app = express();
   app.disable('x-powered-by');
+  app.set('version', version);
   // Paths match exactly: /API/tree and /api/tree/ are not /api/tree. Set before the first route.
   app.set('case sensitive routing', true);
   app.set('strict routing', true);
@@ -60,46 +46,13 @@ export function createApp(config: Config, version = appVersion(), { history = nu
   // Notes can be long; 10 MB of text is far more than any note should need.
   app.use(express.json({ limit: '10mb' }));
 
-  app.get('/api/health', (_req, res) => {
-    const notes = notesState(config);
-    const health: Health = {
-      ok: true,
-      app: 'markdown-notebook',
-      version,
-      configured: notes === 'ready',
-      notes,
-      notebook: config.notesRoot ? basename(config.notesRoot) : null,
-      history: history
-        ? { state: history.status().state, message: history.status().message, warning: history.status().warning }
-        : { state: 'off', message: config.history ? null : 'Version history is turned off in the settings.', warning: null },
-    };
-    res.json(health);
-  });
-
-  // A change made here is in the next search at once, in the next version saved, and every other
-  // open page hears of it.
-  app.use('/api', (req, res, next) => {
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      res.on('finish', () => {
-        notesChanged();
-        if (res.statusCode < 400) history?.record();
-        const changed = res.locals['changed'] as Changed | undefined;
-        if (changed && res.statusCode < 400) hub.publish({ ...changed, origin: clientId(req) });
-      });
-    }
-    next();
-  });
-  app.use('/api', hub.router());
-  app.use('/api', notebookRouter(config));
-  app.use('/api', searchRouter(config));
-  app.use('/api', journalRouter(config));
-  app.use('/api', filesRouter(config));
-  app.use('/api', linksRouter(config));
-  app.use('/api', historyRouter(config, history));
-
-  app.use('/api', (_req, res) => {
-    res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });
-  });
+  const served =
+    notebooks ??
+    new Notebooks(config, { stateDir: null, services: { history: (nb) => (nb.isDefault ? history : null) }, ...(hub ? { defaultHub: hub } : {}) });
+  served.default.start();
+  // The list of notebooks, and /api/notebooks/<id>/… for each; then /api/… is config.json's.
+  app.use('/api', notebooksRouter(served));
+  app.use('/api', (req, res, next) => served.default.router(req, res, next));
 
   // The built web app, from the same process and port. Its own routes all lead to index.html.
   if (config.clientDir && existsSync(join(config.clientDir, 'index.html'))) {

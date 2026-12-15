@@ -1,0 +1,79 @@
+import { Router } from 'express';
+import { notesState } from '../config.js';
+import type { HistoryState } from '../history/history.js';
+import { clientId, type Changed } from '../live/events.js';
+import { notesChanged } from '../notes/search.js';
+import { filesRouter } from '../routes/files.js';
+import { historyRouter } from '../routes/history.js';
+import { journalRouter } from '../routes/journal.js';
+import { linksRouter } from '../routes/links.js';
+import { notebookRouter } from '../routes/notebook.js';
+import { searchRouter } from '../routes/search.js';
+import type { Notebook } from './runtime.js';
+
+export interface Health {
+  ok: true;
+  app: 'markdown-notebook';
+  version: string;
+  /** A notes folder is set and is there. */
+  configured: boolean;
+  /** Why not: none chosen, or the folder can't be found (a cloud drive not yet mounted, say). */
+  notes: 'ready' | 'not-set' | 'missing';
+  /** The notebook's name (at first its folder's name), for display. Never the whole path: the page may be shared. */
+  notebook: string | null;
+  /** Version history: whether it is working, and if not, why (in words, without paths). */
+  history: { state: HistoryState; message: string | null; warning: string | null };
+}
+
+/**
+ * One notebook's whole API: everything under `/api/notebooks/<id>/`, and under `/api/` for
+ * config.json's notebook, so every page, script and bookmark made before there were several
+ * notebooks still reaches the one it always did. Each notebook's routes see only its own folder,
+ * history and change stream.
+ */
+export function notebookApi(nb: Notebook): Router {
+  const router = Router({ caseSensitive: true, strict: true });
+  const config = nb.config;
+  const history = nb.history;
+
+  router.get('/health', (req, res) => {
+    const notes = notesState(config);
+    const health: Health = {
+      ok: true,
+      app: 'markdown-notebook',
+      version: String(req.app.get('version') ?? 'unknown'),
+      configured: notes === 'ready',
+      notes,
+      notebook: config.notesRoot ? nb.name : null,
+      history: history
+        ? { state: history.status().state, message: history.status().message, warning: history.status().warning }
+        : { state: 'off', message: config.history ? null : 'Version history is turned off in the settings.', warning: null },
+    };
+    res.json(health);
+  });
+
+  // A change made here is in the next search at once, in the next version saved, and every other
+  // open page of this notebook hears of it.
+  router.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.on('finish', () => {
+        notesChanged();
+        if (res.statusCode < 400) history?.record();
+        const changed = res.locals['changed'] as Changed | undefined;
+        if (changed && res.statusCode < 400) nb.publish({ ...changed, origin: clientId(req) });
+      });
+    }
+    next();
+  });
+  router.use(nb.hub.router());
+  router.use(notebookRouter(config));
+  router.use(searchRouter(config));
+  router.use(journalRouter(config));
+  router.use(filesRouter(config));
+  router.use(linksRouter(config));
+  router.use(historyRouter(config, history));
+  router.use((_req, res) => {
+    res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });
+  });
+  return router;
+}

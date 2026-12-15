@@ -1,0 +1,105 @@
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import { NotebookError } from '../notes/paths.js';
+import { MAX_NOTEBOOKS, validId } from '../notebooks/registry.js';
+import type { Notebooks } from '../notebooks/runtime.js';
+
+/**
+ * The list of notebooks, and each one's API.
+ *
+ *   GET    /api/notebooks                 { notebooks: [{ id, name, isDefault, root, notes, history }],
+ *                                         max, canAdd }
+ *   POST   /api/notebooks/check           { name, root? }: what adding would do, changing nothing:
+ *                                         { id, name, root, create }. `root` is the folder's real
+ *                                         full path, shown to the person before they confirm.
+ *   POST   /api/notebooks                 { name, root? }: add it. Without root, a new folder is
+ *                                         made for it (in `notebooksDir`). 201 { notebook }
+ *   PATCH  /api/notebooks/<id>            { name }: rename. 200 { notebook }
+ *   DELETE /api/notebooks/<id>            take it off the list. Its files are never deleted.
+ *   *      /api/notebooks/<id>/…          that notebook's API: the same routes as /api/… (which is
+ *                                         config.json's notebook, id "default")
+ *
+ * Adding a notebook gives the browser a folder on the server, so the requests that do it must be
+ * JSON (a form on another site can't send JSON without asking first, and the guard refuses other
+ * sites anyway), and the folder must pass every rule in notebooks/roots.ts.
+ */
+export function notebooksRouter(notebooks: Notebooks): Router {
+  const router = Router({ caseSensitive: true, strict: true });
+
+  const json = (req: Request, _res: Response, next: NextFunction): void => {
+    next(req.is('application/json') ? undefined : new NotebookError('BAD_TYPE', 'Send this as JSON.'));
+  };
+  const body = (req: Request): Record<string, unknown> => {
+    const b: unknown = req.body;
+    if (typeof b !== 'object' || b === null || Array.isArray(b)) throw new NotebookError('BAD_REQUEST', 'Send a JSON object.');
+    return b as Record<string, unknown>;
+  };
+  const id = (req: Request): string => {
+    const value = req.params['id'];
+    if (typeof value !== 'string' || !validId(value)) throw new NotebookError('NOT_FOUND', 'There is no such notebook.');
+    return value;
+  };
+  const run =
+    (handler: (req: Request, res: Response) => void | Promise<void>) =>
+    (req: Request, res: Response, next: NextFunction): void => {
+      try {
+        Promise.resolve(handler(req, res)).catch(next);
+      } catch (err) {
+        next(err);
+      }
+    };
+
+  router.get('/notebooks', (_req, res) => {
+    const all = notebooks.all();
+    res.json({ notebooks: all.map((nb) => nb.info()), max: MAX_NOTEBOOKS, canAdd: notebooks.enabled && all.length < MAX_NOTEBOOKS });
+  });
+
+  router.post(
+    '/notebooks/check',
+    json,
+    run((req, res) => {
+      const b = body(req);
+      res.json(notebooks.plan({ name: b['name'], root: b['root'] }));
+    }),
+  );
+
+  router.post(
+    '/notebooks',
+    json,
+    run((req, res) => {
+      const b = body(req);
+      res.status(201).json({ notebook: notebooks.add({ name: b['name'], root: b['root'] }).info() });
+    }),
+  );
+
+  router.patch(
+    '/notebooks/:id',
+    json,
+    run((req, res) => {
+      res.json({ notebook: notebooks.rename(id(req), body(req)['name']).info() });
+    }),
+  );
+
+  router.delete(
+    '/notebooks/:id',
+    run(async (req, res) => {
+      await notebooks.remove(id(req));
+      res.status(204).end();
+    }),
+  );
+
+  // Everything under a notebook's id is that notebook's API, and nothing else's.
+  router.use('/notebooks/:id', (req, res, next) => {
+    const nb = validId(req.params['id']) ? notebooks.get(req.params['id']) : undefined;
+    if (!nb) {
+      res.status(404).json({ error: 'There is no such notebook.', code: 'NOT_FOUND' });
+      return;
+    }
+    nb.router(req, res, next);
+  });
+  // `/api/notebooks/…` that matched nothing above is never config.json's notebook's business.
+  router.use('/notebooks', (_req, res) => {
+    res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });
+  });
+
+  return router;
+}

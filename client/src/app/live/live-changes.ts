@@ -1,3 +1,4 @@
+import { API, perNotebook } from '../api/notebooks';
 import { CLIENT_ID } from './client-id';
 
 /**
@@ -83,7 +84,8 @@ const browserDeps = (): LiveDeps | null =>
   typeof BroadcastChannel === 'undefined' || typeof EventSource === 'undefined'
     ? null
     : {
-        channel: () => new BroadcastChannel(SHARED) as ReturnType<LiveDeps['channel']>,
+        // One leader per notebook: each notebook has its own stream.
+        channel: () => new BroadcastChannel(perNotebook(SHARED)) as ReturnType<LiveDeps['channel']>,
         events: (url) => new EventSource(url),
         now: () => Date.now(),
         id: randomId,
@@ -132,7 +134,7 @@ export class LiveChanges {
   /** When this tab last ran anything (a timer, a message, a tick): a long gap means it was paused. */
   private lastCheck = 0;
   private hiddenSince: number | null = null;
-  private url = '/api/events';
+  private url = `${API}/events`;
   private watch: ReturnType<typeof setInterval> | null = null;
   private beats: ReturnType<typeof setInterval> | null = null;
   private claimTimer: ReturnType<typeof setTimeout> | null = null;
@@ -150,7 +152,7 @@ export class LiveChanges {
     return this.role === 'leader';
   }
 
-  start(url = '/api/events'): void {
+  start(url = `${API}/events`): void {
     if (this.role !== 'off') return;
     this.url = url;
     const deps = this.deps;

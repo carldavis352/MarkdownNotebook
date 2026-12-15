@@ -1,20 +1,24 @@
+/* The original app's finder: a raised box high on the page, big input, rows that light up. */
 .finder {
-  width: min(36rem, 92vw); margin-top: 12vh; padding: 0; border: 1px solid var(--border); border-radius: 10px;
-  background: var(--surface-overlay); color: var(--text); box-shadow: 0 16px 40px var(--shadow);
+  width: min(640px, 94vw); max-height: 70vh; margin-top: 12vh; padding: 0; overflow: hidden; display: flex; flex-direction: column;
+  border: 1px solid var(--border-strong); border-radius: 12px; background: var(--bg-sidebar); color: var(--text); box-shadow: 0 16px 48px var(--shadow);
 }
+.finder:not([open]) { display: none; }
 .finder::backdrop { background: var(--backdrop); }
 input {
-  display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 1.05rem; padding: 0.8rem 1rem;
+  display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 17px; padding: 14px 16px;
   border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); outline: none;
 }
-ul { list-style: none; margin: 0; padding: 0.35rem; max-height: 55vh; overflow: auto; }
-li { display: flex; align-items: baseline; gap: 0.75rem; padding: 0.4rem 0.65rem; border-radius: 6px; cursor: pointer; }
+ul { list-style: none; margin: 0; padding: 6px; max-height: 55vh; overflow: auto; flex: 1; min-height: 0; }
+li { display: flex; align-items: baseline; gap: 8px; padding: 7px 10px; border-radius: 7px; cursor: pointer; }
 li.on { background: var(--selected); }
-.name { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.where { flex: 1; min-width: 0; text-align: right; color: var(--text-secondary); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.create .name { color: var(--accent); font-weight: 600; }
+.icon { flex: none; width: 1.3em; }
+.name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.where { flex: 1 1 0; min-width: 0; text-align: right; color: var(--text-secondary); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.create .name { color: var(--text); }
 .empty { color: var(--text-secondary); cursor: default; }
 mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 2px; }
-.hint { margin: 0; padding: 0.45rem 1rem; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 0.78rem; }
-kbd { font: inherit; font-size: 0.75rem; padding: 0 0.3rem; border: 1px solid var(--border-control); border-radius: 3px; background: var(--bg); }
+.hint { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 8px 14px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 12px; }
+kbd { font: inherit; border: 1px solid var(--border-strong); border-radius: 4px; padding: 0 4px; }
 kbd + kbd { margin-left: 0.15rem; }
+@media (pointer: coarse) { .hint { display: none; } }

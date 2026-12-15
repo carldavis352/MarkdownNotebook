@@ -4,6 +4,7 @@ import type { FileIndex } from '../files/files';
 import type { NoteIndex } from '../links/wikilinks';
 import { embedExtension, showFiles } from './embeds';
 import { highlightCode } from './highlight';
+import { highlightExtension } from './highlight-mark';
 import { showWikilinks, wikilinkExtension } from './wikilinks-render';
 
 /** Where a note is, and the notebook's files and notes, for what its links and embeds name. */
@@ -50,7 +51,7 @@ function code({ text, lang, escaped }: Tokens.Code): string {
 let stamp = '';
 const checkbox = ({ checked }: Tokens.Checkbox): string => `<input type="checkbox" data-task="${stamp}"${checked ? ' checked' : ''}> `;
 
-const marked = new Marked({ gfm: true, breaks: true, renderer: { code, checkbox }, extensions: [embedExtension(() => stamp), wikilinkExtension(() => stamp)] });
+const marked = new Marked({ gfm: true, breaks: true, renderer: { code, checkbox }, extensions: [embedExtension(() => stamp), wikilinkExtension(() => stamp), highlightExtension()] });
 
 /**
  * Whether a picture or media address stays on this page's own server: a path in the notebook
@@ -180,7 +181,9 @@ export function renderMarkdown(markdown: string, ctx?: RenderContext): string {
     // both, and reads them back only as a number and a label. No other data-* attribute is kept,
     // so a note can't pose as one of the app's own controls (`data-code-copy`).
     // `data-embed` marks an `![[embed]]` and `data-wikilink` a [[wikilink]], with the same stamp as a task.
-    ADD_ATTR: ['data-task', 'data-lang', 'data-embed', 'data-wikilink'],
+    // `data-fs` sizes text (`<span data-fs="1.3em">`, written by a block card's A+ and A-): only
+    // the stylesheet reads it, for the values it lists.
+    ADD_ATTR: ['data-task', 'data-lang', 'data-embed', 'data-wikilink', 'data-fs'],
     ALLOW_DATA_ATTR: false,
     ADD_TAGS: ['mark', 'u'],
     FORBID_TAGS: ['style', 'form', 'textarea', 'select', 'button'],

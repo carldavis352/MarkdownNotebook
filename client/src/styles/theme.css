@@ -18,9 +18,9 @@
 
   /* Layers, back to front */
   --bg: #f6f6fa;
-  --bg-sidebar: #ececf3;
+  --bg-sidebar: #fbfbfd;
   --surface: #ffffff;
-  --surface-overlay: #fbfbfd;
+  --surface-overlay: #ffffff;
   --code-bg: #f6f8fa;
   --code-inline-bg: #eff1f5;
 
@@ -76,6 +76,11 @@
   --chip-bg: #ffffff;
   --code-border: #e0e2ea;
   --code-text: #1f2328;
+  --border-strong: #d9d9e3;
+  --text-faint: #8a8a98;
+  --star: #e0a500;
+  --toolbar-hover: #ececf1;
+  --count-bg: #d4d4e4;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -83,9 +88,9 @@
     color-scheme: dark;
 
     --bg: #15151a;
-    --bg-sidebar: #121217;
+    --bg-sidebar: #1c1c24;
     --surface: #24242e;
-    --surface-overlay: #1c1c24;
+    --surface-overlay: #24242e;
     --code-bg: #16161d;
     --code-inline-bg: #2a2a35;
 
@@ -133,6 +138,11 @@
     --chip-bg: #24242e;
     --code-border: #31313d;
     --code-text: #d7dae0;
+    --border-strong: #3d3d49;
+    --text-faint: #76767f;
+    --star: #e6b53a;
+    --toolbar-hover: #2c2c39;
+    --count-bg: #3a3a47;
   }
 }
 
@@ -140,9 +150,9 @@
   color-scheme: dark;
 
   --bg: #15151a;
-  --bg-sidebar: #121217;
+  --bg-sidebar: #1c1c24;
   --surface: #24242e;
-  --surface-overlay: #1c1c24;
+  --surface-overlay: #24242e;
   --code-bg: #16161d;
   --code-inline-bg: #2a2a35;
 
@@ -190,6 +200,11 @@
   --chip-bg: #24242e;
   --code-border: #31313d;
   --code-text: #d7dae0;
+  --border-strong: #3d3d49;
+  --text-faint: #76767f;
+  --star: #e6b53a;
+  --toolbar-hover: #2c2c39;
+  --count-bg: #3a3a47;
 }
 
 /* ---- Sage: more specific selectors than Classic's, so they win whichever theme is set ------ */
@@ -257,6 +272,11 @@
   --chip-bg: #e0ebe7;
   --code-border: transparent;
   --code-text: #22252a;
+  --border-strong: #d6d2c8;
+  --text-faint: #61666e;
+  --star: #9a6a00;
+  --toolbar-hover: rgb(0 0 0 / 0.05);
+  --count-bg: #e8e4dc;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -315,6 +335,11 @@
     --chip-bg: #273a34;
     --code-border: transparent;
     --code-text: #e6e5e1;
+    --border-strong: #3d4148;
+    --text-faint: #9fa5ae;
+    --star: #e6b53a;
+    --toolbar-hover: rgb(255 255 255 / 0.06);
+    --count-bg: #33373d;
   }
 }
 
@@ -373,4 +398,9 @@
   --chip-bg: #273a34;
   --code-border: transparent;
   --code-text: #e6e5e1;
+  --border-strong: #3d4148;
+  --text-faint: #9fa5ae;
+  --star: #e6b53a;
+  --toolbar-hover: rgb(255 255 255 / 0.06);
+  --count-bg: #33373d;
 }

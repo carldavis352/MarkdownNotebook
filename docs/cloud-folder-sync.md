@@ -1,0 +1,49 @@
+# Syncing with OneDrive, Dropbox and others
+
+The simplest way to have your notes on more than one computer, and backed up in the cloud, needs nothing from Google or from this app. You put your notebook in a folder that a sync program already keeps up to date.
+
+Your notes are plain files, so any program that syncs a folder works:
+
+| Service | Typical folder on Windows |
+| --- | --- |
+| OneDrive | `C:\Users\you\OneDrive\Notes` |
+| Dropbox | `C:\Users\you\Dropbox\Notes` |
+| Google Drive for desktop | `G:\My Drive\Notes` |
+| iCloud Drive | `C:\Users\you\iCloudDrive\Notes` |
+| Syncthing, Nextcloud, a network share | wherever its folder is |
+
+## Setting it up (OneDrive as the example)
+
+1. Make sure OneDrive is signed in and running. The cloud icon is in the taskbar.
+2. Make a folder for your notes inside your OneDrive folder, for example `C:\Users\you\OneDrive\Notes`.
+3. Point the app at it. The installer asks for your notes folder, or you can set `notesRoot` in `config.json`:
+
+   ```json
+   {
+     "notesRoot": "C:\\Users\\you\\OneDrive\\Notes",
+     "historyGitDir": "C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\history.git"
+   }
+   ```
+
+4. In File Explorer, right-click the `Notes` folder and choose **Always keep on this device**. With OneDrive's *Files On-Demand*, a note could otherwise be a placeholder that isn't on your disk yet.
+5. On your second computer, install the app and point it at the same folder once OneDrive has synced it.
+
+The app watches the folder. When OneDrive brings in a change from your other computer, the open note refreshes by itself.
+
+## Keep history outside the synced folder
+
+If you turn on version history, keep its git folder **outside** the synced folder. That's what `historyGitDir` is for, and the installer does it for you.
+
+Sync programs lock and copy files while git is writing them, which can corrupt a git repository. The notes themselves are safe in the synced folder because the app writes each one in a single step.
+
+To have your history in the cloud too, set `historyBackupPath` to a file inside the synced folder, such as `C:\Users\you\OneDrive\Notes-history.bundle`. The app writes a single backup bundle there from time to time, and that is safe to sync.
+
+## When both computers change the same note
+
+If you edit the same note on two computers before the sync program catches up, the program keeps both copies. OneDrive names the second one with your computer's name, Dropbox calls it a *conflicted copy*, and Google Drive adds `(1)`. Both appear in the app's folder tree. Open them side by side, merge what you want, and delete the extra one.
+
+To make conflicts rare, let the sync program finish (its icon shows *up to date*) before you start writing on the other computer.
+
+## Built-in Google Drive sync instead?
+
+The built-in sync ([setup](google-drive-setup.md)) is for when you can't install a sync program, or want the app to handle conflicts itself. Don't use both on the same folder: two programs syncing one folder fight over every change.

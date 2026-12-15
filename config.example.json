@@ -1,0 +1,19 @@
+{
+  "//": "Copy to config.json (gitignored) and edit. Every path may be absolute; examples are for Windows.",
+  "notesRoot": "C:\\Users\\you\\OneDrive\\Notes",
+  "port": 8870,
+  "bind": "127.0.0.1",
+  "attachmentsDir": "attachments",
+  "dailyFolder": "Daily",
+  "history": true,
+  "historyGitDir": "C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\history.git",
+  "historyBackupPath": "",
+  "drive": {
+    "enabled": false,
+    "secretsPath": "C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\secrets.json",
+    "tokenPath": "C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\drive-token.json",
+    "folderName": "Markdown Notebook",
+    "intervalSeconds": 60,
+    "exclude": []
+  }
+}

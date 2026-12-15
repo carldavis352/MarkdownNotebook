@@ -1,0 +1,26 @@
+# Roadmap
+
+The app is built one piece at a time. Each piece is one pull request and leaves a working app behind it. Tick a piece off in the same pull request that finishes it.
+
+| # | Piece | What it adds | Done |
+| --- | --- | --- | --- |
+| 0 | Repository | Rules, privacy checks, CI, release setup, docs | ✅ |
+| 1 | Skeleton and installer | Server and web app in one process, `config.json`, health check, Windows installer with a tray icon, release workflow | |
+| 2 | Notes | List, open, create, edit, delete notes; atomic writes; Markdown preview | |
+| 3 | Folders | Folder tree: create, rename, move, delete, sort | |
+| 4 | Editor | CodeMirror live-preview and source modes, autosave, code highlighting, task lists, smart paste | |
+| 5 | Search | Full-text search, and Ctrl+O to find or create a note | |
+| 6 | Properties | YAML frontmatter: title, tags, date | |
+| 7 | Daily notes | Today's note, a date picker, templates | |
+| 8 | Attachments | Upload, embed images, audio and video, `![[file]]` | |
+| 9 | Links | `[[Wikilinks]]`, backlinks, links kept right when a note is renamed | |
+| 10 | Live refresh | Watch the folder and refresh open notes, so OneDrive or Dropbox folders are safe | |
+| 11 | History | Version history with git, kept outside the notes folder; restore; backup bundle | |
+| 12 | Workspace | Tabs, split panes, light and dark themes, install as an app (PWA) | |
+| 13 | Notebooks | More than one notebook, and switching between them | |
+| 14 | Google Drive | Two-way sync with your own OAuth client (`drive.file`), conflict copies | |
+| 15 | Later | An MCP server so AI apps can read and write notes; sync between your own computers without a cloud | |
+
+## Storage format
+
+Notes are `.md` files at real paths in the notebook folder, with optional YAML frontmatter. Attachments are in `attachments/`. App state lives in dot-folders (`.notebook/`) that other editors ignore. A notebook should open in other Markdown editors, such as Obsidian, without changes.

@@ -11,6 +11,13 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
  * asked for (reserved device names, trailing dots and spaces, characters Windows forbids). Folders
  * whose names start with a dot belong to tools (`.git`, `.obsidian`, the app's own `.notebook`),
  * so they are never part of the notes.
+ *
+ * A name can reach a file under another name, and those other names are refused too:
+ *   - Windows short (8.3) names such as `GIT-LI~1` for `.git-like`. Any name with `~` and digits
+ *     at its end or before a dot (`Draft~1.md`) is refused, as such a name may be a short name.
+ *   - Once resolved, every part of the path that exists must have the name asked for, apart from
+ *     its case (Windows and macOS ignore case). That catches short names the pattern misses, and
+ *     links inside the notebook (which the tree does not follow either).
  */
 
 export type ErrorCode = 'BAD_PATH' | 'NOT_FOUND' | 'EXISTS' | 'CONFLICT' | 'NO_NOTEBOOK' | 'BAD_REQUEST';
@@ -45,7 +52,9 @@ const FORBIDDEN = /[\\/:*?"<>|]/;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]/;
 /** Names Windows treats as devices, with or without an extension. */
-const DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
+const DEVICE = /^(con|prn|aux|nul|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3]|conin\$|conout\$|clock\$)(\..*)?$/i;
+/** What a Windows short (8.3) name ends with: `~1`, or `~1.` before its extension. */
+const SHORT_NAME = /~\d+(\.|$)/;
 
 /** Why a single file or folder name can't be used, or null when it can. */
 export function nameProblem(name: string): string | null {
@@ -57,6 +66,7 @@ export function nameProblem(name: string): string | null {
   if (name.startsWith('.')) return 'names starting with a dot are for tools, not notes';
   if (name !== name.trim() || name.endsWith('.')) return 'names cannot start or end with a space, or end with a dot';
   if (DEVICE.test(name)) return `"${name}" is a name Windows reserves`;
+  if (SHORT_NAME.test(name)) return 'names cannot have ~ and a number at the end, as Windows uses those for short names';
   return null;
 }
 
@@ -94,6 +104,9 @@ function realExisting(path: string): string {
   return realpathSync.native(at);
 }
 
+/** Names compared as a disk that ignores case would (Unicode forms too: macOS stores NFD). */
+const sameName = (a: string, b: string): boolean => a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();
+
 function inside(root: string, path: string): boolean {
   const rel = relative(root, path);
   return rel === '' || (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel));
@@ -106,11 +119,54 @@ function inside(root: string, path: string): boolean {
 export function locate(root: string, path: string, kind: 'note' | 'folder', options: { allowRoot?: boolean } = {}): string {
   const names = checkPath(path, kind, options);
   const full = resolve(root, ...names);
-  const realRoot = realpathSync.native(root);
-  if (!inside(resolve(root), full) || !inside(realRoot, realExisting(full))) {
-    throw new NotebookError('BAD_PATH', `Can't use the path "${path}": it leads outside the notebook.`);
-  }
+  if (!inside(resolve(root), full)) outside(path);
+  confirmOnDisk(root, path, names, full);
   return full;
+}
+
+const outside = (path: string): never => {
+  throw new NotebookError('BAD_PATH', `Can't use the path "${path}": it leads outside the notebook.`);
+};
+
+/**
+ * Where a located path really is on disk right now: inside the notebook, and each existing part
+ * named as asked (case aside), never a dot name reached by another name.
+ */
+export function confirmOnDisk(root: string, path: string, names: string[], full: string): void {
+  const realRoot = realpathSync.native(root);
+  const real = realExisting(full);
+  if (!inside(realRoot, real)) outside(path);
+  const rel = relative(realRoot, real);
+  const parts = rel === '' ? [] : rel.split(sep);
+  parts.forEach((part, i) => {
+    if (part.startsWith('.') || i >= names.length || !sameName(part, names[i]!)) {
+      throw new NotebookError('BAD_PATH', `Can't use the path "${path}": it reaches a file or folder by another name.`);
+    }
+  });
+}
+
+/**
+ * Check a located path again just before it is renamed or deleted, in case a folder on the way
+ * was swapped for a link since it was first checked.
+ *
+ * A small window remains between this check and the rename or delete itself: Node has no way to
+ * remove or rename a file relative to an open folder. It would need someone who can already
+ * change the notebook folder on this computer, who could change the files directly anyway.
+ */
+export function recheck(root: string, path: string, full: string, kind: 'note' | 'folder'): void {
+  confirmOnDisk(root, path, checkPath(path, kind), full);
+}
+
+/**
+ * Whether `target` is the very file or folder at `source`: the same name in another case, on a
+ * disk that ignores case. On a disk that doesn't (Linux), `Soup.md` and `soup.md` are two files.
+ */
+export function isSameEntry(source: string, target: string): boolean {
+  try {
+    return realpathSync.native(source) === realpathSync.native(target);
+  } catch {
+    return false;
+  }
 }
 
 /** The folder part of a notebook-relative path: `''` for the notebook itself. */

@@ -53,6 +53,8 @@ Folders in the tree are the folders in your notebook, so a folder made in Explor
 
 Folders starting with a dot (such as `.git` or `.obsidian`) belong to other programs and are not shown, nor is the attachments folder. Files that are not notes are not listed.
 
+Note and folder names must work the same on Windows, macOS and Linux, so a name can't contain `\ / : * ? " < > |`, start with a dot, or end with a dot or a space. It can't be a name Windows keeps for devices (`CON`, `NUL`, `COM1`, `LPT1`, `CONIN$` and the like), or end in `~` and a number (`Draft~1`), which Windows uses for short names. Notes and folders already named like that stay on disk but are not listed.
+
 ![A folder's menu](images/folder-menu.png)
 
 ![Deleting a folder says what it holds first](images/delete-folder.png)

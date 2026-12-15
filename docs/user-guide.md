@@ -79,6 +79,27 @@ Folders starting with a dot (such as `.git` or `.obsidian`) belong to other prog
 
 Every save says which version of the note it replaces. If the file changed in the meantime (in another editor, another browser tab, or by a sync program), the save is refused and the app says so. Choose **Show the file and drop my edits** to see the note as it is now, or **Keep my version** to save yours over it.
 
+### Search
+
+The box at the top of the folder tree searches every note: its name, its title, its tags and its text. Results appear as you type, in place of the tree; clear the box, or press **Esc**, to get the tree back. **Ctrl+Shift+F** (Cmd+Shift+F on a Mac) puts the cursor in the box.
+
+- **Matches don't care about capital letters.** Every word you type must be in the note, somewhere. Put words in quotes, such as `"seed potatoes"`, to find them together.
+- **Best matches first:** notes whose name is what you typed, then names and titles that hold it, then notes that only mention it, those that mention it most first. Each result shows its folder and a line of the text around the match, with the words you searched for marked.
+- **Tags:** `tag:garden` (or `#garden`) finds notes tagged `garden`, and `garden/…` tags under it. Add words to narrow it down: `tag:recipe soup`. Click a tag under a result to search for it.
+- **Left out:** folders starting with a dot (such as `.obsidian`) and the attachments folder.
+
+The first search reads the whole notebook; later ones read only notes that changed, so search stays quick with thousands of notes. A note changed in another program is found within a few seconds.
+
+![Search results, with the words found marked](images/search.png)
+
+#### Find or create a note
+
+Press **Ctrl+O** or **Ctrl+P** (Cmd on a Mac), or click **Find or create a note…** at the top of the window. Type part of a note's name: the closest names are listed, best first, and **Enter** opens the one chosen (**↑** and **↓** move through them). With nothing typed it lists the notes you changed last.
+
+If no note has the name you typed, the last line offers to make it: choose it, or press **Shift+Enter**. A plain name is made in the folder of the note you have open; a name with a slash, such as `Recipes/Bread`, is a path from the top of the notebook, and any folders in it that aren't there yet are made too.
+
+![Find or create a note](images/quick-open.png)
+
 ### Windows installer
 
 The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).

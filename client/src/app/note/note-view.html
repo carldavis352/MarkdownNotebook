@@ -1,10 +1,8 @@
 @if (path()) {
   <header class="note-head">
     <div class="place">
-      @for (f of folders(); track $index) {
-        <span class="crumb">{{ f }}</span><span class="sep" aria-hidden="true">/</span>
-      }
       <h1>{{ title() }}</h1>
+      <span class="where" [title]="path()">{{ where() }}</span>
     </div>
     <app-daily-nav [path]="path()" />
     <input #picker class="picker" type="file" multiple hidden [accept]="accepted" (change)="attachChosen(picker)" />
@@ -82,6 +80,7 @@
   </div>
 } @else {
   <div class="nothing">
-    <p>Pick a note on the left, or make one with <strong>+ Note</strong>.</p>
+    <p>No note is open here.</p>
+    <button type="button" class="find" (click)="findNote()">Find or create a note <kbd>Ctrl O</kbd></button>
   </div>
 }

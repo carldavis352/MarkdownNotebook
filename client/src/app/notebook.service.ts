@@ -7,7 +7,7 @@ import { FileIndex } from './files/files';
 import { NoteIndex, notePaths } from './links/wikilinks';
 import { noteHref, openFromSearch } from './note-link';
 import { DialogService } from './shared/dialog';
-import { join, nameOf, noteTitle, parentOf } from './tree/tree-model';
+import { join, nameOf, noteTitle, parentOf, PRIVATE_DIR } from './tree/tree-model';
 import { WorkspaceService } from './workspace/workspace.service';
 
 /** A note open in a pane, as the notebook sees it (see NoteViewComponent). */
@@ -303,6 +303,21 @@ export class NotebookService {
     if (updateLinks === null) return;
     const done = await this.change(() => this.api.moveFolder(from, to, updateLinks));
     if (done) this.relocate(from, to);
+    this.rewroteLinks(done?.updatedLinks);
+  }
+
+  /**
+   * Make a note or folder private: the server moves it to `private/` and its own path, keeping
+   * links to it right (after asking, when there are any). An open note goes with it.
+   */
+  async makePrivate(path: string, kind: 'note' | 'folder'): Promise<void> {
+    const updateLinks = await this.askLinks(path, `${PRIVATE_DIR}/${path}`, kind === 'folder');
+    if (updateLinks === null) return;
+    const done = await this.change(() => this.api.makePrivate(path, kind, updateLinks));
+    if (done) {
+      this.relocate(path, done.to);
+      this.notice.set({ text: `Moved to ${done.to}. AI tools skip it now.`, tone: 'info' });
+    }
     this.rewroteLinks(done?.updatedLinks);
   }
 

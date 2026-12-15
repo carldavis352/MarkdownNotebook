@@ -76,6 +76,24 @@ try {
   await page.locator('dialog .message').waitFor();
   await shot(page, 'delete-folder');
 
+  // A daily note, with the calendar open on its month. The browser's clock says 16 March 2026.
+  page = await fresh();
+  await page.clock.setFixedTime(new Date(2026, 2, 16, 9, 0));
+  await page.goto(`${demo.base}/?note=${encodeURIComponent('Daily/2026-03-13.md')}`);
+  await page.getByRole('button', { name: 'Live', exact: true }).click();
+  await page.locator('[data-ready="live"] .cm-content').waitFor();
+  await page.getByRole('button', { name: 'Pick a day' }).click();
+  await page.locator('app-calendar .day.on').waitFor();
+  await shot(page, 'daily-note');
+
+  // A new note can start from a template.
+  page = await openNote('Meetings/Acme Co kickoff.md', 'Preview');
+  await page.getByRole('button', { name: '+ Note' }).click();
+  await page.locator('dialog input[name=value]').fill('Seed group');
+  await page.locator('dialog select[name=extra]').selectOption('Meeting');
+  await shot(page, 'new-from-template');
+  await page.keyboard.press('Escape');
+
   // The properties panel above a note, a tag being added.
   page = await openNote('Garden Journal/Seed swap.md', 'Live');
   await page.getByTestId('properties').waitFor();

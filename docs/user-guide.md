@@ -105,6 +105,47 @@ Tags can be searched: `tag:garden` in the search box finds every note tagged `ga
 
 ![The properties panel above a note](images/properties.png)
 
+### Daily notes and templates
+
+A daily note is a note for one day, named by its date: `Daily/2026-03-14.md`. They are ordinary notes in an ordinary folder (`Daily`, unless `dailyFolder` in `config.json` names another), so they sort, search and sync like the rest.
+
+- **Today**, above the folder tree, opens today's note, and makes it first if there isn't one yet.
+- **The calendar** button beside it shows a month. Days that have a note are bold, with a dot; today is outlined; the day open now is filled in. Click any day to open its note, or make it. **‹** and **›** change the month.
+- **On a daily note,** the date is written out beside its name, and **‹** and **›** go to the daily notes before and after it. They skip days without a note, so stepping back through a journal never makes empty notes; use the calendar to make one for a missed day.
+
+![A daily note with the calendar open](images/daily-note.png)
+
+#### Templates
+
+A template is an ordinary note in the `Templates` folder (or the folder `templatesFolder` in `config.json` names). A new note can start as a copy of one, with these filled in:
+
+| Placeholder | Becomes |
+| --- | --- |
+| `{{title}}` | the new note's name |
+| `{{date}}` | the date, such as `2026-03-14` (for a daily note, its own day) |
+| `{{time}}` | the time it was made, such as `09:05` |
+
+- **A new daily note** starts from the template called `Daily`, when there is one. Without it, a daily note starts empty.
+- **A new note** (**+ Note**) can start from any template: once the `Templates` folder holds one, the dialog asks what to start from, a blank note or a template.
+
+The demo notebook's `Templates/Daily.md`, for example:
+
+```markdown
+---
+date: {{date}}
+tags: [daily]
+weather:
+---
+
+# {{date}}
+
+## Garden
+
+## Notes
+```
+
+![Choosing a template for a new note](images/new-from-template.png)
+
 ### Search
 
 The box at the top of the folder tree searches every note: its name, its title, its tags and its text. Results appear as you type, in place of the tree; clear the box, or press **Esc**, to get the tree back. **Ctrl+Shift+F** (Cmd+Shift+F on a Mac) puts the cursor in the box.

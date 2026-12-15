@@ -134,6 +134,21 @@ describe('the change stream', () => {
     expect(hub.size).toBe(3);
   });
 
+  it('lets a browser reconnect even when the stream limit is reached', async () => {
+    const id = (i: number) => i.toString(16).padStart(16, '0');
+    for (let i = 0; i < 64; i++) await listen({}, `?browser=${id(i)}`);
+    await until(() => hub.size === 64);
+    expect((await listen({}, `?browser=${id(64)}`)).res.status).toBe(503);
+    // The same browser coming back replaces its own stream rather than being turned away.
+    const { res, events } = await listen({}, `?browser=${id(7)}`);
+    expect(res.status).toBe(200);
+    await until(() => hub.size === 64);
+    expect(hub.size).toBe(64);
+    hub.publish({ paths: ['Welcome.md'], origin: null });
+    await until(() => events.length === 1);
+    expect(events).toHaveLength(1);
+  });
+
   it('lets a page go when it closes', async () => {
     await listen();
     await until(() => hub.size === 1);

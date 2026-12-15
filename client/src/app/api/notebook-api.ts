@@ -41,6 +41,13 @@ export interface SearchResult {
   total: number;
 }
 
+/** A note that links to another, with the line of its first such link. */
+export interface Backlink {
+  path: string;
+  count: number;
+  snippet: string;
+}
+
 export interface Settings {
   dailyFolder: string;
   templatesFolder: string;
@@ -127,16 +134,27 @@ export class NotebookApi {
     return this.call('DELETE', `/api/notes/${encodePath(path)}`);
   }
 
-  moveNote(from: string, to: string): Promise<Note> {
-    return this.call('POST', '/api/notes/move', { from, to });
+  /** With `updateLinks`, links to the note are changed to match; `updatedLinks` lists the notes changed. */
+  moveNote(from: string, to: string, updateLinks = false): Promise<Note & { updatedLinks?: string[] }> {
+    return this.call('POST', '/api/notes/move', { from, to, updateLinks });
   }
 
   createFolder(path: string): Promise<{ path: string }> {
     return this.call('POST', '/api/folders', { path });
   }
 
-  moveFolder(from: string, to: string): Promise<{ path: string }> {
-    return this.call('POST', '/api/folders/move', { from, to });
+  moveFolder(from: string, to: string, updateLinks = false): Promise<{ path: string; updatedLinks?: string[] }> {
+    return this.call('POST', '/api/folders/move', { from, to, updateLinks });
+  }
+
+  /** The notes whose links a rename or move would change (asked before making it). */
+  linkChanges(from: string, to: string, folder = false): Promise<{ path: string; links: number }[]> {
+    return this.call('GET', `/api/link-changes?${new URLSearchParams({ from, to, ...(folder ? { folder: '1' } : {}) }).toString()}`);
+  }
+
+  /** The notes that link to a note. */
+  backlinks(path: string): Promise<Backlink[]> {
+    return this.call('GET', `/api/backlinks?${new URLSearchParams({ path }).toString()}`);
   }
 
   /** Notes matching `q` (words, "phrases", tag:name), best first. A newer search aborts an older one. */

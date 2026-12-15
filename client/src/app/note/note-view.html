@@ -45,11 +45,13 @@
           [mode]="mode() === 'source' ? 'source' : 'live'"
           [text]="editorText()"
           [revision]="editorRevision()"
+          [path]="path()!"
           (textChange)="edited($event)"
           (save)="saveNow()"
           (openLink)="openLink($event)"
         />
       }
+      <app-backlinks [path]="path()!" />
     }
   </div>
 } @else {

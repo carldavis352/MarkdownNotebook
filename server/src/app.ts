@@ -8,6 +8,7 @@ import { NotebookError } from './notes/paths.js';
 import { notesChanged } from './notes/search.js';
 import { guard } from './platform/guard.js';
 import { journalRouter } from './routes/journal.js';
+import { linksRouter } from './routes/links.js';
 import { notebookRouter } from './routes/notebook.js';
 import { searchRouter } from './routes/search.js';
 
@@ -75,6 +76,7 @@ export function createApp(config: Config, version = appVersion(), hub = new Chan
   app.use('/api', notebookRouter(config));
   app.use('/api', searchRouter(config));
   app.use('/api', journalRouter(config));
+  app.use('/api', linksRouter(config));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });

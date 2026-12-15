@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import express from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
+import YAML from 'yaml';
 import { createApp } from '../src/app.js';
 import { normalizeConfig } from '../src/config.js';
-import { readProperties } from '../src/notes/frontmatter.js';
+import { MAX_LINE, readProperties } from '../src/notes/frontmatter.js';
 import { dailyPath, fillTemplate, isDay, localDateTime } from '../src/notes/templates.js';
 import { journalRouter } from '../src/routes/journal.js';
 import { notebookRouter } from '../src/routes/notebook.js';
@@ -84,6 +85,87 @@ describe('placeholders and dates', () => {
     expect(readProperties(quotes).map((p) => p.value)).toEqual([`Kit's "best" notes`, `Kit's "best" notes`]);
     // A plain name is written as it is.
     expect(fillTemplate('---\ntitle: {{title}}\n---\n{{title}}\n', { ...values, title: 'Garden Journal' })).toBe('---\ntitle: Garden Journal\n---\nGarden Journal\n');
+  });
+
+  it('keeps a name inside a one-line {map} or [list] from adding keys or items', () => {
+    const values = { title: 'b, evil: yes', date: '2026-03-14', time: '09:05' };
+    expect(fillTemplate('---\nm: {a: {{title}}}\n---\n', values)).toBe('---\nm: {a: "b, evil: yes"}\n---\n');
+    expect(fillTemplate('---\nm: {a: [x, {{title}}], b: {{date}}}\n---\n', { ...values, title: 'c]d' })).toBe('---\nm: {a: [x, "c]d"], b: 2026-03-14}\n---\n');
+    expect(fillTemplate('---\nm: {a: {{title}}}\n---\n', { ...values, title: '{x}' })).toBe('---\nm: {a: "{x}"}\n---\n');
+    // Brackets inside quotes are text, not a collection.
+    expect(fillTemplate('---\nm: {a: "[{", b: {{title}}}\n---\n', values)).toBe('---\nm: {a: "[{", b: "b, evil: yes"}\n---\n');
+  });
+
+  it('still escapes quotes on a frontmatter line longer than a property line can be', () => {
+    const values = { title: `O'Brien "notes"`, date: '2026-03-14', time: '09:05' };
+    const pad = 'x'.repeat(MAX_LINE + 10);
+    expect(fillTemplate(`---\nsingle: '${pad} {{title}}'\n---\n`, values)).toBe(`---\nsingle: '${pad} O''Brien "notes"'\n---\n`);
+    expect(fillTemplate(`---\ndouble: "${pad} {{title}}"\n---\n`, values)).toBe(`---\ndouble: "${pad} O'Brien \\"notes\\""\n---\n`);
+    expect(fillTemplate(`---\nm: {a: ${pad}, b: {{title}}}\n---\n`, { ...values, title: 'b, c' })).toBe(`---\nm: {a: ${pad}, b: "b, c"}\n---\n`);
+  });
+
+  /** The frontmatter of a filled template, read by a real YAML parser (1.2, and the older 1.1). */
+  const parsed = (template: string, title: string): unknown[] => {
+    const filled = fillTemplate(`---\n${template}\n---\n`, { title, date: '2026-03-14', time: '09:05' });
+    const head = filled.slice(4, filled.indexOf('\n---\n', 3));
+    return (['1.2', '1.1'] as const).map((version) => YAML.parse(head, { version, mapAsMap: true }));
+  };
+  const both = (template: string, title: string, expected: unknown) => {
+    for (const result of parsed(template, title)) expect(result, `${template} with ${title}`).toEqual(expected);
+  };
+  const map = (entries: [unknown, unknown][]) => new Map(entries);
+
+  it('writes a value with a placeholder and other text as one YAML text', () => {
+    both('k: {{title}} notes', 'a: b', map([['k', 'a: b notes']]));
+    both('k: {{date}} {{title}}', 'a: b', map([['k', '2026-03-14 a: b']]));
+    both('k: {{title}}{{title}}', 'x', map([['k', 'xx']]));
+    both('k: Notes on {{title}}', 'say "hi" \\ ok', map([['k', 'Notes on say "hi" \\ ok']]));
+    both('- {{title}} and more', '#1, [x]', ['#1, [x] and more']);
+    both('k: {{title}}', 'Kit\u2028Harlow', map([['k', 'Kit\u2028Harlow']]));
+  });
+
+  it('quotes a name that YAML would read as something other than text', () => {
+    const names = ['null', '~', 'True', 'false', 'yes', 'NO', 'on', 'Off', 'y', 'n', '1e3', '0x1F', '0o7', '+1', '-2.5', '1_000', '.inf', '-.Inf', '.NaN', '2026-01-01', '2026-01-01 10:00', '12:30', '0b101'];
+    for (const name of names) {
+      both('k: {{title}}', name, map([['k', name]]));
+      both('- {{title}}', name, [name]);
+      both('tags: [x, {{title}}]', name, map([['tags', ['x', name]]]));
+      both('m: {a: {{title}}, b: 1}', name, map([['m', map([['a', name], ['b', 1]])]]));
+      both('{{title}}: 1', name, map([[name, 1]]));
+      both('{{title}}: {{title}}', name, map([[name, name]]));
+      both('k: {{title}} # a comment', name, map([['k', name]]));
+    }
+    // Next to other text it is text already, and is left as it is.
+    expect(fillTemplate('---\nk: a-{{title}}\n---\n', { title: 'true', date: '', time: '' })).toBe('---\nk: "a-true"\n---\n');
+    expect(fillTemplate('---\nk: [a{{title}}]\n---\n', { title: 'true', date: '', time: '' })).toBe('---\nk: [atrue]\n---\n');
+  });
+
+  it('leaves a date bare where {{date}} is the whole value, and quotes a time', () => {
+    const filled = fillTemplate('---\nday: {{date}}\nat: {{time}}\n---\n', { title: 'x', date: '2026-03-14', time: '09:05' });
+    expect(filled).toBe('---\nday: 2026-03-14\nat: "09:05"\n---\n');
+    expect(YAML.parse(filled.slice(4, -5), { version: '1.1' }).at).toBe('09:05');
+  });
+
+  it('fills long, many-placeholder frontmatter lines in linear time', () => {
+    const SLOW = 1500;
+    const values = { title: `a'b, {c}`, date: '2026-03-14', time: '09:05' };
+    const lines = [
+      `single: '${'{{title}} '.repeat(20_000)}'`,
+      `double: "${'\\{{title}}"'.repeat(20_000)}`,
+      `map: ${'{a: {{title}}, '.repeat(20_000)}`,
+      `odd: ${"'{{title}}".repeat(20_000)}`,
+      `mixed: ${'{{title}} x '.repeat(20_000)}`,
+      `${' '.repeat(60_000)}- ${'{{title}} - '.repeat(10_000)}`,
+      `${'k'.repeat(120_000)}`,
+      `${'a '.repeat(60_000)}: {{title}}`,
+      `[${'{{title}}: {{date}}, '.repeat(10_000)}]`,
+    ];
+    for (const line of lines) {
+      expect(line.length).toBeGreaterThan(100_000);
+      const started = performance.now();
+      fillTemplate(`---\n${line}\n---\n`, values);
+      expect(performance.now() - started).toBeLessThan(SLOW);
+    }
   });
 
   it('writes the computer’s own date and time', () => {

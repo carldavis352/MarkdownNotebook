@@ -1,9 +1,11 @@
-import { Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { NotebookApi, type Settings, type Template, type TreeFolder } from './api/notebook-api';
 import { dailyPath } from './daily/dates';
 import { LiveChanges, movedTo, type Heard } from './live/live-changes';
+import { NoteIndex, notePaths } from './links/wikilinks';
 import { noteHref } from './note-link';
-import { join, movedPath, nameOf, parentOf } from './tree/tree-model';
+import { DialogService } from './shared/dialog';
+import { join, movedPath, nameOf, noteTitle, parentOf } from './tree/tree-model';
 
 /**
  * The notebook as the app sees it: the folder tree, which note is open, and the changes made from
@@ -13,7 +15,14 @@ import { join, movedPath, nameOf, parentOf } from './tree/tree-model';
 @Injectable({ providedIn: 'root' })
 export class NotebookService {
   readonly api = new NotebookApi();
+  private readonly dialogs = inject(DialogService);
   readonly tree = signal<TreeFolder | null>(null);
+  /** The notes, for finding the one a `[[wikilink]]` names. */
+  readonly noteIndex = computed(() => new NoteIndex(notePaths(this.tree())));
+  /** Notes whose text was changed on disk by the app (links updated): an open one reloads. */
+  readonly rewritten = signal<{ paths: ReadonlySet<string> }>({ paths: new Set() });
+  /** A heading to show once the note being opened is open (from `[[Note#Heading]]`). */
+  readonly pendingHeading = signal<{ path: string; heading: string } | null>(null);
   readonly openPath = signal<string | null>(null);
   /** A short message for the person: what failed, or what happened. */
   readonly notice = signal<{ text: string; tone: 'info' | 'error' } | null>(null);
@@ -145,25 +154,79 @@ export class NotebookService {
     await this.change(() => this.api.createFolder(join(parent, name)));
   }
 
-  /** Rename or move a note. */
+  /**
+   * Before a rename or move: which notes' links would change. When some would, the person is asked
+   * first (null: they said no). Links are only ever changed with their say-so.
+   */
+  private async askLinks(from: string, to: string, folder: boolean): Promise<boolean | null> {
+    let changes: { path: string; links: number }[];
+    try {
+      await this.flushOpen();
+      changes = await this.api.linkChanges(from, to, folder);
+    } catch (err) {
+      this.fail(err);
+      return null;
+    }
+    if (!changes.length) return false;
+    const links = changes.reduce((n, c) => n + c.links, 0);
+    const notes = changes.length;
+    const listed = changes
+      .slice(0, 5)
+      .map((c) => noteTitle(c.path))
+      .join(', ');
+    const ok = await this.dialogs.confirm({
+      title: `Update ${links} link${links === 1 ? '' : 's'} in ${notes} note${notes === 1 ? '' : 's'}?`,
+      message: `${listed}${notes > 5 ? ` and ${notes - 5} more` : ''} ${notes === 1 ? 'links' : 'link'} to ${folder ? 'notes in it' : 'it'}. Their links are changed to match, so they keep working.`,
+      confirm: folder ? 'Move and update links' : 'Rename and update links',
+    });
+    return ok ? true : null;
+  }
+
+  /** After a move that changed links: notes the app rewrote. */
+  private rewroteLinks(paths: readonly string[] | undefined): void {
+    if (paths?.length) this.rewritten.set({ paths: new Set(paths) });
+  }
+
+  /** Rename or move a note, keeping links to it right (after asking, when there are any). */
   async moveNote(from: string, to: string): Promise<void> {
     if (from === to) return;
-    const note = await this.change(() => this.api.moveNote(from, to));
+    const updateLinks = await this.askLinks(from, to, false);
+    if (updateLinks === null) return;
+    const note = await this.change(() => this.api.moveNote(from, to, updateLinks));
     if (note && this.openPath() === from) {
       this.moves.set(from, note.path);
       this.open(note.path, { replace: true });
     }
+    this.rewroteLinks(note?.updatedLinks);
   }
 
-  /** Rename or move a folder; an open note inside it goes with it. */
+  /** Rename or move a folder; an open note inside it goes with it. Links to its notes are kept right. */
   async moveFolder(from: string, to: string): Promise<void> {
     if (from === to) return;
-    const done = await this.change(() => this.api.moveFolder(from, to));
+    const updateLinks = await this.askLinks(from, to, true);
+    if (updateLinks === null) return;
+    const done = await this.change(() => this.api.moveFolder(from, to, updateLinks));
     const open = this.openPath();
     if (done && open && movedPath(open, from, to) !== open) {
       this.moves.set(open, movedPath(open, from, to));
       this.open(movedPath(open, from, to), { replace: true });
     }
+    this.rewroteLinks(done?.updatedLinks);
+  }
+
+  /** Follow a `[[wikilink]]`: open its note (at its heading); for a note not made yet, offer to make it. */
+  async openLink(link: { path: string; heading?: string } | { create: string }): Promise<void> {
+    if ('create' in link) {
+      const ok = await this.dialogs.confirm({
+        title: `Make "${noteTitle(link.create)}"?`,
+        message: `There is no note called that yet. It will be made at ${link.create}.`,
+        confirm: 'Make note',
+      });
+      if (ok) await this.createAt(link.create);
+      return;
+    }
+    if (link.heading) this.pendingHeading.set({ path: link.path, heading: link.heading });
+    this.open(link.path);
   }
 
   async deleteNote(path: string): Promise<void> {

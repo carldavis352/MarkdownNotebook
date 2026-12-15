@@ -18,7 +18,7 @@ describe('GET /api/health', () => {
   it('says the version, and that a notes folder is ready', async () => {
     mkdirSync(join(folder, 'Garden Journal'));
     const res = await request(app({ notesRoot: 'Garden Journal' })).get('/api/health').expect(200);
-    expect(res.body).toEqual({ ok: true, app: 'markdown-notebook', version: '1.2.3', configured: true, notes: 'ready', notebook: 'Garden Journal', drive: 'off' });
+    expect(res.body).toEqual({ ok: true, app: 'markdown-notebook', version: '1.2.3', configured: true, notes: 'ready', notebook: 'Garden Journal', drive: 'off', history: { state: 'off', message: null, warning: null } });
   });
 
   it('says when no notes folder is set, or it is missing, and never shows the whole path', async () => {

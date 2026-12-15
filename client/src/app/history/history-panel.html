@@ -1,0 +1,83 @@
+<header class="head">
+  <h2>History</h2>
+  <button type="button" class="close" aria-label="Close the history" title="Close" (click)="notebook.historyOpen.set(false)">×</button>
+</header>
+<div class="tabs" role="tablist">
+  <button type="button" role="tab" [class.on]="tab() === 'note'" [attr.aria-selected]="tab() === 'note'" (click)="tab.set('note')">This note</button>
+  <button type="button" role="tab" [class.on]="tab() === 'deleted'" [attr.aria-selected]="tab() === 'deleted'" (click)="tab.set('deleted')">Deleted notes</button>
+</div>
+
+@if (status(); as s) {
+  @if (!working()) {
+    <p class="off" role="status" data-testid="history-off">{{ s.message || 'Version history is not running.' }}</p>
+  } @else {
+    @if (s.state === 'error' && s.message) {
+      <p class="problem" role="alert">{{ s.message }}</p>
+    }
+    @if (s.backupError) {
+      <p class="problem" role="alert">{{ s.backupError }}</p>
+    }
+    @if (s.warning) {
+      <p class="warning" role="status" data-testid="history-warning">{{ s.warning }}</p>
+    }
+    <div class="bar">
+      <button type="button" [disabled]="busy()" (click)="saveNow()" title="Save a version of every note as it is now">Save a version now</button>
+    </div>
+    @if (error()) {
+      <p class="problem" role="alert">{{ error() }}</p>
+    }
+    @if (tab() === 'note') {
+      @if (!path()) {
+        <p class="empty">Open a note to see its versions.</p>
+      } @else if (loading()) {
+        <p class="empty">Reading the history…</p>
+      } @else if (versions().length === 0) {
+        <p class="empty">No versions of {{ title() }} yet. A version is saved half a minute after you stop changing a note.</p>
+      } @else {
+        <ol class="versions" data-testid="versions">
+          @for (v of versions(); track v.id) {
+            <li>
+              <button type="button" [class.on]="selected() === v" (click)="select(v)">
+                <span class="when">{{ when(v.date) }}</span>
+                <span class="what">{{ describe(v) }}</span>
+              </button>
+            </li>
+          }
+        </ol>
+        @if (selected(); as v) {
+          <section class="version" aria-label="The selected version">
+            <div class="version-head">
+              <span>{{ v.status === 'D' ? 'The note was deleted in this version.' : 'What changed in this version' }}</span>
+              @if (v.status !== 'D' && v !== versions()[0]) {
+                <button type="button" class="primary" [disabled]="busy()" (click)="restore(v)">Restore this version</button>
+              }
+            </div>
+            <pre class="diff" data-testid="diff">@for (line of diff(); track $index) {<span class="line {{ line.kind }}"><span class="mark" aria-hidden="true">{{ line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : line.kind === 'gap' ? '⋯' : ' ' }}</span>{{ line.text }}</span>}</pre>
+            @if (cut()) {
+              <p class="empty">The rest of the changes are not shown.</p>
+            }
+          </section>
+        }
+      }
+    } @else {
+      @if (loading()) {
+        <p class="empty">Reading the history…</p>
+      } @else if (deleted().length === 0 && !deletedNext()) {
+        <p class="empty">No deleted notes. A note deleted after history started is listed here, to bring back.</p>
+      } @else {
+        <ul class="deleted" data-testid="deleted">
+          @for (d of deleted(); track d.path) {
+            <li>
+              <span class="path">{{ d.path }}</span>
+              <span class="when">Deleted {{ when(d.deleted) }}</span>
+              <button type="button" [disabled]="busy()" (click)="undelete(d)">Restore</button>
+            </li>
+          }
+        </ul>
+        @if (deletedNext()) {
+          <div class="bar"><button type="button" (click)="moreDeleted()">Show older deleted notes</button></div>
+        }
+      }
+    }
+  }
+}

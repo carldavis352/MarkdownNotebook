@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { configPath, ConfigError, DEFAULT_PORT, loadConfig, normalizeConfig, notesState, portFromEnv, userConfigPath } from '../src/config.js';
+import { configPath, ConfigError, DEFAULT_PORT, historyGitDir, loadConfig, normalizeConfig, notesState, portFromEnv, stateDir, userConfigPath } from '../src/config.js';
 import { setNotesRoot } from '../src/setup.js';
 
 let folder: string;
@@ -45,6 +45,23 @@ describe('the settings', () => {
       expect(() => normalizeConfig(raw, folder)).toThrow(word);
     }
     expect(() => normalizeConfig([], folder)).toThrow(ConfigError);
+  });
+
+  it('keep the history outside the notes folder', () => {
+    expect(() => normalizeConfig({ notesRoot: 'Notes', historyGitDir: 'Notes/history.git' }, folder)).toThrow(/historyGitDir/);
+    expect(() => normalizeConfig({ notesRoot: 'Notes', historyGitDir: 'Notes' }, folder)).toThrow(/historyGitDir/);
+    expect(() => normalizeConfig({ notesRoot: 'state/history.git/Notes', historyGitDir: 'state/history.git' }, folder)).toThrow(/historyGitDir/);
+    expect(() => normalizeConfig({ historyGitDir: 'h.git', historyBackupPath: 'h.git/backup.bundle' }, folder)).toThrow(/historyBackupPath/);
+    expect(normalizeConfig({ notesRoot: 'Notes', historyGitDir: 'Notes-history.git', historyBackupPath: 'Notes/history.bundle' }, folder).historyBackupPath).toBe(
+      join(folder, 'Notes', 'history.bundle'),
+    );
+  });
+
+  it('put the history in the app\u2019s state folder by default', () => {
+    expect(historyGitDir({ historyGitDir: null }, { LOCALAPPDATA: 'C:\\Users\\you\\AppData\\Local' }, 'win32')).toMatch(/Markdown Notebook[\\/]history\.git$/);
+    expect(stateDir({ XDG_STATE_HOME: '/srv/state' }, 'linux')).toBe(join('/srv/state', 'markdown-notebook'));
+    expect(stateDir({}, 'linux')).toMatch(/\.local[\\/]state[\\/]markdown-notebook$/);
+    expect(historyGitDir({ historyGitDir: join(folder, 'mine.git') })).toBe(join(folder, 'mine.git'));
   });
 
   it('take only folder names the notebook can use for daily notes, templates and attachments', () => {

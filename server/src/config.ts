@@ -32,12 +32,17 @@ export interface Config {
   templatesFolder: string;
   /** Keep version history with git. */
   history: boolean;
-  /** Where git keeps the history: outside the notebook, so a sync client never touches it. */
+  /**
+   * Where git keeps the history: outside the notebook, so a sync client never touches it. Null
+   * means the default, `history.git` in the app's state folder (`stateDir`).
+   */
   historyGitDir: string | null;
   /** A backup of the history (one file), somewhere that is synced. */
   historyBackupPath: string | null;
   /** Google Drive sync, through the Drive API with the user's own OAuth client. Off by default. */
   drive: DriveConfig;
+  /** Files bigger than this many megabytes are left out of the history. */
+  historyMaxFileMB: number;
   /** The built web app to serve. Found beside the server when not set. */
   clientDir?: string;
 }
@@ -129,6 +134,9 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
   if (typeof history !== 'boolean') fail('"history" must be true or false');
 
   const notesRoot = optionalPath(o, 'notesRoot', baseDir);
+  const maxMB = o.historyMaxFileMB ?? 50;
+  if (typeof maxMB !== 'number' || !(maxMB > 0) || maxMB > 2000) fail('"historyMaxFileMB" must be a number of megabytes, from 1 to 2000');
+
   const config: Config = {
     notesRoot,
     port: port as number,
@@ -142,7 +150,17 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
     historyGitDir: optionalPath(o, 'historyGitDir', baseDir),
     historyBackupPath: optionalPath(o, 'historyBackupPath', baseDir),
     drive: driveConfig(o.drive, baseDir, notesRoot),
+    historyMaxFileMB: maxMB as number,
   };
+  const within = (inner: string | null, outer: string | null): boolean => {
+    if (!inner || !outer) return false;
+    const rel = relative(outer, inner);
+    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  };
+  if (within(config.historyGitDir, config.notesRoot) || within(config.notesRoot, config.historyGitDir)) {
+    fail('"historyGitDir" must be outside the notes folder: a sync program would corrupt a git repository inside it');
+  }
+  if (within(config.historyBackupPath, config.historyGitDir)) fail('"historyBackupPath" must be outside "historyGitDir"');
   const clientDir = optionalPath(o, 'clientDir', baseDir);
   if (clientDir) config.clientDir = clientDir;
   return config;
@@ -190,20 +208,26 @@ function driveConfig(raw: unknown, baseDir: string, notesRoot: string | null): D
   };
 }
 
+/** The user's own settings file (it may not exist yet). */
+export function userConfigPath(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
+  if (platform === 'win32') return join(env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'Markdown Notebook', 'config.json');
+  return join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'markdown-notebook', 'config.json');
+}
+
 /**
- * The app's own state folder, for what it writes about itself (the Google Drive token and sync
- * state): `%LOCALAPPDATA%\Markdown Notebook` on Windows, `~/.local/state/markdown-notebook`
- * elsewhere. The Linux service may write there; its settings folder is read-only to it.
+ * The app's own state folder (version history, the Google Drive token and sync state), outside
+ * the notes and the settings: `%LOCALAPPDATA%\Markdown Notebook` on Windows,
+ * `~/.local/state/markdown-notebook` elsewhere. The Linux service may write there; its settings
+ * folder is read-only to it.
  */
 export function stateDir(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
   if (platform === 'win32') return join(env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'Markdown Notebook');
   return join(env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'markdown-notebook');
 }
 
-/** The user's own settings file (it may not exist yet). */
-export function userConfigPath(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
-  if (platform === 'win32') return join(env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'Markdown Notebook', 'config.json');
-  return join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'markdown-notebook', 'config.json');
+/** Where the history repository is: `historyGitDir`, or `history.git` in the state folder. */
+export function historyGitDir(config: Pick<Config, 'historyGitDir'>, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
+  return config.historyGitDir ?? join(stateDir(env, platform), 'history.git');
 }
 
 /** Which settings file applies (it may not exist). */

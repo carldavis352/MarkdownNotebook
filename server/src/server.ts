@@ -1,9 +1,13 @@
 import { existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appVersion, createApp } from './app.js';
-import { configPath, ConfigError, loadConfig, notesState, portFromEnv, type Config } from './config.js';
 import { DriveConnection } from './drive/connection.js';
+import { configPath, ConfigError, historyGitDir, loadConfig, notesState, portFromEnv, type Config } from './config.js';
+import { History } from './history/history.js';
+import { ChangeHub } from './live/events.js';
+import { watchFolder } from './live/watcher.js';
+import { notesChanged } from './notes/search.js';
 
 /** Markdown Notebook's entry point. Where its settings come from: see `config.ts`. */
 
@@ -37,12 +41,24 @@ function main(): void {
     else log('the web app is not built (npm run build); only the API is served');
   }
 
+  const history = startHistory(config);
+  const hub = new ChangeHub();
   const drive = new DriveConnection(config.drive);
   if (config.drive.enabled) {
     const status = drive.status();
     log(`Google Drive sync: ${status.state}${status.detail ? ` (${status.detail})` : ''}`);
   }
-  const app = createApp(config, appVersion(), drive);
+  const app = createApp(config, appVersion(), { history, hub, drive });
+  // Changes made outside the app (another editor, a sync program) reach the open pages too.
+  if (config.notesRoot) {
+    watchFolder(config.notesRoot, {
+      onChange: (paths) => {
+        log(`${paths.length} change${paths.length === 1 ? '' : 's'} from outside the app`);
+        notesChanged();
+        hub.publish({ paths, origin: null });
+      },
+    });
+  }
   for (const bind of config.bind) {
     const server = app.listen(config.port, bind, () => log(`open http://${bind.includes(':') ? `[${bind}]` : bind}:${config.port}`));
     server.on('error', (err: NodeJS.ErrnoException) => {
@@ -55,11 +71,34 @@ function main(): void {
     });
   }
 
-  const shutdown = () => process.exit(0);
+  // Save a last version of anything pending, but never hang on the way out.
+  let stopping = false;
+  const shutdown = () => {
+    if (stopping) return;
+    stopping = true;
+    const done = () => process.exit(0);
+    setTimeout(done, 5000).unref();
+    void (history?.close() ?? Promise.resolve()).finally(done);
+  };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
   // The Windows tray program holds this pipe open: when it goes, however it goes, so does the server.
   if (process.env.MARKDOWN_NOTEBOOK_PARENT === 'stdin') process.stdin.on('end', shutdown).on('error', shutdown).resume();
+}
+
+/** Version history, if it is on and there is a notebook. Git's absence is reported by the history itself. */
+function startHistory(config: Config): History | null {
+  if (!config.history || !config.notesRoot) return null;
+  const gitDir = historyGitDir(config);
+  const rel = relative(config.notesRoot, gitDir);
+  if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) {
+    log('version history is off: its folder would be inside the notes folder. Set "historyGitDir" to a folder outside it.');
+    return null;
+  }
+  log(`version history in ${gitDir}`);
+  return new History({ gitDir, workTree: config.notesRoot, stateDir: dirname(gitDir), backupPath: config.historyBackupPath,
+    maxFileBytes: config.historyMaxFileMB * 1024 * 1024,
+  });
 }
 
 main();

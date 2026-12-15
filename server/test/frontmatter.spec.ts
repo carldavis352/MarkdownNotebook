@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bodyOf, hasFrontmatter, isPropertyKey, MAX_LINE, readProperties, removeProperty, renameProperty, setProperty, tagsOf, unreadLines, yamlValue } from '../src/notes/frontmatter.js';
+import { bestTime, timeLimit } from './timing.js';
 
 const NOTE = [
   '---',
@@ -121,20 +122,15 @@ describe('changing properties', () => {
 // Search reads every note's properties, so text built to make patterns backtrack must still be
 // quick: a 40 KB line took seconds before. (The bound is generous for CI.)
 describe('frontmatter written to be slow to read', () => {
-  const SLOW = 1500;
   const spaces = ' '.repeat(200_000);
-  const timed = (text: string): number => {
-    const started = performance.now();
-    readProperties(text);
-    return performance.now() - started;
-  };
+  const timed = (text: string): number => bestTime(() => readProperties(text));
 
   it('reads long runs of spaces quickly', () => {
     for (const line of [`a${spaces}x`, `a${spaces}`, `a:${spaces}x`, `a b${spaces}:x`, `${spaces}-${spaces}x`]) {
-      expect(timed(`---\n${line}\n---\n`)).toBeLessThan(SLOW);
-      expect(timed(`---\nlist:\n  -${line}\n---\n`)).toBeLessThan(SLOW);
+      expect(timed(`---\n${line}\n---\n`)).toBeLessThan(timeLimit());
+      expect(timed(`---\nlist:\n  -${line}\n---\n`)).toBeLessThan(timeLimit());
     }
-    expect(timed(`---\n${`k${spaces}\n`.repeat(20)}---\n`)).toBeLessThan(SLOW);
+    expect(timed(`---\n${`k${spaces}\n`.repeat(20)}---\n`)).toBeLessThan(timeLimit());
   });
 
   it('leaves lines over the limit unread, and still reads the rest', () => {

@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { TreeFolder, TreeNode } from '../api/notebook-api';
 import { NotebookService } from '../notebook.service';
+import { noteHref } from '../note-link';
 import { DialogService } from '../shared/dialog';
 import {
   describeContents,
@@ -43,6 +44,8 @@ export class TreeSidebarComponent {
   /** The folder a row is being dragged over. */
   readonly dropTarget = signal<string | null>(null);
   readonly openPath = this.notebook.openPath;
+  /** The link to a note (used when it is opened in a new tab). */
+  readonly href = noteHref;
   readonly root = computed(() => {
     const tree = this.notebook.tree();
     return tree ? { ...tree, children: sortTree(tree.children, this.sort()) } : null;

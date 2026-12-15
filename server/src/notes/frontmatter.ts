@@ -29,10 +29,48 @@ export interface Property {
 
 /** The frontmatter fence: `---` alone on the first line, and again to close it. */
 const FENCE = /^---[ \t]*$/;
-/** A top-level `key: value` line. Keys may hold spaces, as YAML allows (`due date: …`). */
-const KEY = /^([A-Za-z0-9_][A-Za-z0-9_ .-]*?)[ \t]*:(?:[ \t]+(.*?))?[ \t]*$/;
-/** A block list item: `- item`, indented or not. */
-const ITEM = /^[ \t]*-(?:[ \t]+(.*?))?[ \t]*$/;
+/** What a key may be made of. Keys may hold spaces, as YAML allows (`due date: …`). */
+const KEY_NAME = /^[A-Za-z0-9_][A-Za-z0-9_ .-]*$/;
+/**
+ * Longer frontmatter lines are not read as properties (they are left as written). A note can come
+ * from anywhere (a synced folder, a download), and this keeps reading one quick whatever it holds.
+ */
+export const MAX_LINE = 4096;
+
+/** `s` without spaces and tabs at either end. (No regex: `/[ \t]+$/` is slow on long runs.) */
+function trimBlank(s: string): string {
+  let from = 0;
+  let to = s.length;
+  while (from < to && (s[from] === ' ' || s[from] === '\t')) from++;
+  while (to > from && (s[to - 1] === ' ' || s[to - 1] === '\t')) to--;
+  return s.slice(from, to);
+}
+
+/**
+ * A top-level `key: value` line as its key and value (trimmed), or null. Found without a regex
+ * over the whole line: the key is what comes before the first `:`, and the `:` must end the line
+ * or be followed by a space or tab.
+ */
+function keyLine(line: string): { key: string; value: string } | null {
+  if (line.length > MAX_LINE) return null;
+  const colon = line.indexOf(':');
+  if (colon < 1) return null;
+  const key = trimBlank(line.slice(0, colon));
+  if (!KEY_NAME.test(key)) return null;
+  const rest = line.slice(colon + 1);
+  if (rest !== '' && rest[0] !== ' ' && rest[0] !== '\t') return null;
+  return { key, value: trimBlank(rest) };
+}
+
+/** A block list item (`- item`, indented or not) as the item's text, trimmed; or null. */
+function itemLine(line: string): string | null {
+  if (line.length > MAX_LINE) return null;
+  const t = trimBlank(line);
+  if (t[0] !== '-') return null;
+  const rest = t.slice(1);
+  if (rest !== '' && rest[0] !== ' ' && rest[0] !== '\t') return null;
+  return trimBlank(rest);
+}
 /** A line that belongs to the key above it: indented, or a list item. */
 const UNDER = /^(?:[ \t]+\S|-(?:[ \t]|$))/;
 
@@ -132,10 +170,9 @@ function fields(lines: readonly string[]): Field[] {
   const out: Field[] = [];
   const seen = new Set<string>();
   for (let i = 0; i < lines.length; i++) {
-    const m = KEY.exec(lines[i] ?? '');
+    const m = keyLine(lines[i] ?? '');
     if (!m) continue;
-    const key = m[1] ?? '';
-    const value = m[2] ?? '';
+    const { key, value } = m;
     let to = i + 1;
     while (to < lines.length && UNDER.test(lines[to] ?? '')) to++;
     const under = lines.slice(i + 1, to);
@@ -144,8 +181,8 @@ function fields(lines: readonly string[]): Field[] {
     if (under.length === 0 && inline) field = { key, kind: 'list', value: '', items: inline, inline: true, from: i, to };
     else if (under.length === 0 && !/^[|>][-+0-9]*$|^[&*!{[]/.test(value)) {
       field = { key, kind: 'text', value: unquote(value), items: [], inline: false, from: i, to };
-    } else if (value === '' && under.every((l) => ITEM.test(l) && !/^[ \t]*-[ \t]+[^\s"'][^:]*:(?:\s|$)/.test(l))) {
-      const items = under.map((l) => unquote(ITEM.exec(l)?.[1] ?? '')).filter((item) => item !== '');
+    } else if (value === '' && under.every((l) => itemLine(l) !== null && !/^[ \t]*-[ \t]+[^\s"'][^:]*:(?:\s|$)/.test(l))) {
+      const items = under.map((l) => unquote(itemLine(l) ?? '')).filter((item) => item !== '');
       field = { key, kind: 'list', value: '', items, inline: false, from: i, to };
     } else {
       field = { key, kind: 'complex', value: [value, ...under].filter((l) => l !== '').join('\n'), items: [], inline: false, from: i, to };

@@ -36,7 +36,7 @@
       <ul>
         @for (hit of r.hits; track hit.path) {
           <li>
-            <a class="hit" [class.current]="hit.path === openPath()" [href]="'?note=' + hit.path" (click)="$event.preventDefault(); open(hit.path)">
+            <a class="hit" [class.current]="hit.path === openPath()" [href]="href(hit.path)" (click)="$event.preventDefault(); open(hit.path)">
               <span class="name">
                 @for (part of marks(hit.name); track $index) {@if (part.hit) {<mark>{{ part.text }}</mark>} @else {<span>{{ part.text }}</span>}}
               </span>

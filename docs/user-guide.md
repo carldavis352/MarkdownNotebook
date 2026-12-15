@@ -113,6 +113,7 @@ The box at the top of the folder tree searches every note: its name, its title, 
 - **Best matches first:** notes whose name is what you typed, then names and titles that hold it, then notes that only mention it, those that mention it most first. Each result shows its folder and a line of the text around the match, with the words you searched for marked.
 - **Tags:** `tag:garden` (or `#garden`) finds notes tagged `garden`, and `garden/…` tags under it. Add words to narrow it down: `tag:recipe soup`. Click a tag under a result to search for it.
 - **Left out:** folders starting with a dot (such as `.obsidian`) and the attachments folder.
+- **Very large notes:** a note over 5 MB is found by its name only; its text, title and tags are not searched.
 
 The first search reads the whole notebook; later ones read only notes that changed, so search stays quick with thousands of notes. A note changed in another program is found within a few seconds.
 

@@ -3,6 +3,7 @@ import type { SearchResult } from '../api/notebook-api';
 import { NotebookService } from '../notebook.service';
 import { parentOf } from '../tree/tree-model';
 import { markTerms, queryTerms, type Part } from './marks';
+import { noteHref } from '../note-link';
 
 const LIMIT = 50;
 
@@ -27,6 +28,8 @@ export class SearchPanelComponent {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly openPath = this.notebook.openPath;
+  /** The link to a note (used when it is opened in a new tab). */
+  readonly href = noteHref;
   readonly terms = computed(() => queryTerms(this.query()));
 
   private timer: ReturnType<typeof setTimeout> | null = null;

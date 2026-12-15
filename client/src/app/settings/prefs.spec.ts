@@ -10,6 +10,7 @@ import {
   readSidebarHidden,
   readSidebarWidth,
   readPalette,
+  readSidebarSide,
   readTheme,
   PALETTE_KEY,
   SIDEBAR_DEFAULT,
@@ -60,6 +61,8 @@ describe('appearance settings', () => {
     expect(readTheme(memory({ [THEME_KEY]: 'x'.repeat(10_000) }))).toBe('system');
     expect(readPalette(memory({ [PALETTE_KEY]: 'indigo' }))).toBe('classic');
     expect(readPalette(memory({ [PALETTE_KEY]: 'sage' }))).toBe('sage');
+    expect(readSidebarSide(memory({ 'markdown-notebook.sidebar-side': 'right' }))).toBe('right');
+    expect(readSidebarSide(memory({ 'markdown-notebook.sidebar-side': 'up' }))).toBe('left');
   });
 
   it('works with storage turned off or full', () => {

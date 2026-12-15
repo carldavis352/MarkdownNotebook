@@ -64,6 +64,14 @@ Note and folder names must work the same on Windows, macOS and Linux, so a name 
 
 ![Deleting a folder says what it holds first](images/delete-folder.png)
 
+#### Private notes
+
+**Make private…** in a note's or folder's **⋯** menu hides it from AI tools. It moves to a folder named `private` at the top of the notebook, keeping its own path inside it (`Recipes/Tomato soup.md` becomes `private/Recipes/Tomato soup.md`), and the app asks first. It is still yours: the app shows, searches and edits it like any other note, version history keeps it, and sync (Google Drive, OneDrive and the like) carries it as before. What skips the `private` folder is everything that hands notes to an AI: the [export for AI tools](#export-for-ai-tools), and the MCP server when it comes. To undo, move it back out of `private`.
+
+Private is a place, not a mark in the note, so nothing has to read a note to know to leave it out. Any folder named `private` at the top of the notebook counts, in any letter case.
+
+![Making a note private asks first](images/make-private.png)
+
 ### Tabs and split panes
 
 Each note you open has a tab above it, so you can keep several notes to hand and go back and forth between them. The editor area can also be split in two, to read one note while you write another.
@@ -80,6 +88,21 @@ On a narrow screen such as a phone the two panes are stacked one above the other
 
 ![Three notes in tabs, and a fourth in a second pane beside them](images/tabs-split.png)
 
+### The sidebar
+
+The sidebar has the notebook's name at the top, then two tabs and a row of small buttons:
+
+- **Notes** shows **Today**, the calendar, the search box and the folder tree.
+- **Insights** shows the notes you edited most recently, and **Attachments**, where you can find and delete attachments no note uses (see [Attachments](#attachments)).
+- **«** hides the sidebar, so the notes have the whole window. A thin bar with **»** stays at the edge to bring it back; **Ctrl+\** does both.
+- **⇄** moves the sidebar to the other side of the window. The app remembers which.
+- **☾** or **☀** switches between dark and light (the same choice as **Theme** under [Appearance](#appearance)).
+- **◈** opens Google Drive sync, when it is turned on. It shows **◈!** when sync needs you: to connect, or to confirm a large deletion (see [Google Drive sync](#google-drive-sync)).
+
+If version history stops working (the disk is full, say, or git can't be found), a red note at the top of the sidebar says so, in the server's own words, until it works again. It is checked every minute. Nothing shows while history works or is turned off.
+
+![The sidebar's Insights tab](images/sidebar-insights.png)
+
 ### Appearance
 
 The **Appearance** button at the top right opens a small panel. Changes apply at once and are remembered in this browser (each browser, and each computer, keeps its own).
@@ -88,7 +111,7 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 - **Colours:** **Classic** (the default: greys with an indigo accent) or **Sage** (warm greys with a green accent). Each has a light and a dark version, so the theme above still chooses between them.
 - **Text size:** **A−** and **A+** make the notes' text smaller or larger (13 to 22 pixels; 16 is usual), in every view. The rest of the app stays the same size; your browser's zoom (Ctrl and + or −) changes everything.
 - **Note width:** how wide a line of a note can be: **Narrow**, **Medium** (the usual), **Wide**, or **Full width** to use the whole pane.
-- **Sidebar:** untick **Show the sidebar** (or press **Ctrl+\**, or the **☰** button at the top left) to hide the folder tree and give the notes the whole window. Drag the sidebar's right edge to make it wider or narrower, or focus the edge with Tab and use the arrow keys; double-click it for the usual width.
+- **Sidebar:** untick **Show the sidebar** (or press **Ctrl+\**, or **«** in the sidebar's tab row; **»** at the window's edge brings it back) to hide the folder tree and give the notes the whole window. Drag the bar between the sidebar and the notes to make it wider or narrower, or focus the edge with Tab and use the arrow keys; double-click it for the usual width.
 - **Reset all** goes back to how the app comes.
 
 ![The Appearance panel](images/appearance.png)
@@ -230,7 +253,7 @@ The app only shows files from the notebook; a picture from another website still
 
 #### Unused attachments
 
-Deleting a link from a note leaves its file in the attachments folder, in case another note uses it, or you want it back. **Unused attachments…**, at the foot of the folder tree, lists the files there that no note mentions (by name, in any form). Tick the ones to delete and click **Delete selected…**; the app asks once more first. Nothing is ever deleted without that, and a file that a note started using in the meantime is kept. Deleted files can't be brought back from the app.
+Deleting a link from a note leaves its file in the attachments folder, in case another note uses it, or you want it back. **Find unused attachments…**, under **Attachments** in the sidebar's **Insights** tab, lists the files there that no note mentions (by name, in any form). Tick the ones to delete and click **Delete selected…**; the app asks once more first. Nothing is ever deleted without that, and a file that a note started using in the meantime is kept. Deleted files can't be brought back from the app.
 
 ![Unused attachments, one ticked to delete](images/unused-attachments.png)
 
@@ -305,6 +328,23 @@ The app keeps earlier versions of your notes, so a change you regret, or a note 
 
 **Turning it off:** set `"history": false` in `config.json`. History is kept separately on each computer; sharing one history between computers is planned with [sync between your own computers](roadmap.md).
 
+### Export for AI tools
+
+To ask an AI about your notes (a model you run yourself in [LM Studio](https://lmstudio.ai), say), the app can give them as one Markdown document: every note, oldest first by date, each under its title with its date, tags and path, and without its frontmatter. Notes in the [private folder](#private-notes) are never in it, nor are tool folders (names starting with a dot), the attachments folder, or files over 5 MB.
+
+**From the command line**, in the folder Markdown Notebook is installed in (or a checkout, after `npm run build`):
+
+```sh
+npm run export -- --out notes-for-ai.md                     # every note, to a file
+npm run export -- --from 2026-01-01 --to 2026-03-31 --tag garden
+npm run export -- --folder Meetings --format json           # printed, as JSON
+npm run export -- --notebook acme-co --out acme.md          # another notebook, by its id
+```
+
+Without npm, `node server/dist/export-cli.js` takes the same options. It uses the same `config.json` as the app (or the one `MARKDOWN_NOTEBOOK_CONFIG` names). Without `--out` it prints the document. Nothing is sent anywhere unless you add **`--send`**: then the document goes to LM Studio's server on this computer (`http://127.0.0.1:1234`), with `--prompt` as the question (a summary of themes and open questions by default) and `--model` naming the model, and the answer is printed. To send it to another address, give it after `--send` (`--send http://100.64.0.10:1234/v1/chat/completions`): the address is printed before anything is sent. At most 16 MB is sent; narrow a bigger export with `--from`, `--to`, `--tag` or `--folder`. `npm run export -- --help` lists every option.
+
+**From the app's address:** `GET /api/export` gives the same document, with the same filters as query parameters (`?from=2026-01-01&to=2026-03-31&tag=garden&folder=Meetings&format=json`); JSON is `{ "markdown", "noteCount", "truncated" }`. For another notebook: `/api/notebooks/<id>/export`. It is written a note at a time (only the start of each note is read to choose it), and stops at 200 MB or 100,000 notes, saying so at its end.
+
 ### Install as an app
 
 Markdown Notebook can be installed from the browser as an app of its own: it gets an icon in the Start menu, the Dock or the home screen, and opens in its own window without the browser's address bar and tabs. It is still the same app served by Markdown Notebook on your computer or server. Installing copies none of your notes to the device.
@@ -323,7 +363,7 @@ The installed app keeps a copy of itself (its page, scripts and icons) so it ope
 
 The app can keep a copy of the notebook in your Google Drive, in a folder it makes there (`Markdown Notebook`). It is off until you turn it on, and uses an OAuth client you make in your own Google account, so your notes go straight from your computer to your Drive. The app asks only for access to the files it makes itself (`drive.file`), never the rest of your Drive. [Setting up Google Drive sync](google-drive-setup.md) has the ten-minute setup.
 
-- **Connect:** with `"drive": { "enabled": true }` in `config.json`, **Google Drive** appears at the foot of the sidebar, with its state beside it. Choose it, then **Connect…**. Google's sign-in page opens in a new tab: choose your account and allow access.
+- **Connect:** with `"drive": { "enabled": true }` in `config.json`, **◈** appears in the sidebar's tab row (pointing at it says how sync is going). Choose it, then **Connect…**. Google's sign-in page opens in a new tab: choose your account and allow access.
 - **On this computer** Google then sends the browser back to the app, which finishes connecting by itself.
 - **On a server** the browser ends on a page that can't be reached, at an address starting `http://127.0.0.1:`. Copy the whole address from the address bar, paste it into the box in the panel, and choose **Finish connecting**. The app accepts only that kind of address, from the sign-in it started.
 - **Disconnect…** forgets the app's access to your Drive, here and at Google. Your notes stay on the computer and in Drive.
@@ -334,7 +374,7 @@ Once connected, the app syncs every minute and a few seconds after you save, als
 
 #### The Google Drive panel
 
-The label beside **Google Drive** at the foot of the sidebar says how it is going: *synced*, *syncing…*, *sync failed*, or how many notes changed on both sides. Choose it to open the panel:
+Point at **◈** in the sidebar's tab row to see how it is going: *synced*, *syncing…*, *sync failed*, or how many notes changed on both sides. It shows **◈!** when sync needs you. Choose it to open the panel:
 
 - **Last synced** says when, and what that sync did (uploaded, downloaded, moved, deleted).
 - **Sync now** syncs at once, instead of waiting for the next minute.

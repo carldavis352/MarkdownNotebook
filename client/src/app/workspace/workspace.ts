@@ -60,7 +60,7 @@ const STEP = 0.05;
     .panes.split.column { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, var(--first)) 6px minmax(0, var(--second)); }
     .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
     .view { flex: 1; min-height: 0; }
-    .split .pane.focused app-tab-strip { box-shadow: inset 0 2px 0 var(--accent); }
+    .split .pane.focused ::ng-deep .tab.active { box-shadow: inset 0 2px 0 var(--accent); }
     .divider { background: var(--border); cursor: col-resize; touch-action: none; }
     .column .divider { cursor: row-resize; }
     .divider:hover, .divider:focus-visible { background: var(--accent); }

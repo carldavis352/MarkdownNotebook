@@ -1,21 +1,19 @@
 :host { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .note-head {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.55rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--toolbar-bg);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--bg-sidebar);
 }
 /* In a narrow pane the buttons go below the title rather than squeezing it out. */
-.place { flex: 1 1 9rem; min-width: 0; display: flex; align-items: baseline; gap: 0.35rem; white-space: nowrap; overflow: hidden; }
-.crumb, .sep { color: var(--text-secondary); font-size: 0.9rem; }
-h1 { margin: 0; font-size: 1.05rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-.attach { font-size: 0.85rem; padding: 0.25rem 0.75rem; }
+.place { flex: 1 1 9rem; min-width: 0; display: flex; align-items: baseline; gap: 12px; white-space: nowrap; overflow: hidden; }
+h1 { margin: 0; font-size: 18px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.where { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--text-secondary); background: var(--count-bg); border-radius: 8px; padding: 1px 8px; }
 .add { font-size: 0.85rem; padding: 0.25rem 0.75rem; background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); white-space: nowrap; }
 .add:hover { background: var(--accent); filter: brightness(1.08); }
 .preview.dropping { outline: 2px dashed var(--accent); outline-offset: -0.5rem; border-radius: 8px; }
-.save-state { color: var(--text-secondary); font-size: 0.85rem; }
+.save-state { color: var(--text-muted); font-size: 13px; }
 .save-state.bad { color: var(--danger); font-weight: 600; }
-.modes { display: flex; border: 1px solid var(--border-control); border-radius: 6px; overflow: hidden; }
-.modes button { border: 0; border-radius: 0; padding: 0.25rem 0.75rem; font-size: 0.85rem; background: var(--surface); }
-.modes button + button { border-left: 1px solid var(--border-control); }
-.modes button.on { background: var(--accent); color: var(--accent-contrast); }
+.modes { display: flex; border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden; background: var(--surface); }
+.modes button { border: 0; border-radius: 0; padding: 4px 10px; font-size: 13px; background: transparent; color: var(--text-secondary); }
+.modes button.on { background: var(--selected); color: var(--text); }
 .banner { margin: 0.75rem 1.5rem 0; padding: 0.6rem 0.9rem; border: 1px solid var(--warn); border-radius: 6px; background: var(--warn-bg); color: var(--text); }
 .banner p { margin: 0; }
 .banner-buttons { display: flex; gap: 0.5rem; margin-top: 0.5rem; flex-wrap: wrap; }
@@ -25,4 +23,7 @@ app-backlinks { display: block; padding-bottom: 30vh; }
 app-blocks-view + app-backlinks { background: var(--bg); }
 .loading, .load-error { max-width: var(--note-width, 46rem); margin: 2rem auto; padding: 0 2rem; color: var(--text-secondary); }
 .load-error { color: var(--danger); }
-.nothing { display: grid; place-items: center; height: 100%; color: var(--text-secondary); }
+.nothing { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; height: 100%; color: var(--text-secondary); }
+.nothing p { margin: 0; font-size: 16px; }
+.nothing .find { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; }
+.nothing kbd { font: inherit; font-size: 12px; color: var(--text-muted); }

@@ -3,7 +3,6 @@ import { API, CURRENT_NOTEBOOK, DEFAULT_NOTEBOOK, notebookHome, rememberNotebook
 import { describe, versionLabel, type Health } from './health';
 import { HistoryPanelComponent } from './history/history-panel';
 import { NotebookService } from './notebook.service';
-import { NotebookSwitcherComponent } from './notebooks/notebook-switcher';
 import { QuickOpenComponent } from './search/quick-open';
 import { DialogComponent } from './shared/dialog';
 import { SettingsMenuComponent } from './settings/settings-menu';
@@ -18,60 +17,45 @@ import { WorkspaceComponent } from './workspace/workspace';
  */
 @Component({
   selector: 'app-root',
-  imports: [NotebookSwitcherComponent, SidebarComponent, WorkspaceComponent, DialogComponent, QuickOpenComponent, HistoryPanelComponent, SettingsMenuComponent, SidebarEdgeComponent],
+  imports: [SidebarComponent, WorkspaceComponent, DialogComponent, QuickOpenComponent, HistoryPanelComponent, SettingsMenuComponent, SidebarEdgeComponent],
   template: `
-    <header class="top">
-      @if (ready()) {
-        <button
-          type="button"
-          class="toggle"
-          [attr.aria-label]="prefs.sidebarHidden() ? 'Show the sidebar' : 'Hide the sidebar'"
-          [attr.aria-pressed]="!prefs.sidebarHidden()"
-          [title]="toggleTitle()"
-          data-testid="sidebar-toggle"
-          (click)="prefs.setSidebarHidden(!prefs.sidebarHidden())"
-        >
-          <span aria-hidden="true">☰</span>
-        </button>
-      }
-      <span class="brand">Markdown Notebook</span>
-      @if (health()) {
-        <app-notebook-switcher class="notebook" [fallbackName]="health()?.notebook ?? null" />
-      }
-      <span class="spacer"></span>
-      @if (ready()) {
-        <button type="button" class="find" title="Find a note by name, or make one (Ctrl+O or Ctrl+P)" (click)="notebook.finderOpen.set(true)">
-          Find or create a note… <kbd>Ctrl+O</kbd>
-        </button>
-        <button
-          type="button"
-          class="history"
-          [class.on]="notebook.historyOpen()"
-          [attr.aria-pressed]="notebook.historyOpen()"
-          title="Versions of this note, and deleted notes"
-          (click)="notebook.historyOpen.set(!notebook.historyOpen())"
-        >
-          History
-        </button>
-      }
-      <app-settings-menu />
-      @if (health()) {
-        <span class="version">{{ version() }}</span>
-      }
-    </header>
-    @if (notebook.notice(); as n) {
-      <div class="notice" [class.error]="n.tone === 'error'" role="alert">
-        <span>{{ n.text }}</span>
-        <button type="button" class="close" aria-label="Dismiss" (click)="notebook.notice.set(null)">×</button>
-      </div>
-    }
     @if (ready()) {
-      <div class="workspace" [style.grid-template-columns]="columns()">
-        <app-sidebar #sidebar class="sidebar" [hidden]="prefs.sidebarHidden()" />
-        @if (!prefs.sidebarHidden()) {
-          <app-sidebar-edge />
+      <div class="shell" [class.side-right]="prefs.sidebarSide() === 'right'" [style.grid-template-columns]="columns()">
+        @if (prefs.sidebarHidden()) {
+          <!-- What is left of the sidebar while it is hidden: the way back. -->
+          <button type="button" class="rail" title="Show the menu (Ctrl+\\)" aria-label="Show the menu" data-testid="sidebar-show" (click)="prefs.setSidebarHidden(false)">
+            {{ prefs.sidebarSide() === 'left' ? '»' : '«' }}
+          </button>
         }
-        <app-workspace class="note" />
+        <app-sidebar #sidebar class="sidebar" [notebookName]="health()?.notebook ?? ''" [hidden]="prefs.sidebarHidden()" />
+        @if (!prefs.sidebarHidden()) {
+          <app-sidebar-edge class="edge" />
+        }
+        <div class="main">
+          <header class="top">
+            <button type="button" class="find" title="Find a note by name, or make one (Ctrl+O or Ctrl+P)" (click)="notebook.finderOpen.set(true)">
+              <span>Find or create a note</span> <kbd>Ctrl O</kbd>
+            </button>
+            <button
+              type="button"
+              class="tool"
+              [class.on]="notebook.historyOpen()"
+              [attr.aria-pressed]="notebook.historyOpen()"
+              title="Versions of this note, and deleted notes"
+              (click)="notebook.historyOpen.set(!notebook.historyOpen())"
+            >
+              History
+            </button>
+            <app-settings-menu [version]="version()" />
+          </header>
+          @if (notebook.notice(); as n) {
+            <div class="notice" [class.error]="n.tone === 'error'" role="alert">
+              <span>{{ n.text }}</span>
+              <button type="button" class="close" aria-label="Dismiss" (click)="notebook.notice.set(null)">×</button>
+            </div>
+          }
+          <app-workspace class="note" />
+        </div>
         @if (notebook.historyOpen()) {
           <app-history-panel class="history-panel" />
         }
@@ -79,6 +63,7 @@ import { WorkspaceComponent } from './workspace/workspace';
       <app-quick-open />
     } @else {
       <main class="start">
+        <div class="start-tools"><app-settings-menu [version]="version()" /></div>
         @if (loaded()) {
           <section class="status" [class.warn]="status().tone === 'warn'" role="status">
             <h1>{{ status().title }}</h1>
@@ -92,39 +77,45 @@ import { WorkspaceComponent } from './workspace/workspace';
     <app-dialog />
   `,
   styles: `
-    :host { display: flex; flex-direction: column; height: 100vh; }
+    :host { display: block; height: 100vh; height: 100dvh; }
+    .shell { display: grid; height: 100%; position: relative; }
+    .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    /* The bar over the notes: the finder, History and Appearance, in the original's quiet chrome. */
     .top {
-      display: flex; align-items: baseline; gap: 0.75rem; flex: none;
-      padding: 0.6rem 1.25rem; border-bottom: 1px solid var(--border); background: var(--header-bg);
+      display: flex; align-items: center; gap: 8px; flex: none; min-height: 41px; box-sizing: border-box;
+      padding: 4px 10px; border-bottom: 1px solid var(--border); background: var(--bg-sidebar);
     }
-    .brand { font-weight: 600; font-size: 1.05rem; }
-    .notebook::before { content: '·'; margin-right: 0.3rem; color: var(--text-secondary); }
-    .spacer { flex: 1; }
-    .version { color: var(--text-secondary); font-size: 0.85rem; margin-left: 0.5rem; }
-    .toggle { align-self: center; border: 0; background: none; padding: 0.1rem 0.45rem; font-size: 1.05rem; line-height: 1.2; color: var(--text-secondary); }
-    .toggle:hover { color: var(--text); background: var(--hover); }
-    .history { align-self: center; font-size: 0.85rem; padding: 0.2rem 0.6rem; }
-    .history.on { background: var(--selected); }
+    /* Sidebar on the right: the same parts in the other order. */
+    .side-right .sidebar, .side-right .rail { order: 4; }
+    .side-right .edge { order: 3; }
+    .side-right .main { order: 1; }
+    .side-right .history-panel { order: 2; }
+    .rail {
+      border: 0; border-radius: 0; border-inline: 1px solid var(--border); padding: 0;
+      background: var(--bg-sidebar); color: var(--text-secondary); font-size: 16px;
+    }
+    .rail:hover { background: var(--hover); color: var(--accent); }
     .find {
-      align-self: center; min-width: 16rem; text-align: left; display: flex; justify-content: space-between; gap: 1rem;
-      color: var(--text-secondary); font-size: 0.85rem; padding: 0.2rem 0.6rem; background: var(--bg);
+      margin: 0 auto; display: flex; align-items: center; gap: 10px; min-width: min(18rem, 50%);
+      justify-content: space-between; color: var(--text-secondary); background: var(--surface);
     }
-    .find kbd { font: inherit; font-size: 0.75rem; padding: 0 0.3rem; border: 1px solid var(--border-control); border-radius: 3px; }
-    .notice { display: flex; align-items: center; gap: 1rem; padding: 0.45rem 1.25rem; background: var(--info-bg); border-bottom: 1px solid var(--border); }
+    .find kbd { font: inherit; font-size: 12px; color: var(--text-muted); }
+    .tool.on { border-color: var(--accent); color: var(--accent); }
+    .notice { display: flex; align-items: center; gap: 1rem; padding: 8px 16px; font-size: 13px; background: var(--info-bg); border-bottom: 1px solid var(--border); }
     .notice.error { background: var(--danger-bg); color: var(--danger); }
     .notice .close { margin-left: auto; border: 0; background: none; font-size: 1.2rem; color: inherit; }
-    .workspace { flex: 1; min-height: 0; display: grid; position: relative; }
+    .note { flex: 1; min-height: 0; }
     [hidden] { display: none !important; }
-    .history-panel { border-left: 1px solid var(--border); min-width: 0; }
-    .sidebar { border-right: 1px solid var(--border); background: var(--bg-sidebar); }
-    .note { min-width: 0; }
+    .history-panel { border-left: 1px solid var(--border); min-width: 0; min-height: 0; }
+    .sidebar { background: var(--bg-sidebar); min-height: 0; }
     .start { max-width: 40rem; margin: 3rem auto; padding: 0 1.5rem; }
+    .start-tools { display: flex; justify-content: flex-end; margin-bottom: 1rem; }
     .status {
       border: 1px solid var(--border); border-left: 4px solid var(--accent);
-      background: var(--surface); border-radius: 6px; padding: 1rem 1.25rem;
+      background: var(--surface); border-radius: 8px; padding: 1rem 1.25rem;
     }
     .status.warn { border-left-color: var(--warn); }
-    h1 { font-size: 1.25rem; margin: 0 0 0.25rem; }
+    h1 { font-size: 18px; margin: 0 0 0.25rem; }
     p { margin: 0; }
     .next { color: var(--text-secondary); margin-top: 1.5rem; }
   `,
@@ -137,11 +128,13 @@ export class App implements OnInit {
   readonly ready = computed(() => this.health()?.notes === 'ready');
   readonly status = computed(() => describe(this.health(), this.error()));
   readonly prefs = inject(UiPrefsService);
-  readonly toggleTitle = computed(() => `${this.prefs.sidebarHidden() ? 'Show' : 'Hide'} the sidebar (Ctrl+\\)`);
   /** The sidebar (unless hidden), the notes, and the history panel when it is open. */
-  readonly columns = computed(() =>
-    [this.prefs.sidebarHidden() ? '' : `${this.prefs.sidebarWidth()}px`, 'minmax(0, 1fr)', this.notebook.historyOpen() ? 'minmax(18rem, 26rem)' : ''].filter(Boolean).join(' '),
-  );
+  readonly columns = computed(() => {
+    const side = this.prefs.sidebarHidden() ? '26px' : `${this.prefs.sidebarWidth()}px 6px`;
+    const history = this.notebook.historyOpen() ? 'minmax(18rem, 26rem)' : '';
+    const parts = this.prefs.sidebarSide() === 'left' ? [side, 'minmax(0, 1fr)', history] : ['minmax(0, 1fr)', history, side.split(' ').reverse().join(' ')];
+    return parts.filter(Boolean).join(' ');
+  });
   readonly version = computed(() => versionLabel(this.health()?.version ?? ''));
   private readonly sidebar = viewChild<SidebarComponent>('sidebar');
 

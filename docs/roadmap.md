@@ -7,7 +7,7 @@ The app is built one piece at a time. Each piece is one pull request, or several
 | 0 | Repository | Rules, privacy checks, CI, release setup, docs | ✅ |
 | 1 | Skeleton and installer | Server and web app in one process, `config.json`, health check, Windows installer with a tray icon, release workflow, demo notebook, screenshot tooling and the user guide | ✅ |
 | 2 | Notes | List, open, create, edit, delete notes; atomic writes; Markdown preview | ✅ |
-| 3 | Folders | Folder tree: create, rename, move, delete, sort | ✅ |
+| 3 | Folders | Folder tree: create, rename, move, delete, sort; make a note or folder private (hidden from AI tools) | ✅ |
 | 4 | Editor | CodeMirror live-preview and source modes, autosave, code highlighting, task lists, smart paste | ✅ |
 | 5 | Search | Full-text search, and Ctrl+O to find or create a note | ✅ |
 | 6 | Properties | YAML frontmatter: title, tags, date | ✅ |
@@ -20,9 +20,10 @@ The app is built one piece at a time. Each piece is one pull request, or several
 | 13 | Notebooks | More than one notebook, and switching between them | ✅ |
 | 14 | Google Drive | Two-way sync through the Drive API with your own OAuth client (`drive.file`), conflict copies; connecting works headless on a server (paste the redirect URL back) | ✅ |
 | 15 | Linux server | systemd unit, [server guide](server-setup.md) for Oracle Cloud and Tailscale, an update script, CI check that the tarball runs under the unit's hardening | ✅ |
-| 16 | Peer sync | Sync between your own computers over Tailscale, without a cloud ([peer sync](peer-sync.md)): the hub's sync routes ✅; three-way merge and conflict copies ✅; the sync client ✅; the conflicts screen ✅; copies of a notebook held by another app ✅ | ✅ |
+| 16 | Later | An MCP server so AI apps can read and write notes | |
 | 17 | Blocks | A note as cards split at `<!-- block N -->` lines: edit, add and delete blocks, the note staying plain Markdown ([format](note-format.md#blocks)) | ✅ |
-| 18 | Later | An MCP server so AI apps can read and write notes | |
+| 18 | Export for AI tools | All notes (never the private folder) as one document: `npm run export`, optionally sent to LM Studio on this computer, and `GET /api/export` | ✅ |
+| 19 | Peer sync | Sync between your own computers over Tailscale, without a cloud ([peer sync](peer-sync.md)): the hub's sync routes ✅; three-way merge and conflict copies ✅; the sync client ✅; the conflicts screen ✅; copies of a notebook held by another app ✅ | ✅ |
 
 ## Storage format
 

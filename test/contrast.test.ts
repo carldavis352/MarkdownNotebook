@@ -63,8 +63,9 @@ const HL = ['hl-comment', 'hl-keyword', 'hl-string', 'hl-number', 'hl-title', 'h
 const RULES: [string, string[], number][] = [
   ['text', [...LAYERS, 'hover', 'selected', 'selection', 'code-inline-bg', 'mark-bg', 'search-mark-bg', 'info-bg', 'warn-bg', 'header-bg', 'toolbar-bg', 'chip-bg'], 7],
   ['code-text', ['code-bg', 'code-inline-bg'], 7],
-  ['text-secondary', [...LAYERS, 'hover', 'selected', 'warn-bg', 'info-bg', 'header-bg', 'toolbar-bg', 'chip-bg'], 4.5],
+  ['text-secondary', [...LAYERS, 'hover', 'selected', 'warn-bg', 'info-bg', 'header-bg', 'toolbar-bg', 'chip-bg', 'count-bg'], 4.5],
   ['text-muted', [...LAYERS, 'hover'], 4.5],
+  ['text-faint', [...LAYERS, 'hover'], 4.5],
   ['accent', [...LAYERS, 'hover', 'selected'], 4.5],
   ['danger', [...LAYERS, 'hover', 'danger-bg'], 4.5],
   ['accent-contrast', ['accent'], 4.5],
@@ -88,10 +89,10 @@ const themes = {
  * look matters more there; Sage meets every check). Each is the lowest ratio that colour reaches.
  */
 const CLASSIC_EXCEPTIONS: Record<string, number> = {
-  // Its faint text (text-faint in the original), used for secondary details only: 2.89 on the sidebar.
-  'text-muted': 2.85,
-  // Its control borders (text-faint too): 2.89 on the sidebar.
-  'border-control': 2.85,
+  // Its faint text (text-faint in the original), used for secondary details: 3.00 at the lowest,
+  // on a hovered row. --text-muted is the same colour.
+  'text-muted': 2.95,
+  'text-faint': 2.95,
   // Its dark accent on a hovered or selected row: 4.40 and 3.66.
   accent: 3.6,
 };

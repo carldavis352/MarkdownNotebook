@@ -57,5 +57,7 @@ describe('wikilinks in the preview', () => {
         }),
       ).toBeLessThan(timeLimit());
     }
-  });
+    // Three inputs, each tried up to three times through jsdom's sanitizer: the per-input bound
+    // above is what catches slow parsing; this only keeps the whole test from hitting vitest's 5 s.
+  }, 60_000);
 });

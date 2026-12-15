@@ -38,6 +38,9 @@ export interface Health {
 export function createApp(config: Config, version = appVersion()): Express {
   const app = express();
   app.disable('x-powered-by');
+  // Paths match exactly: /API/tree and /api/tree/ are not /api/tree. Set before the first route.
+  app.set('case sensitive routing', true);
+  app.set('strict routing', true);
   app.use(guard(config.allowedHosts));
   // Notes can be long; 10 MB of text is far more than any note should need.
   app.use(express.json({ limit: '10mb' }));

@@ -206,8 +206,8 @@ export class DriveSync {
       },
       waiting: engine
         ? (['local', 'remote'] as const).flatMap((direction) => {
-            const paths = engine.state.pending[direction];
-            return paths ? [{ direction, count: paths.length, paths: paths.slice(0, LIST_LIMIT) }] : [];
+            const items = engine.state.pending[direction];
+            return items ? [{ direction, count: items.length, paths: items.slice(0, LIST_LIMIT).map((i) => i.path) }] : [];
           })
         : [],
       removed: this.trash.list(LIST_LIMIT),

@@ -174,6 +174,19 @@ export function moveLocal(root: string, from: string, to: string): LocalFile | n
   return statOf(target);
 }
 
+/** Whether a folder in `path` is a file here (so the path can't be made). */
+export function fileOnTheWay(root: string, path: string): boolean {
+  const names = path.split('/');
+  for (let i = 1; i < names.length; i++) {
+    try {
+      if (lstatSync(resolve(root, ...names.slice(0, i))).isFile()) return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 export function makeFolder(root: string, path: string): void {
   mkdirSync(locate(root, path, 'folder'), { recursive: true });
 }

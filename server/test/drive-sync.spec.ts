@@ -574,3 +574,96 @@ describe('names that clash', () => {
     expect(result.conflicts[0]!.copy).toBe('Tasks (conflict from Drive 2026-03-14 09-30 2).md');
   });
 });
+
+describe('allowing held deletes', () => {
+  const trashed = (paths: string[]) => paths.map((p) => drive.find(p)!.id);
+
+  it('allows exactly the files shown, and asks again about any more', async () => {
+    const pc = computer('pc');
+    for (let i = 0; i < 100; i++) pc.write(`Notes/${i}.md`, `note ${i}`);
+    await pc.sync();
+    for (let i = 0; i < 25; i++) drive.remoteTrash(`Notes/${i}.md`);
+    await pc.sync();
+    expect(pc.engine.state.pending.local).toHaveLength(25);
+    pc.engine.decide('local', true);
+    for (let i = 25; i < 100; i++) drive.remoteTrash(`Notes/${i}.md`); // more go before the next sync
+    const result = await pc.sync();
+    expect(result.deletedLocal).toBe(25);
+    expect(pc.files()).toHaveLength(75);
+    expect(pc.engine.state.pending.local).toHaveLength(75);
+    expect(pc.engine.state.approved).toEqual({});
+  });
+
+  it('forgets an allow that had nothing to do, so it can’t let a later wave through', async () => {
+    const pc = computer('pc');
+    for (let i = 0; i < 100; i++) pc.write(`Notes/${i}.md`, `note ${i}`);
+    await pc.sync();
+    const ids = trashed(Array.from({ length: 25 }, (_, i) => `Notes/${i}.md`));
+    for (let i = 0; i < 25; i++) drive.remoteTrash(`Notes/${i}.md`);
+    await pc.sync();
+    pc.engine.decide('local', true);
+    for (const id of ids) drive.remoteUntrash(id); // they came back before the sync
+    expect((await pc.sync()).deletedLocal).toBe(0);
+    expect(pc.engine.state.approved).toEqual({});
+    for (let i = 0; i < 100; i++) drive.remoteTrash(`Notes/${i}.md`);
+    expect((await pc.sync()).deletedLocal).toBe(0);
+    expect(pc.files()).toHaveLength(100);
+    expect(pc.engine.state.pending.local).toHaveLength(100);
+  });
+
+  it('does not allow a file that changed since it was shown', async () => {
+    const pc = computer('pc');
+    for (let i = 0; i < 25; i++) pc.write(`Notes/${i}.md`, `note ${i}`);
+    await pc.sync();
+    pc.remove('Notes');
+    await pc.sync();
+    pc.engine.decide('remote', true);
+    drive.remoteWrite('Notes/3.md', 'edited in Drive since');
+    const result = await pc.sync();
+    expect(result.trashedRemote).toBe(24);
+    expect(drive.remotePaths()).toEqual(['Notes/3.md']);
+    expect(pc.read('Notes/3.md')).toBe('edited in Drive since'); // brought back
+  });
+
+  it('lets an allow lapse after ten minutes', async () => {
+    const pc = computer('pc');
+    for (let i = 0; i < 25; i++) pc.write(`Notes/${i}.md`, `note ${i}`);
+    await pc.sync();
+    drive.remoteTrash('Notes');
+    await pc.sync();
+    pc.engine.decide('local', true);
+    pc.engine.state.approved.local!.at -= 11 * 60_000;
+    expect((await pc.sync()).deletedLocal).toBe(0);
+    expect(pc.engine.state.pending.local).toHaveLength(25);
+  });
+});
+
+describe('the local trash', () => {
+  it('drops the oldest removals past its size limits, keeping the newest', () => {
+    const root = join(base, 'nb');
+    mkdirSync(root);
+    let t = Date.UTC(2026, 2, 1);
+    const trash = new LocalTrash(join(base, 'trash'), () => new Date(t), { bytes: 1000, files: 3 });
+    for (let i = 0; i < 4; i++) {
+      writeFileSync(join(root, `${i}.md`), 'x'.repeat(100));
+      trash.put(root, `${i}.md`);
+      t += 60_000;
+    }
+    expect(trash.prune()).toBe(1);
+    expect(trash.list().map((f) => f.path)).toEqual(['3.md', '2.md', '1.md']);
+  });
+});
+
+describe('clashes', () => {
+  it('stay listed while they last, through later syncs', async () => {
+    const pc = computer('pc');
+    await pc.sync();
+    pc.write('Plans', 'a file here');
+    await pc.sync(false, ['Plans']);
+    drive.remoteWrite('Plans/garden.md', 'a folder in Drive');
+    await pc.sync();
+    expect([...pc.engine.skipped.clashes]).toContain('Plans/garden.md');
+    await pc.sync();
+    expect([...pc.engine.skipped.clashes]).toContain('Plans/garden.md');
+  });
+});

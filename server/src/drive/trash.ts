@@ -7,7 +7,8 @@ import { checkPath, locate, NotebookError, recheck } from '../notes/paths.js';
  * Where notes go when Google Drive sync removes them here (because they were deleted or trashed in
  * Drive): a folder in the app's state folder, outside the notebook, never deleted for good on the
  * spot. `drive-trash/<when>/<the note's path>`, kept 30 days, and listed in the Google Drive panel
- * with a button to put each one back.
+ * with a button to put each one back. It is also kept from growing without end: past 1 GB or 10,000
+ * files, the oldest go first.
  */
 
 export interface TrashedFile {
@@ -18,6 +19,8 @@ export interface TrashedFile {
 }
 
 export const KEEP_MS = 30 * 24 * 3600_000;
+export const MAX_TRASH_BYTES = 1024 ** 3;
+export const MAX_TRASH_FILES = 10_000;
 /** `2026-03-14T09-30-00-000Z`: a time that is also a folder name. */
 const STAMP = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z$/;
 
@@ -28,6 +31,7 @@ export class LocalTrash {
   constructor(
     readonly dir: string,
     private readonly now: () => Date = () => new Date(),
+    private readonly limits = { bytes: MAX_TRASH_BYTES, files: MAX_TRASH_FILES },
   ) {}
 
   /** Move a notebook file here, instead of deleting it. `stamp` groups one sync's removals. */
@@ -85,10 +89,29 @@ export class LocalTrash {
     return target;
   }
 
-  /** Forget what has been here longer than 30 days. */
-  prune(): void {
+  /**
+   * Forget what has been here longer than 30 days, and the oldest beyond the size limits. Returns
+   * how many files went because of the limits (before their 30 days were up).
+   */
+  prune(): number {
     const cutoff = this.now().getTime() - KEEP_MS;
-    for (const stamp of this.stamps()) if (timeOf(stamp) < cutoff) rmSync(join(this.dir, stamp), { recursive: true, force: true });
+    const kept: { stamp: string; bytes: number; files: number }[] = [];
+    for (const stamp of this.stamps()) {
+      if (timeOf(stamp) < cutoff) rmSync(join(this.dir, stamp), { recursive: true, force: true });
+      else kept.push({ stamp, ...sizeOf(join(this.dir, stamp)) });
+    }
+    let bytes = kept.reduce((n, k) => n + k.bytes, 0);
+    let files = kept.reduce((n, k) => n + k.files, 0);
+    let dropped = 0;
+    // Oldest first, but never the newest group: what was just removed stays restorable.
+    while (kept.length > 1 && (bytes > this.limits.bytes || files > this.limits.files)) {
+      const oldest = kept.shift()!;
+      rmSync(join(this.dir, oldest.stamp), { recursive: true, force: true });
+      bytes -= oldest.bytes;
+      files -= oldest.files;
+      dropped += oldest.files;
+    }
+    return dropped;
   }
 
   private stamps(): string[] {
@@ -101,6 +124,17 @@ export class LocalTrash {
 }
 
 export { stampOf };
+
+function sizeOf(dir: string): { bytes: number; files: number } {
+  let bytes = 0;
+  let files = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true, recursive: true })) {
+    if (!entry.isFile()) continue;
+    files++;
+    bytes += statSync(join(entry.parentPath, entry.name)).size;
+  }
+  return { bytes, files };
+}
 
 /** Rename, or copy and delete when the two folders are on different drives. */
 function move(from: string, to: string): void {

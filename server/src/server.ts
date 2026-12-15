@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appVersion, createApp } from './app.js';
+import { DriveConnection } from './drive/connection.js';
 import { configPath, ConfigError, historyGitDir, loadConfig, notesState, portFromEnv, stateDir, type Config } from './config.js';
 import { History } from './history/history.js';
 import { watchFolder } from './live/watcher.js';
@@ -60,7 +61,12 @@ function main(): void {
   });
   const others = notebooks.all().length - 1;
   if (others > 0) log(`${others} other notebook${others === 1 ? '' : 's'} (started when first opened)`);
-  const app = createApp(config, appVersion(), { notebooks });
+  const drive = new DriveConnection(config.drive);
+  if (config.drive.enabled) {
+    const status = drive.status();
+    log(`Google Drive sync: ${status.state}${status.detail ? ` (${status.detail})` : ''}`);
+  }
+  const app = createApp(config, appVersion(), { notebooks, drive });
   for (const bind of config.bind) {
     const server = app.listen(config.port, bind, () => log(`open http://${bind.includes(':') ? `[${bind}]` : bind}:${config.port}`));
     server.on('error', (err: NodeJS.ErrnoException) => {

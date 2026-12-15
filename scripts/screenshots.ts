@@ -1,6 +1,7 @@
 // Takes the pictures in docs/images (npm run docs:screenshots) from the invented demo notebook.
 // Needs a build, and Edge or Chrome (SCREENSHOT_BROWSER=chrome); no browser is downloaded. The pictures
-// show the dark theme. The demo runs on port 8871, or DEMO_PORT.
+// show the dark theme. The demo runs on port 8871, or DEMO_PORT. SCREENSHOTS_ONLY=drive takes only
+// the Google Drive pictures.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +11,7 @@ import { DEMO_NOTEBOOK, startDemo } from './demo.ts';
 const out = resolve(fileURLToPath(import.meta.url), '../../docs/images');
 mkdirSync(out, { recursive: true });
 
-const demo = await startDemo();
+const only = process.env.SCREENSHOTS_ONLY;
 const browser = await chromium.launch({ channel: process.env.SCREENSHOT_BROWSER ?? 'msedge' });
 
 /** A fresh browser profile each time, so no remembered mode or open folders carry over; dark, as the docs show it. */
@@ -28,177 +29,199 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 /** Open a note in one of the three views. */
-async function openNote(path: string, mode: 'Preview' | 'Live' | 'Source'): Promise<Page> {
+async function openNote(base: string, path: string, mode: 'Preview' | 'Live' | 'Source'): Promise<Page> {
   const page = await fresh();
-  await page.goto(`${demo.base}/?note=${encodeURIComponent(path)}`);
+  await page.goto(`${base}/?note=${encodeURIComponent(path)}`);
   await page.getByRole('button', { name: mode, exact: true }).click();
   if (mode === 'Preview') await page.getByTestId('preview').waitFor();
   else await page.locator(`[data-ready="${mode === 'Live' ? 'live' : 'source'}"] .cm-content`).waitFor();
   return page;
 }
 
-try {
-  // The start page, as it looks when the notes folder can't be found.
-  let page = await fresh();
-  await page.route('**/api/health', async (route) => {
-    const health = (await (await route.fetch()).json()) as Record<string, unknown>;
-    await route.fulfill({ json: { ...health, configured: false, notes: 'missing', notebook: DEMO_NOTEBOOK } });
-  });
-  await page.goto(demo.base);
-  await page.getByText('cannot be found').waitFor();
-  await shot(page, 'start-page');
+if (only !== 'drive') {
+  const demo = await startDemo();
+  try {
+    // The start page, as it looks when the notes folder can't be found.
+    let page = await fresh();
+    await page.route('**/api/health', async (route) => {
+      const health = (await (await route.fetch()).json()) as Record<string, unknown>;
+      await route.fulfill({ json: { ...health, configured: false, notes: 'missing', notebook: DEMO_NOTEBOOK } });
+    });
+    await page.goto(demo.base);
+    await page.getByText('cannot be found').waitFor();
+    await shot(page, 'start-page');
 
-  page = await openNote('Recipes/Tomato soup.md', 'Preview');
-  await page.getByRole('button', { name: 'Garden Journal', exact: true }).click();
-  await shot(page, 'notes-preview');
+    page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
+    await page.getByRole('button', { name: 'Garden Journal', exact: true }).click();
+    await shot(page, 'notes-preview');
 
-  page = await openNote('Meetings/Acme Co kickoff.md', 'Live');
-  // The cursor on one line shows its Markdown; the rest reads as the note.
-  await page.locator('.cm-line', { hasText: 'Robin Vale (Acme Co)' }).click();
-  await page.keyboard.press('End');
-  await shot(page, 'editor-live');
+    page = await openNote(demo.base, 'Meetings/Acme Co kickoff.md', 'Live');
+    // The cursor on one line shows its Markdown; the rest reads as the note.
+    await page.locator('.cm-line', { hasText: 'Robin Vale (Acme Co)' }).click();
+    await page.keyboard.press('End');
+    await shot(page, 'editor-live');
 
-  page = await openNote('Garden Journal/Spring planting.md', 'Source');
-  await shot(page, 'editor-source');
+    page = await openNote(demo.base, 'Garden Journal/Spring planting.md', 'Source');
+    await shot(page, 'editor-source');
 
-  page = await openNote('Tasks.md', 'Preview');
-  await shot(page, 'task-list');
+    page = await openNote(demo.base, 'Tasks.md', 'Preview');
+    await shot(page, 'task-list');
 
-  page = await openNote('Snippets/Rename photos.md', 'Preview');
-  await page.locator('.hljs-keyword').first().waitFor();
-  await shot(page, 'code-block');
+    page = await openNote(demo.base, 'Snippets/Rename photos.md', 'Preview');
+    await page.locator('.hljs-keyword').first().waitFor();
+    await shot(page, 'code-block');
 
-  page = await openNote('Recipes/Tomato soup.md', 'Preview');
-  await page.getByRole('button', { name: 'Actions for Garden Journal' }).click();
-  await page.getByRole('menuitem', { name: 'Rename…' }).waitFor();
-  await shot(page, 'folder-menu');
+    page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
+    await page.getByRole('button', { name: 'Actions for Garden Journal' }).click();
+    await page.getByRole('menuitem', { name: 'Rename…' }).waitFor();
+    await shot(page, 'folder-menu');
 
-  await page.getByRole('menuitem', { name: 'Delete…' }).click();
-  await page.locator('dialog .message').waitFor();
-  await shot(page, 'delete-folder');
+    await page.getByRole('menuitem', { name: 'Delete…' }).click();
+    await page.locator('dialog .message').waitFor();
+    await shot(page, 'delete-folder');
 
-  // A daily note, with the calendar open on its month. The browser's clock says 16 March 2026.
-  page = await fresh();
-  await page.clock.setFixedTime(new Date(2026, 2, 16, 9, 0));
-  await page.goto(`${demo.base}/?note=${encodeURIComponent('Daily/2026-03-13.md')}`);
-  await page.getByRole('button', { name: 'Live', exact: true }).click();
-  await page.locator('[data-ready="live"] .cm-content').waitFor();
-  await page.getByRole('button', { name: 'Pick a day' }).click();
-  await page.locator('app-calendar .day.on').waitFor();
-  await shot(page, 'daily-note');
+    // A daily note, with the calendar open on its month. The browser's clock says 16 March 2026.
+    page = await fresh();
+    await page.clock.setFixedTime(new Date(2026, 2, 16, 9, 0));
+    await page.goto(`${demo.base}/?note=${encodeURIComponent('Daily/2026-03-13.md')}`);
+    await page.getByRole('button', { name: 'Live', exact: true }).click();
+    await page.locator('[data-ready="live"] .cm-content').waitFor();
+    await page.getByRole('button', { name: 'Pick a day' }).click();
+    await page.locator('app-calendar .day.on').waitFor();
+    await shot(page, 'daily-note');
 
-  // A new note can start from a template.
-  page = await openNote('Meetings/Acme Co kickoff.md', 'Preview');
-  await page.getByRole('button', { name: '+ Note' }).click();
-  await page.locator('dialog input[name=value]').fill('Seed group');
-  await page.locator('dialog select[name=extra]').selectOption('Meeting');
-  await shot(page, 'new-from-template');
-  await page.keyboard.press('Escape');
+    // A new note can start from a template.
+    page = await openNote(demo.base, 'Meetings/Acme Co kickoff.md', 'Preview');
+    await page.getByRole('button', { name: '+ Note' }).click();
+    await page.locator('dialog input[name=value]').fill('Seed group');
+    await page.locator('dialog select[name=extra]').selectOption('Meeting');
+    await shot(page, 'new-from-template');
+    await page.keyboard.press('Escape');
 
-  // The properties panel above a note, a tag being added.
-  page = await openNote('Garden Journal/Seed swap.md', 'Live');
-  await page.getByTestId('properties').waitFor();
-  await page.getByLabel('Add to tags').fill('swap');
-  await shot(page, 'properties');
+    // The properties panel above a note, a tag being added.
+    page = await openNote(demo.base, 'Garden Journal/Seed swap.md', 'Live');
+    await page.getByTestId('properties').waitFor();
+    await page.getByLabel('Add to tags').fill('swap');
+    await shot(page, 'properties');
 
-  // Search: results in place of the tree, with the words found marked.
-  page = await openNote('Recipes/Tomato soup.md', 'Preview');
-  await page.getByLabel('Search notes').fill('tomato');
-  await page.getByTestId('search-results').locator('mark').first().waitFor();
-  await shot(page, 'search');
+    // Search: results in place of the tree, with the words found marked.
+    page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
+    await page.getByLabel('Search notes').fill('tomato');
+    await page.getByTestId('search-results').locator('mark').first().waitFor();
+    await shot(page, 'search');
 
-  // Find or create: part of a name, the closest notes, and the offer to make a new one.
-  page = await openNote('Garden Journal/Spring planting.md', 'Preview');
-  await page.keyboard.press('Control+o');
-  await page.getByTestId('quick-open').waitFor();
-  await page.waitForTimeout(150);
-  await page.keyboard.type('seed');
-  await page.getByTestId('quick-open').locator('mark').first().waitFor();
-  await shot(page, 'quick-open');
+    // Find or create: part of a name, the closest notes, and the offer to make a new one.
+    page = await openNote(demo.base, 'Garden Journal/Spring planting.md', 'Preview');
+    await page.keyboard.press('Control+o');
+    await page.getByTestId('quick-open').waitFor();
+    await page.waitForTimeout(150);
+    await page.keyboard.type('seed');
+    await page.getByTestId('quick-open').locator('mark').first().waitFor();
+    await shot(page, 'quick-open');
 
-  // A note with a picture, a recording and a PDF attached.
-  page = await openNote('Garden Journal/Seedlings.md', 'Preview');
-  await page.locator('[data-testid=preview] img').evaluate((img: HTMLImageElement) => img.decode());
-  await shot(page, 'attachments');
+    // A note with a picture, a recording and a PDF attached.
+    page = await openNote(demo.base, 'Garden Journal/Seedlings.md', 'Preview');
+    await page.locator('[data-testid=preview] img').evaluate((img: HTMLImageElement) => img.decode());
+    await shot(page, 'attachments');
 
-  // Attachments no note uses, one picked to delete.
-  await page.getByRole('button', { name: 'Unused attachments…' }).click();
-  const unused = page.getByTestId('unused-attachments');
-  await unused.locator('li').first().waitFor();
-  await unused.locator('li input').first().check();
-  await unused.locator('li img').first().evaluate((img: HTMLImageElement) => img.decode());
-  await shot(page, 'unused-attachments');
+    // Attachments no note uses, one picked to delete.
+    await page.getByRole('button', { name: 'Unused attachments…' }).click();
+    const unused = page.getByTestId('unused-attachments');
+    await unused.locator('li').first().waitFor();
+    await unused.locator('li input').first().check();
+    await unused.locator('li img').first().evaluate((img: HTMLImageElement) => img.decode());
+    await shot(page, 'unused-attachments');
 
-  // Wikilinks and backlinks: the notes that link to the soup, below it.
-  page = await openNote('Recipes/Tomato soup.md', 'Preview');
-  await page.getByTestId('backlinks').locator('li').first().waitFor();
-  await page.getByTestId('backlinks').evaluate((el) => el.scrollIntoView({ block: 'end' }));
-  await shot(page, 'backlinks');
+    // Wikilinks and backlinks: the notes that link to the soup, below it.
+    page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
+    await page.getByTestId('backlinks').locator('li').first().waitFor();
+    await page.getByTestId('backlinks').evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    await shot(page, 'backlinks');
 
-  // Renaming a note that others link to: asked first, then every link is changed.
-  await page.getByRole('button', { name: 'Actions for Tomato soup' }).click();
-  await page.getByRole('menuitem', { name: 'Rename…' }).click();
-  await page.locator('dialog input[name=value]').fill('Roast tomato soup');
-  await page.locator('app-dialog dialog button.primary').click();
-  await page.locator('app-dialog dialog h2', { hasText: 'Update' }).waitFor();
-  await shot(page, 'rename-links');
-  await page.keyboard.press('Escape');
+    // Renaming a note that others link to: asked first, then every link is changed.
+    await page.getByRole('button', { name: 'Actions for Tomato soup' }).click();
+    await page.getByRole('menuitem', { name: 'Rename…' }).click();
+    await page.locator('dialog input[name=value]').fill('Roast tomato soup');
+    await page.locator('app-dialog dialog button.primary').click();
+    await page.locator('app-dialog dialog h2', { hasText: 'Update' }).waitFor();
+    await shot(page, 'rename-links');
+    await page.keyboard.press('Escape');
 
-  // Typing [[ offers the notes. (It types into the demo's Welcome note.)
-  page = await openNote('Welcome.md', 'Live');
-  await page.locator('.cm-line').last().click();
-  await page.keyboard.press('Control+End');
-  await page.keyboard.press('Enter');
-  await page.keyboard.type('Soup ideas: [[to', { delay: 20 });
-  await page.locator('.cm-tooltip-autocomplete li').first().waitFor();
-  await shot(page, 'link-complete');
+    // Typing [[ offers the notes. (It types into the demo's Welcome note.)
+    page = await openNote(demo.base, 'Welcome.md', 'Live');
+    await page.locator('.cm-line').last().click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Soup ideas: [[to', { delay: 20 });
+    await page.locator('.cm-tooltip-autocomplete li').first().waitFor();
+    await shot(page, 'link-complete');
 
-  // A note changed by another program while it has unsaved edits here. (Saves are held back, so
-  // the edit stays unsaved.)
-  page = await openNote('Garden Journal/Spring planting.md', 'Live');
-  await page.route('**/api/notes/**', (route) => (route.request().method() === 'PUT' ? route.abort() : route.continue()));
-  await page.locator('.cm-line', { hasText: 'The beds dried out' }).click();
-  await page.keyboard.press('Home');
-  await page.keyboard.type('Watered on Sunday. ');
-  const spring = join(demo.notes, 'Garden Journal', 'Spring planting.md');
-  writeFileSync(spring, readFileSync(spring, 'utf8').replace('the sunflowers', 'the sunflowers and beans'));
-  await page.getByText('This note changed outside this window').waitFor();
-  await shot(page, 'changed-elsewhere');
+    // A note changed by another program while it has unsaved edits here. (Saves are held back, so
+    // the edit stays unsaved.)
+    page = await openNote(demo.base, 'Garden Journal/Spring planting.md', 'Live');
+    await page.route('**/api/notes/**', (route) => (route.request().method() === 'PUT' ? route.abort() : route.continue()));
+    await page.locator('.cm-line', { hasText: 'The beds dried out' }).click();
+    await page.keyboard.press('Home');
+    await page.keyboard.type('Watered on Sunday. ');
+    const spring = join(demo.notes, 'Garden Journal', 'Spring planting.md');
+    writeFileSync(spring, readFileSync(spring, 'utf8').replace('the sunflowers', 'the sunflowers and beans'));
+    await page.getByText('This note changed outside this window').waitFor();
+    await shot(page, 'changed-elsewhere');
 
-  // Version history: two edits to a note, each saved as a version, then the history beside it.
-  const api = (path: string, init?: RequestInit): Promise<Record<string, unknown>> =>
-    fetch(`${demo.base}/api/${path}`, { ...init, headers: { 'Content-Type': 'application/json' } }).then((r) => (r.status === 204 ? {} : (r.json() as Promise<Record<string, unknown>>)));
-  const compost = 'Garden Journal/Compost notes.md';
-  const url = `notes/${compost.split('/').map(encodeURIComponent).join('/')}`;
-  for (const [from, to] of [
-    ['every two weeks', 'every week in summer'],
-    ['add grass clippings', 'add grass clippings or fresh weeds'],
-  ]) {
-    const note = await api(url);
-    await api(url, { method: 'PUT', body: JSON.stringify({ content: String(note['content']).replace(from!, to!), baseHash: note['hash'] }) });
+    // Version history: two edits to a note, each saved as a version, then the history beside it.
+    const api = (path: string, init?: RequestInit): Promise<Record<string, unknown>> =>
+      fetch(`${demo.base}/api/${path}`, { ...init, headers: { 'Content-Type': 'application/json' } }).then((r) => (r.status === 204 ? {} : (r.json() as Promise<Record<string, unknown>>)));
+    const compost = 'Garden Journal/Compost notes.md';
+    const url = `notes/${compost.split('/').map(encodeURIComponent).join('/')}`;
+    for (const [from, to] of [
+      ['every two weeks', 'every week in summer'],
+      ['add grass clippings', 'add grass clippings or fresh weeds'],
+    ]) {
+      const note = await api(url);
+      await api(url, { method: 'PUT', body: JSON.stringify({ content: String(note['content']).replace(from!, to!), baseHash: note['hash'] }) });
+      await api('history/save', { method: 'POST', body: '{}' });
+    }
+    page = await openNote(demo.base, compost, 'Preview');
+    await page.getByRole('button', { name: 'History', exact: true }).click();
+    await page.getByTestId('versions').locator('li').nth(2).waitFor();
+    await page.getByTestId('versions').locator('li').nth(1).locator('button').click();
+    await page.getByTestId('diff').locator('.del').first().waitFor();
+    await shot(page, 'history');
+
+    await page.getByRole('button', { name: 'Restore this version' }).click();
+    await page.locator('dialog .message').waitFor();
+    await shot(page, 'history-restore');
+    await page.keyboard.press('Escape');
+
+    // A deleted note, ready to bring back.
+    await api(`notes/${['Recipes', 'Basil pesto.md'].map(encodeURIComponent).join('/')}`, { method: 'DELETE' });
     await api('history/save', { method: 'POST', body: '{}' });
+    page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
+    await page.getByRole('button', { name: 'History', exact: true }).click();
+    await page.getByRole('tab', { name: 'Deleted notes' }).click();
+    await page.getByTestId('deleted').locator('li').first().waitFor();
+    await shot(page, 'history-deleted');
+  } finally {
+    await demo.stop();
   }
-  page = await openNote(compost, 'Preview');
-  await page.getByRole('button', { name: 'History', exact: true }).click();
-  await page.getByTestId('versions').locator('li').nth(2).waitFor();
-  await page.getByTestId('versions').locator('li').nth(1).locator('button').click();
-  await page.getByTestId('diff').locator('.del').first().waitFor();
-  await shot(page, 'history');
+}
 
-  await page.getByRole('button', { name: 'Restore this version' }).click();
-  await page.locator('dialog .message').waitFor();
-  await shot(page, 'history-restore');
-  await page.keyboard.press('Escape');
-
-  // A deleted note, ready to bring back.
-  await api(`notes/${['Recipes', 'Basil pesto.md'].map(encodeURIComponent).join('/')}`, { method: 'DELETE' });
-  await api('history/save', { method: 'POST', body: '{}' });
-  page = await openNote('Recipes/Tomato soup.md', 'Preview');
-  await page.getByRole('button', { name: 'History', exact: true }).click();
-  await page.getByRole('tab', { name: 'Deleted notes' }).click();
-  await page.getByTestId('deleted').locator('li').first().waitFor();
-  await shot(page, 'history-deleted');
+// Google Drive, with an invented OAuth client. Google's own pages are never opened: the panel is
+// shown as the app draws it, and the connected state from an invented account.
+const driveDemo = await startDemo({ drive: true });
+try {
+  const page = await fresh();
+  await page.context().route(/^https:\/\/accounts\.google\.com\//, (route) => route.abort());
+  await page.goto(`${driveDemo.base}/?note=${encodeURIComponent('Welcome.md')}`);
+  await page.getByRole('button', { name: /^Google Drive/ }).click();
+  const panel = page.getByTestId('drive-panel');
+  await panel.getByRole('button', { name: 'Connect…' }).click();
+  const paste = panel.getByLabel(/paste it here/);
+  await paste.fill('http://127.0.0.1:53682/?state=Xq3v9TfJk2Lm&code=4/0AbCdEfGh-invented-code&scope=https://www.googleapis.com/auth/drive.file');
+  await paste.press('Home');
+  await shot(page, 'drive-paste');
+  await panel.getByRole('button', { name: 'Cancel' }).click();
 } finally {
   await browser.close();
-  await demo.stop();
+  await driveDemo.stop();
 }

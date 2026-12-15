@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { notesState } from '../config.js';
+import type { DriveConnection } from '../drive/connection.js';
 import type { HistoryState } from '../history/history.js';
 import { clientId, type Changed } from '../live/events.js';
 import { notesChanged } from '../notes/search.js';
@@ -21,6 +22,8 @@ export interface Health {
   notes: 'ready' | 'not-set' | 'missing';
   /** The notebook's name (at first its folder's name), for display. Never the whole path: the page may be shared. */
   notebook: string | null;
+  /** Google Drive sync: off, or whether it is connected. Nothing more about it. */
+  drive: 'off' | 'connected' | 'not-connected';
   /** Version history: whether it is working, and if not, why (in words, without paths). */
   history: { state: HistoryState; message: string | null; warning: string | null };
 }
@@ -38,6 +41,7 @@ export function notebookApi(nb: Notebook): Router {
 
   router.get('/health', (req, res) => {
     const notes = notesState(config);
+    const drive = req.app.get('drive') as DriveConnection | undefined;
     const health: Health = {
       ok: true,
       app: 'markdown-notebook',
@@ -45,6 +49,7 @@ export function notebookApi(nb: Notebook): Router {
       configured: notes === 'ready',
       notes,
       notebook: config.notesRoot ? nb.name : null,
+      drive: !config.drive.enabled || !drive ? 'off' : drive.connected() ? 'connected' : 'not-connected',
       history: history
         ? { state: history.status().state, message: history.status().message, warning: history.status().warning }
         : { state: 'off', message: config.history ? null : 'Version history is turned off in the settings.', warning: null },

@@ -4,10 +4,12 @@ import { fileURLToPath } from 'node:url';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import type { Config } from './config.js';
 import type { History } from './history/history.js';
+import { DriveConnection } from './drive/connection.js';
 import type { ChangeHub } from './live/events.js';
 import { Notebooks } from './notebooks/runtime.js';
 import { NotebookError } from './notes/paths.js';
 import { guard } from './platform/guard.js';
+import { driveRouter } from './routes/drive.js';
 import { notebooksRouter } from './routes/notebooks.js';
 
 /** The release's version (its tag), or the development placeholder. */
@@ -29,16 +31,24 @@ export interface AppServices {
   hub?: ChangeHub;
   /** The notebooks to serve. Without it, config.json's notebook only, with `history` and `hub`. */
   notebooks?: Notebooks;
+  /** The link to Google Drive (see drive/connection.ts): one for the app, not per notebook. */
+  drive?: DriveConnection;
 }
 
 /**
  * The Express app. Separate from `server.ts` so tests can drive it over HTTP (supertest) with a
  * temporary folder.
  */
-export function createApp(config: Config, version = appVersion(), { history = null, hub, notebooks }: AppServices = {}): Express {
+export function createApp(
+  config: Config,
+  version = appVersion(),
+  { history = null, hub, notebooks, drive = new DriveConnection(config.drive) }: AppServices = {},
+): Express {
   const app = express();
   app.disable('x-powered-by');
   app.set('version', version);
+  // Health (notebooks/api.ts) says whether Drive is connected.
+  app.set('drive', drive);
   // Paths match exactly: /API/tree and /api/tree/ are not /api/tree. Set before the first route.
   app.set('case sensitive routing', true);
   app.set('strict routing', true);
@@ -51,6 +61,7 @@ export function createApp(config: Config, version = appVersion(), { history = nu
     new Notebooks(config, { stateDir: null, services: { history: (nb) => (nb.isDefault ? history : null) }, ...(hub ? { defaultHub: hub } : {}) });
   served.default.start();
   // The list of notebooks, and /api/notebooks/<id>/… for each; then /api/… is config.json's.
+  app.use('/api', driveRouter(drive));
   app.use('/api', notebooksRouter(served));
   app.use('/api', (req, res, next) => served.default.router(req, res, next));
 

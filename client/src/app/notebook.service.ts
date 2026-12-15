@@ -1,6 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { NotebookApi, type Settings, type Template, type TreeFolder } from './api/notebook-api';
 import { dailyPath } from './daily/dates';
+import { noteHref } from './note-link';
 import { join, movedPath, nameOf, parentOf } from './tree/tree-model';
 
 /**
@@ -56,7 +57,7 @@ export class NotebookService {
   open(path: string | null, { replace = false } = {}): void {
     if (path === this.openPath()) return;
     this.openPath.set(path);
-    const url = path ? `?note=${encodeURIComponent(path).replace(/%2F/g, '/').replace(/%20/g, '+')}` : window.location.pathname;
+    const url = path ? noteHref(path) : window.location.pathname;
     if (replace) window.history.replaceState(null, '', url);
     else window.history.pushState(null, '', url);
   }

@@ -29,10 +29,48 @@ export interface Property {
 
 /** The frontmatter fence: `---` alone on the first line, and again to close it. */
 const FENCE = /^---[ \t]*$/;
-/** A top-level `key: value` line. Keys may hold spaces, as YAML allows (`due date: …`). */
-const KEY = /^([A-Za-z0-9_][A-Za-z0-9_ .-]*?)[ \t]*:(?:[ \t]+(.*?))?[ \t]*$/;
-/** A block list item: `- item`, indented or not. */
-const ITEM = /^[ \t]*-(?:[ \t]+(.*?))?[ \t]*$/;
+/** What a key may be made of. Keys may hold spaces, as YAML allows (`due date: …`). */
+const KEY_NAME = /^[A-Za-z0-9_][A-Za-z0-9_ .-]*$/;
+/**
+ * Longer frontmatter lines are not read as properties (they are left as written). A note can come
+ * from anywhere (a synced folder, a download), and this keeps reading one quick whatever it holds.
+ */
+export const MAX_LINE = 4096;
+
+/** `s` without spaces and tabs at either end. (No regex: `/[ \t]+$/` is slow on long runs.) */
+function trimBlank(s: string): string {
+  let from = 0;
+  let to = s.length;
+  while (from < to && (s[from] === ' ' || s[from] === '\t')) from++;
+  while (to > from && (s[to - 1] === ' ' || s[to - 1] === '\t')) to--;
+  return s.slice(from, to);
+}
+
+/**
+ * A top-level `key: value` line as its key and value (trimmed), or null. Found without a regex
+ * over the whole line: the key is what comes before the first `:`, and the `:` must end the line
+ * or be followed by a space or tab.
+ */
+function keyLine(line: string): { key: string; value: string } | null {
+  if (line.length > MAX_LINE) return null;
+  const colon = line.indexOf(':');
+  if (colon < 1) return null;
+  const key = trimBlank(line.slice(0, colon));
+  if (!KEY_NAME.test(key)) return null;
+  const rest = line.slice(colon + 1);
+  if (rest !== '' && rest[0] !== ' ' && rest[0] !== '\t') return null;
+  return { key, value: trimBlank(rest) };
+}
+
+/** A block list item (`- item`, indented or not) as the item's text, trimmed; or null. */
+function itemLine(line: string): string | null {
+  if (line.length > MAX_LINE) return null;
+  const t = trimBlank(line);
+  if (t[0] !== '-') return null;
+  const rest = t.slice(1);
+  if (rest !== '' && rest[0] !== ' ' && rest[0] !== '\t') return null;
+  return trimBlank(rest);
+}
 /** A line that belongs to the key above it: indented, or a list item. */
 const UNDER = /^(?:[ \t]+\S|-(?:[ \t]|$))/;
 
@@ -132,10 +170,9 @@ function fields(lines: readonly string[]): Field[] {
   const out: Field[] = [];
   const seen = new Set<string>();
   for (let i = 0; i < lines.length; i++) {
-    const m = KEY.exec(lines[i] ?? '');
+    const m = keyLine(lines[i] ?? '');
     if (!m) continue;
-    const key = m[1] ?? '';
-    const value = m[2] ?? '';
+    const { key, value } = m;
     let to = i + 1;
     while (to < lines.length && UNDER.test(lines[to] ?? '')) to++;
     const under = lines.slice(i + 1, to);
@@ -144,8 +181,8 @@ function fields(lines: readonly string[]): Field[] {
     if (under.length === 0 && inline) field = { key, kind: 'list', value: '', items: inline, inline: true, from: i, to };
     else if (under.length === 0 && !/^[|>][-+0-9]*$|^[&*!{[]/.test(value)) {
       field = { key, kind: 'text', value: unquote(value), items: [], inline: false, from: i, to };
-    } else if (value === '' && under.every((l) => ITEM.test(l) && !/^[ \t]*-[ \t]+[^\s"'][^:]*:(?:\s|$)/.test(l))) {
-      const items = under.map((l) => unquote(ITEM.exec(l)?.[1] ?? '')).filter((item) => item !== '');
+    } else if (value === '' && under.every((l) => itemLine(l) !== null && !/^[ \t]*-[ \t]+[^\s"'][^:]*:(?:\s|$)/.test(l))) {
+      const items = under.map((l) => unquote(itemLine(l) ?? '')).filter((item) => item !== '');
       field = { key, kind: 'list', value: '', items, inline: false, from: i, to };
     } else {
       field = { key, kind: 'complex', value: [value, ...under].filter((l) => l !== '').join('\n'), items: [], inline: false, from: i, to };
@@ -158,6 +195,20 @@ function fields(lines: readonly string[]): Field[] {
     i = to - 1;
   }
   return out;
+}
+
+/**
+ * The frontmatter's lines that are not part of any property shown: comments, a key written a
+ * second time, lines too long to read, and anything else that isn't `key: value`. Blank lines are
+ * left out. The properties panel shows these as written, so nothing in a note's frontmatter (one
+ * that came from a synced folder, say) can be kept out of sight.
+ */
+export function unreadLines(text: string): string[] {
+  const { lines } = split(text);
+  if (lines === null) return [];
+  const read = new Set<number>();
+  for (const f of fields(lines)) for (let i = f.from; i < f.to; i++) read.add(i);
+  return lines.filter((line, i) => !read.has(i) && line.trim() !== '');
 }
 
 /** The note's properties, in the order they are written. */
@@ -186,25 +237,39 @@ export function isPropertyKey(key: string): boolean {
   return /^[A-Za-z0-9_][A-Za-z0-9_ .-]*$/.test(key) && key === key.trim() && key.length <= 100;
 }
 
-/** A text value as YAML: bare where that reads back the same, quoted where it would not. */
+/**
+ * A text value as YAML: bare where that reads back the same, quoted where it would not. Line
+ * breaks of any kind (`\u0085`, `\u2028` and `\u2029` are line breaks to some YAML readers) are
+ * written as escapes inside the quotes, so the value always stays on its own line.
+ */
 export function yamlValue(value: string, { inList = false } = {}): string {
   if (value === '') return inList ? '""' : '';
   const risky =
     value !== value.trim() ||
     /^[-?:,[\]{}#&*!|>'"%@`]/.test(value) ||
-    /:(?:\s|$)|\s#|[\r\n\t]/.test(value) ||
+    /:(?:\s|$)|\s#|[\r\n\t\u0085\u2028\u2029]/.test(value) ||
     (inList && /[,[\]{}]/.test(value));
-  return risky ? JSON.stringify(value) : value;
+  if (!risky) return value;
+  return JSON.stringify(value).replace(/[\u0085\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
 
+const tooLong = (): Error => new Error(`That is too long for a property (over ${MAX_LINE} characters on one line): put it in the note instead.`);
+
 function fieldLines(key: string, value: string | readonly string[], inline: boolean): string[] {
+  // A longer line would not be read back (see MAX_LINE).
   if (typeof value === 'string') {
     const v = yamlValue(value);
-    return [v === '' ? `${key}:` : `${key}: ${v}`];
+    const line = v === '' ? `${key}:` : `${key}: ${v}`;
+    if (line.length > MAX_LINE) throw tooLong();
+    return [line];
   }
   const items = value.map((v) => v.trim()).filter(Boolean);
-  if (inline || items.length === 0) return [`${key}: [${items.map((v) => yamlValue(v, { inList: true })).join(', ')}]`];
-  return [`${key}:`, ...items.map((v) => `  - ${yamlValue(v, { inList: true })}`)];
+  const one = `${key}: [${items.map((v) => yamlValue(v, { inList: true })).join(', ')}]`;
+  // A list too long for one line is written one item a line.
+  if ((inline || items.length === 0) && one.length <= MAX_LINE) return [one];
+  const lines = [`${key}:`, ...items.map((v) => `  - ${yamlValue(v, { inList: true })}`)];
+  if (lines.some((l) => l.length > MAX_LINE)) throw tooLong();
+  return lines;
 }
 
 /** Replace lines `from`–`to` of the frontmatter with `next`; every other line keeps its bytes. */
@@ -256,5 +321,5 @@ export function renameProperty(text: string, key: string, next: string): string 
   const all = fields(s.lines);
   const field = all.find((f) => f.key === key);
   if (!field || all.some((f) => f.key === next)) return text;
-  return splice(text, s, field.from, field.from + 1, [(s.lines[field.from] ?? '').replace(/^[^:]*?[ \t]*:/, `${next}:`)]);
+  return splice(text, s, field.from, field.from + 1, [(s.lines[field.from] ?? '').replace(/^[^:]*:/, `${next}:`)]);
 }

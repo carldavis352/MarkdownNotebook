@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, output } from '@angular/core';
 import { DialogService } from '../shared/dialog';
-import { isPropertyKey, readProperties, removeProperty, setProperty, type Property } from './frontmatter';
+import { isPropertyKey, MAX_LINE, readProperties, removeProperty, setProperty, unreadLines, type Property } from './frontmatter';
 
 /** Keys shown as a list of chips even when a note has them as one word (`tags: garden`). */
 const LIST_KEYS = /^(tags?|aliases|cssclasses)$/i;
@@ -24,6 +24,9 @@ export class PropertiesPanelComponent {
   readonly changed = output<string>();
 
   readonly properties = computed(() => readProperties(this.text()));
+  /** Frontmatter lines that aren't a property shown above (comments, say): shown as written. */
+  readonly unread = computed(() => unreadLines(this.text()));
+  readonly maxLength = MAX_LINE - 200;
 
   kindOf(p: Property): 'list' | 'day' | 'text' | 'complex' {
     if (p.kind === 'complex') return 'complex';
@@ -36,13 +39,21 @@ export class PropertiesPanelComponent {
     return p.value.split(/[\s,]+/).filter(Boolean);
   }
 
-  private apply(next: string): void {
-    if (next !== this.text()) this.changed.emit(next);
+  private apply(next: string | (() => string)): void {
+    let text: string;
+    try {
+      text = typeof next === 'string' ? next : next();
+    } catch (err) {
+      // Such as a value too long to keep in the frontmatter: say so, and change nothing.
+      void this.dialogs.confirm({ title: 'Not changed', message: err instanceof Error ? err.message : String(err), confirm: 'OK' });
+      return;
+    }
+    if (text !== this.text()) this.changed.emit(text);
   }
 
   setText(p: Property, value: string): void {
     if (value === p.value) return;
-    this.apply(setProperty(this.text(), p.key, value));
+    this.apply(() => setProperty(this.text(), p.key, value));
   }
 
   addItem(p: Property, box: HTMLInputElement): void {
@@ -53,11 +64,11 @@ export class PropertiesPanelComponent {
       .map((v) => (/^tags?$/i.test(p.key) ? v.trim().replace(/^#/, '').replace(/\s+/g, '-') : v.trim()))
       .filter((v) => v && !items.includes(v));
     box.value = '';
-    if (fresh.length) this.apply(setProperty(this.text(), p.key, [...items, ...fresh]));
+    if (fresh.length) this.apply(() => setProperty(this.text(), p.key, [...items, ...fresh]));
   }
 
   removeItem(p: Property, item: string): void {
-    this.apply(setProperty(this.text(), p.key, this.itemsOf(p).filter((i) => i !== item)));
+    this.apply(() => setProperty(this.text(), p.key, this.itemsOf(p).filter((i) => i !== item)));
   }
 
   remove(p: Property): void {

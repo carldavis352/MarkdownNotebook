@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bodyOf, hasFrontmatter, isPropertyKey, readProperties, removeProperty, renameProperty, setProperty, tagsOf, yamlValue } from '../src/notes/frontmatter.js';
+import { bodyOf, hasFrontmatter, isPropertyKey, MAX_LINE, readProperties, removeProperty, renameProperty, setProperty, tagsOf, unreadLines, yamlValue } from '../src/notes/frontmatter.js';
 
 const NOTE = [
   '---',
@@ -115,5 +115,68 @@ describe('changing properties', () => {
     expect(isPropertyKey('a: b')).toBe(false);
     expect(isPropertyKey('-x')).toBe(false);
     expect(() => setProperty(NOTE, 'bad: key', 'x')).toThrow();
+  });
+});
+
+// Search reads every note's properties, so text built to make patterns backtrack must still be
+// quick: a 40 KB line took seconds before. (The bound is generous for CI.)
+describe('frontmatter written to be slow to read', () => {
+  const SLOW = 1500;
+  const spaces = ' '.repeat(200_000);
+  const timed = (text: string): number => {
+    const started = performance.now();
+    readProperties(text);
+    return performance.now() - started;
+  };
+
+  it('reads long runs of spaces quickly', () => {
+    for (const line of [`a${spaces}x`, `a${spaces}`, `a:${spaces}x`, `a b${spaces}:x`, `${spaces}-${spaces}x`]) {
+      expect(timed(`---\n${line}\n---\n`)).toBeLessThan(SLOW);
+      expect(timed(`---\nlist:\n  -${line}\n---\n`)).toBeLessThan(SLOW);
+    }
+    expect(timed(`---\n${`k${spaces}\n`.repeat(20)}---\n`)).toBeLessThan(SLOW);
+  });
+
+  it('leaves lines over the limit unread, and still reads the rest', () => {
+    const long = `notes: ${'x'.repeat(MAX_LINE)}`;
+    expect(readProperties(`---\ntitle: Kept\n${long}\nlist:\n  - ${'y'.repeat(MAX_LINE)}\n---\n`)).toEqual([
+      { key: 'title', kind: 'text', value: 'Kept', items: [], inline: false },
+      { key: 'list', kind: 'complex', value: `  - ${'y'.repeat(MAX_LINE)}`, items: [], inline: false },
+    ]);
+  });
+
+  it('still reads keys with spaces and values with trailing spaces', () => {
+    expect(readProperties('---\ndue date \t:   2026-03-02  \nnot:a key\n:\n---\n')).toEqual([
+      { key: 'due date', kind: 'text', value: '2026-03-02', items: [], inline: false },
+    ]);
+  });
+});
+
+describe('nothing in the frontmatter is out of sight', () => {
+  it('quotes line separators, which some YAML readers take for line breaks', () => {
+    for (const c of ['\u0085', '\u2028', '\u2029']) {
+      const value = `first${c}second`;
+      expect(yamlValue(value)).toBe(`"first\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}second"`);
+      const text = setProperty('---\n---\n', 'k', value);
+      expect(text.split('\n')).toHaveLength(4);
+      expect(readProperties(text)[0]?.value).toBe(value);
+      expect(readProperties(setProperty('', 'tags', [value]))[0]?.items).toEqual([value]);
+    }
+  });
+
+  it('lists the lines that are not a property shown, as written', () => {
+    const long = `x${'y'.repeat(MAX_LINE)}: z`;
+    const text = `---\ntitle: Shown\n# a comment\n\nhidden text with no key\ntitle: written twice\n  indented under it\n${long}\n---\nBody\n`;
+    expect(unreadLines(text)).toEqual(['# a comment', 'hidden text with no key', 'title: written twice', '  indented under it', long]);
+    expect(unreadLines(NOTE)).toEqual(['# a comment the app must keep']);
+    expect(unreadLines('No frontmatter\nhere: x\n')).toEqual([]);
+  });
+
+  it('refuses a value too long to read back, and puts a long list one item a line', () => {
+    expect(() => setProperty('', 'notes', 'x'.repeat(MAX_LINE))).toThrow(/too long/);
+    const items = Array.from({ length: 600 }, (_, i) => `tag-${i}`);
+    const text = setProperty('---\ntags: [a]\n---\n', 'tags', items);
+    expect(text).toContain('tags:\n  - tag-0\n');
+    expect(readProperties(text)[0]?.items).toEqual(items);
   });
 });

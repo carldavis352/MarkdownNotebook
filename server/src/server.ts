@@ -49,7 +49,11 @@ function main(): void {
   // Google Drive sync is for config.json's notebook. Files it changed here are in search, in
   // history, and on the open pages. (The folder watcher doesn't report them: the sync registers
   // its writes as the app's own.)
-  const sync = new DriveSync(config, drive, { onLocalChange: (paths) => notebooks.default.changedOutside(paths) });
+  const sync = new DriveSync(config, drive, {
+    onLocalChange: (paths) => notebooks.default.changedOutside(paths),
+    // What its settings say is never synced, as they say it now.
+    exclude: () => notebooks.default.config.syncExclude,
+  });
   const notebooks: Notebooks = new Notebooks(config, {
     stateDir: stateDir(),
     // A notebook must not hold the settings or the app itself.

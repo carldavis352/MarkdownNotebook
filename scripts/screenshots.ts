@@ -249,6 +249,13 @@ if (only !== 'drive') {
     await page.locator('app-notebook-switcher button.current').click();
     await page.getByRole('menuitemradio', { name: 'Garden Journal' }).waitFor();
     await shot(page, 'notebooks');
+
+    // The notebook's settings, from the same menu.
+    await page.getByTestId('notebook-settings-open').click();
+    await page.getByTestId('settings-daily').waitFor();
+    await page.getByTestId('settings-exclude').fill('Private/**');
+    await shot(page, 'notebook-settings');
+    await page.keyboard.press('Escape');
   } finally {
     await demo.stop();
   }

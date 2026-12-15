@@ -17,6 +17,11 @@ import type { Notebooks } from '../notebooks/runtime.js';
  *                                         made for it (in `notebooksDir`). 201 { notebook }
  *   PATCH  /api/notebooks/<id>            { name }: rename. 200 { notebook }
  *   DELETE /api/notebooks/<id>            take it off the list. Its files are never deleted.
+ *   GET    /api/notebooks/<id>/config     its settings: { settings, defaults, editable }, where
+ *                                         settings and defaults are { history, dailyFolder,
+ *                                         templatesFolder, attachmentsDir, syncExclude }
+ *   POST   /api/notebooks/<id>/config     change any of those (JSON), checked as config.json's are;
+ *                                         saved in notebooks.json and used at once. 200 as GET
  *   *      /api/notebooks/<id>/…          that notebook's API: the same routes as /api/… (which is
  *                                         config.json's notebook, id "default")
  *
@@ -86,6 +91,23 @@ export function notebooksRouter(notebooks: Notebooks): Router {
     run(async (req, res) => {
       await notebooks.remove(id(req));
       res.status(204).end();
+    }),
+  );
+
+  router.get('/notebooks/:id/config', (req, res, next) => {
+    try {
+      res.json(notebooks.settings(id(req)));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post(
+    '/notebooks/:id/config',
+    json,
+    run(async (req, res) => {
+      const nb = await notebooks.updateSettings(id(req), body(req));
+      res.json(notebooks.settings(nb.id));
     }),
   );
 

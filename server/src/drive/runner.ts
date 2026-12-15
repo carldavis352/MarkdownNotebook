@@ -40,6 +40,8 @@ export interface RunnerOptions {
   /** Wait this long after a save before syncing. */
   nudgeMs?: number;
   now?: () => Date;
+  /** The notebook's own "not synced" list (its settings), asked each time. */
+  exclude?: () => readonly string[];
 }
 
 const MAX_BACKOFF_MS = 30 * 60_000;
@@ -271,7 +273,7 @@ export class DriveSync {
       root,
       folderName: drive.folderName,
       statePath: join(dirname(drive.tokenPath), 'drive-sync.json'),
-      exclusions: new Exclusions(drive.exclude, root, [this.config.historyGitDir, this.config.historyBackupPath]),
+      exclusions: new Exclusions(drive.exclude, root, [this.config.historyGitDir, this.config.historyBackupPath], this.options.exclude ?? (() => this.config.syncExclude)),
       trash: this.trash,
       maxDeletes: drive.maxDeletesPerPass,
       maxBytes: drive.maxFileMB * 1024 * 1024,

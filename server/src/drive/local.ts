@@ -26,7 +26,13 @@ export class Exclusions {
   private readonly patterns: string[];
   private readonly inside: string[];
 
-  constructor(patterns: string[], root: string, appFiles: (string | null)[] = []) {
+  constructor(
+    patterns: string[],
+    root: string,
+    appFiles: (string | null)[] = [],
+    /** More patterns, asked each time: the notebook's own "not synced" list, which its settings change. */
+    private readonly more: () => readonly string[] = () => [],
+  ) {
     this.patterns = patterns.map((p) => p.replace(/\\/g, '/').replace(/^\.?\//, '').replace(/\/$/, ''));
     this.inside = appFiles.flatMap((file) => {
       const rel = file ? relative(root, file) : '';
@@ -41,7 +47,8 @@ export class Exclusions {
     }
     if (this.inside.some((p) => path === p || path.startsWith(`${p}/`))) return true;
     // A pattern may name a file, or a folder and so everything in it.
-    return this.patterns.some((p) => globMatch(path, p) || globMatch(path, `${p}/**`));
+    const matches = (p: string) => globMatch(path, p) || globMatch(path, `${p}/**`);
+    return this.patterns.some(matches) || this.more().some((p) => matches(p.replace(/\/$/, '')));
   }
 }
 

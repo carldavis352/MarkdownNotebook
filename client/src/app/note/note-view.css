@@ -6,6 +6,8 @@
 .place { flex: 1 1 9rem; min-width: 0; display: flex; align-items: baseline; gap: 12px; white-space: nowrap; overflow: hidden; }
 h1 { margin: 0; font-size: 18px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
 .where { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--text-secondary); background: var(--count-bg); border-radius: 8px; padding: 1px 8px; }
+.add { font-size: 0.85rem; padding: 0.25rem 0.75rem; background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); white-space: nowrap; }
+.add:hover { background: var(--accent); filter: brightness(1.08); }
 .preview.dropping { outline: 2px dashed var(--accent); outline-offset: -0.5rem; border-radius: 8px; }
 .save-state { color: var(--text-muted); font-size: 13px; }
 .save-state.bad { color: var(--danger); font-weight: 600; }
@@ -18,6 +20,7 @@ h1 { margin: 0; font-size: 18px; font-weight: 700; overflow: hidden; text-overfl
 .page { flex: 1; overflow: auto; font-size: var(--note-font-size, 1rem); }
 .preview, app-note-editor { display: block; max-width: var(--note-width, 46rem); margin: 0 auto; padding: 0.75rem 2rem 2.5rem; }
 app-backlinks { display: block; padding-bottom: 30vh; }
+app-blocks-view + app-backlinks { background: var(--bg); }
 .loading, .load-error { max-width: var(--note-width, 46rem); margin: 2rem auto; padding: 0 2rem; color: var(--text-secondary); }
 .load-error { color: var(--danger); }
 .nothing { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; height: 100%; color: var(--text-secondary); }

@@ -1,4 +1,5 @@
 import { Component, computed, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
+import { API, CURRENT_NOTEBOOK, DEFAULT_NOTEBOOK, notebookHome, rememberNotebook } from './api/notebooks';
 import { describe, versionLabel, type Health } from './health';
 import { HistoryPanelComponent } from './history/history-panel';
 import { NotebookService } from './notebook.service';
@@ -161,8 +162,15 @@ export class App implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const res = await fetch('/api/health', { headers: { Accept: 'application/json' } });
+      const res = await fetch(`${API}/health`, { headers: { Accept: 'application/json' } });
+      // A notebook that was removed (in another tab, say): back to config.json's.
+      if (res.status === 404 && CURRENT_NOTEBOOK !== DEFAULT_NOTEBOOK) {
+        rememberNotebook(DEFAULT_NOTEBOOK);
+        window.location.replace(notebookHome(DEFAULT_NOTEBOOK));
+        return;
+      }
       if (!res.ok) throw new Error(`The server answered ${res.status}.`);
+      rememberNotebook(CURRENT_NOTEBOOK);
       this.health.set((await res.json()) as Health);
       if (this.ready()) await this.notebook.load();
       // What version history leaves out (a folder that is a git repository, a huge file).

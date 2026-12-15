@@ -1,6 +1,7 @@
 import { Component, input, signal, viewChild } from '@angular/core';
 import { DailyBarComponent } from '../daily/daily-bar';
 import { DrivePanelComponent } from '../drive/drive-panel';
+import { NotebookSwitcherComponent } from '../notebooks/notebook-switcher';
 import { UnusedAttachmentsComponent } from '../files/unused-attachments';
 import { SearchPanelComponent } from '../search/search-panel';
 import { TreeSidebarComponent } from '../tree/tree-sidebar';
@@ -12,11 +13,11 @@ import { TreeSidebarComponent } from '../tree/tree-sidebar';
  */
 @Component({
   selector: 'app-sidebar',
-  imports: [SearchPanelComponent, DailyBarComponent, TreeSidebarComponent, UnusedAttachmentsComponent, DrivePanelComponent],
+  imports: [NotebookSwitcherComponent, SearchPanelComponent, DailyBarComponent, TreeSidebarComponent, UnusedAttachmentsComponent, DrivePanelComponent],
   template: `
     <div class="nb-row" [title]="'Notebook: ' + notebookName()">
       <span class="nb-icon" aria-hidden="true">▤</span>
-      <span class="nb-name">{{ notebookName() }}</span>
+      <app-notebook-switcher class="nb-name" [fallbackName]="notebookName() || null" />
     </div>
     <app-daily-bar class="daily" />
     <app-search-panel #search [class.grow]="searching()" (active)="searching.set($event)" />

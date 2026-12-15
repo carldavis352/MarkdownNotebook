@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, isAbsolute, join, relative } from 'node:path';
 import type { Router } from 'express';
 import { notesState, type Config, type NotesState } from '../config.js';
 import type { History } from '../history/history.js';
@@ -183,7 +183,8 @@ export class Notebooks {
     private readonly base: Config,
     private readonly opts: NotebooksOptions,
   ) {
-    this.log = opts.log ?? ((m) => console.log(`[markdown-notebook] ${m}`));
+    // One line per message: nothing read from notebooks.json can start a line of its own.
+    this.log = opts.log ?? ((m) => console.log(`[markdown-notebook] ${m.replace(/[\r\n]+/g, ' ')}`));
     this.entries = opts.stateDir ? readEntries(opts.stateDir, this.log) : [];
     const own = this.entries.find((e) => e.id === DEFAULT_ID);
     const name = own?.name ?? (base.notesRoot ? basename(base.notesRoot) || 'Notes' : 'Notes');
@@ -299,6 +300,9 @@ export class Notebooks {
     const folder = folderNameFor(name);
     let root = join(dir, folder);
     for (let n = 2; existsSync(root); n++) root = join(dir, `${folder} ${n}`);
+    // folderNameFor() leaves one plain name, so this always holds; said again for static analysis.
+    const rel = relative(dir, root);
+    if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) throw new NotebookError('BAD_REQUEST', 'That name cannot be a folder name.');
     const clash = this.list.find((nb) => nb.config.notesRoot && rootsOverlap(nb.config.notesRoot, root));
     if (clash) throw new NotebookError('EXISTS', `New notebooks' folder (${dir}) overlaps the notebook "${clash.name}". Set "notebooksDir" in config.json to somewhere else.`);
     return { id, name, root, create: true };

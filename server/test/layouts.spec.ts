@@ -38,6 +38,8 @@ describe('counting blocks on the server', () => {
     expect(blockCount('---\n<!-- block 2 -->\n---\nx')).toBe(1);
     expect(blockCount(' <!-- block 2 -->\nA <!-- block 2 -->')).toBe(1);
     expect(blockCount('a\n<!-- block 2 -->  \nb\n<!-- block 9 -->')).toBe(3);
+    expect(blockCount(BOARD.replace(/\n/g, '\r\n'))).toBe(3);
+    expect(blockCount('---\r\n<!-- block 2 -->\r\n---\r\nx\r\n<!-- block 2 -->\r\n')).toBe(2);
   });
 
   it('counts 100 KB+ notes built to be slow in linear time', () => {
@@ -129,6 +131,28 @@ describe('the layout follows its note', () => {
     writeFileSync(layoutOnDisk('Moved.md'), JSON.stringify({ view: 'freeform', blocks: { '0': BOXES['1'] } }));
     await request(server).post('/api/notes/move').send({ from: 'Welcome.md', to: 'Moved.md' }).expect(200);
     expect(existsSync(layoutOnDisk('Moved.md'))).toBe(false);
+  });
+
+  it('never touching a folder of layouts that has the same name as a note’s layout', async () => {
+    // The note `Plans/Rows.md` has the layout `.layout/Plans/Rows.json`; a folder named `Rows.json`
+    // keeps its notes' layouts in `.layout/Plans/Rows.json/`.
+    mkdirSync(join(root, '.layout', 'Plans', 'Rows.json'), { recursive: true });
+    writeFileSync(join(root, '.layout', 'Plans', 'Rows.json', 'East.json'), '{}');
+    await request(server).post('/api/notes/move').send({ from: 'Plans/Bed board.md', to: 'Plans/Rows.md' }).expect(200);
+    expect(existsSync(join(root, '.layout', 'Plans', 'Rows.json', 'East.json'))).toBe(true);
+    // The note's own layout stays behind rather than replace the folder, and saving one is refused.
+    expect(existsSync(layoutOnDisk('Plans/Bed board.md'))).toBe(true);
+    await put('Plans/Rows.md', { view: 'freeform', blocks: {} }).expect(409);
+    expect(readLayout(root, 'Plans/Rows.md')).toEqual({ view: 'column', blocks: {} });
+    await request(server).delete('/api/notes/Plans/Rows.md').expect(204);
+    expect(existsSync(join(root, '.layout', 'Plans', 'Rows.json', 'East.json'))).toBe(true);
+    // And the other way round: a folder deleted or moved never takes a note's layout file.
+    mkdirSync(join(root, 'Plans', 'Bed board.json'));
+    await request(server).delete('/api/folders/Plans/Bed%20board.json').expect(200);
+    expect(existsSync(layoutOnDisk('Plans/Bed board.md'))).toBe(true);
+    mkdirSync(join(root, 'Plans', 'Moving'));
+    await request(server).post('/api/folders/move').send({ from: 'Plans/Moving', to: 'Plans/Bed board.json' }).expect(200);
+    expect(existsSync(layoutOnDisk('Plans/Bed board.md'))).toBe(true);
   });
 
   it('when the note is deleted', async () => {

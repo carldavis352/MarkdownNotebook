@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { posix } from 'node:path';
 import { fileType } from '../notes/files.js';
 import { FOLDER, isGoogleNative, type DriveClient, type DriveFile } from './client.js';
-import { unsyncableName, type Exclusions } from './local.js';
+import { notALayout, unsyncableName, type Exclusions } from './local.js';
 
 /** The notebook's folder in Drive, walked, and the helpers for naming things on both sides. */
 
@@ -93,7 +93,7 @@ export async function walkRemote(client: DriveClient, rootId: string, exclusions
       if (child.trashed) continue;
       const path = join(dir, child.name);
       if (exclusions.excluded(path)) continue;
-      if (unsyncableName(path)) {
+      if (unsyncableName(path) || (child.mimeType !== FOLDER && notALayout(path))) {
         skipped.badNames.add(path);
         continue;
       }

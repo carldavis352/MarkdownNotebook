@@ -1,7 +1,7 @@
 import { Component, computed, effect, input, output, signal } from '@angular/core';
 import { BlockCardComponent } from './block-card';
 import { BlockEdits } from './block-edits';
-import { appendBlock, parseNote, removeBlock } from './blocks';
+import { appendBlock, forEditing, lineBreakOf, parseNote, removeBlock, withLineBreaksOf } from './blocks';
 import { columnLayout, DEFAULT_BLOCK_HEIGHT, DEFAULT_BLOCK_WIDTH, DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_BLOCK_SIZE, MIN_FONT_SIZE, pinAll, placeBlocks, removeBlockAt, surfaceExtent, withBox, type PlacedBlock } from './layout';
 import type { LayoutSession } from './layout-session';
 
@@ -45,7 +45,15 @@ export class BlocksViewComponent {
   readonly commit = output<void>();
   readonly follow = output<MouseEvent>();
 
-  readonly blocks = computed(() => parseNote(this.text()).blocks);
+  /**
+   * The note's blocks, as the cards show and edit them: with `\n` line breaks, whatever the file
+   * has. Edits go back with the file's own (see `edited`).
+   */
+  readonly blocks = computed(() => {
+    const text = this.text();
+    const crlf = lineBreakOf(text) === '\r\n';
+    return parseNote(text).blocks.map((b) => (crlf ? { ...b, content: forEditing(b.content) } : b));
+  });
   readonly freeform = computed(() => this.layout()?.layout().view === 'freeform');
   private readonly gesture = signal<Gesture | null>(null);
   /** Every block with a box, the one being dragged or resized where the pointer has it. */
@@ -82,7 +90,8 @@ export class BlocksViewComponent {
   }
 
   edited(index: number, content: string): void {
-    const next = this.edits.apply(this.latest, index, content);
+    // A note with Windows line endings keeps them.
+    const next = this.edits.apply(this.latest, index, withLineBreaksOf(this.latest, content));
     if (next !== null) this.emit(next);
   }
 

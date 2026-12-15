@@ -198,6 +198,8 @@ export const nameOf = (path: string): string => path.slice(path.lastIndexOf('/')
 
 /** The folder, at the top of the notebook, that holds where the blocks of each note sit on its board. */
 export const LAYOUT_DIR = '.layout';
+/** The most a layout file may hold; a bigger one is not read, versioned or synced. */
+export const LAYOUT_FILE_MAX_BYTES = 2 * 1024 * 1024;
 
 /**
  * Where something in the `.layout` folder is: `rel` is a path inside it, checked by the same rules

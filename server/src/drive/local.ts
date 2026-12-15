@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, type Stats } from 'node:fs';
 import { isAbsolute, posix, relative, resolve, sep } from 'node:path';
 import { TEMP_MARK, writeFileAtomic } from '../notes/atomicWrite.js';
-import { LAYOUT_DIR, locate, locateLayout, nameProblem, recheck } from '../notes/paths.js';
+import { LAYOUT_DIR, LAYOUT_FILE_MAX_BYTES, locate, locateLayout, nameProblem, recheck } from '../notes/paths.js';
 import { registerArrival, registerGone } from '../live/writeRegistry.js';
 import { globMatch } from './glob.js';
 
@@ -23,6 +23,15 @@ export interface LocalFile {
  * board keeps its cards (notes/layouts.ts), so a board looks the same on every computer.
  */
 export const isLayoutPath = (path: string): boolean => path === LAYOUT_DIR || path.startsWith(`${LAYOUT_DIR}/`);
+
+/** The most a layout file may hold, as the app reads it (notes/layouts.ts). */
+export const LAYOUT_MAX_BYTES = LAYOUT_FILE_MAX_BYTES;
+
+/** A file in `.layout` that isn't a layout (only `.json` files are): it doesn't sync. */
+export const notALayout = (path: string): boolean => isLayoutPath(path) && !path.toLowerCase().endsWith('.json');
+
+/** The biggest file that syncs at `path`: layouts are small, whatever the limit for other files. */
+export const sizeLimit = (path: string, maxBytes: number): number => (isLayoutPath(path) ? Math.min(maxBytes, LAYOUT_MAX_BYTES) : maxBytes);
 
 /** A notebook path the sync uses, located through the path rules: `.layout` ones by its own. */
 export function syncLocate(root: string, path: string, kind: 'file' | 'folder'): string {
@@ -97,7 +106,7 @@ export function walkLocal(root: string, exclusions: Exclusions): { files: Map<st
       if (entry.isDirectory()) {
         folders.add(path);
         walk(abs, path);
-      } else if (entry.isFile()) {
+      } else if (entry.isFile() && !notALayout(path)) {
         const st = statOf(abs);
         if (st) files.set(path, { size: st.size, mtimeMs: st.mtimeMs });
       }
@@ -122,7 +131,7 @@ export function lookLocal(root: string, exclusions: Exclusions, paths: Iterable<
       continue; // not there (deleted), or not a path the notebook can hold
     }
     if (st.isDirectory()) return null;
-    if (st.isFile()) files.set(path, { size: st.size, mtimeMs: st.mtimeMs });
+    if (st.isFile() && !notALayout(path)) files.set(path, { size: st.size, mtimeMs: st.mtimeMs });
   }
   return { files, folders: new Set() };
 }

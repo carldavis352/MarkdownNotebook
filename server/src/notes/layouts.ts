@@ -1,8 +1,8 @@
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { writeFileAtomic } from './atomicWrite.js';
 import { blockCount } from './blocks.js';
-import { checkPath, isSameEntry, layoutFileOf, locateLayout } from './paths.js';
+import { checkPath, isSameEntry, NotebookError, LAYOUT_FILE_MAX_BYTES, layoutFileOf, locateLayout } from './paths.js';
 
 /**
  * Where a note's blocks sit on its freeform board, kept beside the note rather than in it:
@@ -42,7 +42,6 @@ const MIN_FONT_SIZE = 8;
 const MAX_FONT_SIZE = 96;
 /** More boxes than any note has blocks; a bigger file is not a layout. */
 const MAX_BOXES = 10_000;
-const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
 export const emptyLayout = (): NoteLayout => ({ view: 'column', blocks: {} });
 
@@ -95,7 +94,7 @@ export function readLayout(root: string, notePath: string): NoteLayout {
     // Opened once, so the size checked is the size of the file read.
     const fd = openSync(fileOf(root, notePath), 'r');
     try {
-      if (fstatSync(fd).size > MAX_FILE_BYTES) return emptyLayout();
+      if (fstatSync(fd).size > LAYOUT_FILE_MAX_BYTES) return emptyLayout();
       return normalizeLayout(JSON.parse(readFileSync(fd, 'utf8')));
     } finally {
       closeSync(fd);
@@ -107,8 +106,8 @@ export function readLayout(root: string, notePath: string): NoteLayout {
 
 /**
  * Save a note's layout, keeping boxes only for the blocks the note has now (`noteText`, read from
- * the file just before, not taken from the browser). A column with no boxes removes the file instead, so `.layout`
- * holds only notes that have an arrangement. Returns what was saved.
+ * the file just before, not taken from the browser). A column with no boxes removes the file
+ * instead, so `.layout` holds only notes that have an arrangement. Returns what was saved.
  */
 export function writeLayout(root: string, notePath: string, noteText: string, raw: unknown): NoteLayout {
   const layout = normalizeLayout(raw, blockCount(noteText));
@@ -117,15 +116,32 @@ export function writeLayout(root: string, notePath: string, noteText: string, ra
     removeFile(file);
     return layout;
   }
-  // `fileOf` has checked the whole path, and that what exists of it is really in `.layout`.
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileAtomic(file, `${JSON.stringify(layout, null, 2)}\n`);
+  // A note `A.md` and a folder `A.json` would share `.layout/A.json`: the folder's layouts stay.
+  if (kindOf(file) === 'folder') throw new NotebookError('CONFLICT', `The layout of "${notePath}" can't be saved: a folder of layouts is where it would go.`);
+  try {
+    // `fileOf` has checked the whole path, and that what exists of it is really in `.layout`.
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileAtomic(file, `${JSON.stringify(layout, null, 2)}\n`);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOTDIR' || code === 'EEXIST' || code === 'EISDIR') {
+      throw new NotebookError('CONFLICT', `The layout of "${notePath}" can't be saved: another note's layout is where its folder would go.`);
+    }
+    throw err;
+  }
   return layout;
 }
 
-// The folder watcher doesn't watch `.layout`, so nothing here registers with it.
+function kindOf(path: string): 'file' | 'folder' | null {
+  const st = lstatSync(path, { throwIfNoEntry: false });
+  return !st ? null : st.isDirectory() ? 'folder' : 'file';
+}
+
+// The folder watcher doesn't watch `.layout`, so nothing here registers with it. Never recursive:
+// a note's layout file and a folder of layouts can have the same name (`A.json` for the note
+// `A.md`, and for the folder `A.json`), and removing one must never take the other.
 function removeFile(file: string): void {
-  rmSync(file, { force: true });
+  if (kindOf(file) === 'file') rmSync(file);
 }
 
 /*
@@ -141,17 +157,27 @@ export function deleteLayout(root: string, notePath: string): void {
   }
 }
 
-/** Move a layout (or a folder of them). One already at the new place is from a note no longer there. */
-function move(source: string, target: string): void {
-  if (!isSameEntry(source, target)) rmSync(target, { recursive: true, force: true });
-  if (!existsSync(source)) return;
+/**
+ * Move a layout file, or a folder of them. Something of the same kind already at the new place is
+ * from a note or folder no longer there, and is replaced; something of the other kind belongs to
+ * another note or folder, and stays (the moved arrangement is then left behind).
+ */
+function move(source: string, target: string, kind: 'file' | 'folder'): void {
+  if (!isSameEntry(source, target)) {
+    const there = kindOf(target);
+    if (there && there !== kind) return;
+    if (there === 'file') rmSync(target);
+    // A folder of layouts at a folder's new place: the folder was not there, so neither are its notes.
+    else if (there === 'folder') rmSync(target, { recursive: true });
+  }
+  if (kindOf(source) !== kind) return;
   mkdirSync(dirname(target), { recursive: true });
   renameSync(source, target);
 }
 
 export function moveLayout(root: string, from: string, to: string): void {
   try {
-    move(fileOf(root, from), fileOf(root, to));
+    move(fileOf(root, from), fileOf(root, to), 'file');
   } catch {
     /* only an arrangement */
   }
@@ -162,7 +188,7 @@ export function moveLayoutFolder(root: string, from: string, to: string): void {
   try {
     checkPath(from, 'folder');
     checkPath(to, 'folder');
-    move(locateLayout(root, from, 'folder'), locateLayout(root, to, 'folder'));
+    move(locateLayout(root, from, 'folder'), locateLayout(root, to, 'folder'), 'folder');
   } catch {
     /* only an arrangement */
   }
@@ -170,7 +196,8 @@ export function moveLayoutFolder(root: string, from: string, to: string): void {
 
 export function deleteLayoutFolder(root: string, folder: string): void {
   try {
-    rmSync(locateLayout(root, folder, 'folder'), { recursive: true, force: true });
+    const dir = locateLayout(root, folder, 'folder');
+    if (kindOf(dir) === 'folder') rmSync(dir, { recursive: true });
   } catch {
     /* only an arrangement */
   }

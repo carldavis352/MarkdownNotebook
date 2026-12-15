@@ -21,7 +21,8 @@ function fence(line: string): { char: string; length: number; rest: string } | n
 const isFrontmatterFence = (line: string): boolean => /^---[ \t]*$/.test(line);
 
 export function blockCount(text: string): number {
-  const lines = text.split('\n');
+  // Windows line endings: the `\r` is part of the line break, not of the line.
+  const lines = text.split('\n').map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line));
   let from = 0;
   if (lines.length && isFrontmatterFence(lines[0]!)) {
     for (let i = 1; i < lines.length; i++) {

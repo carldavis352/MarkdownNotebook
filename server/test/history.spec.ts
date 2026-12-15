@@ -84,6 +84,12 @@ describe.skipIf(!hasGit)('version history', () => {
     writeFileSync(join(root, '.layout', 'Plans', 'Spring planting.json'), '{}');
     mkdirSync(join(root, 'Plans', '.layout'));
     writeFileSync(join(root, 'Plans', '.layout', 'x.json'), '{}');
+    // Only layouts: .json files no bigger than the app reads, and no dot names inside.
+    writeFileSync(join(root, '.layout', 'big.json'), Buffer.alloc(2 * 1024 * 1024 + 1, 32));
+    writeFileSync(join(root, '.layout', 'film.mp4'), 'not a layout');
+    writeFileSync(join(root, '.layout', '.hidden.json'), '{}');
+    mkdirSync(join(root, '.layout', 'Plans', '.cache'));
+    writeFileSync(join(root, '.layout', 'Plans', '.cache', 'x.json'), '{}');
     const h = open();
     await h.ready;
     const files = await git(h.place, ['ls-tree', '-r', '--name-only', 'HEAD'], { bare: true });

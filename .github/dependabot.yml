@@ -18,6 +18,13 @@ updates:
         patterns: ['@angular/*', '@angular-devkit/*']
       codemirror:
         patterns: ['@codemirror/*', '@lezer/*']
+  - package-ecosystem: npm
+    directory: /.github/release-tools
+    schedule:
+      interval: weekly
+    commit-message:
+      # The release tools are not shipped, so their updates must not make a release.
+      prefix: ci
   - package-ecosystem: github-actions
     directory: /
     schedule:

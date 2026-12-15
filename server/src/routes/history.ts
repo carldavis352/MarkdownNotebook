@@ -1,7 +1,9 @@
 import { statSync } from 'node:fs';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { Config } from '../config.js';
+import type { GitPlace } from '../history/git.js';
 import type { History } from '../history/history.js';
+import type { SharedHistory } from '../history/shared.js';
 import { checkId, checkNotePath, deletedNotes, diffVersion, listVersions, readVersion } from '../history/versions.js';
 import { locate, NotebookError } from '../notes/paths.js';
 
@@ -22,9 +24,13 @@ import { locate, NotebookError } from '../notes/paths.js';
  *   GET  /api/history/deleted[?before=id] { notes: [{ path, deleted, id }], next }: deleted notes,
  *                                         a page at a time (`next` is the next page's `before`)
  *   POST /api/history/save                { saved }: save a version of everything now
+ *
+ * On a computer that keeps no history of its own, with `historyShare` set, the reading routes
+ * read the history another computer shares (history/shared.ts), and `GET /api/history` says so
+ * in `shared` ({ available, fetched, problem }). Saving a version is then refused.
  */
 
-type AsyncHandler = (req: Request, res: Response, history: History) => Promise<void>;
+type AsyncHandler = (req: Request, res: Response, place: GitPlace) => Promise<void>;
 
 /** The notebook, as far as its history goes (see notebooks/runtime.ts). */
 export interface HistoryHost {
@@ -32,7 +38,12 @@ export interface HistoryHost {
   readonly historyEnabled: boolean;
   readonly historySwitchable: boolean;
   setHistoryEnabled(enabled: boolean): Promise<void>;
+  /** The history another computer shares, when this one keeps none (history/shared.ts). */
+  readonly shared: SharedHistory | null;
 }
+
+/** What the History panel says when versions come from another computer's shared history. */
+export const SHARED_MESSAGE = 'This computer keeps no history of its own. These versions come from the history another computer shares through the notebook.';
 
 function query(req: Request, key: string): string | undefined {
   const v = req.query[key];
@@ -48,44 +59,67 @@ export function historyRouter(config: Config, host: HistoryHost): Router {
       host.history?.status().message ?? (host.historyEnabled ? 'Version history is not running.' : 'Version history is turned off on this computer.'),
     );
 
+  /** Where versions are read: this computer's own history, else the shared one (read-only), else none. */
+  const readable = async (): Promise<GitPlace | null> => {
+    const history = host.history;
+    if (history) return history.available ? history.place : null;
+    return (await host.shared?.open()) ?? null;
+  };
+
   const withHistory =
     (handler: AsyncHandler) =>
     (req: Request, res: Response, next: NextFunction): void => {
-      const history = host.history;
-      if (!history || !history.available || !config.notesRoot) return next(off());
-      handler(req, res, history).catch(next);
+      if (!config.notesRoot) return next(off());
+      readable()
+        .then((place) => (place ? handler(req, res, place) : next(off())))
+        .catch(next);
     };
 
-  const status = () => {
+  const status = async () => {
     const history = host.history;
-    const base = history ? history.status() : { state: 'off' as const, message: off().message, lastCommit: null, lastBackup: null, backupError: null, warning: null };
-    return { ...base, enabled: host.historyEnabled, switchable: host.historySwitchable };
+    const shared = history ? null : host.shared;
+    if (shared) await shared.open();
+    const sharedStatus = shared?.status() ?? null;
+    const base = history
+      ? history.status()
+      : {
+          state: 'off' as const,
+          message: sharedStatus?.available ? SHARED_MESSAGE : (sharedStatus?.problem ?? off().message),
+          lastCommit: null,
+          lastBackup: null,
+          backupError: null,
+          warning: null,
+        };
+    return { ...base, enabled: host.historyEnabled, switchable: host.historySwitchable, shared: sharedStatus };
   };
 
-  router.get('/history', (_req, res) => {
-    res.json(status());
+  router.get('/history', (_req, res, next) => {
+    status().then((s) => res.json(s), next);
   });
 
   router.put('/history', (req, res, next) => {
     if (!req.is('application/json')) return next(new NotebookError('BAD_TYPE', 'Send this as JSON.'));
     const enabled = (req.body as { enabled?: unknown } | null)?.enabled;
     if (typeof enabled !== 'boolean') return next(new NotebookError('BAD_REQUEST', '"enabled" must be true or false.'));
-    host.setHistoryEnabled(enabled).then(() => res.json(status()), next);
+    host
+      .setHistoryEnabled(enabled)
+      .then(status)
+      .then((s) => res.json(s), next);
   });
 
   router.get(
     '/history/notes/*path',
-    withHistory(async (req, res, h) => {
+    withHistory(async (req, res, place) => {
       const raw = (req.params as Record<string, string | string[]>)['path'];
       const path = checkNotePath(Array.isArray(raw) ? raw.join('/') : raw);
-      res.json({ versions: await listVersions(h.place, path) });
+      res.json({ versions: await listVersions(place, path) });
     }),
   );
 
   router.get(
     '/history/version',
-    withHistory(async (req, res, h) => {
-      const content = await readVersion(h.place, checkId(query(req, 'id')), checkNotePath(query(req, 'path')));
+    withHistory(async (req, res, place) => {
+      const content = await readVersion(place, checkId(query(req, 'id')), checkNotePath(query(req, 'path')));
       if (content === null) throw new NotebookError('NOT_FOUND', 'That version does not have this note.');
       res.json({ content });
     }),
@@ -93,16 +127,16 @@ export function historyRouter(config: Config, host: HistoryHost): Router {
 
   router.get(
     '/history/diff',
-    withHistory(async (req, res, h) => {
+    withHistory(async (req, res, place) => {
       const beforeId = query(req, 'beforeId');
       const before = beforeId ? { id: checkId(beforeId), path: checkNotePath(query(req, 'beforePath')) } : null;
-      res.json(await diffVersion(h.place, checkId(query(req, 'id')), checkNotePath(query(req, 'path')), before));
+      res.json(await diffVersion(place, checkId(query(req, 'id')), checkNotePath(query(req, 'path')), before));
     }),
   );
 
   router.get(
     '/history/deleted',
-    withHistory(async (req, res, h) => {
+    withHistory(async (req, res, place) => {
       const before = query(req, 'before');
       const root = config.notesRoot!;
       const exists = (path: string): boolean => {
@@ -112,16 +146,16 @@ export function historyRouter(config: Config, host: HistoryHost): Router {
           return false;
         }
       };
-      res.json(await deletedNotes(h.place, exists, { before: before ? checkId(before) : null }));
+      res.json(await deletedNotes(place, exists, { before: before ? checkId(before) : null }));
     }),
   );
 
-  router.post(
-    '/history/save',
-    withHistory(async (_req, res, h) => {
-      res.json({ saved: await h.commitNow() });
-    }),
-  );
+  // Only this computer's own history saves versions; a shared one is read-only here.
+  router.post('/history/save', (_req, res, next) => {
+    const history = host.history;
+    if (!history || !history.available || !config.notesRoot) return next(off());
+    history.commitNow().then((saved) => res.json({ saved }), next);
+  });
 
   return router;
 }

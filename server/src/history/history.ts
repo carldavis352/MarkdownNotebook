@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { registerArrival } from '../live/writeRegistry.js';
 import { TEMP_MARK } from '../notes/atomicWrite.js';
@@ -43,6 +43,8 @@ export interface HistoryStatus {
 export interface HistoryOptions extends GitPlace {
   /** Where to write the backup bundle, or null. */
   backupPath: string | null;
+  /** Where to share the history in the notebook (history/shared.ts), or null. Written with the backup. */
+  sharePath?: string | null;
   quietMs?: number;
   maxWaitMs?: number;
   sweepMs?: number;
@@ -67,7 +69,7 @@ export const MAX_FILE_BYTES = 50 * 1024 * 1024;
  * repository's own `info/attributes` first): no filters (which run programs), no conversions, and
  * git's own diff and merge, never a driver a note's folder names.
  */
-const ATTRIBUTES = '* -filter !diff !merge -text -ident -working-tree-encoding -crlf -export-subst -export-ignore\n';
+export const ATTRIBUTES = '* -filter !diff !merge -text -ident -working-tree-encoding -crlf -export-subst -export-ignore\n';
 
 export class History {
   readonly place: GitPlace;
@@ -165,8 +167,10 @@ export class History {
    */
   private updateExcludes(): string[] {
     const lines = ['# Written by Markdown Notebook: never part of the history.', ...EXCLUDES];
-    const backup = this.opts.backupPath ? relative(this.opts.workTree, this.opts.backupPath) : '';
-    if (backup && !backup.startsWith('..') && !isAbsolute(backup)) lines.push(ignoreLine(backup.split(sep).join('/')));
+    for (const file of this.bundleTargets()) {
+      const rel = relative(this.opts.workTree, file);
+      if (rel && !rel.startsWith('..') && !isAbsolute(rel)) lines.push(ignoreLine(rel.split(sep).join('/')));
+    }
     const { repos, big } = scanNotebook(this.opts.workTree, this.opts.maxFileBytes ?? MAX_FILE_BYTES);
     for (const r of repos) lines.push(ignoreLine(r, true));
     for (const b of big) lines.push(ignoreLine(b));
@@ -232,12 +236,17 @@ export class History {
     return true;
   }
 
+  /** Where the whole history is written as one bundle: the backup, the shared copy, both or neither. */
+  private bundleTargets(): string[] {
+    return [this.opts.backupPath, this.opts.sharePath].filter((p): p is string => typeof p === 'string' && p !== '');
+  }
+
   private async backupIfMissing(): Promise<void> {
-    if (this.opts.backupPath && !existsSync(this.opts.backupPath)) await this.writeBackup();
+    if (this.bundleTargets().some((t) => !existsSync(t))) await this.writeBackup();
   }
 
   private async maybeBackup(): Promise<void> {
-    if (!this.opts.backupPath) return;
+    if (!this.bundleTargets().length) return;
     const every = this.opts.backupEveryMs ?? BACKUP_EVERY_MS;
     const due = this.lastBackupAt + every - Date.now();
     if (due <= 0) return this.writeBackup();
@@ -249,37 +258,57 @@ export class History {
     this.backupTimer.unref?.();
   }
 
-  /** The whole history as one file at `backupPath`, written beside it, checked, then renamed. */
+  /**
+   * The whole history as one bundle, made once beside the repository and checked, then copied to
+   * each place (the backup, the shared copy): written beside it and renamed, so a sync program
+   * never sees half of one.
+   */
   private async writeBackup(): Promise<void> {
-    const target = this.opts.backupPath;
-    if (!target) return;
+    const targets = this.bundleTargets();
+    if (!targets.length) return;
     this.lastBackupAt = Date.now();
-    const temp = join(dirname(target), `.${basename(target)}${TEMP_MARK}${process.pid}`);
+    const built = join(dirname(this.opts.gitDir), `.history-bundle${TEMP_MARK}${process.pid}`);
     try {
-      mkdirSync(dirname(target), { recursive: true });
-      rmSync(temp, { force: true });
-      await git(this.place, ['bundle', 'create', '--quiet', temp, '--all'], { bare: true });
-      await git(this.place, ['bundle', 'verify', '--quiet', temp], { bare: true });
-      // The app's own file, not a change for the open pages (when it is in the notebook).
-      registerArrival(target);
-      renameSync(temp, target);
+      rmSync(built, { force: true });
+      await git(this.place, ['bundle', 'create', '--quiet', built, '--all'], { bare: true });
+      await git(this.place, ['bundle', 'verify', '--quiet', built], { bare: true });
+      for (const target of targets) {
+        const temp = join(dirname(target), `.${basename(target)}${TEMP_MARK}${process.pid}`);
+        try {
+          mkdirSync(dirname(target), { recursive: true });
+          copyFileSync(built, temp);
+          // The app's own file, not a change for the open pages (when it is in the notebook).
+          registerArrival(target);
+          renameSync(temp, target);
+        } finally {
+          rmSync(temp, { force: true });
+        }
+      }
       this.lastBackup = new Date().toISOString();
       this.backupError = null;
     } catch (err) {
-      rmSync(temp, { force: true });
       this.backupError = 'The history backup could not be written. The Markdown Notebook log has the details.';
       this.log(`backup failed: ${(err as Error).message}`);
+    } finally {
+      rmSync(built, { force: true });
     }
   }
 
   /** Commit what is pending and stop (the app is closing). */
   async close(): Promise<void> {
     if (this.sweep) clearInterval(this.sweep);
+    const bundleDue = this.backupTimer !== null;
     if (this.backupTimer) clearTimeout(this.backupTimer);
+    this.backupTimer = null;
     const pending = this.quiet !== null;
     if (this.quiet) clearTimeout(this.quiet);
     this.quiet = null;
     if (pending) await this.commitNow();
+    if (this.backupTimer) clearTimeout(this.backupTimer);
+    // Versions not yet in the shared copy go there before it stops, so the other computers have
+    // them (this one may be handing the history over). The backup is written with it.
+    if (this.opts.sharePath && (bundleDue || this.backupTimer)) await this.queue(() => this.writeBackup());
+    this.backupTimer = null;
     await this.chain;
   }
 }

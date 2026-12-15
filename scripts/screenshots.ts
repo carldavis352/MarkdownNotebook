@@ -39,7 +39,8 @@ async function openNote(base: string, path: string, mode: 'Preview' | 'Live' | '
 }
 
 if (only !== 'drive') {
-  const demo = await startDemo();
+  // The history is shared in the notebook, for the picture of reading it with history off.
+  const demo = await startDemo({ share: true });
   try {
     // The start page, as it looks when the notes folder can't be found.
     let page = await fresh();
@@ -237,8 +238,19 @@ if (only !== 'drive') {
     await page.getByRole('tab', { name: 'This note' }).click();
     await page.getByTestId('history-toggle').click();
     await page.getByRole('button', { name: 'Turn off', exact: true }).click();
-    await page.getByTestId('history-off').waitFor();
+    await page.getByTestId('history-shared').waitFor();
+    await page.getByTestId('versions').waitFor();
+    await page.locator('app-history-panel').evaluate((el) => el.scrollTo(0, el.scrollHeight));
     await shot(page, 'history-switch');
+
+    // With history off here, versions come from the history shared in the notebook.
+    page = await openNote(demo.base, compost, 'Preview');
+    await page.getByRole('button', { name: 'History', exact: true }).click();
+    await page.getByTestId('history-shared').waitFor();
+    await page.getByTestId('versions').locator('li').nth(2).waitFor();
+    await page.getByTestId('versions').locator('li').nth(1).locator('button').click();
+    await page.getByTestId('diff').locator('.del').first().waitFor();
+    await shot(page, 'history-shared');
   } finally {
     await demo.stop();
   }

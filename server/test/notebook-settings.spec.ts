@@ -13,8 +13,11 @@ let base: string;
 let home: string;
 let state: string;
 let defaultRoot: string;
+/** Histories started and not yet closed. */
+const live = new Set<string>();
 
 beforeEach(() => {
+  live.clear();
   base = realpathSync.native(mkdtempSync(join(tmpdir(), 'notebook-settings-')));
   home = join(base, 'home');
   state = join(base, 'state');
@@ -32,7 +35,22 @@ function setup(cfg = config(), historyStarts: string[] = []) {
     stateDir: state,
     home,
     log: () => undefined,
-    services: { history: (nb: Notebook) => (nb.config.history ? (historyStarts.push(nb.id), { close: async () => undefined, record: () => undefined } as never) : null) },
+    services: {
+      history: (nb: Notebook) => {
+        historyStarts.push(nb.id);
+        live.add(nb.id + historyStarts.length);
+        const key = nb.id + historyStarts.length;
+        return {
+          close: async () => {
+            await new Promise((r) => setTimeout(r, 5));
+            live.delete(key);
+          },
+          record: () => undefined,
+          status: () => ({ state: 'ready', message: null, lastCommit: null, lastBackup: null, backupError: null, warning: null }),
+          available: true,
+        } as never;
+      },
+    },
   });
   if (!nbs.get('garden-journal')) nbs.add({ name: 'Garden Journal', root: join(home, 'Garden Journal') });
   return { nbs, app: createApp(cfg, '1', { notebooks: nbs }) };
@@ -79,15 +97,31 @@ describe('notebook settings', () => {
     expect(again.nbs.default.config.templatesFolder).toBe('Forms');
   });
 
-  it('turn history on and off at once, keeping what was saved', async () => {
+  it('turn history on and off with the same per-computer switch as the History panel', async () => {
     const starts: string[] = [];
     const { app } = setup(config(), starts);
     await request(app).get('/api/notebooks/garden-journal/tree').expect(200);
     expect(starts).toEqual([]);
     await post(app, 'garden-journal', { history: true }).expect(200);
     expect(starts).toEqual(['garden-journal']);
-    await post(app, 'garden-journal', { history: false }).expect(200);
-    expect((await request(app).get('/api/notebooks/garden-journal/history').expect(200)).body.state).toBe('off');
+    // One setting: the panel's switch sees it, and its file holds it (not notebooks.json).
+    expect((await request(app).get('/api/notebooks/garden-journal/history').expect(200)).body.enabled).toBe(true);
+    expect(JSON.parse(readFileSync(join(state, 'notebook-state', 'garden-journal', 'history-enabled.json'), 'utf8'))).toEqual({ enabled: true });
+    expect(readEntries(state).find((e) => e.id === 'garden-journal')?.history).toBeUndefined();
+    await request(app).put('/api/notebooks/garden-journal/history').set('Content-Type', 'application/json').send('{"enabled":false}').expect(200);
+    expect((await request(app).get('/api/notebooks/garden-journal/config').expect(200)).body.settings.history).toBe(false);
+  });
+
+  it('turn history on and off one at a time when asked at once', async () => {
+    const starts: string[] = [];
+    const { app } = setup(config(), starts);
+    await request(app).get('/api/notebooks/garden-journal/tree').expect(200);
+    const asks = [false, true, false, true, false, true].map((history) => post(app, 'garden-journal', { history }).then((r) => r.status));
+    expect(await Promise.all(asks)).toEqual([200, 200, 200, 200, 200, 200]);
+    // Started once per real change to on, and never two at once.
+    expect(starts.length).toBe(3);
+    expect(live.size).toBe(1);
+    expect((await request(app).get('/api/notebooks/garden-journal/config').expect(200)).body.settings.history).toBe(true);
   });
 
   it('are checked as config.json is, and nothing is saved when one is wrong', async () => {

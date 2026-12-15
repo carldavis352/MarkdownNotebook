@@ -40,6 +40,8 @@ export interface Config {
   historyGitDir: string | null;
   /** A backup of the history (one file), somewhere that is synced. */
   historyBackupPath: string | null;
+  /** The shortest time between two backups, in minutes (default 60). A quiet notebook writes none. */
+  historyBackupMinutes: number;
   /** Google Drive sync, through the Drive API with the user's own OAuth client. Off by default. */
   drive: DriveConfig;
   /**
@@ -156,6 +158,11 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
   const history = o.history ?? true;
   if (typeof history !== 'boolean') fail('"history" must be true or false');
 
+  const backupMinutes = o.historyBackupMinutes ?? 60;
+  if (typeof backupMinutes !== 'number' || !Number.isInteger(backupMinutes) || backupMinutes < 1 || backupMinutes > 10_080) {
+    fail('"historyBackupMinutes" must be a whole number of minutes from 1 to 10080 (a week)');
+  }
+
   const notesRoot = optionalPath(o, 'notesRoot', baseDir);
   const maxMB = o.historyMaxFileMB ?? 50;
   if (typeof maxMB !== 'number' || !(maxMB > 0) || maxMB > 2000) fail('"historyMaxFileMB" must be a number of megabytes, from 1 to 2000');
@@ -179,6 +186,7 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
     history: history as boolean,
     historyGitDir: optionalPath(o, 'historyGitDir', baseDir),
     historyBackupPath: optionalPath(o, 'historyBackupPath', baseDir),
+    historyBackupMinutes: backupMinutes as number,
     drive: driveConfig(o.drive, baseDir, notesRoot),
     syncExclude: excludeList(o.syncExclude),
     historyMaxFileMB: maxMB as number,

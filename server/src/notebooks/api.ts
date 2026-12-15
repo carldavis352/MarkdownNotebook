@@ -27,6 +27,9 @@ export interface Health {
   history: { state: HistoryState; message: string | null; warning: string | null };
 }
 
+/** Why there is no history, when it was turned off (in the settings, or in the app on this computer). */
+export const HISTORY_OFF = 'Version history is turned off on this computer.';
+
 /** What `/health` answers for a notebook. Its folder's state is asked each time. */
 export function healthOf(nb: Notebook, req: Request): Health {
   const config = nb.config;
@@ -43,7 +46,7 @@ export function healthOf(nb: Notebook, req: Request): Health {
     drive: !config.drive.enabled || !drive ? 'off' : drive.connected() ? 'connected' : 'not-connected',
     history: history
       ? { state: history.status().state, message: history.status().message, warning: history.status().warning }
-      : { state: 'off', message: config.history ? null : 'Version history is turned off in the settings.', warning: null },
+      : { state: 'off', message: nb.historyEnabled ? null : HISTORY_OFF, warning: null },
   };
 }
 
@@ -56,7 +59,6 @@ export function healthOf(nb: Notebook, req: Request): Health {
 export function notebookApi(nb: Notebook): Router {
   const router = Router({ caseSensitive: true, strict: true });
   const config = nb.config;
-  const history = nb.history;
 
   router.get('/health', (req, res) => {
     res.json(healthOf(nb, req));
@@ -68,7 +70,7 @@ export function notebookApi(nb: Notebook): Router {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.on('finish', () => {
         notesChanged();
-        if (res.statusCode < 400) history?.record();
+        if (res.statusCode < 400) nb.history?.record();
         const changed = res.locals['changed'] as Changed | undefined;
         if (changed && res.statusCode < 400) nb.publish({ ...changed, origin: clientId(req) });
         if (res.statusCode < 400) nb.appWrote(changed ? [...changed.paths, ...(changed.moves ?? []).flatMap((m) => [m.from, m.to])] : null);
@@ -82,7 +84,7 @@ export function notebookApi(nb: Notebook): Router {
   router.use(journalRouter(config));
   router.use(filesRouter(config));
   router.use(linksRouter(config));
-  router.use(historyRouter(config, history));
+  router.use(historyRouter(config, nb));
   router.use((_req, res) => {
     res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });
   });

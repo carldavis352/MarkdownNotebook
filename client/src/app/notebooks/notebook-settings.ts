@@ -27,7 +27,7 @@ export function excludeLines(text: string): string[] {
             <legend>Version history</legend>
             <label class="check">
               <input type="checkbox" name="history" [checked]="f.history" (change)="set('history', checked($event))" data-testid="settings-history" />
-              Keep version history of this notebook
+              Keep version history of this notebook on this computer
             </label>
             @if (!f.history && wasOn()) {
               <p class="hint warn">The history saved so far is kept, not deleted. Turn this on again to carry on from it.</p>
@@ -70,7 +70,9 @@ export function excludeLines(text: string): string[] {
     </dialog>
   `,
   styles: `
+    /* Shown from the notebook's name in the sidebar, whose single bold line it must not inherit. */
     dialog {
+      white-space: normal; font-weight: normal; text-align: left; box-sizing: border-box;
       border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem 1.5rem; width: 30rem; max-width: calc(100vw - 2rem);
       background: var(--surface-overlay); color: var(--text); box-shadow: 0 10px 30px var(--shadow);
     }
@@ -80,7 +82,7 @@ export function excludeLines(text: string): string[] {
     legend { font-weight: 600; margin-bottom: 0.35rem; padding: 0; }
     label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; }
     label.check { flex-direction: row; align-items: center; gap: 0.5rem; cursor: pointer; }
-    input:not([type='checkbox']), textarea { font: inherit; padding: 0.4rem 0.5rem; border: 1px solid var(--border-control); border-radius: 4px; background: var(--bg); color: var(--text); }
+    input:not([type='checkbox']), textarea { box-sizing: border-box; width: 100%; min-width: 0; font: inherit; padding: 0.4rem 0.5rem; border: 1px solid var(--border-control); border-radius: 4px; background: var(--bg); color: var(--text); }
     textarea { resize: vertical; font-family: var(--mono, monospace); font-size: 0.85rem; }
     .hint { margin: 0; color: var(--text-secondary); font-size: 0.85rem; }
     .warn { color: var(--text); }

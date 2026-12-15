@@ -3,6 +3,7 @@ import { basename, isAbsolute, join, relative } from 'node:path';
 import type { Router } from 'express';
 import { listensBeyondThisComputer, notesState, type Config, type NotesState } from '../config.js';
 import type { History } from '../history/history.js';
+import { readHistoryChoice, writeHistoryChoice } from '../history/switch.js';
 import { ChangeHub, type ChangeEvent } from '../live/events.js';
 import { NotebookError, requireExactRoot } from '../notes/paths.js';
 import { notesChanged } from '../notes/search.js';
@@ -83,6 +84,10 @@ export class Notebook {
   private problem: string | null = null;
   private readonly services: Closable[] = [];
   private readonly listeners = new Set<(event: ChangeEvent) => void>();
+  /** Whether this computer keeps its history, as chosen in the app (see history/switch.ts); null: the settings decide. */
+  private historyChoice: boolean | null;
+  /** One switch of history at a time. */
+  private switching: Promise<void> = Promise.resolve();
 
   constructor(
     readonly id: string,
@@ -98,6 +103,40 @@ export class Notebook {
     private readonly log: (m: string) => void = () => undefined,
   ) {
     this.hub = hub ?? new ChangeHub();
+    this.historyChoice = readHistoryChoice(stateDir);
+  }
+
+  /** Whether this computer keeps the notebook's version history: the choice made in the app, else the settings. */
+  get historyEnabled(): boolean {
+    return this.historyChoice ?? this.config.history;
+  }
+
+  /** Whether history can be turned on or off from the app here (the choice needs the state folder). */
+  get historySwitchable(): boolean {
+    return this.stateDir !== null;
+  }
+
+  /**
+   * Turn version history on or off on this computer, and remember it (history-enabled.json).
+   * Turning it off saves what is pending first and keeps the repository: nothing is deleted.
+   */
+  setHistoryEnabled(enabled: boolean): Promise<void> {
+    const run = async (): Promise<void> => {
+      if (!this.stateDir) throw new NotebookError('BAD_REQUEST', 'Version history can only be turned on or off here when the app has its state folder.');
+      writeHistoryChoice(this.stateDir, enabled);
+      this.historyChoice = enabled;
+      if (!enabled && this.historyRef) {
+        const history = this.historyRef;
+        this.historyRef = null;
+        await history.close();
+      } else if (enabled && this.started && !this.historyRef) {
+        this.historyRef = this.plug.history?.(this) ?? null;
+      }
+      this.log(`version history${this.isDefault ? '' : ` of notebook "${this.id}"`} turned ${enabled ? 'on' : 'off'} on this computer`);
+    };
+    const next = this.switching.then(run, run);
+    this.switching = next.catch(() => undefined);
+    return next;
   }
 
   get isDefault(): boolean {
@@ -134,7 +173,7 @@ export class Notebook {
   start(): void {
     if (this.started || this.stopping || this.rootProblem()) return;
     this.started = true;
-    this.historyRef = this.plug.history?.(this) ?? null;
+    this.historyRef = this.historyEnabled ? (this.plug.history?.(this) ?? null) : null;
     const watcher = this.plug.watch?.(this, (paths) => this.changedOutside(paths));
     if (watcher) this.services.push(watcher);
     this.plug.attach?.(this);
@@ -165,18 +204,6 @@ export class Notebook {
       await history?.close();
     })().finally(() => (this.stopping = null));
     return this.stopping;
-  }
-
-  /**
-   * Its history was turned on or off in its settings: stop the one running (saving what is
-   * pending; the repository is kept) and start one if it is on now.
-   */
-  async restartHistory(): Promise<void> {
-    if (!this.started) return;
-    const old = this.historyRef;
-    this.historyRef = null;
-    await old?.close();
-    if (this.started) this.historyRef = this.plug.history?.(this) ?? null;
   }
 
   /** Its API (see api.ts), started on first use. */
@@ -242,7 +269,7 @@ export class Notebook {
 
   info(home?: string): NotebookInfo {
     const root = this.config.notesRoot ? displayPath(this.config.notesRoot, home) : null;
-    return { id: this.id, name: this.name, isDefault: this.isDefault, root, notes: this.notesState(), history: this.config.history };
+    return { id: this.id, name: this.name, isDefault: this.isDefault, root, notes: this.notesState(), history: this.historyEnabled };
   }
 
   /** Stop everything it runs; versions not saved yet are saved first. */
@@ -323,7 +350,7 @@ export class Notebooks {
     const own = this.entries.find((e) => e.id === DEFAULT_ID);
     const name = own?.name ?? (base.notesRoot ? basename(base.notesRoot) || 'Notes' : 'Notes');
     // Its own copy of the settings, so what its settings dialog changes is its own.
-    this.default = new Notebook(DEFAULT_ID, name, { ...base, ...overrides(own) }, opts.stateDir, opts.services ?? {}, opts.defaultHub);
+    this.default = new Notebook(DEFAULT_ID, name, { ...base, ...overrides(own) }, opts.stateDir, opts.services ?? {}, opts.defaultHub, null, this.log);
     this.list.push(this.default);
     for (const entry of this.entries) {
       if (entry.id === DEFAULT_ID || !entry.root) continue;
@@ -499,7 +526,7 @@ export class Notebooks {
     const nb = this.need(id);
     const c = nb.config;
     return {
-      settings: { history: c.history, dailyFolder: c.dailyFolder, templatesFolder: c.templatesFolder, attachmentsDir: c.attachmentsDir, syncExclude: [...c.syncExclude] },
+      settings: { history: nb.historyEnabled, dailyFolder: c.dailyFolder, templatesFolder: c.templatesFolder, attachmentsDir: c.attachmentsDir, syncExclude: [...c.syncExclude] },
       defaults: {
         history: this.base.history,
         dailyFolder: this.base.dailyFolder,
@@ -511,12 +538,25 @@ export class Notebooks {
     };
   }
 
+  /** One settings change at a time, so two dialogs saving at once can't interleave. */
+  private settingsQueue: Promise<unknown> = Promise.resolve();
+
+  updateSettings(id: string, input: Record<string, unknown>): Promise<Notebook> {
+    const run = () => this.applySettings(id, input);
+    const next = this.settingsQueue.then(run, run);
+    this.settingsQueue = next.catch(() => undefined);
+    return next;
+  }
+
   /**
    * Change a notebook's settings (the notebook settings dialog), checked as config.json's are at
-   * start: every value given is checked before any is saved. Saved in notebooks.json, and used at
+   * start: every value given is checked before any is saved. Folders and the not-synced list are
+   * saved in notebooks.json. Version history is the one per-computer switch (history-enabled.json,
+   * see history/switch.ts): the dialog and the History panel turn the same thing on or off, and
+   * turning it off keeps the repository. All are used at
    * once. Turning history off keeps its repository.
    */
-  async updateSettings(id: string, input: Record<string, unknown>): Promise<Notebook> {
+  private async applySettings(id: string, input: Record<string, unknown>): Promise<Notebook> {
     const nb = this.need(id);
     if (!this.enabled) throw new NotebookError('BAD_REQUEST', 'Notebook settings need the app’s state folder, which this app does not have.');
     const changes: Partial<NotebookSettings> = {};
@@ -545,10 +585,6 @@ export class Notebooks {
     const entry: NotebookEntry = { ...(old ?? { id: nb.id, name: nb.name }) };
     const differs = <K extends keyof NotebookSettings>(key: K): boolean => !nb.isDefault || JSON.stringify(changes[key]) !== JSON.stringify(this.base[key]);
     // Each known setting by name: nothing from the request names a property.
-    if (changes.history !== undefined) {
-      if (differs('history')) entry.history = changes.history;
-      else delete entry.history;
-    }
     for (const key of FOLDER_SETTINGS) {
       const value = changes[key];
       if (value === undefined) continue;
@@ -560,8 +596,8 @@ export class Notebooks {
       else delete entry.syncExclude;
     }
     const before = { ...nb.config };
-    const historyChanged = changes.history !== undefined && changes.history !== nb.config.history;
-    Object.assign(nb.config, changes);
+    const { history, ...folders } = changes;
+    Object.assign(nb.config, folders);
     this.entries = [...this.entries.filter((e) => e.id !== nb.id), entry];
     try {
       this.save();
@@ -569,7 +605,8 @@ export class Notebooks {
       Object.assign(nb.config, before);
       throw err;
     }
-    if (historyChanged) await nb.restartHistory();
+    // The per-computer switch, queued in the notebook: one start or stop at a time.
+    if (history !== undefined && history !== nb.historyEnabled) await nb.setHistoryEnabled(history);
     this.log(`settings of notebook "${nb.id}" changed: ${Object.keys(changes).join(', ')}`);
     return nb;
   }

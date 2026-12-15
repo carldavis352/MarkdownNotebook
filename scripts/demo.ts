@@ -40,7 +40,7 @@ export async function startDemo({ port = Number(process.env.DEMO_PORT) || 8871, 
 
   const base = `http://127.0.0.1:${port}`;
   const child: ChildProcess = spawn(process.execPath, [join(root, 'server/dist/server.js')], {
-    env: { ...process.env, MARKDOWN_NOTEBOOK_CONFIG: config, MARKDOWN_NOTEBOOK_PORT: String(port), MARKDOWN_NOTEBOOK_PARENT: 'stdin' },
+    env: { ...process.env, MARKDOWN_NOTEBOOK_CONFIG: config, MARKDOWN_NOTEBOOK_STATE_DIR: join(folder, 'state'), MARKDOWN_NOTEBOOK_PORT: String(port), MARKDOWN_NOTEBOOK_PARENT: 'stdin' },
     stdio: ['pipe', 'ignore', 'inherit'],
   });
   const stop = async () => {

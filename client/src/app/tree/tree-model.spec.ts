@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TreeFolder, TreeNode } from '../api/notebook-api';
-import { describeContents, findNode, folderContents, folderPaths, movedPath, nameProblem, noteTitle, sortTree } from './tree-model';
+import { describeContents, findNode, folderContents, folderPaths, isPrivate, movedPath, nameProblem, noteTitle, sortTree } from './tree-model';
 
 const note = (path: string, modifiedMs = 0, createdMs = 0): TreeNode => ({ type: 'note', path, name: noteTitle(path), modifiedMs, createdMs });
 const folder = (path: string, children: TreeNode[], otherFiles = 0): TreeFolder => ({ type: 'folder', path, name: path.split('/').pop()!, children, otherFiles });
@@ -53,5 +53,14 @@ describe('tree helpers', () => {
   it('follows a folder move', () => {
     expect(movedPath('Recipes/Soup.md', 'Recipes', 'Kitchen/Recipes')).toBe('Kitchen/Recipes/Soup.md');
     expect(movedPath('Recipes 2/Soup.md', 'Recipes', 'Kitchen')).toBe('Recipes 2/Soup.md');
+  });
+});
+
+describe('the private folder', () => {
+  it('is the top folder named private, in any case', () => {
+    expect(isPrivate('private/Recipes/Tomato soup.md')).toBe(true);
+    expect(isPrivate('Private')).toBe(true);
+    expect(isPrivate('Recipes/private/x.md')).toBe(false);
+    expect(isPrivate('private.md')).toBe(false);
   });
 });

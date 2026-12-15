@@ -109,3 +109,14 @@ export function movedPath(path: string, from: string, to: string): string {
   if (path === from) return to;
   return path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
 }
+
+/** The private area's folder (see server/src/notes/private.ts): hidden from AI tools, not from you. */
+export const PRIVATE_DIR = 'private';
+
+/** Whether a path is in the private area: its first folder is `private`, in any letter case. */
+export function isPrivate(path: string): boolean {
+  const first = path.split('/')[0] ?? '';
+  let end = first.length;
+  while (end > 0 && (first[end - 1] === '.' || first[end - 1] === ' ')) end--;
+  return first.slice(0, end).toLowerCase() === PRIVATE_DIR;
+}

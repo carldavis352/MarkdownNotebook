@@ -32,6 +32,7 @@ const LIMIT = 12;
       <ul id="finder-list" role="listbox" data-testid="quick-open">
         @for (n of results(); track n.path; let i = $index) {
           <li [id]="'finder-' + i" role="option" [attr.aria-selected]="i === active()" [class.on]="i === active()" (mousemove)="active.set(i)" (click)="choose(i)">
+            <span class="icon" aria-hidden="true">📝</span>
             <span class="name">
               @for (part of marks(n.name); track $index) {@if (part.hit) {<mark>{{ part.text }}</mark>} @else {<span>{{ part.text }}</span>}}
             </span>
@@ -40,6 +41,7 @@ const LIMIT = 12;
         }
         @if (target(); as t) {
           <li [id]="'finder-' + results().length" role="option" class="create" [attr.aria-selected]="active() === results().length" [class.on]="active() === results().length" (mousemove)="active.set(results().length)" (click)="create()">
+            <span class="icon" aria-hidden="true">＋</span>
             <span class="name">Create “{{ label(t) }}”</span>
             <span class="where">{{ folder(t) || 'Top of the notebook' }}</span>
           </li>
@@ -48,7 +50,9 @@ const LIMIT = 12;
           <li class="empty">Type a name to find a note, or to make one.</li>
         }
       </ul>
-      <p class="hint"><kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>Enter</kbd> open · <kbd>Shift+Enter</kbd> create · <kbd>Esc</kbd> close</p>
+      <p class="hint">
+        <span><kbd>↑</kbd><kbd>↓</kbd> choose</span><span><kbd>Enter</kbd> open</span><span><kbd>Shift</kbd>+<kbd>Enter</kbd> create</span><span><kbd>Esc</kbd> close</span>
+      </p>
     </dialog>
   `,
   styleUrl: './quick-open.css',

@@ -104,6 +104,9 @@ export async function stageApp(dir: string, version: string): Promise<void> {
   writeFileSync(join(licences, 'server-packages.txt'), licenceText(join(dir, 'node_modules')));
 }
 
+/** The scripts in deploy/linux that the archive carries, to set up and update a server. */
+export const SERVER_SCRIPTS = ['install.sh', 'update.sh'];
+
 export const START = `#!/bin/sh
 # Starts Markdown Notebook. Open the address it prints; Ctrl+C stops it.
 cd "$(dirname "$0")" || exit 1
@@ -122,6 +125,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   await stageApp(stage, version);
   writeFileSync(join(stage, 'start.sh'), START);
   await chmod(join(stage, 'start.sh'), 0o755);
+  // The server scripts and service file (docs/server-setup.md); only the archive needs them.
+  await cp(join(root, 'deploy/linux'), join(stage, 'deploy/linux'), { recursive: true });
+  for (const script of SERVER_SCRIPTS) await chmod(join(stage, 'deploy/linux', script), 0o755);
   const archive = join(out, `${name}.tar.gz`);
   await run('tar', ['-czf', relative(out, archive), name], out);
   await rm(stage, { recursive: true, force: true });

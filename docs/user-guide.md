@@ -180,3 +180,7 @@ If no note has the name you typed, the last line offers to make it: choose it, o
 ### Windows installer
 
 The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).
+
+### Linux server
+
+On an always-on Linux server, two scripts that come in the `.tar.gz` set it up and keep it current. `deploy/linux/install.sh` makes the folders, writes starter settings that listen only on the server itself and its Tailscale address, and installs a locked-down systemd service; it never changes settings you already have. `deploy/linux/update.sh` installs a newer (or older) release only if it matches the release's `SHA256SUMS`, checks that it starts, and goes back to the version before if it doesn't. See [Running on a Linux server](server-setup.md).

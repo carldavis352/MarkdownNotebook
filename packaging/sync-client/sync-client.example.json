@@ -1,0 +1,12 @@
+{
+  "server": "http://100.64.0.10:8870",
+  "device": "Robin laptop",
+  "intervalSeconds": 10,
+  "folders": [
+    {
+      "notebook": "garden-journal",
+      "path": "C:\\Users\\you\\Notes\\Garden Journal",
+      "exclude": []
+    }
+  ]
+}

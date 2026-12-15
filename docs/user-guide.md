@@ -21,7 +21,7 @@ On a Windows PC or Mac, or on your own always-on Linux server that all your devi
 
 - **Any cloud folder (simplest):** choose a notes folder inside OneDrive, Dropbox or Google Drive for desktop, and that program syncs it. See [Syncing with OneDrive, Dropbox and others](cloud-folder-sync.md).
 - **Google Drive, built in:** the app syncs with Google Drive itself, through the Drive API. It's how a Linux server gets your notes into Drive. See [Google Drive sync](#google-drive-sync).
-- **Your own computers, no cloud (being built):** laptops keep a copy of a notebook in step with your server over Tailscale. See [Peer sync](peer-sync.md).
+- **Your own computers, no cloud:** laptops keep a full copy of a notebook in step with your server over Tailscale, with a small sync client, and keep working offline. Edits on both sides are merged, or kept side by side when they clash. See [Peer sync](peer-sync.md).
 
 ## Features
 

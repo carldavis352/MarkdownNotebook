@@ -26,13 +26,16 @@
     "docs:screenshots": "node scripts/screenshots.ts",
     "icons": "node scripts/icons.ts",
     "package": "node scripts/package.ts",
-    "prepare": "node scripts/prepare.ts"
+    "prepare": "node scripts/prepare.ts",
+    "build:sync-client": "node scripts/sync-client.ts build",
+    "package:sync-client": "node scripts/sync-client.ts package"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "esbuild": "^0.28.1",
+    "playwright-core": "^1.65.2",
     "typescript": "~5.9.2",
-    "vitest": "^4.1.12",
-    "playwright-core": "^1.65.2"
+    "vitest": "^4.1.12"
   },
   "overrides": {
     "tar": "^8.1.8",

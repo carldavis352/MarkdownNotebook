@@ -6,7 +6,7 @@ Markdown Notebook is one small program that keeps your notes as plain files in a
 | --- | --- | --- | --- |
 | **1. One computer** | Your Windows PC or Mac | A browser on that computer | A folder that a sync program (OneDrive, Dropbox, Google Drive for desktop) already syncs. No API, no setup. |
 | **2. Your own always-on server** (the design this app was built around) | A small Linux server in the cloud, such as an Oracle Cloud *Always Free* VM | A browser on any of your devices, over a private network ([Tailscale](https://tailscale.com)) | The app's built-in Google Drive sync, through the Google Drive API |
-| **3. Server plus laptops** | The server above, and the app or a sync client on a laptop | Either | The server syncs with Google Drive; laptops keep a full offline copy in step with the server, over Tailscale ([peer sync](peer-sync.md), being built) |
+| **3. Server plus laptops** | The server above, and the app or a sync client on a laptop | Either | The server syncs with Google Drive; laptops run a small sync client that keeps a full offline copy of each notebook in step with the server, over Tailscale, with no cloud in between ([peer sync](peer-sync.md)) |
 
 ## Why the server needs the Google Drive API
 
@@ -29,3 +29,9 @@ Don't use both on one folder: two programs syncing the same files fight over eve
 - **Private.** The app listens only on your Tailscale network. Nothing is open to the internet.
 
 To set one up, see [Running on a Linux server](server-setup.md).
+
+## Server plus laptops
+
+Setup 3 adds laptops that keep working without a connection. The server stays the one place every device opens (and, if you want, the copy that syncs with Google Drive); each laptop runs a small sync client that keeps a full copy of your notebooks in a folder there, in step with the server over Tailscale. No cloud service sits between them. Open the folder in Obsidian or any editor, or open the server's app in a browser: both see the same notes within a few seconds.
+
+To set it up, see [Peer sync](peer-sync.md).

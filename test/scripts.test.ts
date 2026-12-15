@@ -9,6 +9,8 @@ import { problems, slug } from '../scripts/check-docs.ts';
 import { decode, fileId, findHits, isNoreply, parseDenylist, scanFiles } from '../scripts/check-private.ts';
 import { licenceText, packagesIn, SERVER_SCRIPTS, START } from '../scripts/package.ts';
 import { cleanVersion, stampVersion } from '../scripts/stamp-version.ts';
+import { buildSyncClient, zip, ZIP_PARTS } from '../scripts/sync-client.ts';
+import { crc32, inflateRawSync } from 'node:zlib';
 
 const root = resolve(import.meta.dirname, '..');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
@@ -164,6 +166,7 @@ describe('the repository setup', () => {
     assert.deepEqual(github.assets.map((a: { path: string }) => a.path), [
       'release-assets/markdown-notebook-setup-*.exe',
       'release-assets/markdown-notebook-v*.tar.gz',
+      'release-assets/markdown-notebook-sync-client-v*.zip',
       'release-assets/SHA256SUMS',
     ]);
     assert.ok(!JSON.stringify(config).includes('@semantic-release/git"'));
@@ -191,6 +194,38 @@ describe('the repository setup', () => {
     assert.match(release, /installer\/output\/markdown-notebook-setup-\$\{\{ needs\.version\.outputs\.version \}\}\.exe/);
     assert.match(release, /release-assets\/\*\.tar\.gz/);
     assert.match(read('.github/workflows/ci.yml'), /markdown-notebook-v0\.0\.1\.tar\.gz/);
+    // The sync client: built for the release, its zip uploaded and summed; built and run in CI.
+    assert.match(release, /npm run package:sync-client -- "v\$VERSION"/);
+    assert.match(release, /release-assets\/\*\.zip/);
+    assert.match(release, /sha256sum -- \*\.exe \*\.tar\.gz \*\.zip/);
+    const ci = read('.github/workflows/ci.yml');
+    assert.match(ci, /npm run package:sync-client -- v0\.0\.1/);
+    assert.match(ci, /markdown-notebook-sync-client-v0\.0\.1\.zip/);
+    assert.match(ci, /sync-client\.mjs" --config .* --once/);
+  });
+
+  it('builds the sync client from this repository’s own code only, and packs a zip others can open', async () => {
+    const dir = temp();
+    const inputs = await buildSyncClient('1.2.3', join(dir, 'sync-client.mjs'));
+    assert.ok(inputs.every((i) => i.startsWith('server/src/')), inputs.join(', '));
+    assert.match(readFileSync(join(dir, 'sync-client.mjs'), 'utf8'), /^\/\/ Markdown Notebook sync client 1\.2\.3\./);
+    for (const part of ZIP_PARTS) assert.ok(existsSync(join(root, part)), part);
+    // Read the zip back: each entry's name, and its bytes inflated.
+    const files = [{ name: 'a/one.txt', data: Buffer.from('one') }, { name: 'a/two.json', data: Buffer.from('{"two":2}'.repeat(100)) }];
+    const z = zip(files);
+    let at = 0;
+    for (const file of files) {
+      assert.equal(z.readUInt32LE(at), 0x04034b50);
+      const size = z.readUInt32LE(at + 18);
+      const nameLength = z.readUInt16LE(at + 26);
+      assert.equal(z.subarray(at + 30, at + 30 + nameLength).toString(), file.name);
+      const data = inflateRawSync(z.subarray(at + 30 + nameLength, at + 30 + nameLength + size));
+      assert.deepEqual(data, file.data);
+      assert.equal(z.readUInt32LE(at + 14), crc32(file.data));
+      at += 30 + nameLength + size;
+    }
+    assert.equal(z.readUInt32LE(z.length - 22), 0x06054b50);
+    assert.equal(z.readUInt16LE(z.length - 12), 2);
   });
 
   it('ignores personal files but keeps the examples', () => {

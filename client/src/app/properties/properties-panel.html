@@ -1,5 +1,5 @@
 <section class="props" aria-label="Properties" data-testid="properties">
-  @if (properties().length) {
+  @if (properties().length || unread().length) {
     <dl>
       @for (p of properties(); track p.key) {
         <div class="prop">
@@ -26,11 +26,17 @@
                 <code class="raw" title="Edit this property in Source view">{{ p.value }}</code>
               }
               @default {
-                <input type="text" [attr.aria-label]="p.key" [value]="p.value" (change)="setText(p, $any($event.target).value)" (keydown.enter)="$any($event.target).blur()" />
+                <input type="text" [attr.aria-label]="p.key" [value]="p.value" [attr.maxlength]="maxLength" (change)="setText(p, $any($event.target).value)" (keydown.enter)="$any($event.target).blur()" />
               }
             }
           </dd>
           <button type="button" class="remove" [attr.aria-label]="'Remove the property ' + p.key" title="Remove this property" (click)="remove(p)">×</button>
+        </div>
+      }
+      @for (line of unread(); track $index) {
+        <div class="prop unread" data-testid="unread-line">
+          <dt title="Not a property this panel can show">(as written)</dt>
+          <dd><code class="raw" title="Edit this line in Source view">{{ line }}</code></dd>
         </div>
       }
     </dl>

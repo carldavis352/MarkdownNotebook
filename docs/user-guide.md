@@ -97,7 +97,7 @@ The panel above each note shows them, one row each, in every view:
 - **Dates** (a property called `date`, `day` or `due`, holding a date such as `2026-03-02`) get a date picker.
 - **Lists** (`tags`, `aliases`, or any `[a, b]` list) are shown as chips. Type in the last box and press **Enter** to add one (several at once with commas); **×** removes one. A tag is written without `#`.
 - **+ Add property** adds one by name; the **×** at the end of a row removes it.
-- Anything more complicated (a nested list of settings, several lines of text) is shown as written; change it in **Source** view.
+- Anything more complicated (a nested list of settings, several lines of text) is shown as written; change it in **Source** view. So are lines in the frontmatter that aren't a property the panel can show (a comment, a property written twice, a very long line), marked **(as written)**, so nothing in the frontmatter is out of sight.
 
 A change rewrites only that property's own lines and saves at once, like typing does, including the check that the note hasn't changed somewhere else meanwhile. Everything else in the file stays exactly as it was: other properties and their order, comments, quoting, Windows line endings, and the note below. In **Live** view the frontmatter itself is hidden, since the panel shows it; **Source** view shows the file as it is.
 

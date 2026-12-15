@@ -28,15 +28,17 @@ Your notes are plain files, so any program that syncs a folder works:
 4. In File Explorer, right-click the `Notes` folder and choose **Always keep on this device**. With OneDrive's *Files On-Demand*, a note could otherwise be a placeholder that isn't on your disk yet.
 5. On your second computer, install the app and point it at the same folder once OneDrive has synced it.
 
-The app watches the folder. When OneDrive brings in a change from your other computer, the open note refreshes by itself.
+The app watches the folder. When OneDrive brings in a change from your other computer, the folder tree and the open note refresh by themselves. If you were in the middle of editing that note, the app doesn't overwrite either version: it asks which to keep. See [Changes from other programs](user-guide.md#changes-from-other-programs).
 
 ## Keep history outside the synced folder
 
-If you turn on version history, keep its git folder **outside** the synced folder. That's what `historyGitDir` is for, and the installer does it for you.
+[Version history](user-guide.md#history) is kept in a git folder **outside** the synced folder: by default `history.git` in the app's own folder (`%LOCALAPPDATA%\Markdown Notebook`), or wherever `historyGitDir` says. The app refuses a `historyGitDir` inside the notes folder.
 
 Sync programs lock and copy files while git is writing them, which can corrupt a git repository. The notes themselves are safe in the synced folder because the app writes each one in a single step.
 
-To have your history in the cloud too, set `historyBackupPath` to a file inside the synced folder, such as `C:\Users\you\OneDrive\Notes-history.bundle`. The app writes a single backup bundle there from time to time, and that is safe to sync.
+To have your history in the cloud too, set `historyBackupPath` to a file inside the synced folder, such as `C:\Users\you\OneDrive\Notes-history.bundle`. The app writes a single backup bundle there, at most once an hour after a change, and that is safe to sync: it is one file, written beside its place and checked before it is swapped in.
+
+Each computer keeps its own history of the notes it sees change, including changes the sync program brings in. Two computers each writing a backup bundle need two different `historyBackupPath` names.
 
 ## When both computers change the same note
 

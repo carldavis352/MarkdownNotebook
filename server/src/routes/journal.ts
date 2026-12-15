@@ -1,25 +1,51 @@
+import { createHash } from 'node:crypto';
+import { realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Router } from 'express';
 import type { Config } from '../config.js';
 import { createNote, readNote, type Note } from '../notes/notes.js';
 import { NotebookError } from '../notes/paths.js';
 import { dailyPath, DAILY_TEMPLATE, fromTemplate, isDay, listTemplates, readTemplate } from '../notes/templates.js';
-import { rootHandler, text } from './notebook.js';
+import { changed, rootHandler, text } from './notebook.js';
 
 /**
  * Daily notes and templates.
  *
- *   GET  /api/settings                    { dailyFolder, templatesFolder, attachmentsDir, maxUploadMB }
+ *   GET  /api/settings                    { dailyFolder, templatesFolder, attachmentsDir, maxUploadMB,
+ *                                         notebookId }
  *   GET  /api/templates                   [{ name, path }] in the templates folder
  *   POST /api/daily                       { date: 'YYYY-MM-DD' }: that day's note, made if it isn't
  *                                         there yet (from the Daily template, when there is one).
  *                                         { note, created }
  */
+/**
+ * A stable id for the notebook, for keys in the browser (unsaved drafts): a hash of the folder's
+ * location, never the location itself.
+ */
+export function notebookId(root: string | null): string {
+  if (!root) return '';
+  let where = resolve(root);
+  try {
+    where = realpathSync.native(where);
+  } catch {
+    // not there right now: the configured path will do
+  }
+  if (process.platform === 'win32' || process.platform === 'darwin') where = where.toLowerCase();
+  return createHash('sha256').update(`markdown-notebook:${where}`).digest('hex').slice(0, 16);
+}
+
 export function journalRouter(config: Config, now: () => Date = () => new Date()): Router {
   const router = Router({ caseSensitive: true, strict: true });
   const withRoot = rootHandler(config);
 
   router.get('/settings', (_req, res) => {
-    res.json({ dailyFolder: config.dailyFolder, templatesFolder: config.templatesFolder, attachmentsDir: config.attachmentsDir, maxUploadMB: config.maxUploadMB });
+    res.json({
+      dailyFolder: config.dailyFolder,
+      templatesFolder: config.templatesFolder,
+      attachmentsDir: config.attachmentsDir,
+      maxUploadMB: config.maxUploadMB,
+      notebookId: notebookId(config.notesRoot),
+    });
   });
 
   router.get(
@@ -50,7 +76,9 @@ export function journalRouter(config: Config, now: () => Date = () => new Date()
       }
       const content = readTemplate(root, config.templatesFolder, DAILY_TEMPLATE) === null ? '' : fromTemplate(root, config.templatesFolder, DAILY_TEMPLATE, path, now(), date);
       try {
-        res.status(201).json({ note: createNote(root, path, content, { makeFolders: true }), created: true });
+        const note = createNote(root, path, content, { makeFolders: true });
+        changed(res, [note.path]);
+        res.status(201).json({ note, created: true });
       } catch (err) {
         // Made a moment ago by another tab: open that one.
         const made = err instanceof NotebookError && err.code === 'EXISTS' ? open() : null;

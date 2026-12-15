@@ -45,7 +45,7 @@ function setup(drive: Record<string, unknown> = {}, listen = false) {
     folder,
   );
   const connection = new DriveConnection(config.drive, { fetcher: google.fetch, endpoints: FAKE, listen, log: (m) => logged.push(m) });
-  return { config, connection, app: createApp(config, '1.2.3', connection) };
+  return { config, connection, app: createApp(config, '1.2.3', { drive: connection }) };
 }
 
 const tokenFile = () => join(folder, 'state', 'drive-token.json');
@@ -265,7 +265,7 @@ describe('connecting through the API', () => {
 
   it('is off unless turned on', async () => {
     const config = normalizeConfig({ notesRoot: 'Garden Journal' }, folder);
-    const app = createApp(config, '1.2.3', new DriveConnection(config.drive, { fetcher: google.fetch, endpoints: FAKE, listen: false }));
+    const app = createApp(config, '1.2.3', { drive: new DriveConnection(config.drive, { fetcher: google.fetch, endpoints: FAKE, listen: false }) });
     expect((await request(app).get('/api/health')).body.drive).toBe('off');
     expect((await request(app).get('/api/drive')).body.state).toBe('off');
     await request(app).post('/api/drive/connect').expect(409);

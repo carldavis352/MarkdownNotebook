@@ -31,15 +31,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function connected() {
+async function connected(onLocalChange?: (paths: string[]) => void) {
   const config = normalizeConfig(
     { notesRoot: 'Garden Journal', drive: { enabled: true, secretsPath: 'settings/secrets.json', tokenPath: 'state/drive-token.json' } },
     folder,
   );
   const log = (m: string) => logged.push(m);
   const connection = new DriveConnection(config.drive, { fetcher: drive.fetch, endpoints: FAKE, listen: false, log });
-  const sync = new DriveSync(config, connection, { log, client: { sleep: async () => undefined } });
-  const app = createApp(config, '1.2.3', connection, sync);
+  const sync = new DriveSync(config, connection, { log, client: { sleep: async () => undefined }, onLocalChange });
+  const app = createApp(config, '1.2.3', { drive: connection, sync });
   const { body } = await request(app).post('/api/drive/connect').expect(200);
   await request(app).post('/api/drive/finish').send({ url: drive.consent(body.authUrl) }).expect(200);
   sync.stop(); // the tests sync by hand
@@ -84,5 +84,20 @@ describe('syncing through the app', () => {
     await request(app).post('/api/drive/sync').set('Host', '127.0.0.1:8870').set('Origin', 'https://example.com').expect(403);
     await request(app).post('/api/drive/disconnect').expect(200);
     await request(app).post('/api/drive/sync').expect(409);
+  });
+
+  it('tells the open pages and history what it changed here, and takes the app’s saves as hints', async () => {
+    const changed: string[][] = [];
+    const { app, sync } = await connected((paths) => changed.push(paths));
+    sync.watching(() => true);
+    await sync.syncNow();
+    drive.remoteWrite('From phone.md', 'hello');
+    await sync.syncNow();
+    expect(changed).toEqual([['From phone.md']]);
+    // A save through the app hints its path; nothing else here is looked at.
+    await request(app).post('/api/notes').send({ path: 'Garden plan.md', content: '# Plan' }).expect(201);
+    writeFileSync(join(folder, 'Garden Journal', 'Unseen.md'), 'not reported by anyone');
+    await sync.syncNow();
+    expect(drive.remotePaths()).toEqual(['From phone.md', 'Garden plan.md', 'Welcome.md']);
   });
 });

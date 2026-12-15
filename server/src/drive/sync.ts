@@ -30,12 +30,13 @@ export interface SyncOptions {
   statePath: string;
   exclusions: local.Exclusions;
   maxBytes: number;
-  hooks?: local.WriteHooks;
   log?: Log;
   now?: () => Date;
   caseInsensitive?: boolean;
   /** How often to list both sides in full anyway. */
   fullEveryMs?: number;
+  /** With the folder watcher's hints, how often to walk the notebook anyway, in case it missed one. */
+  localScanEveryMs?: number;
 }
 
 export interface PassResult {
@@ -51,6 +52,7 @@ export interface PassResult {
 }
 
 const SIX_HOURS = 6 * 3600_000;
+const TEN_MINUTES = 10 * 60_000;
 type Remote = DriveFile | null;
 
 export class SyncEngine {
@@ -60,6 +62,7 @@ export class SyncEngine {
   private readonly now: () => Date;
   private readonly caseInsensitive: boolean;
   private result!: PassResult;
+  private lastLocalScan = 0;
 
   constructor(
     private readonly client: DriveClient,
@@ -71,14 +74,18 @@ export class SyncEngine {
     this.caseInsensitive = o.caseInsensitive ?? (process.platform === 'win32' || process.platform === 'darwin');
   }
 
-  /** One sync. The caller makes sure only one runs at a time. */
-  async pass({ full = false } = {}): Promise<PassResult> {
+  /**
+   * One sync. The caller makes sure only one runs at a time. `hints` are the notebook paths that
+   * changed here since the last sync, from the folder watcher and the app's own saves; without
+   * them (no watcher), or every so often anyway, the whole notebook is looked at.
+   */
+  async pass({ full = false, hints = null }: { full?: boolean; hints?: ReadonlySet<string> | null } = {}): Promise<PassResult> {
     this.result = { full: false, uploaded: 0, downloaded: 0, deletedLocal: 0, trashedRemote: 0, moved: 0, conflicts: [], changedLocal: [] };
     this.skipped = newSkipped();
     try {
       await this.ensureFolder();
       const due = Date.now() - this.state.lastFull > (this.o.fullEveryMs ?? SIX_HOURS);
-      if (full || due || !this.state.pageToken || !(await this.deltaPass())) await this.fullPass();
+      if (full || due || !this.state.pageToken || !(await this.deltaPass(hints))) await this.fullPass();
       this.state.lastSync = this.now().toISOString();
     } finally {
       this.state.save(); // what was agreed so far is kept, even when the pass stops part way
@@ -110,6 +117,7 @@ export class SyncEngine {
     const token = await this.client.startPageToken();
     const remote = await walkRemote(this.client, this.state.folderId!, this.o.exclusions, this.skipped, this.caseInsensitive);
     const here = local.walkLocal(this.o.root, this.o.exclusions);
+    this.lastLocalScan = Date.now();
     this.matchCase(remote.files, here.files);
     const oldFolders = new Map(this.state.folders);
     // Only the folders Drive has now: one trashed there is made again if files here still need it.
@@ -129,7 +137,7 @@ export class SyncEngine {
    * What changed since the saved page token. False when a folder was renamed, moved or deleted in
    * Drive, which a full listing handles better.
    */
-  private async deltaPass(): Promise<boolean> {
+  private async deltaPass(hints: ReadonlySet<string> | null): Promise<boolean> {
     const changed = new Map<string, Remote>();
     let token = this.state.pageToken!;
     for (;;) {
@@ -167,16 +175,30 @@ export class SyncEngine {
       if (before !== undefined && path === null) remoteAt.set(before, null);
       if (path !== null) remoteAt.set(path, file);
     }
-    const here = local.walkLocal(this.o.root, this.o.exclusions);
+    // Here: only the files hinted at (and those agreed under a hinted folder), unless a walk is due.
+    let scope: Set<string> | null = null;
+    let here = null;
+    if (hints && Date.now() - this.lastLocalScan < (this.o.localScanEveryMs ?? TEN_MINUTES)) {
+      scope = new Set(hints);
+      for (const hint of hints) for (const path of this.state.files.keys()) if (path.startsWith(`${hint}/`)) scope.add(path);
+      for (const path of remoteAt.keys()) scope.add(path);
+      here = local.lookLocal(this.o.root, this.o.exclusions, scope);
+    }
+    if (!here) {
+      scope = null;
+      here = local.walkLocal(this.o.root, this.o.exclusions);
+      this.lastLocalScan = Date.now();
+    }
+    const inScope = (path: string) => scope === null || scope.has(path);
     this.matchCase(remoteAt, here.files);
     const touched = new Set(remoteAt.keys());
     for (const [path, stat] of here.files) {
       const b = this.state.files.get(path);
       if (!b || b.size !== stat.size || b.mtimeMs !== stat.mtimeMs) touched.add(path);
     }
-    for (const path of this.state.files.keys()) if (!here.files.has(path)) touched.add(path);
+    for (const path of this.state.files.keys()) if (inScope(path) && !here.files.has(path)) touched.add(path);
     const remoteOf = (path: string): Remote => (remoteAt.has(path) ? remoteAt.get(path)! : this.asRemote(path));
-    await this.followLocalMoves(here.files, remoteOf, [...touched].filter((p) => here.files.has(p) && !this.state.files.has(p) && !remoteOf(p)), touched);
+    await this.followLocalMoves(here.files, remoteOf, [...touched].filter((p) => here.files.has(p) && !this.state.files.has(p) && !remoteOf(p)), touched, inScope);
     for (const path of [...touched].sort()) await this.settle(path, remoteOf(path), here.files.get(path) ?? null);
     for (const path of here.folders) if (!this.state.folders.has(path)) await this.remoteFolder(path);
     this.state.pageToken = token;
@@ -236,7 +258,7 @@ export class SyncEngine {
       // Moved here too only when it is where it was and the new place is free; otherwise both are compared afresh.
       if (!here.has(from) || here.has(to)) continue;
       await this.guard(from, async () => {
-        const stat = local.moveLocal(this.o.root, from, to, this.o.hooks);
+        const stat = local.moveLocal(this.o.root, from, to);
         here.delete(from);
         if (stat) here.set(to, { size: stat.size, mtimeMs: stat.mtimeMs });
         this.state.files.set(to, { ...b, size: stat?.size ?? b.size, mtimeMs: stat?.mtimeMs ?? b.mtimeMs });
@@ -251,8 +273,14 @@ export class SyncEngine {
    * Files moved or renamed here: a new file with exactly the bytes of one that went missing, when
    * Drive's copy hasn't changed. Drive's file is moved, keeping its history there.
    */
-  private async followLocalMoves(here: Map<string, local.LocalFile>, remoteOf: (p: string) => Remote, newcomers: string[], touched?: Set<string>): Promise<void> {
-    const gone = [...this.state.files].filter(([path, b]) => !here.has(path) && remoteOf(path)?.md5Checksum === b.md5);
+  private async followLocalMoves(
+    here: Map<string, local.LocalFile>,
+    remoteOf: (p: string) => Remote,
+    newcomers: string[],
+    touched?: Set<string>,
+    inScope: (path: string) => boolean = () => true,
+  ): Promise<void> {
+    const gone = [...this.state.files].filter(([path, b]) => inScope(path) && !here.has(path) && remoteOf(path)?.md5Checksum === b.md5);
     if (!gone.length || !newcomers.length) return;
     const byMd5 = new Map<string, [string, Baseline][]>();
     for (const g of gone) byMd5.set(g[1].md5, [...(byMd5.get(g[1].md5) ?? []), g]);
@@ -296,7 +324,7 @@ export class SyncEngine {
         this.state.files.delete(path);
       } else if (mine && !remote) {
         if (b && !(await this.changedHere(path, mine, b))) {
-          local.deleteLocal(this.o.root, path, this.o.hooks);
+          local.deleteLocal(this.o.root, path);
           this.state.files.delete(path);
           this.result.deletedLocal++;
           this.result.changedLocal.push(path);
@@ -356,7 +384,7 @@ export class SyncEngine {
     // Changed here while it downloaded (someone typing): leave it for the next sync to compare.
     const now = local.localStat(this.o.root, path);
     if ((now === null) !== (mine === null) || (now && mine && (now.size !== mine.size || now.mtimeMs !== mine.mtimeMs))) return;
-    const stat = local.writeLocal(this.o.root, path, bytes, this.o.hooks);
+    const stat = local.writeLocal(this.o.root, path, bytes);
     this.state.files.set(path, { id: remote.id, md5: local.md5Of(bytes), size: stat.size, mtimeMs: stat.mtimeMs });
     this.result.downloaded++;
     this.result.changedLocal.push(path);
@@ -366,7 +394,7 @@ export class SyncEngine {
   private async conflict(path: string, remote: DriveFile, mine: local.LocalFile): Promise<void> {
     const bytes = await this.client.download(remote, this.o.maxBytes);
     const copy = conflictPath(path, this.now(), existsIn((p) => local.fileAt(this.o.root, p)));
-    const stat = local.writeLocal(this.o.root, copy, bytes, this.o.hooks);
+    const stat = local.writeLocal(this.o.root, copy, bytes);
     this.result.changedLocal.push(copy);
     await this.upload(copy, stat, null);
     await this.upload(path, mine, remote.id);
@@ -405,7 +433,7 @@ export class SyncEngine {
       if (remote.has(path) || this.state.folders.has(path)) continue; // there, or made again for its files
       if (before.has(path)) {
         // Deleted in Drive, and nothing in it here needed it again: removed here when empty.
-        local.removeEmptyFolder(this.o.root, path, this.o.hooks);
+        local.removeEmptyFolder(this.o.root, path);
       } else {
         await this.guard(path, async () => void (await this.remoteFolder(path)));
       }

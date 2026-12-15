@@ -6,6 +6,7 @@ import { DriveClient, MULTIPART_LIMIT } from '../src/drive/client.js';
 import { Exclusions } from '../src/drive/local.js';
 import { conflictPath } from '../src/drive/remote.js';
 import { SyncEngine } from '../src/drive/sync.js';
+import { watchFolder } from '../src/live/watcher.js';
 import { FakeDrive } from './fake-drive.js';
 import { FAKE } from './fake-google.js';
 
@@ -31,7 +32,7 @@ afterEach(() => {
 });
 
 /** One computer: a notebook folder, its sync state, and the engine. */
-function computer(name = 'pc', { exclude = [] as string[], maxBytes = 10 * 1024 * 1024 } = {}) {
+function computer(name = 'pc', { exclude = [] as string[], maxBytes = 10 * 1024 * 1024, appFiles = [] as string[], localScanEveryMs = undefined as number | undefined } = {}) {
   const root = join(base, name, 'Garden Journal');
   mkdirSync(root, { recursive: true });
   const client = new DriveClient(drive.grant(), { fetcher: drive.fetch, endpoints: FAKE, sleep: async (ms) => void sleeps.push(ms), random: () => 0.5 });
@@ -40,7 +41,8 @@ function computer(name = 'pc', { exclude = [] as string[], maxBytes = 10 * 1024 
       root,
       folderName: 'Markdown Notebook',
       statePath: join(base, name, 'state', 'drive-sync.json'),
-      exclusions: new Exclusions(exclude, root),
+      exclusions: new Exclusions(exclude, root, appFiles.map((f) => join(root, f))),
+      localScanEveryMs,
       maxBytes,
       log: (m) => logged.push(m),
       now: () => WHEN,
@@ -58,7 +60,7 @@ function computer(name = 'pc', { exclude = [] as string[], maxBytes = 10 * 1024 
     restart() {
       engine = make();
     },
-    sync: (full = false) => engine.pass({ full }),
+    sync: (full = false, hints: string[] | null = null) => engine.pass({ full, hints: hints && new Set(hints) }),
     write(path: string, text: string | Buffer) {
       mkdirSync(dirname(at(path)), { recursive: true });
       writeFileSync(at(path), text);
@@ -380,5 +382,69 @@ describe('reading names and patterns', () => {
     expect(exclusions.excluded(`${'.x/'.repeat(30_000)}y`)).toBe(true);
     conflictPath(`${'x'.repeat(100_000)}.md`, WHEN, () => false);
     expect(performance.now() - started).toBeLessThan(1500);
+  });
+});
+
+describe('with the folder watcher', () => {
+  it('registers every write, delete and move, so the watcher doesn’t report them as someone else’s', async () => {
+    const pc = computer('pc');
+    pc.write('Old.md', 'old');
+    pc.write('Gone.md', 'gone');
+    await pc.sync();
+    const seen: string[] = [];
+    const watcher = await new Promise<ReturnType<typeof watchFolder>>((ready) => {
+      const w = watchFolder(pc.root, { onChange: (p) => seen.push(...p), debounceMs: 100, settleMs: 30, pollMs: 80, mode: 'poll', onReady: () => ready(w), log: () => {} });
+    });
+    try {
+      drive.remoteWrite('New from phone.md', 'hello');
+      drive.remoteWrite('Old.md', 'old, edited in Drive');
+      drive.remoteTrash('Gone.md');
+      await pc.sync();
+      drive.remoteMove('Old.md', 'Archive/Old.md');
+      await pc.sync();
+      await new Promise((r) => setTimeout(r, 600));
+      expect(pc.files()).toEqual(['Archive/Old.md', 'New from phone.md']);
+      expect(seen).toEqual([]);
+      // Someone else's change still is.
+      pc.write('Mine.md', 'typed in another editor');
+      await new Promise((r) => setTimeout(r, 600));
+      expect(seen).toEqual(['Mine.md']);
+    } finally {
+      watcher.close();
+    }
+  });
+
+  it('looks only at the files it is told about, and walks the notebook now and then anyway', async () => {
+    const pc = computer('pc', { localScanEveryMs: 60_000 });
+    pc.write('a.md', 'a');
+    pc.write('b.md', 'b');
+    await pc.sync(); // a full sync walks everything
+    await pc.sync(false, []); // Drive's list of changes still has the uploads: past them
+    pc.write('a.md', 'a3');
+    pc.write('b.md', 'b2'); // changed, but nobody said so
+    await pc.sync(false, ['a.md']);
+    expect(drive.remoteRead('a.md')).toBe('a3');
+    expect(drive.remoteRead('b.md')).toBe('b');
+    // No hints (no watcher): the whole notebook is looked at.
+    await pc.sync(false, null);
+    expect(drive.remoteRead('b.md')).toBe('b2');
+  });
+
+  it('follows a hinted folder that was deleted here', async () => {
+    const pc = computer('pc', { localScanEveryMs: 60_000 });
+    pc.write('Old/a.md', 'a');
+    pc.write('Old/b.md', 'b');
+    await pc.sync();
+    pc.remove('Old');
+    await pc.sync(false, ['Old']);
+    expect(drive.remotePaths()).toEqual([]);
+  });
+
+  it('leaves the history backup out when it is inside the notebook', async () => {
+    const pc = computer('pc', { appFiles: ['Backups/history.bundle'] });
+    pc.write('Backups/history.bundle', 'git bundle');
+    pc.write('Welcome.md', 'hi');
+    await pc.sync();
+    expect(drive.remotePaths()).toEqual(['Welcome.md']);
   });
 });

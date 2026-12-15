@@ -11,6 +11,7 @@ import { MAX_LINE, readProperties } from '../src/notes/frontmatter.js';
 import { dailyPath, fillTemplate, isDay, localDateTime } from '../src/notes/templates.js';
 import { journalRouter } from '../src/routes/journal.js';
 import { notebookRouter } from '../src/routes/notebook.js';
+import { bestTime, timeLimit } from './timing.js';
 
 const DAILY = '---\ndate: {{date}}\ntags: [daily]\n---\n\n# {{ title }}\n\nWritten at {{time}}. {{unknown}} stays.\n';
 const MEETING = '---\ntitle: {{title}}\ndate: {{date}}\n---\n\n# {{title}}\n';
@@ -147,7 +148,6 @@ describe('placeholders and dates', () => {
   });
 
   it('fills long, many-placeholder frontmatter lines in linear time', () => {
-    const SLOW = 1500;
     const values = { title: `a'b, {c}`, date: '2026-03-14', time: '09:05' };
     const lines = [
       `single: '${'{{title}} '.repeat(20_000)}'`,
@@ -162,9 +162,11 @@ describe('placeholders and dates', () => {
     ];
     for (const line of lines) {
       expect(line.length).toBeGreaterThan(100_000);
-      const started = performance.now();
-      fillTemplate(`---\n${line}\n---\n`, values);
-      expect(performance.now() - started).toBeLessThan(SLOW);
+      expect(
+        bestTime(() => {
+          fillTemplate(`---\n${line}\n---\n`, values);
+        }),
+      ).toBeLessThan(timeLimit());
     }
   });
 
@@ -213,7 +215,11 @@ describe('templates', () => {
       { name: 'Daily', path: 'Templates/Daily.md' },
       { name: 'Meeting', path: 'Templates/Meeting.md' },
     ]);
-    expect((await request(server).get('/api/settings').expect(200)).body).toEqual({ dailyFolder: 'Daily', templatesFolder: 'Templates', attachmentsDir: 'attachments', maxUploadMB: 50 });
+    const settings = (await request(server).get('/api/settings').expect(200)).body as Record<string, string>;
+    expect(settings).toMatchObject({ dailyFolder: 'Daily', templatesFolder: 'Templates', attachmentsDir: 'attachments', maxUploadMB: 50 });
+    // An id for the notebook, the same each time, that does not give its location away.
+    expect(settings['notebookId']).toMatch(/^[0-9a-f]{16}$/);
+    expect((await request(server).get('/api/settings').expect(200)).body.notebookId).toBe(settings['notebookId']);
   });
 
   it('starts a new note from a template, making its folders when asked', async () => {

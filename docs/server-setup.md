@@ -46,7 +46,7 @@ sudo bash nodesource_setup.sh
 sudo apt-get install -y nodejs git
 ```
 
-`git` is for version history, which arrives with a later piece of the [roadmap](roadmap.md).
+`git` is for [version history](user-guide.md#history). Without it the app runs, with history off. The history is kept in `~/.local/state/markdown-notebook/history.git`, which the service may write to; git runs with the app's own settings only (none of yours, and no hooks).
 
 Then the app. Download the latest release's `.tar.gz` and its `SHA256SUMS`, check one against the other, and run the setup script inside it:
 

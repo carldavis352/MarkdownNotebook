@@ -144,7 +144,7 @@ try {
   await shot(page, 'rename-links');
   await page.keyboard.press('Escape');
 
-  // Typing [[ offers the notes. (Last: it types into the demo's Welcome note.)
+  // Typing [[ offers the notes. (It types into the demo's Welcome note.)
   page = await openNote('Welcome.md', 'Live');
   await page.locator('.cm-line').last().click();
   await page.keyboard.press('Control+End');
@@ -152,6 +152,40 @@ try {
   await page.keyboard.type('Soup ideas: [[to', { delay: 20 });
   await page.locator('.cm-tooltip-autocomplete li').first().waitFor();
   await shot(page, 'link-complete');
+
+  // Version history: two edits to a note, each saved as a version, then the history beside it.
+  const api = (path: string, init?: RequestInit): Promise<Record<string, unknown>> =>
+    fetch(`${demo.base}/api/${path}`, { ...init, headers: { 'Content-Type': 'application/json' } }).then((r) => (r.status === 204 ? {} : (r.json() as Promise<Record<string, unknown>>)));
+  const compost = 'Garden Journal/Compost notes.md';
+  const url = `notes/${compost.split('/').map(encodeURIComponent).join('/')}`;
+  for (const [from, to] of [
+    ['every two weeks', 'every week in summer'],
+    ['add grass clippings', 'add grass clippings or fresh weeds'],
+  ]) {
+    const note = await api(url);
+    await api(url, { method: 'PUT', body: JSON.stringify({ content: String(note['content']).replace(from!, to!), baseHash: note['hash'] }) });
+    await api('history/save', { method: 'POST', body: '{}' });
+  }
+  page = await openNote(compost, 'Preview');
+  await page.getByRole('button', { name: 'History', exact: true }).click();
+  await page.getByTestId('versions').locator('li').nth(2).waitFor();
+  await page.getByTestId('versions').locator('li').nth(1).locator('button').click();
+  await page.getByTestId('diff').locator('.del').first().waitFor();
+  await shot(page, 'history');
+
+  await page.getByRole('button', { name: 'Restore this version' }).click();
+  await page.locator('dialog .message').waitFor();
+  await shot(page, 'history-restore');
+  await page.keyboard.press('Escape');
+
+  // A deleted note, ready to bring back.
+  await api(`notes/${['Recipes', 'Basil pesto.md'].map(encodeURIComponent).join('/')}`, { method: 'DELETE' });
+  await api('history/save', { method: 'POST', body: '{}' });
+  page = await openNote('Recipes/Tomato soup.md', 'Preview');
+  await page.getByRole('button', { name: 'History', exact: true }).click();
+  await page.getByRole('tab', { name: 'Deleted notes' }).click();
+  await page.getByTestId('deleted').locator('li').first().waitFor();
+  await shot(page, 'history-deleted');
 } finally {
   await browser.close();
   await demo.stop();

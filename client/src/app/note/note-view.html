@@ -53,6 +53,7 @@
         <app-note-editor
           [mode]="mode() === 'source' ? 'source' : 'live'"
           [text]="editorText()"
+          [revision]="editorRevision()"
           [path]="path()!"
           (textChange)="edited($event)"
           (save)="saveNow()"

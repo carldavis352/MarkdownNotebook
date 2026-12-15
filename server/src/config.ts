@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { nameProblem } from './notes/paths.js';
 
 /**
@@ -32,10 +32,15 @@ export interface Config {
   templatesFolder: string;
   /** Keep version history with git. */
   history: boolean;
-  /** Where git keeps the history: outside the notebook, so a sync client never touches it. */
+  /**
+   * Where git keeps the history: outside the notebook, so a sync client never touches it. Null
+   * means the default, `history.git` in the app's state folder (`stateDir`).
+   */
   historyGitDir: string | null;
   /** A backup of the history (one file), somewhere that is synced. */
   historyBackupPath: string | null;
+  /** Files bigger than this many megabytes are left out of the history. */
+  historyMaxFileMB: number;
   /** The built web app to serve. Found beside the server when not set. */
   clientDir?: string;
 }
@@ -109,6 +114,9 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
   const history = o.history ?? true;
   if (typeof history !== 'boolean') fail('"history" must be true or false');
 
+  const maxMB = o.historyMaxFileMB ?? 50;
+  if (typeof maxMB !== 'number' || !(maxMB > 0) || maxMB > 2000) fail('"historyMaxFileMB" must be a number of megabytes, from 1 to 2000');
+
   const config: Config = {
     notesRoot: optionalPath(o, 'notesRoot', baseDir),
     port: port as number,
@@ -121,7 +129,17 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
     history: history as boolean,
     historyGitDir: optionalPath(o, 'historyGitDir', baseDir),
     historyBackupPath: optionalPath(o, 'historyBackupPath', baseDir),
+    historyMaxFileMB: maxMB as number,
   };
+  const within = (inner: string | null, outer: string | null): boolean => {
+    if (!inner || !outer) return false;
+    const rel = relative(outer, inner);
+    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  };
+  if (within(config.historyGitDir, config.notesRoot) || within(config.notesRoot, config.historyGitDir)) {
+    fail('"historyGitDir" must be outside the notes folder: a sync program would corrupt a git repository inside it');
+  }
+  if (within(config.historyBackupPath, config.historyGitDir)) fail('"historyBackupPath" must be outside "historyGitDir"');
   const clientDir = optionalPath(o, 'clientDir', baseDir);
   if (clientDir) config.clientDir = clientDir;
   return config;
@@ -131,6 +149,20 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
 export function userConfigPath(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
   if (platform === 'win32') return join(env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'Markdown Notebook', 'config.json');
   return join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'markdown-notebook', 'config.json');
+}
+
+/**
+ * The app's own state folder (version history), outside the notes and the settings:
+ * `%LOCALAPPDATA%\Markdown Notebook` on Windows, `~/.local/state/markdown-notebook` elsewhere.
+ */
+export function stateDir(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
+  if (platform === 'win32') return join(env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'Markdown Notebook');
+  return join(env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'markdown-notebook');
+}
+
+/** Where the history repository is: `historyGitDir`, or `history.git` in the state folder. */
+export function historyGitDir(config: Pick<Config, 'historyGitDir'>, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
+  return config.historyGitDir ?? join(stateDir(env, platform), 'history.git');
 }
 
 /** Which settings file applies (it may not exist). */

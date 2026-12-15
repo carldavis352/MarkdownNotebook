@@ -7,7 +7,7 @@ What Markdown Notebook does and how it works. The pictures are taken from an inv
 - **Your notes are plain files.** A notebook is a folder you choose. Each note is a Markdown (`.md`) file in it, with optional properties (YAML frontmatter) at the top. Subfolders are folders. Nothing is kept in a database or a private format, so the notes open in any editor, and stay yours if you stop using the app.
 - **A small server and your browser.** Markdown Notebook is one program that runs on your computer. It reads and writes the notes folder, and serves the app to your browser at <http://127.0.0.1:8870>. It listens only on this computer, works offline, and sends nothing anywhere unless you turn on a feature that says it does.
 - **On Windows it lives in the notification area.** The installer adds a tray icon: click it to open the app. Its menu also opens the notes folder, stops or starts the server, shows the log, and quits.
-- **Settings are in `config.json`.** The Windows installer writes it to `%LOCALAPPDATA%\Markdown Notebook\config.json`. On Linux and macOS it is `~/.config/markdown-notebook/config.json`, or `config.json` beside the app. [`config.example.json`](../config.example.json) lists every setting; `notesRoot` is the notes folder. Version history, when it arrives, is kept beside the settings, outside the notes folder.
+- **Settings are in `config.json`.** The Windows installer writes it to `%LOCALAPPDATA%\Markdown Notebook\config.json`. On Linux and macOS it is `~/.config/markdown-notebook/config.json`, or `config.json` beside the app. [`config.example.json`](../config.example.json) lists every setting; `notesRoot` is the notes folder. [Version history](#history) is kept in the app's own folder (`%LOCALAPPDATA%\Markdown Notebook` on Windows, `~/.local/state/markdown-notebook` elsewhere), outside the notes folder.
 
 ### Light and dark
 
@@ -224,6 +224,27 @@ Press **Ctrl+O** or **Ctrl+P** (Cmd on a Mac), or click **Find or create a noteâ
 If no note has the name you typed, the last line offers to make it: choose it, or press **Shift+Enter**. A plain name is made in the folder of the note you have open; a name with a slash, such as `Recipes/Bread`, is a path from the top of the notebook, and any folders in it that aren't there yet are made too.
 
 ![Find or create a note](images/quick-open.png)
+
+### History
+
+The app keeps earlier versions of your notes, so a change you regret, or a note you deleted, can be brought back. It uses [git](https://git-scm.com), which must be installed (it is on most Macs and Linux servers; on Windows, install *Git for Windows*). Without git, history is simply off, and the History panel says so.
+
+- **Versions are saved by themselves.** Half a minute after you stop changing notes in the app, a version of everything that changed is saved; while you keep typing, at least every five minutes. Changes made in other programs are saved with the next version, and at least every quarter of an hour. **Save a version now** in the History panel saves one at once, before a big change say.
+- **See a note's versions:** click **History** at the top right. The panel lists the open note's versions, newest first, and follows the note through renames and moves. Click one to see what changed in it: lines added are green, lines removed are red.
+- **Restore a version:** select it and click **Restore this version**. What the note says now is saved as a version first, so restoring can itself be undone. Restoring is an ordinary save: if the note was changed somewhere else meanwhile, the app asks which to keep, as it does for any save.
+- **Bring back a deleted note:** the **Deleted notes** tab lists notes that were deleted (and aren't back), newest first. **Restore** puts the note back where it was, with its last saved text, and opens it.
+
+![A note's versions, and what changed in one](images/history.png)
+
+![Restoring a version asks first](images/history-restore.png)
+
+![Deleted notes, ready to bring back](images/history-deleted.png)
+
+**Where it is kept.** The history is a git repository in the app's own folder, `history.git`, never in your notes folder: the notes folder holds only your notes, and a sync program never sees git's files (it can corrupt a repository it syncs). Set `historyGitDir` in `config.json` to keep it elsewhere, but always outside the notes folder; the app refuses a place inside it. Left out of the history: folders and files whose names start with a dot (such as `.obsidian`), other programs' temporary files, files bigger than 50 MB (`historyMaxFileMB` in `config.json` changes that), anything a `.gitignore` file in your notebook lists, and folders that are git repositories of their own (a code project kept in the notebook, say). The History panel and a notice at the top say when something is left out, and why. A `.gitattributes` file in the notebook has no effect on the history, and git never runs a program for it. Versions name only the notes' paths in the notebook, and are saved as *Markdown Notebook*, never under your name.
+
+**A backup in the cloud.** Set `historyBackupPath` to a file in a folder that is synced, such as `C:\Users\you\OneDrive\Notes-history.bundle`, and the app writes the whole history there as one file (a *git bundle*), at most once an hour after a change. It writes the file beside its place, checks it, and only then swaps it in, so a sync program never copies half of one. To look inside a backup: `git clone Notes-history.bundle restored-notes`.
+
+**Turning it off:** set `"history": false` in `config.json`. History is kept separately on each computer; sharing one history between computers is planned with [sync between your own computers](roadmap.md).
 
 ### Windows installer
 

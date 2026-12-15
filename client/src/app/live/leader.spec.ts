@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LiveChanges, type Heard, type LiveDeps, type TabMessage } from './live-changes';
+import { HANDOVER_MS, LiveChanges, type Heard, type LiveDeps, type TabMessage } from './live-changes';
 
 /** Tabs of one pretend browser: a BroadcastChannel bus and fake event streams. */
+const visibility = new Map<string, boolean>();
+
 function browser() {
   const members = new Set<{ onmessage: ((ev: MessageEvent<TabMessage>) => void) | null }>();
   const streams: { open: boolean; listeners: Map<string, ((ev: MessageEvent<string>) => void)[]> }[] = [];
@@ -30,6 +32,8 @@ function browser() {
       },
       now: () => Date.now(),
       id: () => id ?? String(n++),
+      browserId: () => '0123456789abcdef',
+      visible: () => visibility.get(id) ?? true,
     };
     const live = new LiveChanges((h) => heard.push(h), deps);
     return { live, heard };
@@ -91,4 +95,48 @@ describe('one stream for all the tabs', () => {
     expect(z.live.leading).toBe(false);
     expect(b.open()).toBe(1);
   });
+
+  it('hands the lead to a tab on screen when the leader has been hidden for a while', async () => {
+    const b = browser();
+    const [a, z] = [b.tab('a'), b.tab('z')];
+    visibility.set('a', false);
+    a.live.start();
+    z.live.start();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(a.live.leading).toBe(true);
+    await vi.advanceTimersByTimeAsync(HANDOVER_MS);
+    expect(a.live.leading).toBe(false);
+    expect(z.live.leading).toBe(true);
+    expect(b.open()).toBe(1);
+    visibility.delete('a');
+  });
+
+  it('keeps a hidden leader when no tab is on screen', async () => {
+    const b = browser();
+    const [a, z] = [b.tab('a'), b.tab('z')];
+    visibility.set('a', false);
+    visibility.set('z', false);
+    a.live.start();
+    z.live.start();
+    await vi.advanceTimersByTimeAsync(6000 + HANDOVER_MS * 2);
+    expect(a.live.leading).toBe(true);
+    expect(b.open()).toBe(1);
+    visibility.clear();
+  });
+
+  it('steps down, rather than carry on, after being paused', async () => {
+    const b = browser();
+    const [a, z] = [b.tab('a'), b.tab('z')];
+    a.live.start();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(a.live.leading).toBe(true);
+    // As if it had run nothing for a minute while z took over.
+    (a.live as unknown as { lastCheck: number }).lastCheck = Date.now() - 60_000;
+    z.live.start();
+    (z.live as unknown as { lead(): void }).lead();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(a.live.leading).toBe(false);
+    expect(z.live.leading).toBe(true);
+  });
 });
+

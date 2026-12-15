@@ -35,12 +35,13 @@ describe('measuring a notebook', () => {
   });
 
   it('stops at its budget of entries, counting folders as well as files', async () => {
-    for (let i = 0; i < 30; i++) mkdirSync(join(root, 'empty', `f${i}`), { recursive: true });
-    const { MAX_FILES } = await import('../src/notebooks/usage.js');
-    expect(MAX_FILES).toBeGreaterThan(1000);
-    const u = await new UsageMeter({ root: () => root, history: () => [] }, Date.now, 10).measure();
+    // Only folders at the top, and the files below them: a budget spent on folders reads no file.
+    const top = join(base, 'Folders only');
+    for (let i = 0; i < 30; i++) mkdirSync(join(top, `f${i}`), { recursive: true });
+    writeFileSync(join(top, 'f0', 'note.md'), 'x');
+    const u = await new UsageMeter({ root: () => top, history: () => [] }, Date.now, 10).measure();
     expect(u.partial).toBe(true);
-    expect(u.files).toBeLessThan(3);
+    expect(u.files).toBe(0);
   });
 
   it('does not follow links out of the folder', async () => {

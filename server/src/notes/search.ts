@@ -72,6 +72,10 @@ export function notesChanged(): void {
 export const DEFAULT_LIMIT = 50;
 export const MAX_LIMIT = 200;
 const SNIPPET = 160;
+/** A snippet is made from this much of the note around the match, however long the note is. */
+const WINDOW = 2048;
+/** Bigger notes are found by their name only: their text isn't read or kept in memory. */
+export const MAX_NOTE_BYTES = 5 * 1024 * 1024;
 
 export function parseQuery(q: string): Query {
   const terms: string[] = [];
@@ -93,6 +97,7 @@ export function parseQuery(q: string): Query {
 
 function read(full: string, modifiedMs: number, size: number, known: Entry | undefined): Entry | null {
   if (known && known.modifiedMs === modifiedMs && known.size === size) return known;
+  if (size > MAX_NOTE_BYTES) return { modifiedMs, size, title: null, tags: [], lowerTags: [], body: '', lower: '' };
   let text: string;
   try {
     text = readFileSync(full, 'utf8');
@@ -131,21 +136,48 @@ function count(haystack: string, needle: string, max = 50): number {
   return n;
 }
 
-/** Markdown as the words a reader sees: no `#`, list marks, link targets, `**` or table rules. */
+/** A table's rule line, such as `| --- | :-: |`: only `-`, `:`, `|`, spaces and tabs, with a `-`. */
+const isTableRule = (line: string): boolean => /^[ \t:|-]*$/.test(line) && line.includes('-');
+
+/**
+ * Markdown as the words a reader sees: no `#`, list marks, link targets, `**` or table rules.
+ *
+ * Every pattern here is written so it can't backtrack far (no two parts that can match the same
+ * characters, and brackets inside brackets stop a match), because notes can hold anything and a
+ * slow pattern on one note would hold up every request to the server.
+ */
 export function plainText(markdown: string): string {
   return markdown
-    .replace(/^[ \t]*(```|~~~).*$/gm, '')
-    .replace(/^[ \t]*\|?[ \t:|-]*-[ \t:|-]*$/gm, '')
+    .split(/\r?\n/)
+    .map((line) => (/^[ \t]*(?:```|~~~)/.test(line) || isTableRule(line) ? '' : line))
+    .join('\n')
     .replace(/^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|\d+[.)][ \t]+)/gm, '')
-    .replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g, '')
-    .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/!\[\[[^[\]]*\]\]|!\[[^[\]]*\]\([^()[\]]*\)/g, '')
+    .replace(/\[\[(?:[^[\]|]*\|)?([^[\]]*)\]\]/g, '$1')
+    .replace(/\[([^[\]]*)\]\([^()[\]]*\)/g, '$1')
     .replace(/\*\*|__|~~|`/g, '')
-    .replace(/[ \t]*\|[ \t]*/g, ' ');
+    .replace(/\|/g, ' ');
 }
 
-/** A short, single-line piece of `body` around the first of `terms`, or its opening. */
-export function snippetOf(body: string, terms: readonly string[]): string {
+/**
+ * A short, single-line piece of `body` around the first of `terms`, or its opening. Only a window
+ * of the note around the match is looked at, so a long note costs no more than a short one.
+ */
+export function snippetOf(body: string, terms: readonly string[], lowerBody = body.toLowerCase()): string {
+  let first = -1;
+  for (const t of terms) {
+    const i = lowerBody.indexOf(t);
+    if (i !== -1 && (first === -1 || i < first)) first = i;
+  }
+  const start = first === -1 ? 0 : Math.max(0, first - WINDOW / 2);
+  const end = Math.min(body.length, start + WINDOW);
+  const snippet = snippetIn(body.slice(start, end), terms);
+  const before = start > 0 && !snippet.startsWith('…') ? '…' : '';
+  const after = end < body.length && !snippet.endsWith('…') ? '…' : '';
+  return `${before}${snippet}${after}`;
+}
+
+function snippetIn(body: string, terms: readonly string[]): string {
   const flat = plainText(body).replace(/\s+/g, ' ').trim();
   const lower = flat.toLowerCase();
   let at = -1;
@@ -175,7 +207,7 @@ export function searchNotes(root: string, q: string, { hidden = [] as string[], 
   const { terms, tags } = parseQuery(q);
   if (terms.length === 0 && tags.length === 0) return { hits: [], total: 0 };
   const phrase = terms.join(' ');
-  const scored: { rank: number; mentions: number; hit: SearchHit; body: string }[] = [];
+  const scored: { rank: number; mentions: number; hit: SearchHit; body: string; lower: string }[] = [];
 
   for (const [path, e] of entries(root, hidden, freshMs)) {
     if (!tags.every((t) => hasTag(e.lowerTags, t))) continue;
@@ -197,13 +229,14 @@ export function searchNotes(root: string, q: string, { hidden = [] as string[], 
       mentions: terms.reduce((n, t) => n + count(e.lower, t), 0),
       hit: { path, name, title: e.title, tags: e.tags, snippet: '', match, modifiedMs: e.modifiedMs },
       body: e.body,
+      lower: e.lower,
     });
   }
 
   scored.sort((a, b) => b.rank - a.rank || b.mentions - a.mentions || b.hit.modifiedMs - a.hit.modifiedMs || a.hit.path.localeCompare(b.hit.path));
   const max = Math.min(Math.max(1, Math.floor(limit) || DEFAULT_LIMIT), MAX_LIMIT);
   // Snippets only for the hits that are sent.
-  return { hits: scored.slice(0, max).map((s) => ({ ...s.hit, snippet: snippetOf(s.body, terms) })), total: scored.length };
+  return { hits: scored.slice(0, max).map((s) => ({ ...s.hit, snippet: snippetOf(s.body, terms, s.lower) })), total: scored.length };
 }
 
 /** Every tag in the notebook, with how many notes have it, most used first. */

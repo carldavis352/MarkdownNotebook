@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { listTags, parseQuery, searchNotes, snippetOf } from '../src/notes/search.js';
+import { listTags, MAX_NOTE_BYTES, parseQuery, plainText, searchNotes, snippetOf } from '../src/notes/search.js';
 
 let root: string;
 
@@ -120,5 +120,62 @@ describe('snippets', () => {
   it('shows the words, not the Markdown around them', () => {
     const md = '# Soup\n\n- [ ] Buy **basil**, see [[Recipes/Pesto|pesto]] and [the shop](https://example.com)\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n```ts\nconst x = 1;\n```\n';
     expect(snippetOf(md, [])).toBe('Soup Buy basil, see pesto and the shop A B 1 2 const x = 1;');
+  });
+});
+
+/** How long `run` takes, in milliseconds. */
+function timed(run: () => unknown): number {
+  const started = performance.now();
+  run();
+  return performance.now() - started;
+}
+
+// A slow pattern on one note would hold up every request to the server, so text built to make
+// patterns backtrack must still be quick. (Each took seconds before; the bound is generous for CI.)
+describe('notes written to be slow to read', () => {
+  const SLOW = 1500;
+  const nasty = {
+    'a table rule that never ends': `${'-'.repeat(100_000)}x`,
+    'links that never close': '[]('.repeat(50_000),
+    'embeds that never close': '![['.repeat(50_000),
+    'wiki links that never close': '[[a|'.repeat(50_000),
+    'spaces around a pipe that is not there': `a${' '.repeat(100_000)}b`,
+  };
+
+  for (const [what, text] of Object.entries(nasty)) {
+    it(`reads ${what} quickly`, () => {
+      expect(timed(() => plainText(text))).toBeLessThan(SLOW);
+      expect(timed(() => snippetOf(text, ['x']))).toBeLessThan(SLOW);
+      expect(timed(() => snippetOf(text, []))).toBeLessThan(SLOW);
+    });
+  }
+
+  it('searches a notebook of them quickly', () => {
+    Object.values(nasty).forEach((text, i) => note(`Nasty ${i}.md`, `---
+title: x
+---
+${text}
+`));
+    expect(timed(() => searchNotes(root, 'x'))).toBeLessThan(SLOW);
+  });
+
+  it('makes a snippet from the text near the match only', () => {
+    const text = `${'Filler words. '.repeat(50_000)}The needle is here. ${'More filler. '.repeat(50_000)}`;
+    const s = snippetOf(text, ['needle']);
+    expect(s).toContain('The needle is here.');
+    expect(s.startsWith('…') && s.endsWith('…')).toBe(true);
+    expect(s.length).toBeLessThan(200);
+  });
+});
+
+describe('very large notes', () => {
+  it('are found by name only', () => {
+    note('Huge log.md', `---
+tags: [huge]
+---
+${'zucchini '.repeat(Math.ceil(MAX_NOTE_BYTES / 9) + 10)}`);
+    expect(paths('zucchini')).toEqual([]);
+    expect(paths('tag:huge')).toEqual([]);
+    expect(paths('huge log')).toEqual(['Huge log.md']);
   });
 });

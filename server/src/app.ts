@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { notesState, type Config } from './config.js';
 import { DriveConnection } from './drive/connection.js';
+import { DriveSync } from './drive/runner.js';
 import { ChangeHub, clientId, type Changed } from './live/events.js';
 import type { History, HistoryState } from './history/history.js';
 import { NotebookError } from './notes/paths.js';
@@ -50,6 +51,8 @@ export interface AppServices {
   hub?: ChangeHub;
   /** The link to Google Drive (see drive/connection.ts). */
   drive?: DriveConnection;
+  /** Google Drive sync (see drive/runner.ts). */
+  sync?: DriveSync;
 }
 
 /**
@@ -59,7 +62,7 @@ export interface AppServices {
 export function createApp(
   config: Config,
   version = appVersion(),
-  { history = null, hub = new ChangeHub(), drive = new DriveConnection(config.drive) }: AppServices = {},
+  { history = null, hub = new ChangeHub(), drive = new DriveConnection(config.drive), sync = new DriveSync(config, drive) }: AppServices = {},
 ): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -88,7 +91,7 @@ export function createApp(
   });
 
   // A change made here is in the next search at once, in the next version saved, and every other
-  // open page hears of it.
+  // open page hears of it. Google Drive sync looks at it soon after.
   app.use('/api', (req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.on('finish', () => {
@@ -96,6 +99,7 @@ export function createApp(
         if (res.statusCode < 400) history?.record();
         const changed = res.locals['changed'] as Changed | undefined;
         if (changed && res.statusCode < 400) hub.publish({ ...changed, origin: clientId(req) });
+        if (res.statusCode < 400 && !req.path.startsWith('/drive')) sync.hint(changed ? [...changed.paths, ...(changed.moves ?? []).flatMap((m) => [m.from, m.to])] : null);
       });
     }
     next();
@@ -107,7 +111,7 @@ export function createApp(
   app.use('/api', filesRouter(config));
   app.use('/api', linksRouter(config));
   app.use('/api', historyRouter(config, history));
-  app.use('/api', driveRouter(drive));
+  app.use('/api', driveRouter(drive, sync));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });

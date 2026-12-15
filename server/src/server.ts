@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appVersion, createApp } from './app.js';
 import { DriveConnection } from './drive/connection.js';
+import { DriveSync } from './drive/runner.js';
 import { configPath, ConfigError, historyGitDir, loadConfig, notesState, portFromEnv, type Config } from './config.js';
 import { History } from './history/history.js';
 import { ChangeHub } from './live/events.js';
@@ -48,19 +49,32 @@ function main(): void {
     const status = drive.status();
     log(`Google Drive sync: ${status.state}${status.detail ? ` (${status.detail})` : ''}`);
   }
-  const app = createApp(config, appVersion(), { history, hub, drive });
-  // Changes made outside the app (another editor, a sync program) reach the open pages too, and
-  // are saved as a version once they have settled (30 s without another change).
+  // Files Google Drive sync changed here: in search, in history, and on the open pages. (The
+  // folder watcher doesn't report them: the sync registers its writes as the app's own.)
+  const sync = new DriveSync(config, drive, {
+    onLocalChange: (paths) => {
+      notesChanged();
+      history?.record();
+      hub.publish({ paths, origin: null });
+    },
+  });
+  const app = createApp(config, appVersion(), { history, hub, drive, sync });
+  // Changes made outside the app (another editor, a sync program) reach the open pages too, are
+  // saved as a version once they have settled (30 s without another change), and tell Google
+  // Drive sync which files to look at.
   if (config.notesRoot) {
-    watchFolder(config.notesRoot, {
+    const watcher = watchFolder(config.notesRoot, {
       onChange: (paths) => {
         log(`${paths.length} change${paths.length === 1 ? '' : 's'} from outside the app`);
         notesChanged();
         hub.publish({ paths, origin: null });
         history?.record();
+        sync.hint(paths);
       },
     });
+    sync.watching(() => watcher.mode !== 'waiting');
   }
+  sync.start();
   for (const bind of config.bind) {
     const server = app.listen(config.port, bind, () => log(`open http://${bind.includes(':') ? `[${bind}]` : bind}:${config.port}`));
     server.on('error', (err: NodeJS.ErrnoException) => {

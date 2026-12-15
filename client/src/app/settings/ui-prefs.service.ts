@@ -11,13 +11,14 @@ function browserStore(): P.Store | null {
 
 /**
  * The appearance settings (see prefs.ts), applied to the page as they change: the theme as
- * `data-theme` on <html>, the text size and note width as CSS variables that the note styles use.
+ * `data-theme` and the palette as `data-palette` on <html>, the text size and note width as CSS variables that the note styles use.
  * public/theme.js has already set the theme before the page was first drawn.
  */
 @Injectable({ providedIn: 'root' })
 export class UiPrefsService {
   private readonly store = browserStore();
   readonly theme = signal<P.Theme>(P.readTheme(this.store));
+  readonly palette = signal<P.Palette>(P.readPalette(this.store));
   readonly fontSize = signal(P.readFontSize(this.store));
   readonly lineWidth = signal<P.LineWidth>(P.readLineWidth(this.store));
   readonly sidebarWidth = signal(P.readSidebarWidth(this.store));
@@ -31,6 +32,10 @@ export class UiPrefsService {
       if (theme === 'system') root.removeAttribute('data-theme');
       else root.setAttribute('data-theme', theme);
     });
+    effect(() => {
+      if (this.palette() === 'classic') root.removeAttribute('data-palette');
+      else root.setAttribute('data-palette', this.palette());
+    });
     effect(() => root.style.setProperty('--note-font-size', `${this.fontSize()}px`));
     effect(() => root.style.setProperty('--note-width', P.LINE_WIDTHS.find((w) => w.id === this.lineWidth())!.css));
   }
@@ -38,6 +43,11 @@ export class UiPrefsService {
   setTheme(theme: P.Theme): void {
     this.theme.set(theme);
     P.put(this.store, P.THEME_KEY, theme === 'system' ? null : theme);
+  }
+
+  setPalette(palette: P.Palette): void {
+    this.palette.set(palette);
+    P.put(this.store, P.PALETTE_KEY, palette === 'classic' ? null : palette);
   }
 
   setFontSize(size: number): void {
@@ -72,6 +82,7 @@ export class UiPrefsService {
   /** Back to how the app comes. */
   reset(): void {
     this.setTheme('system');
+    this.setPalette('classic');
     this.setFontSize(P.DEFAULT_FONT_SIZE);
     this.setLineWidth('medium');
     this.setSidebarWidth(P.SIDEBAR_DEFAULT);

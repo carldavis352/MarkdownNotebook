@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -117,27 +117,34 @@ function configPath(): string {
   return existsSync(here) ? here : resolve('sync-client.json');
 }
 
-/** A log line to the console and to a file that is set aside at 5 MB. */
+/**
+ * A log line to the console and to a file. Each start sets the last run's log aside as `.1`, and
+ * so does every 5 MB written, so the log never takes more than about 10 MB.
+ */
 function makeLogger(file: string): (line: string) => void {
   mkdirSync(dirname(file), { recursive: true });
-  return (line) => {
-    const stamped = `${new Date().toISOString()} ${line.replace(/[\r\n]+/g, ' ')}`;
-    console.log(stamped);
-    let fd = -1;
+  const setAside = (): void => {
     try {
-      fd = openSync(file, 'a');
-      if (fstatSync(fd).size > LOG_MAX_BYTES) {
-        closeSync(fd);
-        fd = -1;
-        rmSync(`${file}.1`, { force: true });
-        renameSync(file, `${file}.1`);
-        fd = openSync(file, 'a');
+      rmSync(`${file}.1`, { force: true });
+      renameSync(file, `${file}.1`);
+    } catch {
+      // No log yet.
+    }
+  };
+  setAside();
+  let written = 0;
+  return (line) => {
+    const stamped = `${new Date().toISOString()} ${line.replace(/[\r\n]+/g, ' ')}\n`;
+    console.log(stamped.trimEnd());
+    try {
+      if (written > LOG_MAX_BYTES) {
+        setAside();
+        written = 0;
       }
-      writeSync(fd, `${stamped}\n`);
+      appendFileSync(file, stamped);
+      written += Buffer.byteLength(stamped);
     } catch {
       // Logging must never be what stops sync.
-    } finally {
-      if (fd >= 0) closeSync(fd);
     }
   };
 }

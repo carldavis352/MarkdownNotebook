@@ -32,6 +32,9 @@ export function readPin(text: string): NodePin {
 /** Windows' file details want four numbers: 1.2.3 is 1.2.3.0. */
 export const versionInfo = (version: string): string => `${/^\d+\.\d+\.\d+/.exec(version)![0]}.0`;
 
+/** Starts the MCP server with the bundled Node.js. `%~dp0` is the folder the file is in. */
+export const MCP_CMD = '@"%~dp0node\\node.exe" "%~dp0app\\server\\dist\\mcp\\server.js" %*\r\n';
+
 const matches = (path: string, sha256: string) => createHash('sha256').update(readFileSync(path)).digest('hex') === sha256;
 
 async function nodeZip(pin: NodePin, cache: string): Promise<string> {
@@ -72,6 +75,9 @@ async function build(version: string): Promise<void> {
   await run(join(windows, 'System32/tar.exe'), ['-xf', zip, '-C', unzipped]);
   for (const file of ['node.exe', 'LICENSE']) await cp(join(unzipped, `node-v${pin.version}-win-x64`, file), join(stage, 'node', file));
   await rm(unzipped, { recursive: true, force: true });
+
+  // The MCP server for AI apps (docs/mcp-server.md), with the bundled Node.js.
+  writeFileSync(join(stage, 'markdown-notebook-mcp.cmd'), MCP_CMD);
 
   const info = join(out, 'version.cs');
   writeFileSync(info, `[assembly: System.Reflection.AssemblyVersion("${versionInfo(version)}")]\n`);

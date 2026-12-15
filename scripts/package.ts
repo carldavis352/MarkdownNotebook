@@ -117,6 +117,16 @@ fi
 exec node server/dist/server.js "$@"
 `;
 
+/** Starts the MCP server for AI apps (docs/mcp-server.md). Nothing but the protocol on stdout. */
+export const MCP = `#!/bin/sh
+# Markdown Notebook's MCP server: an AI app starts it and talks to it on stdin and stdout.
+if ! command -v node >/dev/null 2>&1 || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 24 ]; then
+  echo "Markdown Notebook needs Node.js 24 or newer: https://nodejs.org" >&2
+  exit 1
+fi
+exec node "$(dirname "$0")/server/dist/mcp/server.js" "$@"
+`;
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const version = cleanVersion(process.argv[2] || '0.0.0-development');
   const name = `markdown-notebook-v${version}`;
@@ -125,6 +135,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   await stageApp(stage, version);
   writeFileSync(join(stage, 'start.sh'), START);
   await chmod(join(stage, 'start.sh'), 0o755);
+  writeFileSync(join(stage, 'markdown-notebook-mcp'), MCP);
+  await chmod(join(stage, 'markdown-notebook-mcp'), 0o755);
   // The server scripts and service file (docs/server-setup.md); only the archive needs them.
   await cp(join(root, 'deploy/linux'), join(stage, 'deploy/linux'), { recursive: true });
   for (const script of SERVER_SCRIPTS) await chmod(join(stage, 'deploy/linux', script), 0o755);

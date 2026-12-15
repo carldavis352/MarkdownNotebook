@@ -30,6 +30,12 @@ export const GOOGLE: GoogleEndpoints = {
  */
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
+/** The whole Drive: asked for only when the person opts in (`drive.scope: "full"`). */
+export const FULL_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
+
+/** The scope Google is asked for, from the `drive.scope` setting. */
+export const scopeFor = (setting: 'file' | 'full'): string => (setting === 'full' ? FULL_DRIVE_SCOPE : DRIVE_SCOPE);
+
 /**
  * Something about Google Drive went wrong, in words the person can act on. The message never holds
  * a token, a code, the client secret or a full path: it may be shown in the app. A file is named

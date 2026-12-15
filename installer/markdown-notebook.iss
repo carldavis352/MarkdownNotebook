@@ -59,6 +59,8 @@ Type: filesandordirs; Name: "{app}\node"
 Source: "{#StageDir}\node\*"; DestDir: "{app}\node"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#StageDir}\app\*"; DestDir: "{app}\app"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#StageDir}\MarkdownNotebook.exe"; DestDir: "{app}"; Flags: ignoreversion
+; The MCP server for AI apps (docs/mcp-server.md): an AI app starts it, with the bundled Node.js.
+Source: "{#StageDir}\markdown-notebook-mcp.cmd"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Markdown Notebook"; Filename: "{app}\MarkdownNotebook.exe"

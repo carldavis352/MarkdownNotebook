@@ -1,0 +1,352 @@
+import { randomInt } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { basename, isAbsolute, join, resolve } from 'node:path';
+import { AccessTokens, authUrl, createPkce, exchangeCode, newState, TokenStore, type Pkce } from '../drive/auth.js';
+import { DriveClient, escapeQuery, FOLDER, type DriveFile } from '../drive/client.js';
+import { GOOGLE, scopeFor, type FetchLike, type GoogleEndpoints } from '../drive/google.js';
+import { codeFromRedirect } from '../drive/redirect.js';
+import { loadClient, type OAuthClient } from '../drive/secrets.js';
+import { configPath, isLoopback, normalizeConfig, portFromEnv, readRawConfig, stateDir, type Config, type DriveScope } from '../config.js';
+import { writeFileAtomic } from '../notes/atomicWrite.js';
+import { AppApi } from './app-api.js';
+import { LocalVault } from './vault-local.js';
+import { DriveVault } from './vault-drive.js';
+import { VaultPathError, VaultRules, type Vault } from './vault.js';
+
+/**
+ * Everything the MCP server needs, and what to say when it has none of it.
+ *
+ * Two modes (`MCP_MODE`):
+ *
+ *   - `local`: the notebook folder on this computer (`MCP_NOTEBOOK`, or config.json's `notesRoot`).
+ *     The default whenever a notebook is known.
+ *   - `drive`: one Google Drive folder, through the Drive API, with this server's own Google
+ *     sign-in (kept apart from the app's) and its own choice of folder. It uses the app's OAuth
+ *     client (`drive.secretsPath`) and permission (`drive.scope`).
+ *
+ * **Setup problems are reported, never fatal.** A server that exits because nobody has signed in
+ * leaves its AI app with a failed start and a line in a log nobody reads. This one starts anyway,
+ * and every tool answers with what is missing and who can fix it.
+ *
+ * **Signing in is split between a person and the assistant.** The consent page needs a browser and
+ * a person choosing an account. The assistant hands over the link and passes back the address the
+ * browser ends on (Google sends it to 127.0.0.1, where nothing listens, so the page fails to load
+ * and the code sits in the address bar). It never sees a credential: the refresh token is written
+ * by this process to its own file (mode 600) in the app's state folder, and never leaves it.
+ */
+
+export const TOKEN_FILE = 'mcp-drive-token.json';
+export const FOLDER_FILE = 'mcp-drive-folder.json';
+
+export type Mode = 'local' | 'drive';
+
+export interface HostState {
+  mode: Mode;
+  ready: boolean;
+  /** Why not, in words for whoever must act. */
+  reason: string | null;
+  /** What is served: the notebook folder's name, or the Drive folder's. */
+  served: string | null;
+  account: string | null;
+  scope: DriveScope;
+  writeRoots: readonly string[];
+  /** Local mode: whether writes go through the running app. */
+  throughApp: boolean;
+  awaitingRedirect: boolean;
+}
+
+export interface HostOptions {
+  env?: NodeJS.ProcessEnv;
+  /** Where the app is installed: config.json may be beside it. */
+  appDir?: string;
+  fetcher?: FetchLike;
+  endpoints?: GoogleEndpoints;
+}
+
+const ID = /^[\w-]{1,200}$/;
+
+export class VaultHost {
+  readonly mode: Mode;
+  private vault: Vault | null = null;
+  private reason: string | null = null;
+  private account: string | null = null;
+  private served: string | null = null;
+  private config: Config | null = null;
+  private app: AppApi | null = null;
+  private pending: { pkce: Pkce; state: string; redirectUri: string } | null = null;
+  private readonly env: NodeJS.ProcessEnv;
+  private readonly fetcher: FetchLike;
+  private readonly endpoints: GoogleEndpoints;
+  readonly rules: VaultRules;
+  private readonly scope: DriveScope;
+  private readonly state_: string;
+
+  constructor(options: HostOptions = {}) {
+    this.env = options.env ?? process.env;
+    this.fetcher = options.fetcher ?? ((url, init) => fetch(url, init));
+    this.endpoints = options.endpoints ?? GOOGLE;
+    this.state_ = stateDir(this.env);
+    this.rules = VaultRules.fromEnv(this.env);
+    let configProblem: string | null = null;
+    try {
+      const path = configPath(options.appDir ?? process.cwd(), this.env);
+      this.config = normalizeConfig(readRawConfig(path), resolve(path, '..'));
+    } catch (err) {
+      configProblem = `The app's settings can't be read: ${(err as Error).message}`;
+    }
+    const wanted = (this.env.MCP_MODE ?? '').trim().toLowerCase();
+    const notebookKnown = Boolean(this.env.MCP_NOTEBOOK || this.config?.notesRoot);
+    this.mode = wanted === 'drive' || wanted === 'local' ? wanted : notebookKnown ? 'local' : 'drive';
+    const envScope = (this.env.MCP_DRIVE_SCOPE ?? '').trim();
+    this.scope = envScope === 'full' || envScope === 'file' ? envScope : (this.config?.drive.scope ?? 'file');
+    if (configProblem && !(this.mode === 'local' && this.env.MCP_NOTEBOOK)) this.reason = configProblem;
+    else this.rebuild();
+  }
+
+  state(): HostState {
+    return {
+      mode: this.mode,
+      ready: this.vault !== null,
+      reason: this.reason,
+      served: this.served,
+      account: this.account,
+      scope: this.scope,
+      writeRoots: this.rules.writeRoots,
+      throughApp: this.app !== null,
+      awaitingRedirect: this.pending !== null,
+    };
+  }
+
+  /** The notebook, or the reason there isn't one, for the tool to pass on. */
+  require(): Vault {
+    if (!this.vault) throw new VaultPathError(this.reason ?? 'The notebook is not available.');
+    return this.vault;
+  }
+
+  private get tokenStore(): TokenStore {
+    return new TokenStore(join(this.state_, TOKEN_FILE));
+  }
+
+  private get folderFile(): string {
+    return join(this.state_, FOLDER_FILE);
+  }
+
+  /** Work out the state from what is on disk. Called at start and after anything that changes it. */
+  rebuild(): void {
+    this.vault = null;
+    this.served = null;
+    this.app = null;
+    if (this.mode === 'local') this.rebuildLocal();
+    else this.rebuildDrive();
+  }
+
+  private rebuildLocal(): void {
+    const given = this.env.MCP_NOTEBOOK?.trim();
+    if (given && !isAbsolute(given)) {
+      this.reason = 'MCP_NOTEBOOK must be the full path of the notebook folder.';
+      return;
+    }
+    const root = given ? resolve(given) : this.config?.notesRoot;
+    if (!root) {
+      this.reason = 'No notebook is set. A person needs to set MCP_NOTEBOOK to the notebook folder in this AI app\'s MCP settings, or choose a notes folder in Markdown Notebook.';
+      return;
+    }
+    if (!statSync(root, { throwIfNoEntry: false })?.isDirectory()) {
+      this.reason = `The notebook folder "${basename(root)}" is not there. It may be on a drive that is not connected yet.`;
+      return;
+    }
+    // The app serves config.json's notebook at /api/: write through it when it is that one.
+    const config = this.config;
+    const sameAsApp = config?.notesRoot && resolve(config.notesRoot) === root;
+    if (sameAsApp && config.bind.some(isLoopback) && this.env.MCP_APP_API !== 'off') {
+      this.app = new AppApi(`http://127.0.0.1:${portFromEnv(this.env) ?? config.port}`, this.fetcher);
+    }
+    this.vault = new LocalVault(root, this.rules, this.app, config && sameAsApp ? [config.attachmentsDir] : []);
+    this.served = basename(root);
+    this.reason = null;
+  }
+
+  private client(): OAuthClient | null {
+    const path = this.config?.drive.secretsPath;
+    if (!path) return null;
+    try {
+      return loadClient(path);
+    } catch {
+      return null;
+    }
+  }
+
+  private driveClient(client: OAuthClient, refreshToken: string): DriveClient {
+    const store = this.tokenStore;
+    const tokens = new AccessTokens(this.fetcher, client, refreshToken, this.endpoints, (rotated) => {
+      const token = store.load();
+      if (token) store.save({ ...token, refreshToken: rotated });
+    });
+    return new DriveClient(tokens, { fetcher: this.fetcher, endpoints: this.endpoints });
+  }
+
+  /** A Drive client for the signed-in account, or the reason there is none. */
+  private signedIn(): DriveClient {
+    const client = this.client();
+    if (!client) throw new VaultPathError(this.reason ?? 'No Google OAuth client.');
+    const token = this.tokenStore.load();
+    if (!token) throw new VaultPathError(this.reason ?? 'Not signed in to Google Drive.');
+    return this.driveClient(client, token.refreshToken);
+  }
+
+  private rebuildDrive(): void {
+    const client = this.client();
+    if (!client) {
+      this.reason =
+        'No Google OAuth client on this computer. A person needs to make one (type "Desktop app", with the Drive API turned on) ' +
+        "in Google Cloud and save its JSON where Markdown Notebook's settings say (drive.secretsPath; see the Google Drive setup guide). " +
+        'That cannot be done from here.';
+      return;
+    }
+    let token;
+    try {
+      token = this.tokenStore.load();
+    } catch (err) {
+      this.reason = (err as Error).message;
+      return;
+    }
+    if (!token) {
+      this.reason =
+        'Not signed in to Google Drive yet. Call drive_login_start to get a link, ask the person you are helping to open it and allow access, ' +
+        'then give the address their browser ends on to drive_login_finish. That page fails to load: that is expected.';
+      return;
+    }
+    this.account = token.account;
+    if (token.scope !== scopeFor(this.scope)) {
+      this.reason = `Signed in with a different Google Drive permission than the settings now ask for (${this.scope === 'full' ? 'the whole Drive' : 'only what the app made'}). Sign in again: drive_login_start.`;
+      return;
+    }
+    const chosen = this.readFolder();
+    if (!chosen) {
+      this.reason = 'Signed in, but no folder is chosen. Call drive_list_folders to see what this account can reach, then drive_set_folder with the notebook folder.';
+      return;
+    }
+    this.vault = new DriveVault(this.driveClient(client, token.refreshToken), chosen.id, this.rules);
+    this.served = chosen.name;
+    this.reason = null;
+  }
+
+  private readFolder(): { id: string; name: string } | null {
+    const fromEnv = this.env.DRIVE_FOLDER_ID?.trim();
+    if (fromEnv && ID.test(fromEnv)) return { id: fromEnv, name: '(the folder in DRIVE_FOLDER_ID)' };
+    if (!existsSync(this.folderFile)) return null;
+    try {
+      const o = JSON.parse(readFileSync(this.folderFile, 'utf8')) as { id?: unknown; name?: unknown };
+      return typeof o.id === 'string' && ID.test(o.id) ? { id: o.id, name: typeof o.name === 'string' ? o.name : '(unnamed)' } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private needDrive(): void {
+    if (this.mode !== 'drive') {
+      throw new VaultPathError('This server reads the notebook folder on this computer (local mode). Google Drive tools work only when a person sets MCP_MODE=drive.');
+    }
+  }
+
+  /** Step one of signing in: the link a person opens. */
+  beginLogin(): { url: string; redirectUri: string } {
+    this.needDrive();
+    const client = this.client();
+    if (!client) throw new VaultPathError(this.reason ?? 'No Google OAuth client.');
+    const pkce = createPkce();
+    const state = newState();
+    // A port picked at random: nothing listens there, and nothing else is likely to.
+    const redirectUri = `http://127.0.0.1:${randomInt(49_152, 65_535)}/`;
+    this.pending = { pkce, state, redirectUri };
+    return { url: authUrl(client, redirectUri, pkce, state, this.endpoints, scopeFor(this.scope)), redirectUri };
+  }
+
+  /** Step two: the address the browser was left on. PKCE ties it to the sign-in that began it. */
+  async finishLogin(pasted: string): Promise<HostState> {
+    this.needDrive();
+    const pending = this.pending;
+    if (!pending) throw new VaultPathError('No sign-in is waiting. Call drive_login_start first.');
+    const client = this.client();
+    if (!client) throw new VaultPathError(this.reason ?? 'No Google OAuth client.');
+    const code = codeFromRedirect(pasted, { redirectUri: pending.redirectUri, state: pending.state });
+    const granted = await exchangeCode(this.fetcher, client, code, pending.redirectUri, pending.pkce, this.endpoints, scopeFor(this.scope));
+    this.pending = null;
+    const drive = this.driveClient(client, granted.token.refreshToken);
+    const account = await drive.account().catch(() => null);
+    this.tokenStore.save({ ...granted.token, account });
+    this.rebuild();
+    return this.state();
+  }
+
+  /** Folders this account can reach. With a query, searches everywhere it can see. */
+  async listFolders(query?: string): Promise<{ id: string; name: string; where: string }[]> {
+    this.needDrive();
+    const drive = this.signedIn();
+    const fields = 'id,name,mimeType,parents,shortcutDetails(targetId,targetMimeType)';
+    type Item = DriveFile & { shortcutDetails?: { targetId?: string; targetMimeType?: string } };
+    const folderOrShortcut = `(mimeType = '${FOLDER}' or mimeType = 'application/vnd.google-apps.shortcut')`;
+    const usable = (f: Item) => f.mimeType === FOLDER || f.shortcutDetails?.targetMimeType === FOLDER;
+    const out: { id: string; name: string; where: string }[] = [];
+    const text = query?.trim() ?? '';
+    if (text) {
+      if (text.length > 200) throw new VaultPathError('That search is too long.');
+      const hits = await drive.query<Item>(`name contains '${escapeQuery(text)}' and ${folderOrShortcut} and trashed = false`, fields, 50);
+      for (const f of hits.filter(usable)) out.push({ id: f.shortcutDetails?.targetId ?? f.id, name: f.name, where: await this.locationOf(drive, f.parents?.[0]) });
+    } else {
+      const mine = await drive.query<Item>(`'root' in parents and ${folderOrShortcut} and trashed = false`, fields, 200);
+      out.push(...mine.filter(usable).map((f) => ({ id: f.shortcutDetails?.targetId ?? f.id, name: f.name, where: 'My Drive' })));
+      if (this.scope === 'full') {
+        const shared = await drive.query<Item>(`sharedWithMe and ${folderOrShortcut} and trashed = false`, fields, 200);
+        out.push(...shared.filter(usable).map((f) => ({ id: f.shortcutDetails?.targetId ?? f.id, name: f.name, where: 'Shared with me' })));
+      }
+    }
+    return out.filter((f) => !this.rules.isHidden(f.name));
+  }
+
+  /** Where a folder is, by its parents' names: to tell two folders of one name apart. */
+  private async locationOf(drive: DriveClient, parentId: string | undefined): Promise<string> {
+    const names: string[] = [];
+    for (let depth = 0; parentId && depth < 16; depth++) {
+      const parent = await drive.fileWith(parentId, 'id,name,parents').catch(() => null);
+      if (!parent) break;
+      names.unshift(parent.name);
+      parentId = parent.parents?.[0];
+    }
+    return names.join('/') || 'Shared with me, or a computer backed up to Drive';
+  }
+
+  /** Choose the folder served, by id. A hidden folder, or one inside a hidden folder, is refused. */
+  async setFolder(id: string): Promise<HostState> {
+    this.needDrive();
+    if (!ID.test(id)) throw new VaultPathError('That is not a Drive folder id.');
+    const drive = this.signedIn();
+    const file = await drive.fileWith(id, 'id,name,mimeType,parents');
+    if (!file) throw new VaultPathError(`No folder with id "${id}" that this account can see.`);
+    if (file.mimeType !== FOLDER) throw new VaultPathError(`"${file.name}" is a file, not a folder.`);
+    const chain = [file.name];
+    let parentId = file.parents?.[0];
+    for (let depth = 0; parentId && depth < 32; depth++) {
+      const parent = await drive.fileWith(parentId, 'id,name,parents').catch(() => null);
+      if (!parent) break;
+      chain.push(parent.name);
+      parentId = parent.parents?.[0];
+    }
+    if (chain.some((name) => this.rules.isHidden(name))) throw new VaultPathError(`"${file.name}" is not available to this server.`);
+    mkdirSync(this.state_, { recursive: true, mode: 0o700 });
+    writeFileAtomic(this.folderFile, `${JSON.stringify({ id, name: file.name }, null, 2)}\n`, { mode: 0o600 });
+    this.rebuild();
+    return this.state();
+  }
+
+  /** The signed-in account, asked of Google: the cheapest proof the sign-in still works. */
+  async whoami(): Promise<string | null> {
+    if (this.mode !== 'drive' || !this.vault) return null;
+    try {
+      this.account = (await this.signedIn().account()) ?? this.account;
+    } catch {
+      // The status says what is known; a tool call will say what Google refused.
+    }
+    return this.account;
+  }
+}

@@ -35,12 +35,12 @@ export function createPkce(): Pkce {
 
 export const newState = (): string => randomBytes(24).toString('base64url');
 
-export function authUrl(client: OAuthClient, redirectUri: string, pkce: Pkce, state: string, endpoints: GoogleEndpoints = GOOGLE): string {
+export function authUrl(client: OAuthClient, redirectUri: string, pkce: Pkce, state: string, endpoints: GoogleEndpoints = GOOGLE, scope: string = DRIVE_SCOPE): string {
   const params = new URLSearchParams({
     client_id: client.clientId,
     redirect_uri: redirectUri,
     response_type: 'code',
-    scope: DRIVE_SCOPE,
+    scope,
     access_type: 'offline',
     prompt: 'consent',
     include_granted_scopes: 'false',
@@ -114,6 +114,8 @@ export async function exchangeCode(
   redirectUri: string,
   pkce: Pkce,
   endpoints: GoogleEndpoints = GOOGLE,
+  /** The scope asked for (`drive.file` unless the person chose the whole Drive). */
+  scope: string = DRIVE_SCOPE,
 ): Promise<Granted> {
   const body = await postForm(fetcher, endpoints.token, {
     client_id: client.clientId,
@@ -125,13 +127,17 @@ export async function exchangeCode(
   });
   if (!body.access_token || !body.refresh_token) throw new DriveProblem('Google did not return a lasting sign-in. Connect again.', 502);
   // Google lets people untick a permission on the consent page.
-  const scopes = (body.scope ?? DRIVE_SCOPE).split(' ');
-  if (!scopes.includes(DRIVE_SCOPE)) {
+  const scopes = (body.scope ?? scope).split(' ');
+  if (!scopes.includes(scope)) {
     await revokeToken(fetcher, body.refresh_token, endpoints).catch(() => undefined);
-    throw new DriveProblem('Access to the files the app makes in your Drive was not allowed. Connect again, and leave that box ticked.');
+    throw new DriveProblem(
+      scope === DRIVE_SCOPE
+        ? 'Access to the files the app makes in your Drive was not allowed. Connect again, and leave that box ticked.'
+        : 'Access to your Google Drive was not allowed. Connect again, and leave that box ticked.',
+    );
   }
   return {
-    token: { refreshToken: body.refresh_token, scope: DRIVE_SCOPE, account: null, connectedAt: new Date().toISOString() },
+    token: { refreshToken: body.refresh_token, scope, account: null, connectedAt: new Date().toISOString() },
     accessToken: body.access_token,
     expiresIn: body.expires_in ?? 3600,
   };

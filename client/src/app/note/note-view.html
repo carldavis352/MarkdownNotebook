@@ -12,6 +12,9 @@
       {{ uploading() ? 'Attaching…' : 'Attach' }}
     </button>
     <span class="save-state" [class.bad]="state() === 'conflict' || state() === 'error' || state() === 'gone'" role="status">{{ stateLabel() }}</span>
+    @if (mode() === 'blocks') {
+      <button type="button" class="add" title="Add a block at the end of the note" (click)="addBlock()" data-testid="add-block">＋ Add block</button>
+    }
     <div class="modes" role="group" aria-label="View">
       @for (m of modes; track m.id) {
         <button type="button" [class.on]="mode() === m.id" [attr.aria-pressed]="mode() === m.id" [title]="m.hint" (click)="setMode(m.id)">{{ m.label }}</button>
@@ -54,6 +57,15 @@
           (dragleave)="dropping.set(false)"
           (drop)="previewDrop($event)"
         ></article>
+      } @else if (mode() === 'blocks') {
+        <app-blocks-view
+          [text]="text()"
+          [path]="path()!"
+          [revision]="editorRevision()"
+          (textChange)="edited($event)"
+          (commit)="saveNow()"
+          (follow)="previewClick($event)"
+        />
       } @else {
         <app-note-editor
           [mode]="mode() === 'source' ? 'source' : 'live'"

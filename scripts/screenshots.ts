@@ -1,7 +1,7 @@
 // Takes the pictures in docs/images (npm run docs:screenshots) from the invented demo notebook.
 // Needs a build, and Edge or Chrome (SCREENSHOT_BROWSER=chrome); no browser is downloaded. The pictures
 // show the dark theme. The demo runs on port 8871, or DEMO_PORT. SCREENSHOTS_ONLY=drive takes only
-// the Google Drive pictures.
+// the Google Drive pictures; SCREENSHOTS_ONLY=blocks,blocks-edit (picture names) takes only those.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,8 @@ const out = resolve(fileURLToPath(import.meta.url), '../../docs/images');
 mkdirSync(out, { recursive: true });
 
 const only = process.env.SCREENSHOTS_ONLY;
+/** Just these pictures, when SCREENSHOTS_ONLY names them. */
+const wanted = only && only !== 'drive' ? new Set(only.split(',')) : null;
 const browser = await chromium.launch({ channel: process.env.SCREENSHOT_BROWSER ?? 'msedge' });
 
 /** A fresh browser profile each time, so no remembered mode or open folders carry over; dark, as the docs show it. */
@@ -21,6 +23,7 @@ async function fresh(): Promise<Page> {
 }
 
 async function shot(page: Page, name: string): Promise<void> {
+  if (wanted && !wanted.has(name)) return;
   // No hover highlight in the tree, and fonts settled.
   await page.mouse.move(1270, 790);
   await page.waitForTimeout(250);
@@ -28,12 +31,13 @@ async function shot(page: Page, name: string): Promise<void> {
   console.log(`docs/images/${name}.png`);
 }
 
-/** Open a note in one of the three views. */
-async function openNote(base: string, path: string, mode: 'Preview' | 'Live' | 'Source'): Promise<Page> {
+/** Open a note in one of the four views. */
+async function openNote(base: string, path: string, mode: 'Blocks' | 'Preview' | 'Live' | 'Source'): Promise<Page> {
   const page = await fresh();
   await page.goto(`${base}/?note=${encodeURIComponent(path)}`);
   await page.getByRole('button', { name: mode, exact: true }).click();
   if (mode === 'Preview') await page.getByTestId('preview').waitFor();
+  else if (mode === 'Blocks') await page.getByTestId('block-rendered').first().waitFor();
   else await page.locator(`[data-ready="${mode === 'Live' ? 'live' : 'source'}"] .cm-content`).waitFor();
   return page;
 }
@@ -66,6 +70,14 @@ if (only !== 'drive') {
 
     page = await openNote(demo.base, 'Tasks.md', 'Preview');
     await shot(page, 'task-list');
+
+    // Blocks: a note as cards, one being edited.
+    page = await openNote(demo.base, 'Garden Journal/Bed board.md', 'Blocks');
+    await shot(page, 'blocks');
+    await page.getByTestId('block-rendered').nth(2).dblclick();
+    await page.locator('.block-editor').press('End');
+    await page.keyboard.type(' Thin them to ==5 cm apart==.');
+    await shot(page, 'blocks-edit');
 
     page = await openNote(demo.base, 'Snippets/Rename photos.md', 'Preview');
     await page.locator('.hljs-keyword').first().waitFor();
@@ -262,6 +274,11 @@ if (only !== 'drive') {
   } finally {
     await demo.stop();
   }
+}
+
+if (wanted) {
+  await browser.close();
+  process.exit(0);
 }
 
 // Google Drive, with an invented OAuth client. Google's own pages are never opened: the panel is

@@ -48,7 +48,7 @@ export function loadDenylist(dir = root): Denylist {
 }
 
 /** Invented names that may stand where a user name would. */
-const SAMPLE_USER = /^(me|you|user|name|example|public|runner|runneradmin|<[^>]*>|%\w+%|\$\w+|\{[^}]*\}|…|\.\.\.)$/i;
+const SAMPLE_USER = /^(me|you|user|name|example|public|runner|runneradmin|ubuntu|<[^>]*>|%\w+%|\$\w+|\{[^}]*\}|…|\.\.\.)$/i;
 
 const PATTERNS: { what: string; find: RegExp; ok?: (m: RegExpExecArray) => boolean }[] = [
   { what: 'a home folder path', find: /(?:[A-Za-z]:(?:\\{1,2}|\/)Users(?:\\{1,2}|\/)|\/(?:home|Users)\/)([^\\/\s"'`)]+)/g, ok: (m) => SAMPLE_USER.test(m[1]!) },

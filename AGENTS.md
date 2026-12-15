@@ -6,6 +6,8 @@ Instructions for any AI agent working in this repository. People: see `CONTRIBUT
 
 Markdown Notebook is a note-taking app that runs on your own computer. Notes are plain `.md` files in a folder you choose (a *notebook*), so they open in any editor and can live in a folder that OneDrive, Dropbox or Google Drive for desktop already syncs. `server/` (Node, Express) owns the files, `client/` (Angular, CodeMirror) is the web app. Optional extras: version history with git, and two-way Google Drive sync.
 
+It runs on a Windows or Mac computer (installer, tray icon; notes in a OneDrive or Google Drive for desktop folder) or, as designed, on an always-on Linux server such as an Oracle Cloud VM, reached from every device over Tailscale. A server has no Google Drive desktop app, so there the app syncs through the Google Drive API. Both must keep working: see [docs/choosing-a-setup.md](docs/choosing-a-setup.md).
+
 The app is being built piece by piece; [docs/roadmap.md](docs/roadmap.md) lists the pieces and which are done. Build one piece per pull request, in order, and tick it off there.
 
 ## Commands
@@ -41,7 +43,8 @@ This repository is public. Nothing personal may appear in tracked files, file na
 - Only the server reads or writes the notebook folder. Every path from a request goes through the path-safety helper and stays inside the notebook.
 - Works fully offline with no Google account. Anything that leaves the computer is opt-in, and the app says so.
 - Google credentials and tokens are read from files outside the notebook folder. They are never logged, sent to the browser or put in a URL.
-- It listens on `127.0.0.1` unless the user changes that. There is no sign-in, so don't widen it without adding one.
+- It listens on `127.0.0.1` unless the user changes that. There is no sign-in, so beyond loopback it may only listen on a private network address (Tailscale); never document or default to `0.0.0.0` or a public address without adding sign-in first.
+- Anything that needs a browser on the same machine (opening a page, an OAuth loopback redirect) must also work headless on a server, for example by letting the user paste the redirect URL back.
 - Programs are started with argument lists, never a shell string.
 - Keep files under about 400 lines where you can, and dependencies few. A new runtime dependency needs a reason in the pull request.
 

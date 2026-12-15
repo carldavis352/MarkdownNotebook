@@ -18,10 +18,14 @@ The [user guide](docs/user-guide.md) explains how it works and what it does.
 
 Download the latest Windows installer from [Releases](../../releases). On Linux and macOS, use the `.tar.gz` there with Node.js 24. See [Installing](docs/install.md).
 
+## Where to run it
+
+On your Windows PC, or on your own always-on Linux server (an Oracle Cloud Always Free VM works well) that every device opens over Tailscale. See [Choosing a setup](docs/choosing-a-setup.md) and [Running on a Linux server](docs/server-setup.md).
+
 ## Syncing your notes
 
 - **Any cloud folder (simplest):** [Syncing with OneDrive, Dropbox and others](docs/cloud-folder-sync.md)
-- **Google Drive, built in:** [Setting up Google Drive sync](docs/google-drive-setup.md)
+- **Google Drive, built in (needed on a Linux server, which has no Drive desktop app):** [Setting up Google Drive sync](docs/google-drive-setup.md)
 
 ## Contributing
 

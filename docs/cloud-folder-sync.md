@@ -46,4 +46,4 @@ To make conflicts rare, let the sync program finish (its icon shows *up to date*
 
 ## Built-in Google Drive sync instead?
 
-The built-in sync ([setup](google-drive-setup.md)) is for when you can't install a sync program, or want the app to handle conflicts itself. Don't use both on the same folder: two programs syncing one folder fight over every change.
+The built-in sync ([setup](google-drive-setup.md)) is for when you can't install a sync program, above all on a [Linux server](server-setup.md), where Google Drive for desktop doesn't exist. It's also for when you want the app to handle conflicts itself. Don't use both on the same folder: two programs syncing one folder fight over every change.

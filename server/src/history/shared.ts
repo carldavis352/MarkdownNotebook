@@ -1,4 +1,7 @@
-import { copyFileSync, existsSync, lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, createWriteStream, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { lstat, open, rm, type FileHandle } from 'node:fs/promises';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 import { git, type GitPlace } from './git.js';
 import { ATTRIBUTES } from './history.js';
@@ -47,12 +50,31 @@ export interface SharedStatus {
   fetched: string | null;
   /** Why the latest copy could not be read, in words (no paths). */
   problem: string | null;
+  /** A new copy is being taken now. */
+  reading: boolean;
 }
 
 export const MAX_SHARED_BYTES = 2 * 1024 * 1024 * 1024;
 
+/** Copy from an open file, stopping (and failing) past `max` bytes, whatever its size said. */
+async function copyCapped(from: FileHandle, to: string, max: number): Promise<void> {
+  let seen = 0;
+  const counter = new Transform({
+    transform(chunk: Buffer, _enc, done) {
+      seen += chunk.length;
+      done(seen > max ? new Error('the shared history grew past its size limit while being read') : null, chunk);
+    },
+  });
+  await pipeline(from.createReadStream({ start: 0, autoClose: false }), counter, createWriteStream(to, { flags: 'w' }));
+}
+
 /** The only way the bundle's history is reached: its HEAD, into the mirror's branch. */
 const BRANCH = 'refs/heads/main';
+
+/** A bundle that could not be read is tried again when it changes, or after this long. */
+export const RETRY_MS = 10 * 60_000;
+/** The mirror is cleaned of what earlier copies left behind after this many new copies. */
+export const PRUNE_EVERY = 10;
 
 export class SharedHistory {
   readonly place: GitPlace;
@@ -61,6 +83,9 @@ export class SharedHistory {
   private fetched: string | null = null;
   private problem: string | null = null;
   private pending: Promise<void> | null = null;
+  /** The last bundle that failed, and when: not tried again until it changes or RETRY_MS passes. */
+  private failed: { stamp: string; at: number } | null = null;
+  private fetches = 0;
   private readonly log: (m: string) => void;
 
   constructor(private readonly opts: SharedHistoryOptions) {
@@ -71,32 +96,47 @@ export class SharedHistory {
   }
 
   status(): SharedStatus {
-    return { available: this.good, fetched: this.fetched, problem: this.problem };
+    return { available: this.good, fetched: this.fetched, problem: this.problem, reading: this.pending !== null };
   }
 
-  /** Take a new copy if the bundle changed; resolves with the mirror to read, or null when there is none yet. */
-  async open(): Promise<GitPlace | null> {
+  /**
+   * The mirror to read, or null when there is none yet. Never waits for a new copy: one is taken
+   * in the background when the bundle changed, and read from the next request on.
+   */
+  open(): GitPlace | null {
     this.pending ??= this.refresh().finally(() => (this.pending = null));
-    await this.pending;
     return this.good ? this.place : null;
+  }
+
+  /** Resolves when a copy being taken is done (tests, and the first look at the panel). */
+  async settled(): Promise<void> {
+    await this.pending;
   }
 
   private async refresh(): Promise<void> {
     const { bundle } = this.opts;
+    const max = this.opts.maxBytes ?? MAX_SHARED_BYTES;
     let stamp: string;
+    let handle: FileHandle | null = null;
     try {
-      const st = lstatSync(bundle);
+      const st = await lstat(bundle);
       if (!st.isFile()) return this.refuse(st.isSymbolicLink() ? 'The shared history is a link, which is not read.' : 'The shared history is not a file.');
-      if (st.size > (this.opts.maxBytes ?? MAX_SHARED_BYTES)) return this.refuse('The shared history is too big to read.');
-      stamp = `${st.size}:${st.mtimeMs}`;
+      stamp = `${st.size}:${st.mtimeMs}:${st.ino}`;
+      if (stamp === this.stamp) return;
+      if (this.failed?.stamp === stamp && Date.now() - this.failed.at < RETRY_MS) return;
+      if (st.size > max) return this.fail(stamp, 'The shared history is too big to read.');
+      // The file opened must be the one looked at: not swapped for a link or another file since.
+      handle = await open(bundle, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      const opened = await handle.stat();
+      if (!opened.isFile() || opened.ino !== st.ino || opened.dev !== st.dev) return this.fail(stamp, 'The shared history changed while it was being read.');
     } catch {
+      await handle?.close();
       return; // not shared yet, or not synced here yet
     }
-    if (stamp === this.stamp) return;
     const copy = join(this.opts.mirrorDir, `incoming-${process.pid}.bundle`);
     try {
       await this.ensureMirror();
-      copyFileSync(bundle, copy);
+      await copyCapped(handle, copy, max);
       await git(this.place, ['bundle', 'verify', '--quiet', copy], { bare: true });
       // `+`: the computer that keeps the history is its authority, fast-forward or not.
       await git(this.place, ['fetch', '--quiet', '--no-tags', '--no-write-fetch-head', '--no-recurse-submodules', copy, `+HEAD:${BRANCH}`], {
@@ -105,16 +145,34 @@ export class SharedHistory {
       });
       await git(this.place, ['rev-parse', '--verify', '--quiet', `${BRANCH}^{commit}`], { bare: true });
       this.stamp = stamp;
+      this.failed = null;
       this.good = true;
       this.fetched = new Date().toISOString();
       this.problem = null;
+      // A forced fetch leaves the old copy's objects behind: clean them out now and then.
+      if (++this.fetches % PRUNE_EVERY === 0) await this.prune();
     } catch (err) {
-      // Not remembered as read: a bundle caught half-way through arriving is tried again.
-      this.problem = 'The shared history could not be read. It may still be arriving; the Markdown Notebook log has the details.';
+      this.fail(stamp, 'The shared history could not be read. It may still be arriving; the Markdown Notebook log has the details.');
       this.log(`shared history not read: ${(err as Error).message}`);
     } finally {
-      rmSync(copy, { force: true });
+      await handle.close().catch(() => undefined);
+      await rm(copy, { force: true });
     }
+  }
+
+  /** Drop what no copy holds any more. The same hardened git; nothing but the mirror is touched. */
+  async prune(): Promise<void> {
+    try {
+      await git(this.place, ['gc', '--quiet', '--prune=now'], { bare: true, config: ['gc.writeCommitGraph=false', 'gc.reflogExpire=now', 'gc.reflogExpireUnreachable=now'] });
+    } catch (err) {
+      this.log(`shared history not cleaned: ${(err as Error).message}`);
+    }
+  }
+
+  /** Not tried again until the bundle changes, or RETRY_MS passes. */
+  private fail(stamp: string, problem: string): void {
+    this.failed = { stamp, at: Date.now() };
+    this.problem = problem;
   }
 
   private refuse(problem: string): void {

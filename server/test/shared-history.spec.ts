@@ -79,8 +79,19 @@ function reader() {
   return createApp(config, '1', { notebooks: nbs });
 }
 
-const versionsOf = async (app: ReturnType<typeof createApp>) =>
-  (await request(app).get('/api/history/notes/Plans/Spring%20planting.md').expect(200)).body.versions as { id: string; path: string }[];
+/** A request starts a new copy in the background; wait for it, as a person looking again would. */
+async function settle(app: ReturnType<typeof createApp>): Promise<void> {
+  await request(app).get('/api/history').expect(200);
+  await nbs!.default.shared?.settled();
+}
+
+const versionsOf = async (app: ReturnType<typeof createApp>) => {
+  await settle(app);
+  return (await request(app).get('/api/history/notes/Plans/Spring%20planting.md').expect(200)).body.versions as { id: string; path: string }[];
+};
+
+/** Run plain git, as a person's own git would: with their settings and environment. */
+const plainGit = (args: string[], cwd: string) => execFileSync('git', args, { cwd, stdio: 'pipe', encoding: 'utf8' });
 
 /** Every file under `dir`, but the mirror and git's own home. */
 function files(dir: string): string[] {
@@ -137,6 +148,11 @@ describe.skipIf(!hasGit)('shared history', () => {
     await h.commitNow();
     sync();
     const app = reader();
+    // The first look starts reading it, and doesn't wait.
+    const first = (await request(app).get('/api/history').expect(200)).body;
+    expect(first.shared).toMatchObject({ available: false, reading: true });
+    expect(first.message).toMatch(/Reading the history/);
+    await nbs!.default.shared!.settled();
     const status = (await request(app).get('/api/history').expect(200)).body;
     expect(status).toMatchObject({ state: 'off', enabled: false, shared: { available: true, problem: null } });
     expect(status.message).toMatch(/another computer shares/);
@@ -164,6 +180,7 @@ describe.skipIf(!hasGit)('shared history', () => {
     const app = reader();
     expect(await versionsOf(app)).toHaveLength(1);
     writeFileSync(join(rootB, '.history', 'notebook.bundle'), '# v2 git bundle\nnot really\n');
+    await settle(app);
     const status = (await request(app).get('/api/history').expect(200)).body;
     expect(status.shared).toMatchObject({ available: true });
     expect(status.shared.problem).toMatch(/could not be read/);
@@ -174,13 +191,17 @@ describe.skipIf(!hasGit)('shared history', () => {
     mkdirSync(join(rootB, '.history'), { recursive: true });
     writeFileSync(join(rootB, 'Welcome.md'), 'hi');
     const app = reader();
+    await settle(app);
     await request(app).get('/api/history/deleted').expect(503);
     writeFileSync(join(rootB, '.history', 'notebook.bundle'), 'garbage');
+    await settle(app);
     await request(app).get('/api/history/deleted').expect(503);
 
     const mirror = join(base, 'mirror');
     const big = new SharedHistory({ bundle: join(rootB, '.history', 'notebook.bundle'), mirrorDir: mirror, workTree: rootB, stateDir: stateB, maxBytes: 3, log: () => undefined });
-    expect(await big.open()).toBeNull();
+    big.open();
+    await big.settled();
+    expect(big.open()).toBeNull();
     expect(big.status().problem).toMatch(/too big/);
 
     await keeper();
@@ -191,7 +212,9 @@ describe.skipIf(!hasGit)('shared history', () => {
       return; // no links without rights on this system
     }
     const link = new SharedHistory({ bundle: linked, mirrorDir: mirror, workTree: rootB, stateDir: stateB, log: () => undefined });
-    expect(await link.open()).toBeNull();
+    link.open();
+    await link.settled();
+    expect(link.open()).toBeNull();
     expect(link.status().problem).toMatch(/link/);
   });
 
@@ -233,7 +256,8 @@ describe.skipIf(!hasGit)('shared history', () => {
     await request(app).get(`/api/history/diff?id=${versions[0]!.id}&path=Plans/Spring%20planting.md&beforeId=${versions[1]!.id}&beforePath=Plans/Spring%20planting.md`).expect(200);
     // A newer copy, so the fetch runs again over an existing branch.
     utimesSync(join(rootB, '.history', 'notebook.bundle'), new Date(), new Date(Date.now() + 5000));
-    await request(app).get('/api/history').expect(200);
+    await settle(app);
+    await nbs!.default.shared!.prune();
 
     expect(existsSync(marker)).toBe(false);
     expect(files(rootB)).toEqual(beforeNotes);
@@ -241,5 +265,77 @@ describe.skipIf(!hasGit)('shared history', () => {
     // The mirror holds no hooks and nothing checked out.
     expect(readdirSync(join(stateB, 'history-shared.git')).sort()).not.toContain('index');
     expect(existsSync(join(stateB, 'history-shared.git', 'hooks'))).toBe(false);
+
+    // The control: the same bundle fetched by plain git, with those settings, does run the program.
+    // So the test above shows the protections at work, not a setting that never fires.
+    const control = join(base, 'control.git');
+    plainGit(['init', '--quiet', '--bare', control], base);
+    plainGit([`--git-dir=${control}`, 'fetch', '--quiet', join(rootB, '.history', 'notebook.bundle'), '+HEAD:refs/heads/main'], base);
+    expect(existsSync(marker)).toBe(true);
+  });
+
+  it('refuses a bundle with malformed objects (fsck), which plain git would take', async () => {
+    // A tree naming the same file twice: git's fsck calls it an error.
+    const src = join(base, 'crafted');
+    plainGit(['init', '--quiet', '--initial-branch=main', src], base);
+    const blob = plainGit(['hash-object', '-w', '--stdin'], src).trim();
+    const entry = Buffer.concat([Buffer.from('100644 a\0'), Buffer.from(blob, 'hex')]);
+    const tree = execFileSync('git', ['hash-object', '-t', 'tree', '-w', '--literally', '--stdin'], { cwd: src, input: Buffer.concat([entry, entry]), encoding: 'utf8' }).trim();
+    const commit = execFileSync('git', ['hash-object', '-t', 'commit', '-w', '--stdin'], {
+      cwd: src,
+      input: `tree ${tree}\nauthor Kit Harlow <kit@example.com> 0 +0000\ncommitter Kit Harlow <kit@example.com> 0 +0000\n\ncrafted\n`,
+      encoding: 'utf8',
+    }).trim();
+    writeFileSync(join(src, '.git', 'refs', 'heads', 'main'), `${commit}\n`);
+    mkdirSync(join(rootB, '.history'), { recursive: true });
+    const bundle = join(rootB, '.history', 'notebook.bundle');
+    plainGit(['bundle', 'create', '--quiet', bundle, '--all'], src);
+
+    // Plain git, without fsck, takes it.
+    const lax = join(base, 'lax.git');
+    plainGit(['init', '--quiet', '--bare', lax], base);
+    plainGit([`--git-dir=${lax}`, '-c', 'transfer.fsckObjects=false', 'fetch', '--quiet', bundle, '+HEAD:refs/heads/main'], base);
+
+    const logged: string[] = [];
+    const shared = new SharedHistory({ bundle, mirrorDir: join(stateB, 'history-shared.git'), workTree: rootB, stateDir: stateB, log: (m) => logged.push(m) });
+    shared.open();
+    await shared.settled();
+    expect(shared.open()).toBeNull();
+    expect(shared.status().problem).toMatch(/could not be read/);
+    expect(logged.join('\n')).toMatch(/duplicateEntries|fsck/);
+    // Not tried again until it changes: a request costs nothing.
+    shared.open();
+    await shared.settled();
+    expect(logged).toHaveLength(1);
+  });
+
+  it('cleans what earlier copies left behind', async () => {
+    await keeper();
+    sync();
+    const app = reader();
+    const [first] = await versionsOf(app);
+    // The keeping computer starts over: its new history shares nothing with the old one.
+    await history!.close();
+    history = null;
+    rmSync(join(stateA, 'history.git'), { recursive: true, force: true });
+    rmSync(join(rootA, '.history'), { recursive: true, force: true });
+    writeFileSync(join(rootA, 'Plans', 'Spring planting.md'), '# Spring\n\nA new start.\n');
+    await keeper();
+    sync();
+    const [second] = await versionsOf(app);
+    expect(second!.id).not.toBe(first!.id);
+    const mirror = join(stateB, 'history-shared.git');
+    const has = (id: string) => {
+      try {
+        plainGit([`--git-dir=${mirror}`, 'cat-file', '-e', id], base);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    expect(has(first!.id)).toBe(true);
+    await nbs!.default.shared!.prune();
+    expect(has(first!.id)).toBe(false);
+    expect(has(second!.id)).toBe(true);
   });
 });

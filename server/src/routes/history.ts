@@ -42,6 +42,9 @@ export interface HistoryHost {
   readonly shared: SharedHistory | null;
 }
 
+/** While the first copy of the shared history is being taken. */
+export const SHARED_READING = 'Reading the history another computer shares. Look again in a moment.';
+
 /** What the History panel says when versions come from another computer's shared history. */
 export const SHARED_MESSAGE = 'This computer keeps no history of its own. These versions come from the history another computer shares through the notebook.';
 
@@ -63,7 +66,8 @@ export function historyRouter(config: Config, host: HistoryHost): Router {
   const readable = async (): Promise<GitPlace | null> => {
     const history = host.history;
     if (history) return history.available ? history.place : null;
-    return (await host.shared?.open()) ?? null;
+    // Never waits for a new copy of the shared history: the last good one is read meanwhile.
+    return host.shared?.open() ?? null;
   };
 
   const withHistory =
@@ -78,13 +82,13 @@ export function historyRouter(config: Config, host: HistoryHost): Router {
   const status = async () => {
     const history = host.history;
     const shared = history ? null : host.shared;
-    if (shared) await shared.open();
+    shared?.open();
     const sharedStatus = shared?.status() ?? null;
     const base = history
       ? history.status()
       : {
           state: 'off' as const,
-          message: sharedStatus?.available ? SHARED_MESSAGE : (sharedStatus?.problem ?? off().message),
+          message: sharedStatus?.available ? SHARED_MESSAGE : (sharedStatus?.problem ?? (sharedStatus?.reading ? SHARED_READING : off().message)),
           lastCommit: null,
           lastBackup: null,
           backupError: null,

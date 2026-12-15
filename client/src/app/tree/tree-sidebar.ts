@@ -101,17 +101,25 @@ export class TreeSidebarComponent {
 
   async newNote(folder = this.currentFolder()): Promise<void> {
     this.menu.set(null);
-    const name = await this.dialogs.prompt({
+    const ask = {
       title: 'New note',
       label: 'Name',
       value: 'Untitled',
       confirm: 'Create',
       message: folder ? `In ${folder}` : undefined,
-      validate: (v) => nameProblem(v) ?? this.taken(folder, `${v.trim()}.md`),
-    });
-    if (name === null) return;
+      validate: (v: string) => nameProblem(v) ?? this.taken(folder, `${v.trim()}.md`),
+    };
+    // With templates in the notebook, the note can start from one.
+    const templates = this.notebook.templates();
+    const answer = templates.length
+      ? await this.dialogs.promptWithChoice({
+          ...ask,
+          extra: { label: 'Start from', options: [{ value: '', label: 'A blank note' }, ...templates.map((t) => ({ value: t.name, label: `Template: ${t.name}` }))] },
+        })
+      : await this.dialogs.prompt(ask).then((value) => (value === null ? null : { value, choice: '' }));
+    if (answer === null) return;
     if (folder) this.reveal(`${folder}/x`);
-    await this.notebook.createNote(folder, name);
+    await this.notebook.createNote(folder, answer.value, answer.choice);
   }
 
   async newFolder(parent = ''): Promise<void> {

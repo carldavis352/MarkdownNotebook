@@ -25,6 +25,8 @@ export interface Config {
   attachmentsDir: string;
   /** Folder in the notebook for daily notes. */
   dailyFolder: string;
+  /** Folder in the notebook for templates. */
+  templatesFolder: string;
   /** Keep version history with git. */
   history: boolean;
   /** Where git keeps the history: outside the notebook, so a sync client never touches it. */
@@ -99,6 +101,7 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
     allowedHosts: allowedHosts as string[],
     attachmentsDir: folderName(o, 'attachmentsDir', 'attachments'),
     dailyFolder: folderName(o, 'dailyFolder', 'Daily'),
+    templatesFolder: folderName(o, 'templatesFolder', 'Templates'),
     history: history as boolean,
     historyGitDir: optionalPath(o, 'historyGitDir', baseDir),
     historyBackupPath: optionalPath(o, 'historyBackupPath', baseDir),

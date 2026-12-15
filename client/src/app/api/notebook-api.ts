@@ -40,6 +40,16 @@ export interface SearchResult {
   total: number;
 }
 
+export interface Settings {
+  dailyFolder: string;
+  templatesFolder: string;
+}
+
+export interface Template {
+  name: string;
+  path: string;
+}
+
 /** A refusal from the server, with its code (`CONFLICT`, `EXISTS`, `NOT_FOUND`, …). */
 export class ApiError extends Error {
   constructor(
@@ -93,10 +103,10 @@ export class NotebookApi {
   }
 
   /**
-   * A new note at `path`, or with a free name ("Untitled") in `folder`. `makeFolders` makes any
-   * folders in its path that aren't there yet.
+   * A new note at `path`, or with a free name ("Untitled") in `folder`. It may start from a
+   * template (by name), and `makeFolders` makes any folders in its path that aren't there yet.
    */
-  create(target: ({ path: string; content?: string } | { folder: string }) & { makeFolders?: boolean }): Promise<Note> {
+  create(target: ({ path: string; content?: string } | { folder: string }) & { template?: string; makeFolders?: boolean }): Promise<Note> {
     return this.call('POST', '/api/notes', target);
   }
 
@@ -128,6 +138,19 @@ export class NotebookApi {
 
   tags(): Promise<{ tag: string; count: number }[]> {
     return this.call('GET', '/api/tags');
+  }
+
+  settings(): Promise<Settings> {
+    return this.call('GET', '/api/settings');
+  }
+
+  templates(): Promise<Template[]> {
+    return this.call('GET', '/api/templates');
+  }
+
+  /** The daily note for a day (`YYYY-MM-DD`), made if it isn't there yet. */
+  daily(date: string): Promise<{ note: Note; created: boolean }> {
+    return this.call('POST', '/api/daily', { date });
   }
 
   deleteFolder(path: string): Promise<{ path: string; notes: number; files: number }> {

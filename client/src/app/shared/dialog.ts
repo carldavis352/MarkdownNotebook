@@ -16,7 +16,9 @@ export interface DialogRequest {
   danger?: boolean;
   /** For `prompt`: why the typed text can't be used, or null. */
   validate?: (value: string) => string | null;
-  done(result: string | null): void;
+  /** For `prompt`: a second, optional choice below the text (a template for a new note, say). */
+  extra?: { label: string; options: { value: string; label: string }[] };
+  done(result: string | null, extra?: string): void;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -24,16 +26,34 @@ export class DialogService {
   readonly current = signal<DialogRequest | null>(null);
 
   private open(request: Omit<DialogRequest, 'done'>): Promise<string | null> {
+    return this.openWithExtra(request).then((r) => r.result);
+  }
+
+  private openWithExtra(request: Omit<DialogRequest, 'done'>): Promise<{ result: string | null; extra: string }> {
     this.current()?.done(null);
     return new Promise((resolve) =>
       this.current.set({
         ...request,
-        done: (result) => {
+        done: (result, extra = '') => {
           this.current.set(null);
-          resolve(result);
+          resolve({ result, extra });
         },
       }),
     );
+  }
+
+  /** Ask for a name and a second choice. Resolves to both, or null when cancelled. */
+  async promptWithChoice(o: {
+    title: string;
+    label: string;
+    value?: string;
+    confirm: string;
+    message?: string;
+    validate?: (v: string) => string | null;
+    extra: { label: string; options: { value: string; label: string }[] };
+  }): Promise<{ value: string; choice: string } | null> {
+    const { result, extra } = await this.openWithExtra({ kind: 'prompt', ...o });
+    return result === null ? null : { value: result.trim(), choice: extra };
   }
 
   /** Ask for a name. Resolves to the trimmed text, or null when cancelled. */
@@ -68,6 +88,16 @@ export class DialogService {
             @if (problem()) {
               <p class="problem" role="alert">{{ problem() }}</p>
             }
+            @if (r.extra; as x) {
+              <label class="extra">
+                {{ x.label }}
+                <select #extraPick name="extra" (change)="extra.set(extraPick.value)">
+                  @for (o of x.options; track o.value) {
+                    <option [value]="o.value" [selected]="o.value === extra()">{{ o.label }}</option>
+                  }
+                </select>
+              </label>
+            }
           }
           @if (r.kind === 'choose') {
             <label>
@@ -97,6 +127,7 @@ export class DialogService {
     .message { margin: 0 0 0.75rem; color: var(--muted); }
     label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.9rem; }
     input, select { font: inherit; padding: 0.4rem 0.5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); }
+    .extra { margin-top: 0.85rem; }
     .problem { color: var(--danger); margin: 0.5rem 0 0; font-size: 0.9rem; }
     .buttons { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.25rem; }
   `,
@@ -105,6 +136,7 @@ export class DialogComponent {
   private readonly dialogs = inject(DialogService);
   readonly request = this.dialogs.current;
   readonly value = signal('');
+  readonly extra = signal('');
   readonly problem = signal<string | null>(null);
   private readonly box = viewChild.required<ElementRef<HTMLDialogElement>>('box');
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
@@ -118,6 +150,7 @@ export class DialogComponent {
         return;
       }
       this.value.set(r.value ?? r.options?.[0]?.value ?? '');
+      this.extra.set(r.extra?.options[0]?.value ?? '');
       this.problem.set(null);
       if (!box.open) box.showModal();
       // Select the name without its extension, ready to type over.
@@ -131,7 +164,7 @@ export class DialogComponent {
     if (!r) return;
     const problem = r.kind === 'prompt' ? (r.validate?.(this.value()) ?? null) : null;
     this.problem.set(problem);
-    if (!problem) r.done(r.kind === 'confirm' ? 'yes' : this.value());
+    if (!problem) r.done(r.kind === 'confirm' ? 'yes' : this.value(), this.extra());
   }
 
   cancel(ev: Event): void {

@@ -1,9 +1,9 @@
 import { Component, DestroyRef, ElementRef, inject, signal } from '@angular/core';
-import { DEFAULT_FONT_SIZE, FONT_SIZES, LINE_WIDTHS, THEMES, type LineWidth, type Theme } from './prefs';
+import { DEFAULT_FONT_SIZE, FONT_SIZES, LINE_WIDTHS, PALETTES, THEMES, type LineWidth, type Palette, type Theme } from './prefs';
 import { UiPrefsService } from './ui-prefs.service';
 
 /**
- * The Appearance button in the header and its panel: the theme, the notes' text size and width,
+ * The Appearance button in the header and its panel: the theme and colours, the notes' text size and width,
  * and whether the sidebar shows. Changes apply at once and are remembered in this browser.
  */
 @Component({
@@ -35,6 +35,17 @@ import { UiPrefsService } from './ui-prefs.service';
             }
           </div>
           <p class="hint">System follows your computer's light or dark setting.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Colours</legend>
+          <div class="segmented">
+            @for (p of palettes; track p.id) {
+              <label [class.on]="prefs.palette() === p.id">
+                <input type="radio" name="palette" [value]="p.id" [checked]="prefs.palette() === p.id" (change)="setPalette(p.id)" />
+                {{ p.label }}
+              </label>
+            }
+          </div>
         </fieldset>
         <fieldset>
           <legend id="text-size">Text size</legend>
@@ -106,6 +117,7 @@ export class SettingsMenuComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly open = signal(false);
   readonly themes = THEMES;
+  readonly palettes = PALETTES;
   readonly widths = LINE_WIDTHS;
   readonly min = FONT_SIZES[0];
   readonly max = FONT_SIZES[FONT_SIZES.length - 1];
@@ -122,6 +134,10 @@ export class SettingsMenuComponent {
 
   setTheme(theme: Theme): void {
     this.prefs.setTheme(theme);
+  }
+
+  setPalette(palette: Palette): void {
+    this.prefs.setPalette(palette);
   }
 
   setWidth(width: LineWidth): void {

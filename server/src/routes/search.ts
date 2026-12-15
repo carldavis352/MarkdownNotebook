@@ -11,7 +11,7 @@ import { rootHandler } from './notebook.js';
  *   GET  /api/tags                        [{ tag, count }], most used first
  */
 export function searchRouter(config: Config): Router {
-  const router = Router();
+  const router = Router({ caseSensitive: true, strict: true });
   const withRoot = rootHandler(config);
   const hidden = [config.attachmentsDir];
   /** Changes made outside the app show up in search within this long. */

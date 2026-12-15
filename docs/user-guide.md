@@ -35,6 +35,7 @@ A note is a Markdown file (`.md`) in the notebook. The folder tree on the left l
 - **Three views.** The buttons at the top right switch between **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). The app remembers your choice. See [Editing](#editing).
 - **Properties** (YAML frontmatter, between `---` lines at the top) are shown in a panel above the note, where you can change them. See [Properties and tags](#properties-and-tags).
 - **Links** to web pages open in a new tab. A link to another note, such as `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here.
+- **Pictures from other websites** (`![](https://…)`) are not shown, so opening a note never tells someone else's server that you read it.
 - **New note:** click **+ Note**, type a name and press Enter. It is made in the folder of the note you have open (or at the top of the notebook). To make one in a particular folder, use **New note here** in that folder's **⋯** menu.
 - **Rename, move or delete** a note from its **⋯** menu in the tree (the menu appears when you point at the row). Renaming or moving a note keeps it open, with anything you were typing. Deleting asks first, and can't be undone.
 

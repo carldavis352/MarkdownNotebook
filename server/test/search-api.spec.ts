@@ -37,4 +37,10 @@ describe('search over the API', () => {
     expect((await request(server).get('/api/search').expect(200)).body).toEqual({ hits: [], total: 0 });
     await request(server).get('/api/search').query({ q: 'x'.repeat(501) }).expect(400);
   });
+
+  it('matches its paths exactly, like the rest of the API', async () => {
+    await request(server).get('/api/SEARCH').query({ q: 'tomato' }).expect(404);
+    await request(server).get('/api/search/').query({ q: 'tomato' }).expect(404);
+    await request(server).get('/api/Tags').expect(404);
+  });
 });

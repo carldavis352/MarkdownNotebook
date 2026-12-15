@@ -36,7 +36,7 @@ With the notes folder ready, the app opens straight to your notes. When no folde
 
 A note is a Markdown file (`.md`) in the notebook. The folder tree on the left lists them; click one to open it. The note's place in the notebook is shown above it, and the address in the browser names it, so a bookmark or a reload opens the same note, and Back returns to the one before.
 
-- **Three views.** The buttons at the top right switch between **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). The app remembers your choice. See [Editing](#editing).
+- **Four views.** The buttons at the top right switch between **Blocks** (the note as separate cards: see [Blocks](#blocks)), **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). The app remembers your choice. See [Editing](#editing).
 - **Properties** (YAML frontmatter, between `---` lines at the top) are shown in a panel above the note, where you can change them. See [Properties and tags](#properties-and-tags).
 - **Links** to web pages open in a new tab. A link to another note, such as `[[Tomato soup]]` or `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here (with Ctrl, in a new tab: see [Tabs and split panes](#tabs-and-split-panes)), and a link to a picture or PDF in the notebook opens that file. See [Links and backlinks](#links-and-backlinks) and [Attachments](#attachments).
 - **Pictures from other websites** (`![](https://…)`) are not shown, so opening a note never tells someone else's server that you read it.
@@ -109,6 +109,23 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 ![Ticking off tasks in Preview](images/task-list.png)
 
 ![A coloured code block with its Copy button](images/code-block.png)
+
+### Blocks
+
+**Blocks** shows a note as a column of cards, one card per block. A block is a part of the note: everything up to the first `<!-- block 2 -->` line is the first block, and each `<!-- block N -->` line starts the next. The lines are ordinary Markdown comments, so the note is still one plain `.md` file that reads top to bottom in any editor, Obsidian included, which hides them. A note without such lines is one block, and its file is not changed by looking at it here. [Note format](note-format.md#blocks) has the details.
+
+- **Edit a block:** double-click it, or press **✎ Edit** on its card. The card becomes a text editor with buttons for bold (**B**), underline (**U**), highlight (**H**, written `==like this==`), larger (**A+**) and smaller (**A−**) selected text, a link, a heading, bullet, numbered and checkbox lists, and **📎** to attach a file where the cursor is. Typing `[[` offers the notes it could link to (↑ ↓ to choose, Enter or Tab to take one, Esc to close the list).
+- **Saving is automatic,** a moment after you stop typing, as everywhere in the app. **Done**, **Esc** or **Ctrl+Enter** closes the editor; Ctrl+Z inside it undoes typing.
+- **Add a block:** **＋ Add block** at the top adds an empty one at the end of the note; double-click it to write in it. In an empty note it fills the first block instead.
+- **Delete a block:** **✕** on its card. The `<!-- block N -->` lines that are left are numbered 2, 3, 4… again. Version history keeps the old note, if you change your mind.
+- **Split or join blocks:** type a `<!-- block N -->` line (on its own, with a blank line before and after) in a block, or in Source mode, to split it; delete one in Source mode to join two blocks. The number in the line doesn't matter: blocks go in the order of the file, and the app numbers them again the next time it adds or removes one. Such a line inside a fenced code block is just code.
+- **Click** a task's box to tick it, a link to follow it, a code block's **Copy** to copy it, and **📎 Attach** (or drop files on a card) to add pictures or files to the end of that block.
+
+Properties are not part of any block: the properties panel above the cards shows them, as in the other views.
+
+![A note in Blocks view: one card per block](images/blocks.png)
+
+![Editing one block, with its formatting buttons](images/blocks-edit.png)
 
 ### Changes from other programs
 

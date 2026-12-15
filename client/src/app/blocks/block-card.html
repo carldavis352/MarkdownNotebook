@@ -1,0 +1,82 @@
+<div
+  class="block"
+  [class.drag-over]="dragOver()"
+  [class.boxed]="boxed()"
+  [style.font-size.px]="boxed() ? fontSize() : null"
+  (dragover)="onDragOver($event)"
+  (dragleave)="onDragLeave($event)"
+  (drop)="onDrop($event)"
+>
+  <div class="block-toolbar" [class.editing]="editing()">
+    @if (editing()) {
+      <button type="button" title="Bold" (click)="wrap('**', '**')"><b>B</b></button>
+      <button type="button" title="Underline" (click)="wrap('<u>', '</u>')"><u>U</u></button>
+      <button type="button" title="Highlight" (click)="wrap('==', '==')"><mark>H</mark></button>
+      <button type="button" title="Enlarge selected text" (click)="sizeText('1.3em')">A+</button>
+      <button type="button" title="Shrink selected text" (click)="sizeText('0.8em')">A−</button>
+      <button type="button" title="Link" (click)="wrap('[', '](url)')">🔗</button>
+      <button type="button" title="Heading" (click)="prefix('# ')">H1</button>
+      <button type="button" title="Bullet list" (click)="prefix('- ')">•</button>
+      <button type="button" title="Numbered list" (click)="prefix('1. ')">1.</button>
+      <button type="button" title="Checkbox" (click)="prefix('- [ ] ')">☑</button>
+      <button type="button" title="Attach a file or image" (click)="picker.click()">📎</button>
+      <span class="spacer"></span>
+      <button type="button" class="primary" title="Saved automatically — close the editor (Esc or Ctrl+Enter)" (click)="done()" data-testid="block-done">Done</button>
+    } @else {
+      <button type="button" class="edit" title="Edit this block (or double-click it)" (click)="startEdit()" data-testid="block-edit">✎ Edit</button>
+      <ng-content select="[blockTools]" />
+      <button type="button" title="Attach a file or image" (click)="picker.click()">📎 Attach</button>
+      <span class="spacer"></span>
+      <button type="button" class="danger" title="Delete block" (click)="remove.emit()" data-testid="block-delete">✕</button>
+    }
+  </div>
+  <input #picker type="file" multiple hidden [accept]="accepted" (change)="chosen(picker)" />
+
+  @if (editing()) {
+    <textarea
+      #ta
+      class="block-editor"
+      spellcheck="true"
+      aria-label="Block text"
+      (input)="onInput()"
+      (paste)="onPaste($event)"
+      (blur)="onBlur()"
+      (keydown)="onKeydown($event)"
+      (click)="syncCompletions()"
+      [attr.aria-expanded]="completions().length > 0"
+    ></textarea>
+    @if (completions().length) {
+      <ul class="completions" role="listbox" data-testid="block-completions">
+        @for (item of completions(); track item.path; let i = $index) {
+          <li>
+            <button
+              type="button"
+              role="option"
+              [attr.aria-selected]="i === active()"
+              [class.active]="i === active()"
+              (mousedown)="$event.preventDefault()"
+              (click)="accept(i)"
+            >
+              <span class="c-name">{{ item.name }}</span>
+              <span class="c-path">{{ item.path }}</span>
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  } @else {
+    <div
+      #rendered
+      class="block-rendered markdown-body"
+      data-testid="block-rendered"
+      (click)="onRenderedClick($event)"
+      (auxclick)="onRenderedClick($event)"
+      (dblclick)="onRenderedDblClick($event)"
+    ></div>
+  }
+
+  @if (dragOver() || uploading()) {
+    <div class="drop-overlay">{{ uploading() ? 'Uploading…' : 'Drop to attach' }}</div>
+  }
+  <ng-content />
+</div>

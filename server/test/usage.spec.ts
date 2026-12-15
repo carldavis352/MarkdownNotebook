@@ -34,6 +34,15 @@ describe('measuring a notebook', () => {
     expect(u).toMatchObject({ files: 3, bytes: 1150, historyBytes: 300, elsewhere: [], partial: false });
   });
 
+  it('stops at its budget of entries, counting folders as well as files', async () => {
+    for (let i = 0; i < 30; i++) mkdirSync(join(root, 'empty', `f${i}`), { recursive: true });
+    const { MAX_FILES } = await import('../src/notebooks/usage.js');
+    expect(MAX_FILES).toBeGreaterThan(1000);
+    const u = await new UsageMeter({ root: () => root, history: () => [] }, Date.now, 10).measure();
+    expect(u.partial).toBe(true);
+    expect(u.files).toBeLessThan(3);
+  });
+
   it('does not follow links out of the folder', async () => {
     try {
       symlinkSync(history, join(root, 'link'), 'junction');

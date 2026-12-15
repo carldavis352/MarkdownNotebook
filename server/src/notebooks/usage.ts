@@ -19,13 +19,13 @@ export interface NotebookUsage {
    * computers reports it (see `elsewhere` below).
    */
   elsewhere: { device: string; files: number; bytes: number }[];
-  /** The count stopped at MAX_FILES; the numbers are at least these. */
+  /** The count stopped at MAX_FILES entries; the numbers are at least these. */
   partial: boolean;
   measuredAt: string;
 }
 
 export const MAX_AGE_MS = 60_000;
-/** A walk stops after this many files, so a huge folder can't keep it busy for long. */
+/** A walk stops after this many entries (files and folders), so a huge folder can't keep it busy for long. */
 export const MAX_FILES = 200_000;
 
 export interface UsageSources {
@@ -46,6 +46,8 @@ export class UsageMeter {
   constructor(
     private readonly sources: UsageSources,
     private readonly now: () => number = Date.now,
+    /** How many entries one measurement may read (tests make it small). */
+    private readonly maxEntries = MAX_FILES,
   ) {}
 
   /** The notebook changed: the next ask measures again. Nothing is measured now. */
@@ -78,7 +80,7 @@ export class UsageMeter {
 
   private async run(): Promise<NotebookUsage> {
     this.dirty = false;
-    const budget = { left: MAX_FILES };
+    const budget = { left: this.maxEntries };
     const root = this.sources.root();
     const notes = root ? await walk(root, budget) : { files: 0, bytes: 0 };
     let historyBytes = 0;
@@ -110,10 +112,11 @@ async function walk(dir: string, budget: { left: number }): Promise<{ files: num
     }
     try {
       for await (const entry of handle) {
+        // Every entry counts against the budget, folders too: a tree of empty folders is work as well.
+        if (--budget.left < 0) break;
         const full = join(at, entry.name);
         if (entry.isDirectory()) stack.push(full);
         else if (entry.isFile()) {
-          if (--budget.left < 0) break;
           try {
             const { size } = await lstat(full);
             files++;

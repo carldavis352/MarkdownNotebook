@@ -76,6 +76,12 @@ export function createApp(
     app.use(express.static(clientDir, { index: 'index.html' }));
     app.use((req: Request, res: Response, next: NextFunction) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      // A file that isn't there (a script from an older release, say) is not found, rather than
+      // answered with the page: the app's own addresses never end in a file extension.
+      if (/\.[A-Za-z0-9]{1,12}$/.test(req.path)) {
+        res.status(404).type('text/plain').send('Not found');
+        return;
+      }
       res.sendFile(join(clientDir, 'index.html'));
     });
   }

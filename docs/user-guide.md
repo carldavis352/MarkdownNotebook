@@ -171,7 +171,7 @@ A template is an ordinary note in the `Templates` folder (or the folder `templat
 | `{{date}}` | the date, such as `2026-03-14` (for a daily note, its own day) |
 | `{{time}}` | the time it was made, such as `09:05` |
 
-In the template's properties (its frontmatter), a placeholder is written as YAML, in quotes where needed, so a note named `Robin: plans` still has a valid `title`.
+In the template's properties (its frontmatter), a placeholder is written as YAML, in quotes where needed, so a note named `Robin: plans` still has a valid `title`. In a block of text (a property written `summary: |` with the text on the lines below), the name goes in as it is.
 
 - **A new daily note** starts from the template called `Daily`, when there is one. Without it, a daily note starts empty.
 - **A new note** (**+ Note**) can start from any template: once the `Templates` folder holds one, the dialog asks what to start from, a blank note or a template.
@@ -284,6 +284,20 @@ The app keeps earlier versions of your notes, so a change you regret, or a note 
 **A backup in the cloud.** Set `historyBackupPath` to a file in a folder that is synced, such as `C:\Users\you\OneDrive\Notes-history.bundle`, and the app writes the whole history there as one file (a *git bundle*), at most once an hour after a change. It writes the file beside its place, checks it, and only then swaps it in, so a sync program never copies half of one. To look inside a backup: `git clone Notes-history.bundle restored-notes`.
 
 **Turning it off:** set `"history": false` in `config.json`. History is kept separately on each computer; sharing one history between computers is planned with [sync between your own computers](roadmap.md).
+
+### Install as an app
+
+Markdown Notebook can be installed from the browser as an app of its own: it gets an icon in the Start menu, the Dock or the home screen, and opens in its own window without the browser's address bar and tabs. It is still the same app served by Markdown Notebook on your computer or server. Installing copies none of your notes to the device.
+
+- **On a computer (Chrome or Edge):** open the app, then choose the **Install** icon at the right of the address bar, or **⋮ → Cast, save and share → Install page as app** (Edge: **⋯ → Apps → Install this site as an app**).
+- **On Android (Chrome):** **⋮ → Add to Home screen → Install**.
+- **On iPhone or iPad (Safari):** **Share → Add to Home Screen**.
+
+Browsers offer this only for a secure address: `http://127.0.0.1:8870` on the computer running Markdown Notebook, or an `https://` address. Over plain `http://` to another device, such as a [Linux server](#linux-server) on Tailscale (`http://100.64.0.10:8870`), the app works the same but can't be installed. Give it an HTTPS address on your tailnet with `tailscale serve`, as [Running on a Linux server](server-setup.md#https-on-your-tailnet-to-install-the-app) explains.
+
+The installed app keeps a copy of itself (its page, scripts and icons) so it opens quickly and gets updates as soon as the server has them. It never keeps notes, attachments or anything else from the notebook: those always come from Markdown Notebook. Without a connection to it, the app opens and says the server does not answer.
+
+![The app's icon](../client/public/icons/icon-192.png)
 
 ### Google Drive sync
 

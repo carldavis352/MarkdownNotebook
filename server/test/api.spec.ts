@@ -119,6 +119,10 @@ describe('the web app', () => {
     expect((await request(server).get('/').expect(200)).text).toContain('<app-root>');
     expect((await request(server).get('/notes/Garden').expect(200)).text).toContain('<app-root>');
     expect((await request(server).get('/main.js').expect(200)).text).toContain('console.log');
+    // A built file that isn't there is not found, not the page (a service worker would keep it as the script).
+    await request(server).get('/main-OLDHASH1.js').expect(404);
+    await request(server).get('/icons/missing.png').expect(404);
+    expect((await request(server).get('/?note=Garden/Beans.md').expect(200)).text).toContain('<app-root>');
     expect((await request(server).get('/api/nothing').expect(404)).body.code).toBe('NOT_FOUND');
     const page = await request(server).get('/').expect(200);
     expect(page.headers['content-security-policy']).toBe(CONTENT_SECURITY_POLICY);

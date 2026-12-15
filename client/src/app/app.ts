@@ -1,10 +1,12 @@
 import { Component, computed, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
+import { API, CURRENT_NOTEBOOK, DEFAULT_NOTEBOOK, notebookHome, rememberNotebook } from './api/notebooks';
 import { FileViewComponent } from './files/file-view';
 import { isNotePath } from './files/files';
 import { describe, versionLabel, type Health } from './health';
 import { HistoryPanelComponent } from './history/history-panel';
 import { NoteViewComponent } from './note/note-view';
 import { NotebookService } from './notebook.service';
+import { NotebookSwitcherComponent } from './notebooks/notebook-switcher';
 import { QuickOpenComponent } from './search/quick-open';
 import { DialogComponent } from './shared/dialog';
 import { SidebarComponent } from './workspace/sidebar';
@@ -15,12 +17,14 @@ import { SidebarComponent } from './workspace/sidebar';
  */
 @Component({
   selector: 'app-root',
-  imports: [SidebarComponent, NoteViewComponent, FileViewComponent, DialogComponent, QuickOpenComponent, HistoryPanelComponent],
+  imports: [NotebookSwitcherComponent, SidebarComponent, NoteViewComponent, FileViewComponent, DialogComponent, QuickOpenComponent, HistoryPanelComponent],
   template: `
     <header class="top">
       <span class="brand">Markdown Notebook</span>
+      @if (health()) {
+        <app-notebook-switcher class="notebook" [fallbackName]="health()?.notebook ?? null" />
+      }
       @if (ready()) {
-        <span class="notebook" title="Notebook">{{ health()?.notebook }}</span>
         <button type="button" class="find" title="Find a note by name, or make one (Ctrl+O or Ctrl+P)" (click)="notebook.finderOpen.set(true)">
           Find or create a note… <kbd>Ctrl+O</kbd>
         </button>
@@ -79,8 +83,7 @@ import { SidebarComponent } from './workspace/sidebar';
       padding: 0.6rem 1.25rem; border-bottom: 1px solid var(--border); background: var(--surface);
     }
     .brand { font-weight: 600; font-size: 1.05rem; }
-    .notebook { color: var(--text); font-size: 0.95rem; }
-    .notebook::before { content: '·'; margin-right: 0.75rem; color: var(--text-secondary); }
+    .notebook::before { content: '·'; margin-right: 0.3rem; color: var(--text-secondary); }
     .version { color: var(--text-secondary); font-size: 0.85rem; margin-left: auto; }
     .history + .version { margin-left: 0.5rem; }
     .history { align-self: center; font-size: 0.85rem; padding: 0.2rem 0.6rem; }
@@ -148,8 +151,15 @@ export class App implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const res = await fetch('/api/health', { headers: { Accept: 'application/json' } });
+      const res = await fetch(`${API}/health`, { headers: { Accept: 'application/json' } });
+      // A notebook that was removed (in another tab, say): back to config.json's.
+      if (res.status === 404 && CURRENT_NOTEBOOK !== DEFAULT_NOTEBOOK) {
+        rememberNotebook(DEFAULT_NOTEBOOK);
+        window.location.replace(notebookHome(DEFAULT_NOTEBOOK));
+        return;
+      }
       if (!res.ok) throw new Error(`The server answered ${res.status}.`);
+      rememberNotebook(CURRENT_NOTEBOOK);
       this.health.set((await res.json()) as Health);
       if (this.ready()) await this.notebook.load();
       // What version history leaves out (a folder that is a git repository, a huge file).

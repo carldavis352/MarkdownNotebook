@@ -6,6 +6,8 @@ export interface Health {
   configured: boolean;
   notes: 'ready' | 'not-set' | 'missing';
   notebook: string | null;
+  /** Version history: working, off, or why not. */
+  history?: { state: 'off' | 'starting' | 'ready' | 'unavailable' | 'error'; message: string | null };
 }
 
 export interface Status {

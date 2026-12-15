@@ -48,6 +48,8 @@ export class NoteViewComponent {
   readonly text = signal('');
   /** The text handed to the editor: set on opening, reloading and switching mode, not on typing. */
   readonly editorText = signal('');
+  /** Counts replacements, so the editor takes even text it was given before (a restored version). */
+  readonly editorRevision = signal(0);
   readonly state = signal<SaveState>('saved');
   readonly message = signal('');
   readonly loading = signal(false);
@@ -66,6 +68,7 @@ export class NoteViewComponent {
 
   constructor() {
     this.notebook.flushOpen = () => this.session?.flush() ?? Promise.resolve();
+    this.notebook.restoreOpen = (text) => this.replaceText(text);
     effect(() => {
       const path = this.notebook.openPath();
       untracked(() => void this.show(path));
@@ -106,6 +109,7 @@ export class NoteViewComponent {
         replaced: (text) => {
           this.text.set(text);
           this.editorText.set(text);
+          this.editorRevision.update((n) => n + 1);
         },
       });
       this.text.set(note.content);
@@ -133,6 +137,7 @@ export class NoteViewComponent {
   /** The text changed from outside the editor (the properties panel): show it, and save it now. */
   replaceText(text: string): void {
     this.editorText.set(text);
+    this.editorRevision.update((n) => n + 1);
     this.edited(text);
     this.saveNow();
   }

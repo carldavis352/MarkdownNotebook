@@ -1,5 +1,6 @@
 import { Component, computed, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import { describe, versionLabel, type Health } from './health';
+import { HistoryPanelComponent } from './history/history-panel';
 import { NoteViewComponent } from './note/note-view';
 import { NotebookService } from './notebook.service';
 import { QuickOpenComponent } from './search/quick-open';
@@ -12,7 +13,7 @@ import { SidebarComponent } from './workspace/sidebar';
  */
 @Component({
   selector: 'app-root',
-  imports: [SidebarComponent, NoteViewComponent, DialogComponent, QuickOpenComponent],
+  imports: [SidebarComponent, NoteViewComponent, DialogComponent, QuickOpenComponent, HistoryPanelComponent],
   template: `
     <header class="top">
       <span class="brand">Markdown Notebook</span>
@@ -20,6 +21,16 @@ import { SidebarComponent } from './workspace/sidebar';
         <span class="notebook" title="Notebook">{{ health()?.notebook }}</span>
         <button type="button" class="find" title="Find a note by name, or make one (Ctrl+O or Ctrl+P)" (click)="notebook.finderOpen.set(true)">
           Find or create a note… <kbd>Ctrl+O</kbd>
+        </button>
+        <button
+          type="button"
+          class="history"
+          [class.on]="notebook.historyOpen()"
+          [attr.aria-pressed]="notebook.historyOpen()"
+          title="Versions of this note, and deleted notes"
+          (click)="notebook.historyOpen.set(!notebook.historyOpen())"
+        >
+          History
         </button>
       }
       @if (health()) {
@@ -33,9 +44,12 @@ import { SidebarComponent } from './workspace/sidebar';
       </div>
     }
     @if (ready()) {
-      <div class="workspace">
+      <div class="workspace" [class.with-history]="notebook.historyOpen()">
         <app-sidebar #sidebar class="sidebar" />
         <app-note-view class="note" />
+        @if (notebook.historyOpen()) {
+          <app-history-panel class="history-panel" />
+        }
       </div>
       <app-quick-open />
     } @else {
@@ -62,7 +76,9 @@ import { SidebarComponent } from './workspace/sidebar';
     .notebook { color: var(--text); font-size: 0.95rem; }
     .notebook::before { content: '·'; margin-right: 0.75rem; color: var(--text-secondary); }
     .version { color: var(--text-secondary); font-size: 0.85rem; margin-left: auto; }
-    .find + .version { margin-left: 0.5rem; }
+    .history + .version { margin-left: 0.5rem; }
+    .history { align-self: center; font-size: 0.85rem; padding: 0.2rem 0.6rem; }
+    .history.on { background: var(--selected); }
     .find {
       margin-left: auto; align-self: center; min-width: 16rem; text-align: left; display: flex; justify-content: space-between; gap: 1rem;
       color: var(--text-secondary); font-size: 0.85rem; padding: 0.2rem 0.6rem; background: var(--bg);
@@ -72,6 +88,8 @@ import { SidebarComponent } from './workspace/sidebar';
     .notice.error { background: var(--danger-bg); color: var(--danger); }
     .notice .close { margin-left: auto; border: 0; background: none; font-size: 1.2rem; color: inherit; }
     .workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(14rem, 18rem) 1fr; }
+    .workspace.with-history { grid-template-columns: minmax(14rem, 18rem) 1fr minmax(18rem, 26rem); }
+    .history-panel { border-left: 1px solid var(--border); min-width: 0; }
     .sidebar { border-right: 1px solid var(--border); background: var(--bg-sidebar); }
     .note { min-width: 0; }
     .start { max-width: 40rem; margin: 3rem auto; padding: 0 1.5rem; }

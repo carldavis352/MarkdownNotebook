@@ -23,6 +23,11 @@ export class NotebookService {
   /** The find-or-create box (Ctrl+O) is showing. */
   readonly finderOpen = signal(false);
 
+  /** The version history panel is showing. */
+  readonly historyOpen = signal(false);
+
+  /** Set by the open note: replace its text with `text` and save it (restoring a version). */
+  restoreOpen: (text: string) => void = () => undefined;
   /** Set by the open note: save whatever is pending before a change could affect it. */
   flushOpen: () => Promise<void> = async () => undefined;
   /** Renames and moves of the open note, so its editor follows it instead of reopening it. */
@@ -109,6 +114,13 @@ export class NotebookService {
     }
     const made = await this.change(() => this.api.daily(day));
     if (made) this.open(made.note.path);
+  }
+
+  /** Bring a deleted note back with its last saved text, and open it. */
+  async restoreDeleted(path: string, content: string): Promise<boolean> {
+    const note = await this.change(() => this.api.create({ path, content, makeFolders: true }));
+    if (note) this.open(note.path);
+    return note !== null;
   }
 
   async createFolder(parent: string, name: string): Promise<void> {

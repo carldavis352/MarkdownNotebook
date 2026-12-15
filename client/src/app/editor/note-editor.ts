@@ -20,6 +20,8 @@ import type { NoteEditor } from './live-editor';
 export class NoteEditorComponent {
   readonly mode = input.required<'live' | 'source'>();
   readonly text = input.required<string>();
+  /** Changes when `text` must be shown again even if it is the same as last time. */
+  readonly revision = input(0);
   readonly textChange = output<string>();
   readonly save = output<void>();
   readonly openLink = output<string>();
@@ -64,6 +66,7 @@ export class NoteEditorComponent {
 
     effect(() => {
       const text = this.text();
+      this.revision();
       untracked(() => this.editor?.setText(text));
     });
   }

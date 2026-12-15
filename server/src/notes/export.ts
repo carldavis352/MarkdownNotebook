@@ -71,7 +71,9 @@ export function checkFilter(raw: Record<string, unknown>): ExportFilter {
     if (typeof folder !== 'string') throw new NotebookError('BAD_REQUEST', '"folder" must be a folder in the notebook.');
     checkPath(folder, 'folder');
     if (isPrivate(folder)) throw new NotebookError('BAD_REQUEST', 'Notes in the private folder are never exported.');
-    filter.folder = folder.replace(/\/+$/, '');
+    let end = folder.length;
+    while (end > 0 && folder[end - 1] === '/') end--;
+    filter.folder = folder.slice(0, end);
   }
   return filter;
 }

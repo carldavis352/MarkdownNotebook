@@ -11,7 +11,7 @@ What Markdown Notebook does and how it works. The pictures are taken from an inv
 
 ### Light and dark
 
-The app follows your system's light or dark setting, and changes with it, unless you choose one under [Appearance](#appearance). Text, code and controls are drawn to stay easy to read in both. The pictures in this guide show the dark theme.
+The app follows your system's light or dark setting, and changes with it, unless you choose one under [Appearance](#appearance). Text, code and controls are drawn to stay easy to read in both. Two colour palettes, Classic and Sage, each come in light and dark. The pictures in this guide show Classic in the dark theme.
 
 ### Where it runs
 
@@ -85,12 +85,15 @@ On a narrow screen such as a phone the two panes are stacked one above the other
 The **Appearance** button at the top right opens a small panel. Changes apply at once and are remembered in this browser (each browser, and each computer, keeps its own).
 
 - **Theme:** **System** follows your computer's light or dark setting (the default); **Light** or **Dark** keeps that one whatever the system says. The chosen theme is in place before the page is drawn, so it doesn't flash the other.
+- **Colours:** **Classic** (the default: greys with an indigo accent) or **Sage** (warm greys with a green accent). Each has a light and a dark version, so the theme above still chooses between them.
 - **Text size:** **A−** and **A+** make the notes' text smaller or larger (13 to 22 pixels; 16 is usual), in every view. The rest of the app stays the same size; your browser's zoom (Ctrl and + or −) changes everything.
 - **Note width:** how wide a line of a note can be: **Narrow**, **Medium** (the usual), **Wide**, or **Full width** to use the whole pane.
 - **Sidebar:** untick **Show the sidebar** (or press **Ctrl+\**, or the **☰** button at the top left) to hide the folder tree and give the notes the whole window. Drag the sidebar's right edge to make it wider or narrower, or focus the edge with Tab and use the arrow keys; double-click it for the usual width.
 - **Reset all** goes back to how the app comes.
 
 ![The Appearance panel](images/appearance.png)
+
+![The same, in the Sage colours](images/appearance-sage.png)
 
 ### Editing
 

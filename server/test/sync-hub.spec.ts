@@ -8,7 +8,7 @@ import { createApp } from '../src/app.js';
 import { normalizeConfig } from '../src/config.js';
 import { Notebooks } from '../src/notebooks/runtime.js';
 import { checkSyncPath, syncNameProblem } from '../src/notes/paths.js';
-import { HashCache, isSyncExcluded, scanTree, unwritableHere } from '../src/remote/manifest.js';
+import { HashCache, isSyncExcluded, layoutTooLarge, scanTree, unwritableHere } from '../src/remote/manifest.js';
 import { Exclusions } from '../src/drive/local.js';
 import { RateLimit } from '../src/remote/rate.js';
 import { fileKind, isStoredOnHub } from '../src/remote/storage.js';
@@ -230,6 +230,24 @@ describe('what could harm other computers or the server', () => {
     await put('.obsidian/plugins/p/data.json', '{}', null).expect(200);
     // Google Drive sync leaves every dot folder out.
     expect(new Exclusions([], root).excluded('.obsidian/plugins/p/main.js')).toBe(true);
+  });
+
+  it('keeps the canvas layout folder to small .json files, both ways', async () => {
+    await put('.layout/board.json', '{}', null).expect(200);
+    await put('.layout/boards/garden.json', '{}', null).expect(200);
+    await put('.layout/run.js', 'x', null).expect(403);
+    await put('.layout/.hidden/a.json', '{}', null).expect(403);
+    // Refused from its length, before the body is read (the connection may close on the sender).
+    const big = await put('.layout/big.json', 'x'.repeat(2 * 1024 * 1024 + 1), null).catch((err: Error) => err);
+    if (!(big instanceof Error)) expect(big.status).toBe(413);
+    expect(layoutTooLarge('.layout/big.json', 2 * 1024 * 1024 + 1)).toBe(true);
+    expect(layoutTooLarge('Big.json', 3 * 1024 * 1024)).toBe(false);
+    expect(existsSync(join(root, '.layout', 'big.json'))).toBe(false);
+    writeFileSync(join(root, '.layout', 'huge.json'), 'x'.repeat(2 * 1024 * 1024 + 1));
+    writeFileSync(join(root, '.layout', 'notes.txt'), 'x');
+    const manifest = (await request(server).get('/api/sync/manifest').set(DEVICE).expect(200)).body;
+    const paths = [...manifest.files, ...manifest.held].map((f: { path: string }) => f.path);
+    expect(paths.filter((p: string) => p.startsWith('.layout')).sort()).toEqual(['.layout/board.json', '.layout/boards/garden.json']);
   });
 
   it('refuses a file that would take the notebook past its quota (507)', async () => {

@@ -6,7 +6,7 @@ import { locateSync, recheckSync, syncPathProblem } from '../notes/paths.js';
 import { MERGE_MAX_BYTES, conflictCopyName, isText, mergeText } from './conflicts.js';
 import { exactName, pruneEmptyParents } from './files.js';
 import { dropTemp, HubClient, HubUnavailable, Stale } from './hub-client.js';
-import { HASH_RE, HashCache, describe, hashBuffer, isSyncExcluded, scanTree, unwritableHere, type FileEntry, type SyncRules } from './manifest.js';
+import { HASH_RE, HashCache, describe, hashBuffer, isSyncExcluded, layoutFileRefused, layoutTooLarge, scanTree, unwritableHere, type FileEntry, type SyncRules } from './manifest.js';
 import { DEFAULT_STORAGE_POLICY, fileKind, isStoredOnHub, type StoragePolicy } from './storage.js';
 
 /** A manifest entry as it should be; anything else from the hub is ignored. */
@@ -328,6 +328,8 @@ export class ReplicaSync {
     const held = new Set<string>();
     for (const f of [...manifest.files, ...(Array.isArray(manifest.held) ? manifest.held : [])]) {
       if (!validEntry(f)) continue;
+      // The canvas's layout folder: only small .json files (see manifest.ts), whatever the hub lists.
+      if (layoutFileRefused(f.path) || layoutTooLarge(f.path, f.size)) continue;
       if (manifest.files.includes(f) && isStoredOnHub(f.path, f.size, DEFAULT_STORAGE_POLICY) && f.size <= this.maxFileBytes) remote.set(f.path, f);
       else {
         held.add(f.path);

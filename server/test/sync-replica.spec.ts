@@ -276,6 +276,39 @@ describe('what a replica takes from a server', () => {
     }
   });
 
+  it('takes only small .json files from the canvas layout folder, and sends only those', async () => {
+    const { createServer } = await import('node:http');
+    const { createHash } = await import('node:crypto');
+    const h = (t: string) => createHash('sha256').update(t).digest('hex');
+    const fake = createServer((req, res) => {
+      res.setHeader('Content-Type', 'application/json');
+      if (req.url!.startsWith('/sync/manifest')) {
+        res.end(JSON.stringify({ epoch: 'e', generation: 1, files: [
+          { path: '.layout/board.json', size: 2, mtimeMs: 1, hash: h('{}') },
+          { path: '.layout/run.js', size: 1, mtimeMs: 1, hash: h('x') },
+          { path: '.layout/huge.json', size: 3 * 1024 * 1024, mtimeMs: 1, hash: h('x') },
+        ] }));
+      } else if (req.url!.startsWith('/sync/file')) {
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.end(req.url!.includes('board') ? '{}' : 'x');
+      } else res.end('{}');
+    });
+    fake.listen(0, '127.0.0.1');
+    await new Promise((res) => fake.once('listening', res));
+    try {
+      await replica('Robin laptop', here, { remote: `http://127.0.0.1:${(fake.address() as AddressInfo).port}` }).syncNow();
+      expect(readdirSync(join(here, '.layout'))).toEqual(['board.json']);
+    } finally {
+      await new Promise((res) => fake.close(res));
+    }
+    // This side's own: only the .json goes.
+    mkdirSync(join(base, 'other', '.layout'), { recursive: true });
+    writeFileSync(join(base, 'other', '.layout', 'mine.json'), '{}');
+    writeFileSync(join(base, 'other', '.layout', 'mine.txt'), 'x');
+    await replica('Kit desktop', join(base, 'other')).syncNow();
+    expect(readdirSync(join(hubRoot, '.layout'))).toEqual(['mine.json']);
+  });
+
   it('takes no plugin files from a server that has them', async () => {
     mkdirSync(join(hubRoot, '.obsidian', 'plugins', 'p'), { recursive: true });
     writeFileSync(join(hubRoot, '.obsidian', 'plugins', 'p', 'main.js'), 'run me');

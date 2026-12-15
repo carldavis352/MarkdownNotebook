@@ -8,7 +8,7 @@ import type { Notebook } from '../notebooks/runtime.js';
 import { locateSync, NotebookError, recheckSync, syncPathProblem } from '../notes/paths.js';
 import { pruneEmptyParents, receiveToTemp, tempPathFor, TooLarge } from '../remote/files.js';
 import { DEVICE_NAME, ListingTooLarge, MAX_LISTED_PER_DEVICE, type ListedFile, type SyncHub } from '../remote/hub.js';
-import { HASH_RE, hashFile, isSyncExcluded, SYNC_PROTOCOL, type FileEntry } from '../remote/manifest.js';
+import { HASH_RE, hashFile, isSyncExcluded, LAYOUT_FILE_MAX_BYTES, layoutFileRefused, layoutTooLarge, SYNC_PROTOCOL, type FileEntry } from '../remote/manifest.js';
 import { RateLimit } from '../remote/rate.js';
 import { DEFAULT_STORAGE_POLICY, isStoredOnHub } from '../remote/storage.js';
 import { renameRetrying } from '../notes/atomicWrite.js';
@@ -136,7 +136,8 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
     return { root: config.notesRoot, hub };
   };
 
-  const excluded = (path: string): boolean => isSyncExcluded(path, config.sync);
+  /** Never synced, as a file: the built-in rules, the settings, and the layout folder's. */
+  const excluded = (path: string): boolean => isSyncExcluded(path, config.sync) || layoutFileRefused(path);
 
   /** `?path=`, checked by notes/paths.ts. Paths that never sync are refused, not ignored. */
   const target = (req: Request, root: string): Target => {
@@ -321,6 +322,7 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
       if (!req.is('application/octet-stream')) throw new NotebookError('BAD_TYPE', 'Send the file as application/octet-stream.');
       const length = Number(req.get('content-length'));
       if (Number.isFinite(length) && length > maxBytes) throw new NotebookError('TOO_LARGE', `"${t.rel}" is larger than this app takes (sync.maxFileMB).`);
+      if (Number.isFinite(length) && layoutTooLarge(t.rel, length)) throw new NotebookError('TOO_LARGE', `"${t.rel}" is a layout file larger than 2 MB.`);
       if (Number.isFinite(length)) await roomFor(hub, root, t, length);
 
       try {
@@ -333,7 +335,7 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
       const tmp = tempPathFor(t.abs);
       let got;
       try {
-        got = await receiveToTemp(req, tmp, maxBytes);
+        got = await receiveToTemp(req, tmp, t.rel.startsWith('.layout/') ? Math.min(maxBytes, LAYOUT_FILE_MAX_BYTES) : maxBytes);
       } catch (err) {
         if (err instanceof TooLarge) throw new NotebookError('TOO_LARGE', `"${t.rel}" is larger than this app takes (sync.maxFileMB).`);
         throw err;

@@ -21,7 +21,7 @@ import { TreeSidebarComponent } from '../tree/tree-sidebar';
     :host { display: flex; flex-direction: column; min-height: 0; height: 100%; }
     .daily { padding: 0.5rem 0.6rem 0; }
     .grow { flex: 1; min-height: 0; }
-    .tools { border-top: 1px solid var(--line); padding: 0.15rem 0.25rem; }
+    .tools { border-top: 1px solid var(--border); padding: 0.15rem 0.25rem; }
     [hidden] { display: none !important; }
   `,
 })

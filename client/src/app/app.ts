@@ -62,33 +62,33 @@ import { SidebarComponent } from './workspace/sidebar';
     :host { display: flex; flex-direction: column; height: 100vh; }
     .top {
       display: flex; align-items: baseline; gap: 0.75rem; flex: none;
-      padding: 0.6rem 1.25rem; border-bottom: 1px solid var(--line); background: var(--panel);
+      padding: 0.6rem 1.25rem; border-bottom: 1px solid var(--border); background: var(--surface);
     }
     .brand { font-weight: 600; font-size: 1.05rem; }
     .notebook { color: var(--text); font-size: 0.95rem; }
-    .notebook::before { content: '·'; margin-right: 0.75rem; color: var(--muted); }
-    .version { color: var(--muted); font-size: 0.85rem; margin-left: auto; }
+    .notebook::before { content: '·'; margin-right: 0.75rem; color: var(--text-secondary); }
+    .version { color: var(--text-secondary); font-size: 0.85rem; margin-left: auto; }
     .find + .version { margin-left: 0.5rem; }
     .find {
       margin-left: auto; align-self: center; min-width: 16rem; text-align: left; display: flex; justify-content: space-between; gap: 1rem;
-      color: var(--muted); font-size: 0.85rem; padding: 0.2rem 0.6rem; background: var(--bg);
+      color: var(--text-secondary); font-size: 0.85rem; padding: 0.2rem 0.6rem; background: var(--bg);
     }
-    .find kbd { font: inherit; font-size: 0.75rem; padding: 0 0.3rem; border: 1px solid var(--line); border-radius: 3px; }
-    .notice { display: flex; align-items: center; gap: 1rem; padding: 0.45rem 1.25rem; background: var(--info-bg); border-bottom: 1px solid var(--line); }
+    .find kbd { font: inherit; font-size: 0.75rem; padding: 0 0.3rem; border: 1px solid var(--border-control); border-radius: 3px; }
+    .notice { display: flex; align-items: center; gap: 1rem; padding: 0.45rem 1.25rem; background: var(--info-bg); border-bottom: 1px solid var(--border); }
     .notice.error { background: var(--danger-bg); color: var(--danger); }
     .notice .close { margin-left: auto; border: 0; background: none; font-size: 1.2rem; color: inherit; }
     .workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(14rem, 18rem) 1fr; }
-    .sidebar { border-right: 1px solid var(--line); background: var(--sidebar); }
+    .sidebar { border-right: 1px solid var(--border); background: var(--bg-sidebar); }
     .note { min-width: 0; }
     .start { max-width: 40rem; margin: 3rem auto; padding: 0 1.5rem; }
     .status {
-      border: 1px solid var(--line); border-left: 4px solid var(--accent);
-      background: var(--panel); border-radius: 6px; padding: 1rem 1.25rem;
+      border: 1px solid var(--border); border-left: 4px solid var(--accent);
+      background: var(--surface); border-radius: 6px; padding: 1rem 1.25rem;
     }
     .status.warn { border-left-color: var(--warn); }
     h1 { font-size: 1.25rem; margin: 0 0 0.25rem; }
     p { margin: 0; }
-    .next { color: var(--muted); margin-top: 1.5rem; }
+    .next { color: var(--text-secondary); margin-top: 1.5rem; }
   `,
 })
 export class App implements OnInit {

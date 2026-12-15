@@ -9,19 +9,23 @@ permissions:
   contents: read
 
 jobs:
+  # Node.js 24 (the oldest supported, engines.node) keeps the check names "test (<os>)";
+  # Node.js 26 (Active LTS) runs as "test node 26 (<os>)".
   test:
+    name: ${{ matrix.node == 24 && format('test ({0})', matrix.os) || format('test node {0} ({1})', matrix.node, matrix.os) }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        node: [24, 26]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       - run: npm run typecheck
@@ -32,10 +36,10 @@ jobs:
   archive:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -55,16 +59,150 @@ jobs:
           curl -fs http://127.0.0.1:8870/api/health | grep '"configured":true'
           curl -fs http://127.0.0.1:8870/ | grep '<app-root>'
 
+  # The Linux server setup (docs/server-setup.md) on this runner's systemd: install.sh and update.sh
+  # from the archive, the real service with the unit's hardening, an update, and a rollback.
+  linux-server:
+    name: linux server
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash # -eo pipefail
+    env:
+      MARKDOWN_NOTEBOOK_RELEASE_BASE: http://127.0.0.1:8899
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Lint the scripts
+        run: |
+          command -v shellcheck >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q shellcheck; }
+          shellcheck --version | head -n 2
+          shellcheck deploy/linux/*.sh
+      - run: npm ci
+      - run: npm run build
+      - name: Releases to install from
+        # 0.0.1 and 0.0.2 are this code; 0.0.3 does not start; 0.0.4 does not match SHA256SUMS.
+        run: |
+          npm run package -- v0.0.1
+          npm run package -- v0.0.2
+          cd release-assets
+          tar -xzf markdown-notebook-v0.0.2.tar.gz
+          mv markdown-notebook-v0.0.2 markdown-notebook-v0.0.3
+          sed -i 's/"version": "0.0.2"/"version": "0.0.3"/' markdown-notebook-v0.0.3/package.json
+          echo 'process.exit(1);' > markdown-notebook-v0.0.3/server/dist/server.js
+          tar -czf markdown-notebook-v0.0.3.tar.gz markdown-notebook-v0.0.3
+          mv markdown-notebook-v0.0.3 markdown-notebook-v0.0.4
+          tar -czf markdown-notebook-v0.0.4.tar.gz markdown-notebook-v0.0.4
+          rm -rf markdown-notebook-v0.0.4
+          sha256sum -- *.tar.gz > SHA256SUMS
+          echo tampered >> markdown-notebook-v0.0.4.tar.gz
+          cat SHA256SUMS
+          python3 -m http.server 8899 --bind 127.0.0.1 > "$RUNNER_TEMP/http.log" 2>&1 &
+          for _ in $(seq 1 20); do curl -fs -o /dev/null http://127.0.0.1:8899/SHA256SUMS && break; sleep 0.5; done
+      - name: Install with install.sh from the archive
+        run: |
+          mkdir "$RUNNER_TEMP/unpack"
+          tar -xzf release-assets/markdown-notebook-v0.0.1.tar.gz -C "$RUNNER_TEMP/unpack"
+          "$RUNNER_TEMP/unpack/markdown-notebook-v0.0.1/deploy/linux/install.sh" --version 0.0.1 --no-attestation
+          cat ~/.config/markdown-notebook/config.json
+          cat /etc/systemd/system/markdown-notebook.service
+          systemctl is-active markdown-notebook
+          systemctl is-enabled markdown-notebook
+          test "$(readlink ~/markdown-notebook)" = "$HOME/markdown-notebook-v0.0.1"
+          curl -fsS http://127.0.0.1:8870/api/health | tee /dev/stderr | grep -q '"version":"0.0.1"'
+          curl -fsS http://127.0.0.1:8870/api/health | grep -q '"configured":true'
+      - name: The service file, and its hardening at work
+        run: |
+          systemd-analyze verify /etc/systemd/system/markdown-notebook.service
+          systemd-analyze security markdown-notebook --no-pager
+          test "$(stat -c %a ~/.config/markdown-notebook)" = 700
+          test "$(stat -c %a ~/.config/markdown-notebook/config.json)" = 600
+          # It can create and save notes...
+          curl -fsS -X POST -H 'Content-Type: application/json' -d '{"path":"Hello.md","content":"# Hello"}' http://127.0.0.1:8870/api/notes
+          hash=$(curl -fsS http://127.0.0.1:8870/api/notes/Hello.md | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).hash')
+          curl -fsS -X PUT -H 'Content-Type: application/json' -d "{\"content\":\"# Hello again\",\"baseHash\":\"$hash\"}" http://127.0.0.1:8870/api/notes/Hello.md
+          grep -q '# Hello again' ~/Notes/Hello.md
+          # ...but nothing else in the home folder, nor the system.
+          pid=$(systemctl show -p MainPID --value markdown-notebook)
+          sudo nsenter -t "$pid" -m -- touch ~/Notes/allowed
+          for path in ~/not-allowed ~/markdown-notebook/not-allowed ~/.config/markdown-notebook/not-allowed /etc/not-allowed; do
+            if sudo nsenter -t "$pid" -m -- touch "$path"; then echo "::error::the service could write $path"; exit 1; fi
+          done
+          test ! -e ~/not-allowed && test ! -e /etc/not-allowed
+      - name: Git, DNS and the settings folder under the same hardening
+        # A one-shot copy of the installed unit runs a probe instead of the server.
+        run: |
+          cat > "$RUNNER_TEMP/probe.sh" <<'PROBE'
+          set -eu
+          git --version
+          repo="$HOME/.local/state/markdown-notebook/probe.git"
+          git init -q "$repo"
+          echo probe > "$repo/file"
+          git -C "$repo" add file
+          git -C "$repo" -c user.name=Probe -c user.email=probe@example.com commit -q -m probe
+          git -C "$repo" log --oneline
+          "$1" -e 'require("dns").lookup("github.com", (e, a) => { if (e) { console.error(e); process.exit(1); } console.log("dns", a); })'
+          if touch "$HOME/.config/markdown-notebook/probe"; then echo 'settings folder is writable'; exit 1; fi
+          echo probe ok
+          PROBE
+          node_bin=$(sed -n 's/^ExecStart=\([^ ]*\) .*/\1/p' /etc/systemd/system/markdown-notebook.service)
+          sed -e 's/^Type=.*/Type=oneshot/' -e '/^Restart/d' \
+            -e "s|^ExecStart=.*|ExecStart=/bin/sh $RUNNER_TEMP/probe.sh $node_bin|" \
+            /etc/systemd/system/markdown-notebook.service | sudo tee /etc/systemd/system/markdown-notebook-probe.service >/dev/null
+          sudo systemctl daemon-reload
+          sudo systemctl start markdown-notebook-probe || { journalctl -u markdown-notebook-probe --no-pager; exit 1; }
+          journalctl -u markdown-notebook-probe --no-pager | tee "$RUNNER_TEMP/probe.log"
+          grep -q 'probe ok' "$RUNNER_TEMP/probe.log"
+      - name: Update, refuse a bad download, roll back a release that does not start
+        run: |
+          update=~/markdown-notebook/deploy/linux/update.sh
+          "$update" --version 0.0.2 --no-attestation
+          test "$(readlink ~/markdown-notebook)" = "$HOME/markdown-notebook-v0.0.2"
+          curl -fsS http://127.0.0.1:8870/api/health | grep -q '"version":"0.0.2"'
+          "$update" --version 0.0.2 --no-attestation | grep -q 'already installed'
+          "$update" --version 0.0.2 --no-attestation --force
+          curl -fsS http://127.0.0.1:8870/api/health | grep -q '"version":"0.0.2"'
+          # gh is on the runner: without --no-attestation, a file with no attestation is refused.
+          if "$update" --version 0.0.2 --force; then echo '::error::an unattested file was installed while gh is there'; exit 1; fi
+          if MARKDOWN_NOTEBOOK_RELEASE_BASE=http://example.com "$update" --version 0.0.2 --force --no-attestation; then echo '::error::a non-loopback test source was used'; exit 1; fi
+          test "$(readlink ~/markdown-notebook)" = "$HOME/markdown-notebook-v0.0.2"
+
+          if "$update" --version 0.0.4 --no-attestation; then echo '::error::a file that does not match SHA256SUMS was installed'; exit 1; fi
+          test ! -e ~/markdown-notebook-v0.0.4
+          test "$(readlink ~/markdown-notebook)" = "$HOME/markdown-notebook-v0.0.2"
+
+          if "$update" --version 0.0.3 --no-attestation; then echo '::error::a release that does not start was kept'; exit 1; fi
+          test "$(readlink ~/markdown-notebook)" = "$HOME/markdown-notebook-v0.0.2"
+          curl -fsS http://127.0.0.1:8870/api/health | grep -q '"version":"0.0.2"'
+          systemctl is-active markdown-notebook
+      - name: Running install.sh again changes nothing
+        run: |
+          before=$(sha256sum ~/.config/markdown-notebook/config.json /etc/systemd/system/markdown-notebook.service)
+          ~/markdown-notebook/deploy/linux/install.sh --port 9999 --no-attestation
+          test "$(sha256sum ~/.config/markdown-notebook/config.json /etc/systemd/system/markdown-notebook.service)" = "$before"
+          curl -fsS http://127.0.0.1:8870/api/health | grep -q '"version":"0.0.2"'
+      - name: No system call was refused
+        run: |
+          journalctl -u markdown-notebook -u markdown-notebook-probe --no-pager > "$RUNNER_TEMP/service.log"
+          if grep -E 'SIGSYS|status=31/SYS|EPERM|Operation not permitted' "$RUNNER_TEMP/service.log"; then exit 1; fi
+      - name: The service's log
+        if: always()
+        run: journalctl -u markdown-notebook --no-pager -n 200 || true
+
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
       - run: npm ci
       - run: npm run docs:check
@@ -91,10 +229,10 @@ jobs:
   secrets:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

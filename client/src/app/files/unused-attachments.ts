@@ -50,23 +50,23 @@ import { fileName, fileUrl, formatSize } from './files';
     </dialog>
   `,
   styles: `
-    .open { width: 100%; text-align: left; border: 0; background: none; color: var(--muted); font-size: 0.85rem; padding: 0.4rem 0.6rem; }
+    .open { width: 100%; text-align: left; border: 0; background: none; color: var(--text-secondary); font-size: 0.85rem; padding: 0.4rem 0.6rem; }
     .open:hover { color: var(--text); }
     dialog {
-      border: 1px solid var(--line); border-radius: 8px; padding: 1.25rem 1.5rem; width: min(34rem, 90vw);
-      background: var(--panel); color: var(--text); box-shadow: 0 10px 30px rgb(0 0 0 / 0.2);
+      border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem 1.5rem; width: min(34rem, 90vw);
+      background: var(--surface-overlay); color: var(--text); box-shadow: 0 10px 30px var(--shadow);
     }
-    dialog::backdrop { background: rgb(0 0 0 / 0.3); }
+    dialog::backdrop { background: var(--backdrop); }
     h2 { margin: 0 0 0.75rem; font-size: 1.1rem; }
-    .message { margin: 0 0 0.75rem; color: var(--muted); }
-    ul { list-style: none; margin: 0.5rem 0 0; padding: 0; max-height: 50vh; overflow: auto; border-top: 1px solid var(--line); }
-    li { border-bottom: 1px solid var(--line); }
+    .message { margin: 0 0 0.75rem; color: var(--text-secondary); }
+    ul { list-style: none; margin: 0.5rem 0 0; padding: 0; max-height: 50vh; overflow: auto; border-top: 1px solid var(--border); }
+    li { border-bottom: 1px solid var(--border); }
     li label, .all { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0.25rem; cursor: pointer; }
-    .all { font-size: 0.9rem; color: var(--muted); }
+    .all { font-size: 0.9rem; color: var(--text-secondary); }
     img, .thumb { width: 2.5rem; height: 2.5rem; object-fit: cover; border-radius: 4px; background: var(--bg); flex: none; }
-    .thumb { display: grid; place-items: center; font-size: 0.65rem; color: var(--muted); border: 1px solid var(--line); }
+    .thumb { display: grid; place-items: center; font-size: 0.65rem; color: var(--text-secondary); border: 1px solid var(--border); }
     .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .size { color: var(--muted); font-size: 0.85rem; }
+    .size { color: var(--text-secondary); font-size: 0.85rem; }
     .buttons { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.25rem; }
   `,
 })

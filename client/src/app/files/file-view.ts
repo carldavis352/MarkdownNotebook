@@ -53,19 +53,19 @@ const KIND_LABEL = { image: 'Picture', audio: 'Recording', video: 'Video', pdf: 
   `,
   styles: `
     :host { display: flex; flex-direction: column; min-height: 0; height: 100%; }
-    .note-head { display: flex; align-items: center; gap: 1rem; padding: 0.55rem 1.5rem; border-bottom: 1px solid var(--line); background: var(--panel); }
+    .note-head { display: flex; align-items: center; gap: 1rem; padding: 0.55rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--surface); }
     .place { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 0.35rem; white-space: nowrap; overflow: hidden; }
-    .crumb, .sep, .meta { color: var(--muted); font-size: 0.9rem; }
+    .crumb, .sep, .meta { color: var(--text-secondary); font-size: 0.9rem; }
     h1 { margin: 0; font-size: 1.05rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
     .button {
-      font-size: 0.85rem; padding: 0.25rem 0.75rem; border: 1px solid var(--line); border-radius: 6px;
-      color: var(--text); background: var(--panel); text-decoration: none;
+      font-size: 0.85rem; padding: 0.25rem 0.75rem; border: 1px solid var(--border); border-radius: 6px;
+      color: var(--text); background: var(--surface); text-decoration: none;
     }
     .button:hover { border-color: var(--accent); }
     .page { flex: 1; overflow: auto; padding: 1.5rem 2rem; display: flex; flex-direction: column; align-items: center; gap: 1rem; }
     img, video { max-width: 100%; max-height: 75vh; border-radius: 6px; }
     audio { width: min(32rem, 100%); }
-    .muted { color: var(--muted); max-width: 36rem; }
+    .muted { color: var(--text-secondary); max-width: 36rem; }
   `,
 })
 export class FileViewComponent {

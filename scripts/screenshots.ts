@@ -1,5 +1,6 @@
 // Takes the pictures in docs/images (npm run docs:screenshots) from the invented demo notebook.
-// Needs a build, and Edge or Chrome (SCREENSHOT_BROWSER=chrome); no browser is downloaded.
+// Needs a build, and Edge or Chrome (SCREENSHOT_BROWSER=chrome); no browser is downloaded. The pictures
+// show the dark theme. The demo runs on port 8871, or DEMO_PORT.
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,7 @@ mkdirSync(out, { recursive: true });
 const demo = await startDemo();
 const browser = await chromium.launch({ channel: process.env.SCREENSHOT_BROWSER ?? 'msedge' });
 
-/** A fresh browser profile each time, so no remembered mode or open folders carry over. */
+/** A fresh browser profile each time, so no remembered mode or open folders carry over; dark, as the docs show it. */
 async function fresh(): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
   return context.newPage();

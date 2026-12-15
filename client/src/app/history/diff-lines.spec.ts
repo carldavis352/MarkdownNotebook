@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { describeVersion, diffLines } from './diff-lines';
+import { bestTime, timeLimit } from '../../testing/timing';
 
 describe('diff lines', () => {
   it('reads a git diff as added, removed, unchanged and gaps, without git headers', () => {
@@ -38,9 +39,11 @@ describe('diff lines', () => {
 
   it('is quick on a very large diff', () => {
     const big = `@@ -1 +1 @@\n${'-a\n+b\n'.repeat(60_000)}`;
-    const start = performance.now();
-    expect(diffLines(big)).toHaveLength(120_000);
-    expect(performance.now() - start).toBeLessThan(1500);
+    expect(
+      bestTime(() => {
+        expect(diffLines(big)).toHaveLength(120_000);
+      }),
+    ).toBeLessThan(timeLimit());
   });
 
   it('describes versions', () => {

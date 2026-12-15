@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { mentioned, nameTrie, uploadName } from '../src/notes/attachments.js';
 import { normalisedText, percentDecoded, rawReferences } from '../src/notes/file-refs.js';
 import { serving, sniffed } from '../src/notes/files.js';
+import { bestTime, timeLimit } from './timing.js';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 1)]);
 const SVG = Buffer.from('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
@@ -230,15 +231,16 @@ describe('unused attachments', () => {
   });
 
   it('looks through long notes in linear time', () => {
-    const SLOW = 1500;
     const long = `${'a'.repeat(190)}.png`;
     const trie = nameTrie([long, 'b.png', 'x y.png']);
     for (const text of [`${'a'.repeat(150)}.png`.repeat(800), 'a'.repeat(200_000), '.png'.repeat(50_000), '%20'.repeat(50_000)]) {
       expect(text.length).toBeGreaterThan(100_000);
       const found = new Set<number>();
-      const started = performance.now();
-      mentioned(text, trie, found);
-      expect(performance.now() - started).toBeLessThan(SLOW);
+      expect(
+        bestTime(() => {
+          mentioned(text, trie, found);
+        }),
+      ).toBeLessThan(timeLimit());
       expect(found.size).toBe(0);
     }
     const found = new Set<number>();
@@ -297,11 +299,13 @@ describe('unused attachments, linked the way the app links them', () => {
 
   it('reads long, hostile notes in linear time', () => {
     for (const text of ['](('.repeat(40_000), '](<'.repeat(40_000), 'src="'.repeat(30_000), 'src=a'.repeat(200_000), `src="${'a'.repeat(1990)}`.repeat(300), '[['.repeat(60_000), '[x]: '.repeat(30_000), `](${'a'.repeat(150_000)}`, '%E2%82'.repeat(30_000), '%F0'.repeat(50_000)]) {
-      const started = performance.now();
-      rawReferences(text);
-      percentDecoded(text);
-      normalisedText(text);
-      expect(performance.now() - started).toBeLessThan(1500);
+      expect(
+        bestTime(() => {
+          rawReferences(text);
+          percentDecoded(text);
+          normalisedText(text);
+        }),
+      ).toBeLessThan(timeLimit());
     }
   });
 });

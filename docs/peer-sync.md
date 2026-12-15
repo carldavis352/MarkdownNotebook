@@ -70,6 +70,7 @@ Its sync shows on the dot beside the notebook's name: green when in sync, blue w
 - **Many deletes wait.** If one pass would delete many files at once (more than 20, or more than a tenth of the notebook), either way, or the server suddenly lists nothing, nothing is deleted until you allow it (see [the sync client](../packaging/sync-client/README.md#when-many-files-would-be-deleted)). Edits keep syncing meanwhile.
 - **Limits on what arrives.** A laptop takes no file larger than the server said it was, nor larger than its own `maxFileMB`, and applies its own rules for what syncs whatever the server lists.
 - **Empty folders** do not sync until something is in them.
+- **The canvas's layout folder** (`.layout`) syncs only its `.json` files, each at most 2 MB, with no dot names inside, as Google Drive sync and the history treat it.
 - **Names every system accepts.** A file whose name Windows can't hold (`Q&A: why?.md`), or that the app refuses for notes (`con.md`, `Draft~1.md`), is not synced and is reported as skipped.
 
 ## Settings on the hub

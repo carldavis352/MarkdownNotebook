@@ -1,0 +1,39 @@
+<section class="props" aria-label="Properties" data-testid="properties">
+  @if (properties().length) {
+    <dl>
+      @for (p of properties(); track p.key) {
+        <div class="prop">
+          <dt [title]="p.key">{{ p.key }}</dt>
+          <dd>
+            @switch (kindOf(p)) {
+              @case ('list') {
+                <ul class="chips">
+                  @for (item of itemsOf(p); track item) {
+                    <li class="chip">
+                      <span>{{ item }}</span>
+                      <button type="button" class="chip-x" [attr.aria-label]="'Remove ' + item" (click)="removeItem(p, item)">×</button>
+                    </li>
+                  }
+                  <li class="chip-add">
+                    <input #box type="text" [attr.aria-label]="'Add to ' + p.key" [placeholder]="p.key === 'tags' ? 'Add a tag' : 'Add'" (keydown.enter)="addItem(p, box)" (blur)="addItem(p, box)" />
+                  </li>
+                </ul>
+              }
+              @case ('day') {
+                <input type="date" [attr.aria-label]="p.key" [value]="p.value" (change)="setText(p, $any($event.target).value)" />
+              }
+              @case ('complex') {
+                <code class="raw" title="Edit this property in Source view">{{ p.value }}</code>
+              }
+              @default {
+                <input type="text" [attr.aria-label]="p.key" [value]="p.value" (change)="setText(p, $any($event.target).value)" (keydown.enter)="$any($event.target).blur()" />
+              }
+            }
+          </dd>
+          <button type="button" class="remove" [attr.aria-label]="'Remove the property ' + p.key" title="Remove this property" (click)="remove(p)">×</button>
+        </div>
+      }
+    </dl>
+  }
+  <button type="button" class="add" (click)="add()">+ Add property</button>
+</section>

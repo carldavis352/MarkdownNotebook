@@ -1,4 +1,5 @@
 import { closeSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync } from 'node:fs';
+import { registerArrival, registerGone } from '../live/writeRegistry.js';
 import { join, relative, sep } from 'node:path';
 import { normalisedText, referencedPaths } from './file-refs.js';
 import { extensionOf, fileType, kindOf, listFiles, sniffed, SNIFF_BYTES, type NotebookFile } from './files.js';
@@ -72,6 +73,7 @@ export function keepUpload(root: string, folder: string, temp: string, original:
     const full = join(dir, candidate);
     if (existsSync(full)) continue;
     recheck(root, path, full, 'file');
+    registerArrival(full);
     try {
       // A link fails if the name was taken a moment ago, where a rename would replace it.
       linkSync(temp, full);
@@ -221,6 +223,7 @@ export function deleteUnused(root: string, folder: string, paths: unknown): { de
     checkPath(path, 'file');
     const full = locate(root, path, 'file');
     recheck(root, path, full, 'file');
+    registerGone(full);
     rmSync(full);
     deleted.push(path);
   }

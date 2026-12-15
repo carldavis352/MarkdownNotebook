@@ -3,6 +3,7 @@ import { createReadStream, lstatSync, mkdirSync, readdirSync, readFileSync, rena
 import { isAbsolute, posix, relative, resolve, sep } from 'node:path';
 import { TEMP_MARK, writeFileAtomic } from '../notes/atomicWrite.js';
 import { checkPath, locate, nameProblem, recheck } from '../notes/paths.js';
+import { registerArrival, registerGone } from '../live/writeRegistry.js';
 import { globMatch } from './glob.js';
 
 /**
@@ -17,16 +18,20 @@ export interface LocalFile {
   mtimeMs: number;
 }
 
-/** What never syncs: dot-folders and dot-files (`.git`, `.obsidian`), temporary files, and the person's own list. */
+/**
+ * What never syncs: dot-folders and dot-files (`.git`, `.obsidian`), temporary files, the app's own
+ * files if they are in the notebook (the history backup, say), and the person's own list.
+ */
 export class Exclusions {
   private readonly patterns: string[];
-  private readonly inside: string | null;
+  private readonly inside: string[];
 
-  constructor(patterns: string[], root: string, historyDir: string | null = null) {
+  constructor(patterns: string[], root: string, appFiles: (string | null)[] = []) {
     this.patterns = patterns.map((p) => p.replace(/\\/g, '/').replace(/^\.?\//, '').replace(/\/$/, ''));
-    // The history folder is meant to be outside the notebook, but if someone puts it inside, it still stays out.
-    const rel = historyDir ? relative(root, historyDir) : '';
-    this.inside = rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel.split(sep).join('/') : null;
+    this.inside = appFiles.flatMap((file) => {
+      const rel = file ? relative(root, file) : '';
+      return rel && !rel.startsWith('..') && !isAbsolute(rel) ? [rel.split(sep).join('/')] : [];
+    });
   }
 
   excluded(path: string): boolean {
@@ -34,7 +39,7 @@ export class Exclusions {
     for (const name of names) {
       if (name.startsWith('.') || name.includes(TEMP_MARK) || name.startsWith('~$')) return true;
     }
-    if (this.inside && (path === this.inside || path.startsWith(`${this.inside}/`))) return true;
+    if (this.inside.some((p) => path === p || path.startsWith(`${p}/`))) return true;
     // A pattern may name a file, or a folder and so everything in it.
     return this.patterns.some((p) => globMatch(path, p) || globMatch(path, `${p}/**`));
   }
@@ -82,6 +87,26 @@ export function walkLocal(root: string, exclusions: Exclusions): { files: Map<st
   return { files, folders };
 }
 
+/**
+ * Just these files, as the folder watcher reported them: what is there of them now. Null when one
+ * of them is a folder (a whole folder came or went): then the notebook is walked instead.
+ */
+export function lookLocal(root: string, exclusions: Exclusions, paths: Iterable<string>): { files: Map<string, LocalFile>; folders: Set<string> } | null {
+  const files = new Map<string, LocalFile>();
+  for (const path of paths) {
+    if (!path || exclusions.excluded(path) || unsyncableName(path)) continue;
+    let st: Stats;
+    try {
+      st = lstatSync(locate(root, path, 'file'));
+    } catch {
+      continue; // not there (deleted), or not a path the notebook can hold
+    }
+    if (st.isDirectory()) return null;
+    if (st.isFile()) files.set(path, { size: st.size, mtimeMs: st.mtimeMs });
+  }
+  return { files, folders: new Set() };
+}
+
 function statOf(abs: string): Stats | null {
   try {
     const st = lstatSync(abs);
@@ -114,40 +139,37 @@ export function hashFile(root: string, path: string): Promise<string> {
 
 export const readLocal = (root: string, path: string): Buffer => readFileSync(fileAt(root, path));
 
-/** Hooks the sync calls around its own writes, so the folder watcher can tell them from others. */
-export interface WriteHooks {
-  /** About to write these bytes to this file. */
-  writing?(abs: string, bytes: Buffer): void;
-  /** About to delete or move this file or folder. */
-  touching?(abs: string): void;
-}
+/*
+ * The sync's writes register with the folder watcher's registry (see live/writeRegistry.ts), so
+ * the watcher doesn't report them as someone else's: writeFileAtomic registers the bytes, and
+ * deletes and moves are registered here. The sync tells the open pages and history itself.
+ */
 
 /** Write a file from Drive, whole, making its folders. */
-export function writeLocal(root: string, path: string, bytes: Buffer, hooks: WriteHooks = {}): LocalFile {
+export function writeLocal(root: string, path: string, bytes: Buffer): LocalFile {
   const parent = posix.dirname(path);
   if (parent !== '.') mkdirSync(locate(root, parent, 'folder'), { recursive: true });
   const abs = fileAt(root, path);
-  hooks.writing?.(abs, bytes);
   writeFileAtomic(abs, bytes);
   const st = statOf(abs)!;
   return { size: st.size, mtimeMs: st.mtimeMs };
 }
 
-export function deleteLocal(root: string, path: string, hooks: WriteHooks = {}): void {
+export function deleteLocal(root: string, path: string): void {
   const abs = fileAt(root, path);
   recheck(root, path, abs, 'file');
-  hooks.touching?.(abs);
+  registerGone(abs);
   rmSync(abs, { force: true });
 }
 
-export function moveLocal(root: string, from: string, to: string, hooks: WriteHooks = {}): LocalFile | null {
+export function moveLocal(root: string, from: string, to: string): LocalFile | null {
   const source = fileAt(root, from);
   const parent = posix.dirname(to);
   if (parent !== '.') mkdirSync(locate(root, parent, 'folder'), { recursive: true });
   const target = fileAt(root, to);
   recheck(root, from, source, 'file');
-  hooks.touching?.(source);
-  hooks.touching?.(target);
+  registerGone(source);
+  registerArrival(target);
   renameSync(source, target);
   return statOf(target);
 }
@@ -157,12 +179,12 @@ export function makeFolder(root: string, path: string): void {
 }
 
 /** Remove a folder only when it is empty. */
-export function removeEmptyFolder(root: string, path: string, hooks: WriteHooks = {}): boolean {
+export function removeEmptyFolder(root: string, path: string): boolean {
   checkPath(path, 'folder');
   const abs = locate(root, path, 'folder');
   try {
     if (readdirSync(abs).length > 0) return false;
-    hooks.touching?.(abs);
+    registerGone(abs);
     rmdirSync(abs);
     return true;
   } catch {

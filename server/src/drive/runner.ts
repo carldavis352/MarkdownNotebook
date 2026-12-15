@@ -3,7 +3,7 @@ import { notesState, type Config } from '../config.js';
 import { DriveClient, type ClientOptions } from './client.js';
 import type { DriveConnection } from './connection.js';
 import { defaultLog, DriveProblem, type Log } from './google.js';
-import { Exclusions, type WriteHooks } from './local.js';
+import { Exclusions } from './local.js';
 import { SyncEngine, type PassResult } from './sync.js';
 import type { ConflictRecord } from './syncState.js';
 
@@ -26,7 +26,6 @@ export interface SyncStatus {
 
 export interface RunnerOptions {
   log?: Log;
-  hooks?: WriteHooks;
   /** Told the notebook paths a sync changed here. */
   onLocalChange?: (paths: string[]) => void;
   client?: ClientOptions;
@@ -49,6 +48,9 @@ export class DriveSync {
   private lastError: string | null = null;
   private last: SyncStatus['last'] = null;
   private readonly log: Log;
+  /** Paths changed here since the last sync; null when a change didn't say which (look at everything). */
+  private hints: Set<string> | null = new Set();
+  private isWatching: () => boolean = () => false;
 
   constructor(
     private readonly config: Config,
@@ -73,6 +75,21 @@ export class DriveSync {
     if (this.timer) clearTimeout(this.timer);
     if (this.nudgeTimer) clearTimeout(this.nudgeTimer);
     this.timer = this.nudgeTimer = null;
+  }
+
+  /**
+   * The folder watcher is running: from now on its reports (`hint`) say what changed here, and the
+   * notebook is walked only now and then, in case it missed something.
+   */
+  watching(isWatching: () => boolean): void {
+    this.isWatching = isWatching;
+  }
+
+  /** These notebook paths changed here (null: something did, not saying what). Syncs soon. */
+  hint(paths: readonly string[] | null): void {
+    if (paths === null) this.hints = null;
+    else if (this.hints) for (const p of paths) this.hints.add(p);
+    this.nudge();
   }
 
   /** A change was saved here: sync soon. */
@@ -135,7 +152,17 @@ export class DriveSync {
       const tokens = this.connection.tokens();
       if (!tokens) return;
       this.engine ??= this.makeEngine(root, tokens);
-      const result = await this.engine.pass();
+      const hints = this.hints;
+      this.hints = new Set();
+      let result;
+      try {
+        result = await this.engine.pass({ hints: this.isWatching() ? hints : null });
+      } catch (err) {
+        // Not looked at after all: keep them for the next try.
+        if (hints === null) this.hints = null;
+        else if (this.hints) for (const p of hints) this.hints.add(p);
+        throw err;
+      }
       const { conflicts: _c, changedLocal, ...counts } = result;
       this.last = counts;
       this.lastError = null;
@@ -161,9 +188,8 @@ export class DriveSync {
       root,
       folderName: drive.folderName,
       statePath: join(dirname(drive.tokenPath), 'drive-sync.json'),
-      exclusions: new Exclusions(drive.exclude, root, this.config.historyGitDir),
+      exclusions: new Exclusions(drive.exclude, root, [this.config.historyGitDir, this.config.historyBackupPath]),
       maxBytes: drive.maxFileMB * 1024 * 1024,
-      hooks: this.options.hooks,
       log: this.log,
       now: this.options.now,
     });

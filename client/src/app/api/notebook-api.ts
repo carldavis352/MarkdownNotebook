@@ -1,4 +1,5 @@
 /** The notebook API's shapes and calls (see server/src/routes/notebook.ts). No Angular here. */
+import { CLIENT_ID } from '../live/client-id';
 
 export interface TreeNote {
   type: 'note';
@@ -50,6 +51,8 @@ export interface Backlink {
 export interface Settings {
   dailyFolder: string;
   templatesFolder: string;
+  /** A stable id for the notebook (not its location), for keys in the browser. */
+  notebookId?: string;
   attachmentsDir: string;
   maxUploadMB: number;
 }
@@ -86,6 +89,35 @@ export interface DriveSync {
   skipped: { tooLarge: string[]; badNames: string[]; duplicates: string[]; native: number; failed: string[] };
 }
 
+export type HistoryState = 'off' | 'starting' | 'ready' | 'unavailable' | 'error';
+
+export interface HistoryStatus {
+  state: HistoryState;
+  message: string | null;
+  lastCommit: string | null;
+  lastBackup: string | null;
+  backupError: string | null;
+  /** What the history leaves out and why, or null. */
+  warning: string | null;
+}
+
+/** One saved version of a note (see server/src/history/versions.ts). */
+export interface Version {
+  id: string;
+  date: string;
+  /** The note's path in that version. */
+  path: string;
+  /** A: first version, M: changed, R: renamed or moved, D: deleted. */
+  status: string;
+}
+
+export interface DeletedNote {
+  path: string;
+  deleted: string;
+  /** The last version that had it. */
+  id: string;
+}
+
 /** A refusal from the server, with its code (`CONFLICT`, `EXISTS`, `NOT_FOUND`, …). */
 export class ApiError extends Error {
   constructor(
@@ -115,7 +147,12 @@ export class NotebookApi {
         method,
         keepalive,
         signal,
-        headers: body === undefined || form ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+        headers: {
+          Accept: 'application/json',
+          // So other pages can tell this page's changes from their own (see live/live-changes.ts).
+          'X-Client-Id': CLIENT_ID,
+          ...(body === undefined || form ? {} : { 'Content-Type': 'application/json' }),
+        },
         body: body === undefined ? undefined : form ? body : JSON.stringify(body),
       });
     } catch (err) {
@@ -251,5 +288,33 @@ export class NotebookApi {
   /** Sync now; answers when it is done. */
   driveSync(): Promise<DriveStatus> {
     return this.call('POST', '/api/drive/sync', {});
+  }
+
+  historyStatus(): Promise<HistoryStatus> {
+    return this.call('GET', '/api/history');
+  }
+
+  versions(path: string): Promise<{ versions: Version[] }> {
+    return this.call('GET', `/api/history/notes/${encodePath(path)}`);
+  }
+
+  version(id: string, path: string): Promise<{ content: string }> {
+    return this.call('GET', `/api/history/version?${new URLSearchParams({ id, path }).toString()}`);
+  }
+
+  /** What changed in a version, against the version before it (or nothing, for the first). */
+  diff(version: { id: string; path: string }, before: { id: string; path: string } | null): Promise<{ diff: string; cut: boolean }> {
+    const q = new URLSearchParams({ id: version.id, path: version.path, ...(before ? { beforeId: before.id, beforePath: before.path } : {}) });
+    return this.call('GET', `/api/history/diff?${q.toString()}`);
+  }
+
+  /** Deleted notes, a page at a time: `before` is the previous page's `next`. */
+  deletedNotes(before?: string): Promise<{ notes: DeletedNote[]; next: string | null }> {
+    return this.call('GET', `/api/history/deleted${before ? `?${new URLSearchParams({ before }).toString()}` : ''}`);
+  }
+
+  /** Save a version of the whole notebook now. */
+  saveVersion(): Promise<{ saved: boolean }> {
+    return this.call('POST', '/api/history/save', {});
   }
 }

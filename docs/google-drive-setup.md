@@ -82,7 +82,7 @@ Don't copy `drive-token.json`. Each computer gets its own token when it connects
 
 ## How sync behaves
 
-- Changes go both ways every minute (`drive.intervalSeconds`), and a few seconds after you save. The first sync uploads the whole notebook, or downloads it on a computer whose notebook is empty.
+- Changes go both ways every minute (`drive.intervalSeconds`), and a few seconds after you save, or after another program changes a file in the notebook (the app watches the folder; it also looks through the whole notebook every ten minutes, in case). What the sync brings in from Drive shows on the open pages at once, and goes into [version history](user-guide.md#history). The first sync uploads the whole notebook, or downloads it on a computer whose notebook is empty.
 - Renaming or moving a note or folder, here or in Drive, is done on the other side too, as a move (Drive keeps the file's history).
 - A note deleted on one side is deleted on the other only if it hasn't changed there since the last sync; otherwise it's brought back. Deleted files go to Drive's trash, where Drive keeps them for 30 days.
 - If a note changed on both sides since the last sync, neither version is lost. This computer's stays at its name (and goes to Drive), and Drive's is saved beside it as `Note (conflict from Drive 2026-01-31 14-05).md`, for you to merge.

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { registerArrival, registerGone } from '../live/writeRegistry.js';
 import { writeFileAtomic } from './atomicWrite.js';
 import { isSameEntry, locate, NotebookError, parentOf, recheck } from './paths.js';
 
@@ -60,7 +61,11 @@ export function createNote(root: string, path: string, content = '', { makeFolde
   if (makeFolders) {
     // `locate` has confirmed the whole path stays in the notebook, links included.
     const parent = parentOf(path);
-    if (parent) mkdirSync(locate(root, parent, 'folder'), { recursive: true });
+    if (parent) {
+      const dir = locate(root, parent, 'folder');
+      if (!existsSync(dir)) registerArrival(dir);
+      mkdirSync(dir, { recursive: true });
+    }
   }
   existingFolder(root, parentOf(path));
   if (existsSync(full)) throw new NotebookError('EXISTS', `"${path}" already exists.`);
@@ -84,7 +89,9 @@ export function saveNote(root: string, path: string, content: string, baseHash: 
 }
 
 export function deleteNote(root: string, path: string): void {
-  rmSync(existingNote(root, path));
+  const full = existingNote(root, path);
+  registerGone(full);
+  rmSync(full);
 }
 
 /**
@@ -100,6 +107,8 @@ export function moveNote(root: string, from: string, to: string): Note {
   mkdirSync(dirname(target), { recursive: true });
   recheck(root, from, source, 'note');
   recheck(root, to, target, 'note');
+  registerGone(source);
+  registerArrival(target);
   renameSync(source, target);
   return noteAt(to, target);
 }

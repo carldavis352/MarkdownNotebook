@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { listTags, MAX_NOTE_BYTES, parseQuery, plainText, searchNotes, snippetOf } from '../src/notes/search.js';
+import { bestTime, timeLimit } from './timing.js';
 
 let root: string;
 
@@ -103,7 +104,7 @@ describe('searching', () => {
     const tookMs = performance.now() - started;
     expect(result.hits[0]?.path).toBe('Bulk/29/Note 2999.md');
     // Generous: shared CI machines are slow, and writing the notes is most of this test's time.
-    expect(tookMs).toBeLessThan(3000);
+    expect(tookMs).toBeLessThan(2 * timeLimit());
   }, 120_000);
 });
 
@@ -125,15 +126,12 @@ describe('snippets', () => {
 
 /** How long `run` takes, in milliseconds. */
 function timed(run: () => unknown): number {
-  const started = performance.now();
-  run();
-  return performance.now() - started;
+  return bestTime(run);
 }
 
 // A slow pattern on one note would hold up every request to the server, so text built to make
 // patterns backtrack must still be quick. (Each took seconds before; the bound is generous for CI.)
 describe('notes written to be slow to read', () => {
-  const SLOW = 1500;
   const nasty = {
     'a table rule that never ends': `${'-'.repeat(100_000)}x`,
     'links that never close': '[]('.repeat(50_000),
@@ -144,9 +142,9 @@ describe('notes written to be slow to read', () => {
 
   for (const [what, text] of Object.entries(nasty)) {
     it(`reads ${what} quickly`, () => {
-      expect(timed(() => plainText(text))).toBeLessThan(SLOW);
-      expect(timed(() => snippetOf(text, ['x']))).toBeLessThan(SLOW);
-      expect(timed(() => snippetOf(text, []))).toBeLessThan(SLOW);
+      expect(timed(() => plainText(text))).toBeLessThan(timeLimit());
+      expect(timed(() => snippetOf(text, ['x']))).toBeLessThan(timeLimit());
+      expect(timed(() => snippetOf(text, []))).toBeLessThan(timeLimit());
     });
   }
 
@@ -156,7 +154,7 @@ title: x
 ---
 ${text}
 `));
-    expect(timed(() => searchNotes(root, 'x'))).toBeLessThan(SLOW);
+    expect(timed(() => searchNotes(root, 'x'))).toBeLessThan(timeLimit());
   });
 
   it('makes a snippet from the text near the match only', () => {

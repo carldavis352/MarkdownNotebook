@@ -36,7 +36,7 @@ function text(body: unknown, key: string, { optional = false } = {}): string {
 type Handler = (req: Request, res: Response, root: string) => void;
 
 export function notebookRouter(config: Config): Router {
-  const router = Router();
+  const router = Router({ caseSensitive: true, strict: true });
 
   /** Runs a handler with the notes folder, or answers that there isn't one right now. */
   const withRoot =

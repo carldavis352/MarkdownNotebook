@@ -50,3 +50,9 @@ This repository is public. Nothing personal may appear in tracked files, file na
 - Conventional commits; they decide version numbers and release notes, which are public. Write them for someone who hasn't seen the code.
 - AI-written commits end with a `Co-Authored-By: … <noreply@…>` line, and nothing that links to a private conversation.
 - One branch and pull request per piece of work. The maintainer merges.
+
+## Documentation
+
+- Every piece that adds or changes something a user can see updates [docs/user-guide.md](docs/user-guide.md): what the feature does, how to use it, and a screenshot.
+- Screenshots come from the invented demo notebook only (`scripts/demo/notebook/`), taken with `npm run docs:screenshots` into `docs/images/`. Never screenshot real notes, real paths or a real Google account.
+- Keep `npm run docs:check` passing: every link, anchor and picture must exist.

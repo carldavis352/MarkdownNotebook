@@ -1,11 +1,11 @@
 # Roadmap
 
-The app is built one piece at a time. Each piece is one pull request and leaves a working app behind it. Tick a piece off in the same pull request that finishes it.
+The app is built one piece at a time. Each piece is one pull request and leaves a working app behind it. Tick a piece off in the same pull request that finishes it. That pull request also adds the piece to the [user guide](user-guide.md), with screenshots from the invented demo notebook.
 
 | # | Piece | What it adds | Done |
 | --- | --- | --- | --- |
 | 0 | Repository | Rules, privacy checks, CI, release setup, docs | ✅ |
-| 1 | Skeleton and installer | Server and web app in one process, `config.json`, health check, Windows installer with a tray icon, release workflow | |
+| 1 | Skeleton and installer | Server and web app in one process, `config.json`, health check, Windows installer with a tray icon, release workflow, demo notebook, screenshot tooling and the user guide | |
 | 2 | Notes | List, open, create, edit, delete notes; atomic writes; Markdown preview | |
 | 3 | Folders | Folder tree: create, rename, move, delete, sort | |
 | 4 | Editor | CodeMirror live-preview and source modes, autosave, code highlighting, task lists, smart paste | |

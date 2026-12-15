@@ -1,5 +1,6 @@
 import { closeSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
+import { referencedPaths } from './file-refs.js';
 import { extensionOf, fileType, kindOf, listFiles, sniffed, SNIFF_BYTES, type NotebookFile } from './files.js';
 import { checkPath, locate, nameProblem, NotebookError, recheck } from './paths.js';
 
@@ -32,8 +33,8 @@ export function uploadName(original: string): string | null {
   if (!fileType(base)) return null;
   let stem = base
     .slice(0, base.length - ext.length - 1)
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u001f\u007f]/g, '')
+    // Control characters, and invisible ones that reorder or hide text (bidi controls, zero widths).
+    .replace(/[\p{Cc}\p{Cf}\p{Bidi_Control}\u2028\u2029]/gu, '')
     .replace(/[\\/:*?"<>|#^[\]%]/g, '-')
     .replace(/~(?=\d)/g, '-')
     .replace(/\s+/g, ' ')
@@ -184,7 +185,12 @@ export function unusedAttachments(root: string, folder: string): Unused {
     } catch {
       throw new NotebookError('CONFLICT', 'A note could not be read, so it can’t be said which attachments are unused. Try again.');
     }
+    // Any mention of a name counts; and every link, decoded and found from the note, counts.
     mentioned(text, trie, used);
+    const refs = referencedPaths(text, relative(root, note).split(sep).join('/'));
+    files.forEach((f, i) => {
+      if (refs.paths.has(f.path.toLowerCase()) || refs.names.has(names[i]!.toLowerCase())) used.add(i);
+    });
     if (used.size === files.length) break;
   }
   return { files: files.filter((_f, i) => !used.has(i)), scanned: notes.length };

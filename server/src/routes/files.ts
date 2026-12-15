@@ -121,7 +121,14 @@ export function filesRouter(config: Config): Router {
       res.setHeader('Cache-Control', 'no-cache');
       // The path was checked above; a notebook may itself be inside a dot folder.
       res.sendFile(full, { dotfiles: 'allow', acceptRanges: true, cacheControl: false }, (err) => {
-        if (err && !res.headersSent) res.status(404).json({ error: `There is no file "${path}".`, code: 'NOT_FOUND' });
+        if (!err || res.headersSent) return;
+        // The file's own type and download name are not the error's.
+        const status = (err as { status?: number }).status ?? 500;
+        res.removeHeader('Content-Disposition');
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        if (status === 416) res.status(416).json({ error: 'That part of the file is not there.', code: 'RANGE' });
+        else if (status === 404) res.status(404).json({ error: `There is no file "${path}".`, code: 'NOT_FOUND' });
+        else res.status(status >= 400 && status < 600 ? status : 500).json({ error: 'The file could not be sent.' });
       });
     }),
   );

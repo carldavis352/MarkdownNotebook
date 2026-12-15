@@ -5,7 +5,9 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { normalizeConfig } from '../src/config.js';
+import { pathToFileURL } from 'node:url';
 import { mentioned, nameTrie, uploadName } from '../src/notes/attachments.js';
+import { percentDecoded, rawReferences } from '../src/notes/file-refs.js';
 import { serving, sniffed } from '../src/notes/files.js';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 1)]);
@@ -46,6 +48,8 @@ describe('uploading attachments', () => {
     expect(uploadName('.png')).toBeNull();
     expect(uploadName('~.png')).toBe('~.png');
     expect(uploadName(' ..png')).toBe('file.png');
+    expect(uploadName('photo\u202egnp.exe.png')).toBe('photognp.exe.png');
+    expect(uploadName('a\u200bb\u2066c\u061cd.png')).toBe('abcd.png');
     expect(uploadName('page.html')).toBeNull();
     expect(uploadName('noextension')).toBeNull();
   });
@@ -141,6 +145,9 @@ describe('serving files', () => {
     expect(res.headers['content-range']).toBe(`bytes 0-9/${MP3.length}`);
     expect(res.headers['content-type']).toBe('audio/mpeg');
     expect(res.headers['accept-ranges']).toBe('bytes');
+    const bad = await request(app()).get('/api/files/attachments/song.mp3').set('Host', HOST).set('Range', `bytes=${MP3.length + 10}-`).expect(416);
+    expect(bad.headers['content-type']).toMatch(/^application\/json/);
+    expect(bad.body.code).toBe('RANGE');
   });
 
   it('serves no notes, nothing outside the notebook, and nothing in dot folders', async () => {
@@ -237,5 +244,39 @@ describe('unused attachments', () => {
     const found = new Set<number>();
     mentioned(`see X%20Y.PNG and ${long.toUpperCase()}`, trie, found);
     expect([...found].sort()).toEqual([0, 2]);
+  });
+});
+
+describe('unused attachments, linked the way the app links them', () => {
+  // The browser's own code that writes the link when a file is attached.
+  const client = (): Promise<{ attachmentMarkdown(note: string, file: string): string }> =>
+    import(pathToFileURL(join(import.meta.dirname, '../../client/src/app/files/files.ts')).href);
+
+  it('counts every attachment a note links to, whatever is in its name', async () => {
+    const { attachmentMarkdown } = await client();
+    const names = ['photo (1).png', 'Seed tray #2.png', '100% basil.png', 'Kit’s plan é ☀.png', 'a b+c&d=e.pdf', 'brackets [x].png', 'unused (2).png'];
+    mkdirSync(join(root, 'attachments'));
+    mkdirSync(join(root, 'Recipes', 'Old'), { recursive: true });
+    for (const name of names) writeFileSync(join(root, 'attachments', name), PNG);
+    const linked = names.slice(0, -1);
+    writeFileSync(join(root, 'Recipes', 'Old', 'Soup.md'), linked.slice(0, 3).map((n) => attachmentMarkdown('Recipes/Old/Soup.md', `attachments/${n}`)).join('\n'));
+    writeFileSync(join(root, 'Welcome.md'), linked.slice(3).map((n) => attachmentMarkdown('Welcome.md', `attachments/${n}`)).join('\n'));
+    const res = await request(app()).get('/api/attachments/unused').set('Host', HOST).expect(200);
+    expect(res.body.files.map((f: { path: string }) => f.path)).toEqual(['attachments/unused (2).png']);
+  });
+
+  it('reads destinations, src attributes, references and wikilinks, decoding safely', () => {
+    const text = '![a](<x y.png>) [b](p%20%281%29.png#frag "t") <img src="q.png"> <audio src=r.mp3>\n[ref]: s%ZZ.png\n![[t.png|300]] [[u#h]]';
+    expect(rawReferences(text).map((r) => r.target).sort()).toEqual(['p%20%281%29.png#frag', 'q.png', 'r.mp3', 's%ZZ.png', 't.png', 'u', 'x y.png']);
+    expect(percentDecoded('p%20%281%29%E2%82.png%')).toBe('p (1)%E2%82.png%');
+  });
+
+  it('reads long, hostile notes in linear time', () => {
+    for (const text of ['](('.repeat(40_000), '](<'.repeat(40_000), 'src="'.repeat(30_000), '[['.repeat(60_000), '[x]: '.repeat(30_000), `](${'a'.repeat(150_000)}`, '%E2%82'.repeat(30_000), '%F0'.repeat(50_000)]) {
+      const started = performance.now();
+      rawReferences(text);
+      percentDecoded(text);
+      expect(performance.now() - started).toBeLessThan(1500);
+    }
   });
 });

@@ -119,14 +119,15 @@ export class DialogService {
   `,
   styles: `
     dialog {
-      border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem 1.5rem; min-width: 22rem; max-width: 32rem;
-      background: var(--surface-overlay); color: var(--text); box-shadow: 0 10px 30px var(--shadow);
+      border: 1px solid var(--border-strong); border-radius: 12px; padding: 18px 20px; min-width: 22rem; max-width: 32rem;
+      background: var(--bg-sidebar); color: var(--text); box-shadow: 0 16px 48px var(--shadow); font-size: 14px;
     }
     dialog::backdrop { background: var(--backdrop); }
-    h2 { margin: 0 0 0.75rem; font-size: 1.1rem; }
+    h2 { margin: 0 0 10px; font-size: 16px; }
     .message { margin: 0 0 0.75rem; color: var(--text-secondary); }
-    label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.9rem; }
-    input, select { font: inherit; padding: 0.4rem 0.5rem; border: 1px solid var(--border-control); border-radius: 4px; background: var(--bg); color: var(--text); }
+    label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-secondary); }
+    input, select { font: inherit; font-size: 14px; padding: 7px 9px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text); }
+    input:focus, select:focus { border-color: var(--accent); outline: none; }
     .extra { margin-top: 0.85rem; }
     .problem { color: var(--danger); margin: 0.5rem 0 0; font-size: 0.9rem; }
     .buttons { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.25rem; }

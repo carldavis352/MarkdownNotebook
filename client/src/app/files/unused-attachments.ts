@@ -12,7 +12,7 @@ import { fileName, fileUrl, formatSize } from './files';
 @Component({
   selector: 'app-unused-attachments',
   template: `
-    <button type="button" class="open" (click)="show()" title="List attachments that no note uses, and delete the ones you pick">Unused attachments…</button>
+    <button type="button" class="open" (click)="show()" title="List attachments that no note uses, and delete the ones you pick">Find unused attachments…</button>
     <dialog #box (close)="closed()" aria-labelledby="unused-title" data-testid="unused-attachments">
       @if (open()) {
         <h2 id="unused-title">Unused attachments</h2>
@@ -50,8 +50,8 @@ import { fileName, fileUrl, formatSize } from './files';
     </dialog>
   `,
   styles: `
-    .open { width: 100%; text-align: left; border: 0; background: none; color: var(--text-secondary); font-size: 0.85rem; padding: 0.4rem 0.6rem; }
-    .open:hover { color: var(--text); }
+    .open { border: 1px solid var(--border-strong); background: var(--toolbar-bg); color: var(--text); border-radius: 6px; padding: 6px 10px; font-size: 12px; }
+    .open:hover { background: var(--toolbar-hover); }
     dialog {
       border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem 1.5rem; width: min(34rem, 90vw);
       background: var(--surface-overlay); color: var(--text); box-shadow: 0 10px 30px var(--shadow);

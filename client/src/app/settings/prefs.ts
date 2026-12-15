@@ -42,8 +42,8 @@ export const LINE_WIDTHS: { id: LineWidth; label: string; css: string }[] = [
 
 /** The sidebar's width in pixels. */
 export const SIDEBAR_MIN = 200;
-export const SIDEBAR_MAX = 480;
-export const SIDEBAR_DEFAULT = 272;
+export const SIDEBAR_MAX = 600;
+export const SIDEBAR_DEFAULT = 300;
 
 export interface Store {
   getItem(key: string): string | null;

@@ -45,7 +45,8 @@ function main(): void {
     protectedDirs: [dirname(settings), appDir],
     services: {
       history: (nb) => startHistory(nb),
-      // Changes made outside the app (another editor, a sync program) reach the open pages too.
+      // Changes made outside the app (another editor, a sync program) reach the open pages too, and
+      // are saved as a version once they have settled (see Notebook.changedOutside).
       watch: (nb, changed) =>
         nb.config.notesRoot
           ? watchFolder(nb.config.notesRoot, {

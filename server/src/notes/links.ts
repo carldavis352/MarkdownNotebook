@@ -100,15 +100,31 @@ export function codeMask(text: string): Uint8Array {
     start = end + 1;
   }
   flush();
+  // A comment runs to its `-->`. One never closed hides the rest of the note only when it starts a
+  // line (an HTML block, as CommonMark reads it); in the middle of a line it is just text.
+  const startsLine = (p: number): boolean => {
+    let i = p - 1;
+    while (i >= 0 && i > p - 5 && text[i] === ' ') i--;
+    return p - 1 - i <= 3 && (i < 0 || text[i] === '\n');
+  };
+  let unclosed = false; // no `-->` after here: none after any later `<!--` either
   for (let p = text.indexOf('<!--'); p >= 0; ) {
     if (mask[p]) {
       p = text.indexOf('<!--', p + 4);
       continue;
     }
-    const close = text.indexOf('-->', p + 4);
-    const to = close < 0 ? text.length : close + 3;
-    mask.fill(1, p, to);
-    p = text.indexOf('<!--', to);
+    const close = unclosed ? -1 : text.indexOf('-->', p + 4);
+    if (close >= 0) {
+      mask.fill(1, p, close + 3);
+      p = text.indexOf('<!--', close + 3);
+      continue;
+    }
+    unclosed = true;
+    if (startsLine(p)) {
+      mask.fill(1, p, text.length);
+      break;
+    }
+    p = text.indexOf('<!--', p + 4);
   }
   return mask;
 }

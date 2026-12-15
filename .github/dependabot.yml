@@ -8,8 +8,10 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     commit-message:
+      # fix: makes a release. The web app's libraries (Angular, CodeMirror, marked, DOMPurify) are
+      # devDependencies that are bundled into what ships, so their updates must release too.
       prefix: fix
-      prefix-development: chore
+      prefix-development: fix
       include: scope
     groups:
       angular:

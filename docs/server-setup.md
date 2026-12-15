@@ -164,7 +164,7 @@ Google Drive for desktop doesn't exist for Linux, so on a server the app syncs w
    ```
 
 3. Turn it on in `config.json` with `"drive": { "enabled": true }`, then `sudo systemctl restart markdown-notebook`. The app reads `secrets.json` beside `config.json`, and keeps its token and sync state in `~/.local/state/markdown-notebook`, because the service may write there and not to its settings folder.
-4. Connect from a browser on one of your devices: **Google Drive** at the foot of the sidebar, then **Connect…**. On a server there's one extra step, because Google sends your browser back to `http://127.0.0.1:…`, which is *your* device, not the server:
+4. Connect from a browser on one of your devices: **◈** (Google Drive) in the sidebar's tab row, then **Connect…**. On a server there's one extra step, because Google sends your browser back to `http://127.0.0.1:…`, which is *your* device, not the server:
    1. Sign in to Google and allow access.
    2. Your browser then shows *"This site can't be reached"*. That's expected.
    3. Copy the whole address from the address bar (it contains `?code=…`), paste it into the box the app shows, and choose **Finish connecting**.

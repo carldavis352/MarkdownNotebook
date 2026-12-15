@@ -1,4 +1,4 @@
-import { effect, Injectable, signal } from '@angular/core';
+import { computed, effect, Injectable, signal } from '@angular/core';
 import * as P from './prefs';
 
 function browserStore(): P.Store | null {
@@ -23,9 +23,19 @@ export class UiPrefsService {
   readonly lineWidth = signal<P.LineWidth>(P.readLineWidth(this.store));
   readonly sidebarWidth = signal(P.readSidebarWidth(this.store));
   readonly sidebarHidden = signal(P.readSidebarHidden(this.store));
+  readonly sidebarSide = signal<P.Side>(P.readSidebarSide(this.store));
+  /** The system's own light or dark setting, followed as it changes. */
+  private readonly systemDark = signal(false);
+  /** Whether the page shows dark now: the theme chosen, or the system's when none is. */
+  readonly dark = computed(() => (this.theme() === 'system' ? this.systemDark() : this.theme() === 'dark'));
 
   constructor() {
     if (typeof document === 'undefined') return;
+    if (typeof matchMedia === 'function') {
+      const query = matchMedia('(prefers-color-scheme: dark)');
+      this.systemDark.set(query.matches);
+      query.addEventListener?.('change', (e) => this.systemDark.set(e.matches));
+    }
     const root = document.documentElement;
     effect(() => {
       const theme = this.theme();
@@ -79,6 +89,16 @@ export class UiPrefsService {
     P.put(this.store, P.SIDEBAR_HIDDEN_KEY, hidden ? '1' : null);
   }
 
+  setSidebarSide(side: P.Side): void {
+    this.sidebarSide.set(side);
+    P.put(this.store, P.SIDEBAR_SIDE_KEY, side === 'left' ? null : side);
+  }
+
+  /** The sidebar's ☾/☀ button: the other of light and dark, chosen from now on. */
+  toggleDark(): void {
+    this.setTheme(this.dark() ? 'light' : 'dark');
+  }
+
   /** Back to how the app comes. */
   reset(): void {
     this.setTheme('system');
@@ -88,5 +108,6 @@ export class UiPrefsService {
     this.setSidebarWidth(P.SIDEBAR_DEFAULT);
     this.saveSidebarWidth();
     this.setSidebarHidden(false);
+    this.setSidebarSide('left');
   }
 }

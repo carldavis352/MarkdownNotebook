@@ -20,10 +20,6 @@
 .markdown-body code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 0.9em; }
 .markdown-body :not(pre) > code { background: var(--code-inline-bg); border-radius: 4px; padding: 0.1em 0.35em; }
 .markdown-body mark { background: #fff3a3; color: inherit; }
-.markdown-body pre.frontmatter {
-  margin: 0 0 1.25em; padding: 0.5em 0.9em; border-left: 3px solid var(--line); background: none;
-  color: var(--muted); font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 0.82em; white-space: pre-wrap;
-}
 
 .code-block { margin: 1em 0; border-radius: 8px; background: var(--code-bg); overflow: hidden; }
 .code-bar { display: flex; align-items: center; justify-content: space-between; padding: 0.2em 0.4em 0 0.9em; font-size: 0.78em; color: var(--muted); }

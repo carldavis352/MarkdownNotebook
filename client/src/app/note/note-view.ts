@@ -6,6 +6,7 @@ import { copyCodeBlock } from '../markdown/clipboard';
 import { renderNote } from '../markdown/markdown';
 import { toggleTask } from '../markdown/tasks';
 import { NotebookService } from '../notebook.service';
+import { PropertiesPanelComponent } from '../properties/properties-panel';
 import { noteTitle, parentOf } from '../tree/tree-model';
 import { NoteSession, type SaveState } from './note-session';
 import { linkTarget } from './links';
@@ -30,7 +31,7 @@ const STATE_LABEL: Record<SaveState, string> = {
 /** The open note: a header with its place and the mode buttons, then the note itself. */
 @Component({
   selector: 'app-note-view',
-  imports: [NoteEditorComponent],
+  imports: [NoteEditorComponent, PropertiesPanelComponent],
   templateUrl: './note-view.html',
   styleUrl: './note-view.css',
   host: { '(window:keydown)': 'onKey($event)', '(window:beforeunload)': 'onLeave()' },
@@ -126,6 +127,13 @@ export class NoteViewComponent {
   edited(text: string): void {
     this.text.set(text);
     this.session?.edit(text);
+  }
+
+  /** The text changed from outside the editor (the properties panel): show it, and save it now. */
+  replaceText(text: string): void {
+    this.editorText.set(text);
+    this.edited(text);
+    this.saveNow();
   }
 
   saveNow(): void {

@@ -76,6 +76,12 @@ try {
   await page.locator('dialog .message').waitFor();
   await shot(page, 'delete-folder');
 
+  // The properties panel above a note, a tag being added.
+  page = await openNote('Garden Journal/Seed swap.md', 'Live');
+  await page.getByTestId('properties').waitFor();
+  await page.getByLabel('Add to tags').fill('swap');
+  await shot(page, 'properties');
+
   // Search: results in place of the tree, with the words found marked.
   page = await openNote('Recipes/Tomato soup.md', 'Preview');
   await page.getByLabel('Search notes').fill('tomato');

@@ -39,9 +39,9 @@ describe('rendering Markdown', () => {
     expect(toggleTask(md, 2)).toContain('- [x] Three');
   });
 
-  it('shows a note’s frontmatter as written, escaped, above the rest', () => {
+  it('leaves the frontmatter to the properties panel', () => {
     const html = renderNote('---\ntitle: <b>Soup</b>\ntags: [recipe]\n---\n# Soup\n');
-    expect(html).toMatch(/^<pre class="frontmatter"[^>]*>title: &lt;b&gt;Soup&lt;\/b&gt;\ntags: \[recipe\]<\/pre><h1>Soup<\/h1>/);
+    expect(html).toBe('<h1>Soup</h1>\n');
   });
 });
 

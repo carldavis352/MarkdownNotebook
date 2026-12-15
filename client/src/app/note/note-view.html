@@ -31,16 +31,19 @@
       <p class="load-error" role="alert">{{ loadError() }}</p>
     } @else if (loading()) {
       <p class="loading">Opening…</p>
-    } @else if (mode() === 'preview') {
-      <article class="markdown-body preview" data-testid="preview" [innerHTML]="html()" (click)="previewClick($event)"></article>
     } @else {
-      <app-note-editor
-        [mode]="mode() === 'source' ? 'source' : 'live'"
-        [text]="editorText()"
-        (textChange)="edited($event)"
-        (save)="saveNow()"
-        (openLink)="openLink($event)"
-      />
+      <app-properties-panel [text]="text()" (changed)="replaceText($event)" />
+      @if (mode() === 'preview') {
+        <article class="markdown-body preview" data-testid="preview" [innerHTML]="html()" (click)="previewClick($event)"></article>
+      } @else {
+        <app-note-editor
+          [mode]="mode() === 'source' ? 'source' : 'live'"
+          [text]="editorText()"
+          (textChange)="edited($event)"
+          (save)="saveNow()"
+          (openLink)="openLink($event)"
+        />
+      }
     }
   </div>
 } @else {

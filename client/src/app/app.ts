@@ -1,4 +1,6 @@
 import { Component, computed, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
+import { FileViewComponent } from './files/file-view';
+import { isNotePath } from './files/files';
 import { describe, versionLabel, type Health } from './health';
 import { HistoryPanelComponent } from './history/history-panel';
 import { NoteViewComponent } from './note/note-view';
@@ -13,7 +15,7 @@ import { SidebarComponent } from './workspace/sidebar';
  */
 @Component({
   selector: 'app-root',
-  imports: [SidebarComponent, NoteViewComponent, DialogComponent, QuickOpenComponent, HistoryPanelComponent],
+  imports: [SidebarComponent, NoteViewComponent, FileViewComponent, DialogComponent, QuickOpenComponent, HistoryPanelComponent],
   template: `
     <header class="top">
       <span class="brand">Markdown Notebook</span>
@@ -46,7 +48,11 @@ import { SidebarComponent } from './workspace/sidebar';
     @if (ready()) {
       <div class="workspace" [class.with-history]="notebook.historyOpen()">
         <app-sidebar #sidebar class="sidebar" />
-        <app-note-view class="note" />
+        @if (fileOpen()) {
+          <app-file-view class="note" />
+        } @else {
+          <app-note-view class="note" />
+        }
         @if (notebook.historyOpen()) {
           <app-history-panel class="history-panel" />
         }
@@ -111,6 +117,11 @@ export class App implements OnInit {
   readonly ready = computed(() => this.health()?.notes === 'ready');
   readonly status = computed(() => describe(this.health(), this.error()));
   readonly version = computed(() => versionLabel(this.health()?.version ?? ''));
+  /** A file that is not a note (a PDF, a picture) is open. */
+  readonly fileOpen = computed(() => {
+    const open = this.notebook.openPath();
+    return open !== null && !isNotePath(open);
+  });
   private readonly sidebar = viewChild<SidebarComponent>('sidebar');
 
   constructor() {

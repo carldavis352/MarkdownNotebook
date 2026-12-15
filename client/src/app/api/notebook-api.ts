@@ -50,6 +50,15 @@ export interface Backlink {
 export interface Settings {
   dailyFolder: string;
   templatesFolder: string;
+  attachmentsDir: string;
+  maxUploadMB: number;
+}
+
+/** A file in the notebook that is not a note. */
+export interface NotebookFile {
+  path: string;
+  size: number;
+  kind: 'image' | 'audio' | 'video' | 'pdf' | 'other';
 }
 
 export interface Template {
@@ -110,12 +119,13 @@ export class NotebookApi {
   private async call<T>(method: string, url: string, body?: unknown, keepalive = false, signal?: AbortSignal): Promise<T> {
     let res: Response;
     try {
+      const form = body instanceof FormData;
       res = await this.fetcher(url, {
         method,
         keepalive,
         signal,
-        headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: body === undefined || form ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : form ? body : JSON.stringify(body),
       });
     } catch (err) {
       if (signal?.aborted) throw err;
@@ -198,6 +208,27 @@ export class NotebookApi {
   /** The daily note for a day (`YYYY-MM-DD`), made if it isn't there yet. */
   daily(date: string): Promise<{ note: Note; created: boolean }> {
     return this.call('POST', '/api/daily', { date });
+  }
+
+  /** Every file in the notebook that is not a note. */
+  files(): Promise<NotebookFile[]> {
+    return this.call('GET', '/api/files');
+  }
+
+  /** Put a file in the attachments folder, under `name` or a free name like it. */
+  upload(file: Blob, name: string): Promise<NotebookFile> {
+    const form = new FormData();
+    form.append('file', file, name);
+    return this.call('POST', '/api/attachments', form);
+  }
+
+  unusedAttachments(): Promise<{ files: NotebookFile[]; scanned: number }> {
+    return this.call('GET', '/api/attachments/unused');
+  }
+
+  /** Delete attachments, those of them that are still unused. */
+  deleteAttachments(paths: string[]): Promise<{ deleted: string[]; kept: string[] }> {
+    return this.call('POST', '/api/attachments/delete', { paths });
   }
 
   deleteFolder(path: string): Promise<{ path: string; notes: number; files: number }> {

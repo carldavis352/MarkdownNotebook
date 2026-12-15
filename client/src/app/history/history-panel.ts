@@ -32,7 +32,11 @@ export class HistoryPanelComponent {
   readonly error = signal('');
   readonly busy = signal(false);
 
-  readonly path = this.notebook.openPath;
+  /** The open note; null when nothing, or a file that isn't a note (a picture), is open. */
+  readonly path = computed(() => {
+    const open = this.notebook.openPath();
+    return open && /\.md$/i.test(open) ? open : null;
+  });
   readonly title = computed(() => noteTitle(this.path() ?? ''));
   readonly working = computed(() => this.status()?.state === 'ready' || this.status()?.state === 'error');
 

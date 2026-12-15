@@ -22,8 +22,6 @@ interface WikiToken extends Tokens.Generic {
   raw: string;
   href: string;
   text: string;
-  /** An embed of a file, which this doesn't draw: shown as written. */
-  plain?: boolean;
 }
 
 const escapeHtml = (s: string): string =>
@@ -43,8 +41,8 @@ export function wikilinkExtension(stamp: () => string): TokenizerAndRendererExte
       if (!src.startsWith('[[', bang)) return undefined;
       const link = findWikilinks(src.slice(bang, bang + 1004))[0];
       if (!link || link.from !== 0) return undefined;
-      // `![[photo.png]]` is a picture, not a note: kept as written (not as `!` and a link).
-      if (bang && /\.[a-z0-9]{1,8}$/i.test(link.target)) return { type: 'wikilink', raw: src.slice(0, 1 + link.to), href: '', text: src.slice(0, 1 + link.to), plain: true };
+      // `![[photo.png]]` is a picture, not a note: embeds.ts draws it.
+      if (bang && /\.[a-z0-9]{1,8}$/i.test(link.target)) return undefined;
       const inner = src.slice(bang + 2, bang + link.to - 2);
       const pipe = inner.indexOf('|');
       const href = pipe < 0 ? inner : inner.slice(0, pipe);
@@ -52,8 +50,7 @@ export function wikilinkExtension(stamp: () => string): TokenizerAndRendererExte
       return { type: 'wikilink', raw: src.slice(0, bang + link.to), href: href.trim(), text };
     },
     renderer(token: Tokens.Generic): string {
-      const { href, text, plain } = token as WikiToken;
-      if (plain) return escapeHtml(text);
+      const { href, text } = token as WikiToken;
       return `<a href="${escapeHtml(href)}" data-wikilink="${stamp()}">${escapeHtml(text)}</a>`;
     },
   };

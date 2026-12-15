@@ -31,7 +31,8 @@ describe('wikilinks in the preview', () => {
   it('leaves code, file embeds and fakes alone', () => {
     const root = parse(renderMarkdown('`[[Welcome]]` ![[photo.png]] <a href="Welcome.md" data-wikilink="x" data-note="Welcome.md">fake</a> [[javascript:alert(1)]]', ctx));
     expect(root.querySelector('code')?.textContent).toBe('[[Welcome]]');
-    expect(root.textContent).toContain('![[photo.png]]');
+    // A picture embed is drawn by embeds.ts, not made a link.
+    expect(root.querySelector('img')?.getAttribute('alt')).toBe('photo.png');
     expect(root.querySelectorAll('[data-note], [data-wikilink]')).toHaveLength(0);
     expect(Array.from(root.querySelectorAll('a'), (a) => a.getAttribute('href'))).toEqual(['Welcome.md', null]);
   });

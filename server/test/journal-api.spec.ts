@@ -213,7 +213,7 @@ describe('templates', () => {
       { name: 'Daily', path: 'Templates/Daily.md' },
       { name: 'Meeting', path: 'Templates/Meeting.md' },
     ]);
-    expect((await request(server).get('/api/settings').expect(200)).body).toEqual({ dailyFolder: 'Daily', templatesFolder: 'Templates' });
+    expect((await request(server).get('/api/settings').expect(200)).body).toEqual({ dailyFolder: 'Daily', templatesFolder: 'Templates', attachmentsDir: 'attachments', maxUploadMB: 50 });
   });
 
   it('starts a new note from a template, making its folders when asked', async () => {

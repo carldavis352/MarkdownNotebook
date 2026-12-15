@@ -52,15 +52,14 @@ export function rawReferences(text: string): { target: string; wiki: boolean }[]
     return end;
   };
   for (let p = text.indexOf(']('); p >= 0; p = text.indexOf('](', Math.max(p + 2, dest(p + 2))));
-  for (let p = text.indexOf('src='); p >= 0; p = text.indexOf('src=', p + 4)) {
+  // src="…": the next one is looked for after this value, so no text is read twice.
+  for (let p = text.indexOf('src='); p >= 0; ) {
     const q = text[p + 4];
-    if (q === '"' || q === "'") {
-      const end = until(p + 5, (c) => c === q || c === '\n');
-      out.push({ target: text.slice(p + 5, end), wiki: false });
-    } else {
-      const end = until(p + 4, (c) => c === ' ' || c === '>' || c === '\n' || c === '\t');
-      out.push({ target: text.slice(p + 4, end), wiki: false });
-    }
+    const quotedValue = q === '"' || q === "'";
+    const from = quotedValue ? p + 5 : p + 4;
+    const end = until(from, quotedValue ? (c) => c === q || c === '\n' : (c) => c === ' ' || c === '>' || c === '\n' || c === '\t');
+    out.push({ target: text.slice(from, end), wiki: false });
+    p = text.indexOf('src=', Math.max(end, p + 4));
   }
   // Reference definitions, `[name]: dest`, at the start of a line.
   for (let start = 0; start < text.length; ) {
@@ -114,3 +113,28 @@ export function referencedPaths(text: string, notePath: string): { paths: Set<st
   }
   return { paths, names };
 }
+
+const ENTITIES: Record<string, string> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', lpar: '(', rpar: ')', lsqb: '[', rsqb: ']',
+  lbrack: '[', rbrack: ']', num: '#', percnt: '%', sol: '/', bsol: '\\', excl: '!', plus: '+', equals: '=', comma: ',',
+};
+
+/**
+ * A note's text the way a reader of it might see a file name in it: HTML character references
+ * decoded (`&#40;`, `&lpar;`), backslash escapes removed (`\(`), `%xx` decoded, `\` read as `/`,
+ * in lower case. One pass per step.
+ */
+export function normalisedText(text: string): string {
+  return percentDecoded(
+    text
+      .replace(/&(#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]{2,8});/g, (all, ref: string) => {
+        if (ref[0] !== '#') return ENTITIES[ref.toLowerCase()] ?? all;
+        const code = ref[1] === 'x' || ref[1] === 'X' ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
+        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
+      })
+      .replace(/\\([!-/:-@[-`{-~])/g, '$1'),
+  )
+    .replace(/\\/g, '/')
+    .toLowerCase();
+}
+

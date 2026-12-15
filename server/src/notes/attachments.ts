@@ -1,6 +1,6 @@
 import { closeSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { referencedPaths } from './file-refs.js';
+import { normalisedText, referencedPaths } from './file-refs.js';
 import { extensionOf, fileType, kindOf, listFiles, sniffed, SNIFF_BYTES, type NotebookFile } from './files.js';
 import { checkPath, locate, nameProblem, NotebookError, recheck } from './paths.js';
 
@@ -113,7 +113,9 @@ export function nameTrie(names: readonly string[]): TrieNode {
     } catch {
       // A lone surrogate: looked for as it is.
     }
-    for (const spelling of new Set([name.toLowerCase(), encoded.toLowerCase()])) {
+    // As written, percent-encoded, and in both Unicode forms (macOS stores names decomposed).
+    const spellings = [name, encoded, name.normalize('NFC'), name.normalize('NFD')].map((n) => n.toLowerCase());
+    for (const spelling of new Set(spellings)) {
       let node = root;
       for (let at = spelling.length - 1; at >= 0; at--) {
         const c = spelling.charAt(at);
@@ -185,8 +187,12 @@ export function unusedAttachments(root: string, folder: string): Unused {
     } catch {
       throw new NotebookError('CONFLICT', 'A note could not be read, so it can’t be said which attachments are unused. Try again.');
     }
-    // Any mention of a name counts; and every link, decoded and found from the note, counts.
+    // Cautious on purpose: a name anywhere in the note, as written or as a reader would see it once
+    // escapes and encodings are undone, counts as a use. Every link, found from the note, counts too.
     mentioned(text, trie, used);
+    const plain = normalisedText(text);
+    mentioned(plain.normalize('NFC'), trie, used);
+    mentioned(plain.normalize('NFD'), trie, used);
     const refs = referencedPaths(text, relative(root, note).split(sep).join('/'));
     files.forEach((f, i) => {
       if (refs.paths.has(f.path.toLowerCase()) || refs.names.has(names[i]!.toLowerCase())) used.add(i);

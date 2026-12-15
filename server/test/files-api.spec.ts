@@ -7,7 +7,7 @@ import { createApp } from '../src/app.js';
 import { normalizeConfig } from '../src/config.js';
 import { pathToFileURL } from 'node:url';
 import { mentioned, nameTrie, uploadName } from '../src/notes/attachments.js';
-import { percentDecoded, rawReferences } from '../src/notes/file-refs.js';
+import { normalisedText, percentDecoded, rawReferences } from '../src/notes/file-refs.js';
 import { serving, sniffed } from '../src/notes/files.js';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 1)]);
@@ -265,6 +265,30 @@ describe('unused attachments, linked the way the app links them', () => {
     expect(res.body.files.map((f: { path: string }) => f.path)).toEqual(['attachments/unused (2).png']);
   });
 
+  it('keeps every file a note shows, however the note spells its name', async () => {
+    const nfd = 'Caf\u0065\u0301 plan.png';
+    const files = ['p08 (1).png', 'p09 (1).png', 'p10 (1).png', 'p11 (1).png', 'p12 (1).png', 'p13 (1).png', 'P14 Kit.png', nfd, 'p15 (1).png', 'gone (1).png'];
+    mkdirSync(join(root, 'attachments'));
+    mkdirSync(join(root, 'A', 'B'), { recursive: true });
+    for (const name of files) writeFileSync(join(root, 'attachments', name), PNG);
+    writeFileSync(join(root, 'Cover.md'), '---\ncover: attachments/p13%20%281%29.png\n---\nCafé plan.png\n');
+    writeFileSync(
+      join(root, 'A', 'B', 'Note.md'),
+      [
+        '<a href="../../attachments/p08%20%281%29.png">p</a>',
+        '![e](../../attachments/p09%20\\(1\\).png)',
+        '<IMG SRC = "../../attachments/p10%20%281%29.png">',
+        '<img srcset="../../attachments/p11%20%281%29.png 2x">',
+        '![](../../attachments/p12%20&#40;1&#41;.png)',
+        '<img src="..\\..\\attachments\\p14%20kit.png">',
+        '![](<../../attachments/p15 &lpar;1&rpar;.png>)',
+      ].join('\n'),
+    );
+    const res = await request(app()).get('/api/attachments/unused').set('Host', HOST).expect(200);
+    expect(res.body.files.map((f: { path: string }) => f.path)).toEqual(['attachments/gone (1).png']);
+    expect(normalisedText('A\\(1\\)%20&#x28;&amp;\\x')).toBe('a(1) (&/x');
+  });
+
   it('reads destinations, src attributes, references and wikilinks, decoding safely', () => {
     const text = '![a](<x y.png>) [b](p%20%281%29.png#frag "t") <img src="q.png"> <audio src=r.mp3>\n[ref]: s%ZZ.png\n![[t.png|300]] [[u#h]]';
     expect(rawReferences(text).map((r) => r.target).sort()).toEqual(['p%20%281%29.png#frag', 'q.png', 'r.mp3', 's%ZZ.png', 't.png', 'u', 'x y.png']);
@@ -272,10 +296,11 @@ describe('unused attachments, linked the way the app links them', () => {
   });
 
   it('reads long, hostile notes in linear time', () => {
-    for (const text of ['](('.repeat(40_000), '](<'.repeat(40_000), 'src="'.repeat(30_000), '[['.repeat(60_000), '[x]: '.repeat(30_000), `](${'a'.repeat(150_000)}`, '%E2%82'.repeat(30_000), '%F0'.repeat(50_000)]) {
+    for (const text of ['](('.repeat(40_000), '](<'.repeat(40_000), 'src="'.repeat(30_000), 'src=a'.repeat(200_000), `src="${'a'.repeat(1990)}`.repeat(300), '[['.repeat(60_000), '[x]: '.repeat(30_000), `](${'a'.repeat(150_000)}`, '%E2%82'.repeat(30_000), '%F0'.repeat(50_000)]) {
       const started = performance.now();
       rawReferences(text);
       percentDecoded(text);
+      normalisedText(text);
       expect(performance.now() - started).toBeLessThan(1500);
     }
   });

@@ -11,7 +11,8 @@ import { NotebookError } from '../notes/paths.js';
  *
  *   GET    /api/tree                      folders and notes
  *   GET    /api/notes/<path>              one note: { path, content, hash, modifiedMs }
- *   POST   /api/notes                     { path, content? } or { folder }: a new note
+ *   POST   /api/notes                     { path, content? } or { folder }: a new note. Optional:
+ *                                         makeFolders (true) makes the folders in its path
  *   PUT    /api/notes/<path>              { content, baseHash }: save, refused if it changed
  *   DELETE /api/notes/<path>
  *   POST   /api/notes/move                { from, to }: rename or move a note
@@ -26,31 +27,33 @@ function urlPath(req: Request): string {
   return Array.isArray(raw) ? raw.join('/') : (raw ?? '');
 }
 
-function text(body: unknown, key: string, { optional = false } = {}): string {
+export function text(body: unknown, key: string, { optional = false } = {}): string {
   const value = (body as Record<string, unknown> | undefined)?.[key];
   if (value === undefined && optional) return '';
   if (typeof value !== 'string') throw new NotebookError('BAD_REQUEST', `"${key}" is required, as text.`);
   return value;
 }
 
-type Handler = (req: Request, res: Response, root: string) => void;
+export type Handler = (req: Request, res: Response, root: string) => void;
+
+/** Wraps a handler so it runs with the notes folder, or answers that there isn't one right now. */
+export const rootHandler =
+  (config: Config) =>
+  (handler: Handler) =>
+  (req: Request, res: Response, next: NextFunction): void => {
+    try {
+      if (!config.notesRoot || notesState(config) !== 'ready') {
+        throw new NotebookError('NO_NOTEBOOK', 'The notes folder is not available. See the start page.');
+      }
+      handler(req, res, config.notesRoot);
+    } catch (err) {
+      next(err);
+    }
+  };
 
 export function notebookRouter(config: Config): Router {
   const router = Router({ caseSensitive: true, strict: true });
-
-  /** Runs a handler with the notes folder, or answers that there isn't one right now. */
-  const withRoot =
-    (handler: Handler) =>
-    (req: Request, res: Response, next: NextFunction): void => {
-      try {
-        if (!config.notesRoot || notesState(config) !== 'ready') {
-          throw new NotebookError('NO_NOTEBOOK', 'The notes folder is not available. See the start page.');
-        }
-        handler(req, res, config.notesRoot);
-      } catch (err) {
-        next(err);
-      }
-    };
+  const withRoot = rootHandler(config);
 
   router.get(
     '/tree',
@@ -71,7 +74,7 @@ export function notebookRouter(config: Config): Router {
     withRoot((req, res, root) => {
       const body = req.body as Record<string, unknown> | undefined;
       const path = typeof body?.['path'] === 'string' ? body['path'] : freeNoteName(root, text(body, 'folder'));
-      res.status(201).json(createNote(root, path, text(body, 'content', { optional: true })));
+      res.status(201).json(createNote(root, path, text(body, 'content', { optional: true }), { makeFolders: body?.['makeFolders'] === true }));
     }),
   );
 

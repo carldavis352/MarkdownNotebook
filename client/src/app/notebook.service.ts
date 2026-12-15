@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { NotebookApi, type TreeFolder } from './api/notebook-api';
+import { noteHref } from './note-link';
 import { join, movedPath, nameOf, parentOf } from './tree/tree-model';
 
 /**
@@ -14,6 +15,8 @@ export class NotebookService {
   readonly openPath = signal<string | null>(null);
   /** A short message for the person: what failed, or what happened. */
   readonly notice = signal<{ text: string; tone: 'info' | 'error' } | null>(null);
+  /** The find-or-create box (Ctrl+O) is showing. */
+  readonly finderOpen = signal(false);
 
   /** Set by the open note: save whatever is pending before a change could affect it. */
   flushOpen: () => Promise<void> = async () => undefined;
@@ -38,7 +41,7 @@ export class NotebookService {
   open(path: string | null, { replace = false } = {}): void {
     if (path === this.openPath()) return;
     this.openPath.set(path);
-    const url = path ? `?note=${encodeURIComponent(path).replace(/%2F/g, '/').replace(/%20/g, '+')}` : window.location.pathname;
+    const url = path ? noteHref(path) : window.location.pathname;
     if (replace) window.history.replaceState(null, '', url);
     else window.history.pushState(null, '', url);
   }
@@ -68,8 +71,14 @@ export class NotebookService {
     }
   }
 
+  /** A new, empty note named `name` in `folder`. */
   async createNote(folder: string, name: string): Promise<void> {
-    const note = await this.change(() => this.api.create({ path: join(folder, `${name}.md`), content: '' }));
+    await this.createAt(join(folder, `${name}.md`));
+  }
+
+  /** A new, empty note at a path; any folders in it that aren't there yet are made. */
+  async createAt(path: string): Promise<void> {
+    const note = await this.change(() => this.api.create({ path, content: '', makeFolders: true }));
     if (note) this.open(note.path);
   }
 

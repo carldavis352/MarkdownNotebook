@@ -4,8 +4,10 @@ import { fileURLToPath } from 'node:url';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { notesState, type Config } from './config.js';
 import { NotebookError } from './notes/paths.js';
+import { notesChanged } from './notes/search.js';
 import { guard } from './platform/guard.js';
 import { notebookRouter } from './routes/notebook.js';
+import { searchRouter } from './routes/search.js';
 
 /** The release's version (its tag), or the development placeholder. */
 export function appVersion(): string {
@@ -56,7 +58,13 @@ export function createApp(config: Config, version = appVersion()): Express {
     res.json(health);
   });
 
+  // A change made here is in the next search at once.
+  app.use('/api', (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') res.on('finish', notesChanged);
+    next();
+  });
   app.use('/api', notebookRouter(config));
+  app.use('/api', searchRouter(config));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });

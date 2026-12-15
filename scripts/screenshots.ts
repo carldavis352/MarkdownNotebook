@@ -75,6 +75,21 @@ try {
   await page.getByRole('menuitem', { name: 'Delete…' }).click();
   await page.locator('dialog .message').waitFor();
   await shot(page, 'delete-folder');
+
+  // Search: results in place of the tree, with the words found marked.
+  page = await openNote('Recipes/Tomato soup.md', 'Preview');
+  await page.getByLabel('Search notes').fill('tomato');
+  await page.getByTestId('search-results').locator('mark').first().waitFor();
+  await shot(page, 'search');
+
+  // Find or create: part of a name, the closest notes, and the offer to make a new one.
+  page = await openNote('Garden Journal/Spring planting.md', 'Preview');
+  await page.keyboard.press('Control+o');
+  await page.getByTestId('quick-open').waitFor();
+  await page.waitForTimeout(150);
+  await page.keyboard.type('seed');
+  await page.getByTestId('quick-open').locator('mark').first().waitFor();
+  await shot(page, 'quick-open');
 } finally {
   await browser.close();
   await demo.stop();

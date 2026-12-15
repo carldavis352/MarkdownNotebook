@@ -1,9 +1,10 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import { describe, versionLabel, type Health } from './health';
 import { NoteViewComponent } from './note/note-view';
 import { NotebookService } from './notebook.service';
+import { QuickOpenComponent } from './search/quick-open';
 import { DialogComponent } from './shared/dialog';
-import { TreeSidebarComponent } from './tree/tree-sidebar';
+import { SidebarComponent } from './workspace/sidebar';
 
 /**
  * The app shell. With a notes folder ready: the folder tree beside the open note. Without one:
@@ -11,12 +12,15 @@ import { TreeSidebarComponent } from './tree/tree-sidebar';
  */
 @Component({
   selector: 'app-root',
-  imports: [TreeSidebarComponent, NoteViewComponent, DialogComponent],
+  imports: [SidebarComponent, NoteViewComponent, DialogComponent, QuickOpenComponent],
   template: `
     <header class="top">
       <span class="brand">Markdown Notebook</span>
       @if (ready()) {
         <span class="notebook" title="Notebook">{{ health()?.notebook }}</span>
+        <button type="button" class="find" title="Find a note by name, or make one (Ctrl+O or Ctrl+P)" (click)="notebook.finderOpen.set(true)">
+          Find or create a note… <kbd>Ctrl+O</kbd>
+        </button>
       }
       @if (health()) {
         <span class="version">{{ version() }}</span>
@@ -30,9 +34,10 @@ import { TreeSidebarComponent } from './tree/tree-sidebar';
     }
     @if (ready()) {
       <div class="workspace">
-        <app-tree-sidebar class="sidebar" />
+        <app-sidebar #sidebar class="sidebar" />
         <app-note-view class="note" />
       </div>
+      <app-quick-open />
     } @else {
       <main class="start">
         @if (loaded()) {
@@ -57,6 +62,12 @@ import { TreeSidebarComponent } from './tree/tree-sidebar';
     .notebook { color: var(--text); font-size: 0.95rem; }
     .notebook::before { content: '·'; margin-right: 0.75rem; color: var(--muted); }
     .version { color: var(--muted); font-size: 0.85rem; margin-left: auto; }
+    .find + .version { margin-left: 0.5rem; }
+    .find {
+      margin-left: auto; align-self: center; min-width: 16rem; text-align: left; display: flex; justify-content: space-between; gap: 1rem;
+      color: var(--muted); font-size: 0.85rem; padding: 0.2rem 0.6rem; background: var(--bg);
+    }
+    .find kbd { font: inherit; font-size: 0.75rem; padding: 0 0.3rem; border: 1px solid var(--line); border-radius: 3px; }
     .notice { display: flex; align-items: center; gap: 1rem; padding: 0.45rem 1.25rem; background: var(--info-bg); border-bottom: 1px solid var(--line); }
     .notice.error { background: var(--danger-bg); color: var(--danger); }
     .notice .close { margin-left: auto; border: 0; background: none; font-size: 1.2rem; color: inherit; }
@@ -82,6 +93,29 @@ export class App implements OnInit {
   readonly ready = computed(() => this.health()?.notes === 'ready');
   readonly status = computed(() => describe(this.health(), this.error()));
   readonly version = computed(() => versionLabel(this.health()?.version ?? ''));
+  private readonly sidebar = viewChild<SidebarComponent>('sidebar');
+
+  constructor() {
+    // Before the editor sees the keys: Ctrl+O would otherwise be the browser's "open file".
+    const onKey = (ev: KeyboardEvent) => this.shortcut(ev);
+    window.addEventListener('keydown', onKey, true);
+    inject(DestroyRef).onDestroy(() => window.removeEventListener('keydown', onKey, true));
+  }
+
+  /** Ctrl+O or Ctrl+P: find or create a note. Ctrl+Shift+F: the search box. (Cmd on a Mac.) */
+  shortcut(ev: KeyboardEvent): void {
+    if (!this.ready() || !(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+    const key = ev.key.toLowerCase();
+    if (!ev.shiftKey && (key === 'o' || key === 'p')) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.notebook.finderOpen.set(true);
+    } else if (ev.shiftKey && key === 'f') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.sidebar()?.focusSearch();
+    }
+  }
 
   async ngOnInit(): Promise<void> {
     try {

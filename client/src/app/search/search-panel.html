@@ -1,0 +1,71 @@
+<div class="field">
+  <svg class="icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+    <circle cx="6.8" cy="6.8" r="4.8" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <path d="M10.4 10.4 14.5 14.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+  </svg>
+  <input
+    #box
+    type="search"
+    placeholder="Search notes"
+    aria-label="Search notes"
+    title="Search every note (Ctrl+Shift+F). Words, &quot;a phrase&quot;, or tag:name"
+    autocomplete="off"
+    spellcheck="false"
+    (input)="typed(box.value)"
+    (keydown)="key($event)"
+  />
+  @if (query()) {
+    <button type="button" class="clear" aria-label="Clear the search" (click)="clear()">×</button>
+  }
+</div>
+
+@if (query().trim()) {
+  <div class="results" role="region" aria-label="Search results" data-testid="search-results">
+    @if (error()) {
+      <p class="status error" role="alert">{{ error() }}</p>
+    } @else if (result(); as r) {
+      <p class="status" role="status">
+        @if (r.total === 0) {
+          No notes match.
+        } @else if (r.total > r.hits.length) {
+          The best {{ r.hits.length }} of {{ r.total }} notes
+        } @else {
+          {{ r.total }} {{ r.total === 1 ? 'note' : 'notes' }}
+        }
+      </p>
+      <ul>
+        @for (hit of r.hits; track hit.path) {
+          <li>
+            <a class="hit" [class.current]="hit.path === openPath()" [href]="href(hit.path)" (click)="$event.preventDefault(); open(hit.path)">
+              <span class="name">
+                @for (part of marks(hit.name); track $index) {@if (part.hit) {<mark>{{ part.text }}</mark>} @else {<span>{{ part.text }}</span>}}
+              </span>
+              @if (hit.title && hit.title !== hit.name) {
+                <span class="title">
+                  @for (part of marks(hit.title); track $index) {@if (part.hit) {<mark>{{ part.text }}</mark>} @else {<span>{{ part.text }}</span>}}
+                </span>
+              }
+              @if (folder(hit.path); as f) {
+                <span class="where">{{ f }}</span>
+              }
+              @if (hit.snippet) {
+                <span class="snippet">
+                  @for (part of marks(hit.snippet); track $index) {@if (part.hit) {<mark>{{ part.text }}</mark>} @else {<span>{{ part.text }}</span>}}
+                </span>
+              }
+            </a>
+            @if (hit.tags.length) {
+              <span class="tags">
+                @for (tag of hit.tags; track tag) {
+                  <button type="button" class="tag" [title]="'Notes tagged ' + tag" (click)="searchFor('tag:' + tag)">#{{ tag }}</button>
+                }
+              </span>
+            }
+          </li>
+        }
+      </ul>
+    } @else if (busy()) {
+      <p class="status">Searching…</p>
+    }
+  </div>
+}

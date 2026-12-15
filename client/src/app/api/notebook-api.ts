@@ -25,6 +25,21 @@ export interface Note {
   modifiedMs: number;
 }
 
+export interface SearchHit {
+  path: string;
+  name: string;
+  title: string | null;
+  tags: string[];
+  snippet: string;
+  match: 'name' | 'title' | 'tag' | 'text';
+  modifiedMs: number;
+}
+
+export interface SearchResult {
+  hits: SearchHit[];
+  total: number;
+}
+
 /** A refusal from the server, with its code (`CONFLICT`, `EXISTS`, `NOT_FOUND`, …). */
 export class ApiError extends Error {
   constructor(
@@ -46,16 +61,18 @@ type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 export class NotebookApi {
   constructor(private readonly fetcher: Fetch = (input, init) => fetch(input, init)) {}
 
-  private async call<T>(method: string, url: string, body?: unknown, keepalive = false): Promise<T> {
+  private async call<T>(method: string, url: string, body?: unknown, keepalive = false, signal?: AbortSignal): Promise<T> {
     let res: Response;
     try {
       res = await this.fetcher(url, {
         method,
         keepalive,
+        signal,
         headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
-    } catch {
+    } catch (err) {
+      if (signal?.aborted) throw err;
       throw new ApiError('The Markdown Notebook server does not answer. Is it running?', 0, 'OFFLINE');
     }
     if (res.status === 204) return undefined as T;
@@ -75,8 +92,11 @@ export class NotebookApi {
     return this.call('GET', `/api/notes/${encodePath(path)}`);
   }
 
-  /** A new note at `path`, or with a free name ("Untitled") in `folder`. */
-  create(target: { path: string; content?: string } | { folder: string }): Promise<Note> {
+  /**
+   * A new note at `path`, or with a free name ("Untitled") in `folder`. `makeFolders` makes any
+   * folders in its path that aren't there yet.
+   */
+  create(target: ({ path: string; content?: string } | { folder: string }) & { makeFolders?: boolean }): Promise<Note> {
     return this.call('POST', '/api/notes', target);
   }
 
@@ -99,6 +119,15 @@ export class NotebookApi {
 
   moveFolder(from: string, to: string): Promise<{ path: string }> {
     return this.call('POST', '/api/folders/move', { from, to });
+  }
+
+  /** Notes matching `q` (words, "phrases", tag:name), best first. A newer search aborts an older one. */
+  search(q: string, limit: number, signal?: AbortSignal): Promise<SearchResult> {
+    return this.call('GET', `/api/search?${new URLSearchParams({ q, limit: String(limit) }).toString()}`, undefined, false, signal);
+  }
+
+  tags(): Promise<{ tag: string; count: number }[]> {
+    return this.call('GET', '/api/tags');
   }
 
   deleteFolder(path: string): Promise<{ path: string; notes: number; files: number }> {

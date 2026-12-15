@@ -56,7 +56,8 @@ export class NoteEditorComponent {
           render: renderMarkdown,
           onPaste: (data) => pasteAsMarkdown(data.getData('text/html'), data.getData('text/plain')),
         });
-        this.editor.focus();
+        // Not while a dialog is open (the find box, say): it keeps the keys.
+        if (!document.querySelector('dialog[open]')) this.editor.focus();
         parent.dataset['ready'] = mode;
       });
     });

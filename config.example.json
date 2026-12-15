@@ -18,6 +18,7 @@
     "folderName": "Markdown Notebook",
     "intervalSeconds": 60,
     "exclude": [],
-    "maxFileMB": 100
+    "maxFileMB": 100,
+    "maxDeletesPerPass": 20
   }
 }

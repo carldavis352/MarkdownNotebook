@@ -47,7 +47,7 @@ export interface ConnectionOptions {
   /** Listen on a loopback port for the redirect (off in tests that only paste). */
   listen?: boolean;
   /** Told when the app has just connected, or has just been disconnected. */
-  onChange?: (connected: boolean) => void;
+  onChange?: (connected: boolean) => void | Promise<void>;
 }
 
 export class DriveConnection {
@@ -58,6 +58,8 @@ export class DriveConnection {
   private pending: Pending | null = null;
   private access: AccessTokens | null = null;
   private problem: string | null = null;
+  /** Told when the app has just connected, or has just been disconnected. */
+  onChange: ((connected: boolean) => void | Promise<void>) | null;
 
   constructor(
     readonly config: DriveConfig,
@@ -67,6 +69,7 @@ export class DriveConnection {
     this.endpoints = options.endpoints ?? GOOGLE;
     this.log = options.log ?? defaultLog;
     this.store = new TokenStore(config.tokenPath);
+    this.onChange = options.onChange ?? null;
   }
 
   status(): DriveStatus {
@@ -173,7 +176,7 @@ export class DriveConnection {
     this.access = access;
     this.problem = null;
     this.log('connected to Google Drive');
-    this.options.onChange?.(true);
+    void this.onChange?.(true);
     return this.status();
   }
 
@@ -188,6 +191,8 @@ export class DriveConnection {
   /** Forget the token here, and ask Google to forget it too. */
   async disconnect(): Promise<DriveStatus> {
     this.cancel();
+    // First stop a sync that is running, and wait for it, so nothing uses the access after this.
+    await this.onChange?.(false);
     let token: StoredToken | null = null;
     try {
       token = this.store.load();
@@ -197,7 +202,6 @@ export class DriveConnection {
     this.store.clear();
     this.access = null;
     this.problem = null;
-    this.options.onChange?.(false);
     if (token) {
       try {
         await revokeToken(this.fetcher, token.refreshToken, this.endpoints);

@@ -17,7 +17,7 @@ The app is built one piece at a time. Each piece is one pull request, or several
 | 10 | Live refresh | Watch the folder and refresh open notes, so OneDrive or Dropbox folders are safe | ✅ |
 | 11 | History | Version history with git, kept outside the notes folder; restore; backup bundle | ✅ |
 | 12 | Workspace | Tabs, split panes, a light/dark theme switch (the dark theme itself already follows the system setting), install as an app (PWA) | |
-| 13 | Notebooks | More than one notebook, and switching between them | |
+| 13 | Notebooks | More than one notebook, and switching between them | ✅ |
 | 14 | Google Drive | Two-way sync through the Drive API with your own OAuth client (`drive.file`), conflict copies; connecting works headless on a server (paste the redirect URL back) | |
 | 15 | Linux server | systemd unit, [server guide](server-setup.md) for Oracle Cloud and Tailscale, an update script, CI check that the tarball runs under the unit's hardening | ✅ |
 | 16 | Later | An MCP server so AI apps can read and write notes; sync between your own computers without a cloud | |

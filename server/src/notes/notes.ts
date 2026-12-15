@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { writeFileAtomic } from './atomicWrite.js';
-import { locate, NotebookError, parentOf } from './paths.js';
+import { isSameEntry, locate, NotebookError, parentOf, recheck } from './paths.js';
 
 /**
  * Notes: `.md` files in the notebook, read and written as they are. The server never parses or
@@ -87,9 +87,6 @@ export function deleteNote(root: string, path: string): void {
   rmSync(existingNote(root, path));
 }
 
-/** Two paths name the same file on a disk that ignores case (Windows, macOS). */
-const sameIgnoringCase = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
-
 /**
  * Rename a note, move it to another folder, or both. The text is not touched. The destination
  * folder must exist, and nothing may be there already; changing only the case of a name is fine.
@@ -99,8 +96,10 @@ export function moveNote(root: string, from: string, to: string): Note {
   const target = locate(root, to, 'note');
   existingFolder(root, parentOf(to));
   if (from === to) return noteAt(to, source);
-  if (existsSync(target) && !sameIgnoringCase(from, to)) throw new NotebookError('EXISTS', `"${to}" already exists.`);
+  if (existsSync(target) && !isSameEntry(source, target)) throw new NotebookError('EXISTS', `"${to}" already exists.`);
   mkdirSync(dirname(target), { recursive: true });
+  recheck(root, from, source, 'note');
+  recheck(root, to, target, 'note');
   renameSync(source, target);
   return noteAt(to, target);
 }

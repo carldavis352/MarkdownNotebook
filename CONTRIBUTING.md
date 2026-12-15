@@ -42,7 +42,9 @@ A change people can see updates the [user guide](docs/user-guide.md). Its pictur
 
 ## Keep personal details out
 
-This repository is public. Use invented names in tests, examples and pictures. The git hooks and CI refuse home folders, private network addresses, email addresses, and Google client IDs, secrets and tokens.
+This repository is public. Use invented names in tests, examples and pictures. The git hooks and CI refuse home folders (any letter case), private network addresses (`10.x`, `172.16` to `172.31`, `192.168.x`, and Tailscale's `100.64` to `100.127` and `fd7a:115c:a1e0::/48`), email addresses, and Google client IDs, secrets and tokens. The documentation address `100.64.0.10`, networks written with a mask such as `10.0.0.0/8`, `example.com` addresses, GitHub's `users.noreply.github.com` and `noreply@anthropic.com` are allowed; any other `noreply@` address is refused.
+
+The check reads text the way a person would: full-width letters and `＠` count as plain ones, invisible characters (zero-width spaces, soft hyphens) are ignored, and UTF-16 files are decoded. Only real pictures and archives are skipped. When a file's name is the problem, the report shows a short hash such as `file #1a2b3c4d` (the first 8 hex digits of the SHA-256 of its path) and never the name, because CI logs are public. To find it locally: `git ls-files | while read -r f; do printf '%s %s\n' "$(printf %s "$f" | sha256sum | cut -c1-8)" "$f"; done | grep 1a2b3c4d`.
 
 They can also refuse your own private words. List them, one per line, in `CLAUDE.local.md`, which git ignores:
 

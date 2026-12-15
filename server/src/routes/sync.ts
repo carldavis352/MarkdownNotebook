@@ -28,7 +28,8 @@ import { conflictsRouter } from './sync-conflicts.js';
  *   DELETE sync/file?path=…           with X-Base-Hash; 409 { current } as above
  *   PUT    sync/listing               { root, files }: what the device keeps that this app only lists
  *   GET    sync/listing               every device's listing
- *   GET    sync/status                { notebook, hub: { epoch, generation, devices } }
+ *   GET    sync/status                { notebook, hub: { epoch, generation, devices }, remote, replica }:
+ *                                     remote and replica for a copy of a notebook on another server
  *   …      sync/conflicts…            the conflicts screen (see sync-conflicts.ts)
  *
  * **Every write names the version it replaces**, and is refused (409) if the file here is anything
@@ -392,7 +393,7 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
     '/status',
     run((_req, res) => {
       const { hub } = ready();
-      res.json({ notebook: nb.id, hub: hub.status() });
+      res.json({ notebook: nb.id, hub: hub.status(), remote: nb.remote, replica: nb.replica?.status() ?? null });
     }),
   );
 

@@ -4,8 +4,6 @@ Peer sync keeps copies of a notebook on several of your own computers in step, o
 
 This is setup 3 in [Choosing a setup](choosing-a-setup.md): the server holds every notebook and syncs with Google Drive if you want; laptops keep a full offline copy that they bring in step whenever they can reach the server.
 
-> **Being built.** The hub, merging, the sync client for laptops and the conflicts screen are in place. Copies of a notebook held by another copy of the app follow (see the [roadmap](roadmap.md)).
-
 ## The design
 
 ```text
@@ -20,7 +18,7 @@ This is setup 3 in [Choosing a setup](choosing-a-setup.md): the server holds eve
 ```
 
 - **The hub** is the app on your server, set up as in [Running on a Linux server](server-setup.md). It already listens on its Tailscale address, which is all peer sync needs.
-- **Each laptop** runs a small sync client, or the app itself with a copy of the notebook. Both keep a folder on the laptop in step with a notebook on the hub, and keep working while the laptop is offline.
+- **Each laptop** runs a small sync client, or the app itself with a copy of the notebook (see [A copy in the app on a laptop](#a-copy-in-the-app-on-a-laptop)). Both keep a folder on the laptop in step with a notebook on the hub, and keep working while the laptop is offline.
 
 ## Setting it up
 
@@ -47,6 +45,20 @@ This is setup 3 in [Choosing a setup](choosing-a-setup.md): the server holds eve
 3. **Edit as usual**, in Obsidian or any editor. Changes reach the server within a few seconds, and changes made on the server (in the app, or from another laptop) arrive the same way. While the laptop is offline it keeps working on its own copy, and catches up when the server answers again.
 
 The client's settings, every key, and running it by hand are in [packaging/sync-client](../packaging/sync-client/README.md). Its log is `sync-state\sync-client.log` beside the installed client (`%LOCALAPPDATA%\Markdown Notebook Sync` on Windows). A file the client deletes because it was deleted on the server is kept in `sync-state\…\trash\<date>\` for 30 days first.
+
+## A copy in the app on a laptop
+
+Instead of the sync client, a laptop that runs Markdown Notebook itself can hold a copy of a notebook on the server, and open it in its own app, offline too. It is a notebook like any other on the laptop, in a new folder of its own, which the app keeps in step with the server's notebook in the background (opened or not), exactly as the sync client does: saves here go across within a few seconds, changes on the server arrive within about ten.
+
+Add it through the app's API on the laptop (`POST /api/notebooks`):
+
+```json
+{ "name": "Garden Journal", "remote": { "url": "http://100.64.0.10:8870", "notebook": "garden-journal" } }
+```
+
+`url` is the server's address, `http://` or `https://` with a host and port and nothing after; `notebook` is the notebook's id on the server (`default` for the one in its `config.json`). The laptop's app talks only to that address, and never follows a redirect to another. It names itself to the server with `sync.device` in its `config.json`, or the computer's name.
+
+Its sync shows on the dot beside the notebook's name: green when in sync, blue while syncing, orange while the server can't be reached (changes wait and go across later) or a file could not sync. Choose the dot to see the server it syncs with and when it last synced.
 
 ## How it behaves
 
@@ -75,6 +87,7 @@ Optional, in `config.json`:
 | --- | --- |
 | `sync.exclude` | Folders or files (from the top of the notebook) that devices can never read or write through peer sync. |
 | `sync.maxFileMB` | The largest file a device may send. Default 512. |
+| `sync.device` | On a laptop whose app holds a copy of a notebook on the server: the name it gives itself there, such as `Robin laptop`. Default: the computer's name. |
 
 The hub also limits how fast any one address may call it, so a runaway device slows down rather than keeping the server busy.
 

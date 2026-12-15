@@ -75,6 +75,12 @@ function main(): void {
   });
   const others = notebooks.all().length - 1;
   if (others > 0) log(`${others} other notebook${others === 1 ? '' : 's'} (started when first opened)`);
+  // Copies of notebooks on other servers keep in step in the background, opened or not.
+  for (const nb of notebooks.all()) {
+    if (!nb.remote) continue;
+    log(`notebook "${nb.id}" is a copy of "${nb.remote.notebook}" on ${nb.remote.url}`);
+    nb.start();
+  }
   const app = createApp(config, appVersion(), { notebooks, drive, sync });
   sync.start();
   for (const bind of config.bind) {

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { ConflictsComponent } from './conflicts';
-import { deviceLine, online, syncDot } from './sync-text';
+import { ago, deviceLine, online, replicaLabel, syncDot } from './sync-text';
 import { SyncService } from './sync.service';
 
 /**
@@ -35,7 +35,20 @@ import { SyncService } from './sync.service';
     }
     @if (devicesOpen()) {
       <div class="devices" role="dialog" aria-label="Computers that sync this notebook" (click)="$event.stopPropagation()" data-testid="sync-devices">
-        <div class="label">Synced with</div>
+        @if (sync.status(); as st) {
+          @if (st.replica; as r) {
+            <div class="label">Copy of a notebook on another server</div>
+            <div class="line">
+              <span>Syncs with {{ st.remote?.url ?? r.remote }} — <strong>{{ replicaLabel(r.state) }}</strong>, last {{ when(r.lastSync) }}</span>
+            </div>
+            @if (r.lastError) {
+              <div class="line warn">{{ r.lastError }}</div>
+            }
+          }
+          @if (st.hub.devices.length) {
+            <div class="label">Synced with</div>
+          }
+        }
         @for (d of sync.status()?.hub?.devices ?? []; track d.device) {
           <div class="line">
             <span class="dot" [attr.data-state]="isOnline(d) ? 'ok' : 'off'"></span>
@@ -67,6 +80,8 @@ import { SyncService } from './sync.service';
     .label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.25rem; }
     .line { font-size: 0.85rem; color: var(--text); margin: 0.2rem 0; display: flex; align-items: baseline; gap: 0.35rem; }
     .line .dot { position: relative; top: 0.05rem; }
+    .line.warn { color: var(--danger); }
+    .label + .line + .label, .line + .label { margin-top: 0.45rem; }
   `,
 })
 export class SyncStatusComponent implements OnInit, OnDestroy {
@@ -96,6 +111,12 @@ export class SyncStatusComponent implements OnInit, OnDestroy {
 
   isOnline(d: Parameters<typeof online>[0]): boolean {
     return online(d, this.now());
+  }
+
+  readonly replicaLabel = replicaLabel;
+
+  when(iso: string | null): string {
+    return ago(iso, this.now());
   }
 
   line(d: Parameters<typeof deviceLine>[0]): string {

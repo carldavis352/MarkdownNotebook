@@ -77,10 +77,24 @@ export interface SyncDevice {
   address: string | null;
 }
 
-/** Peer sync, for this notebook: the devices that sync with it. */
+/** A notebook here that is a copy of one on another server: how its sync is doing. */
+export interface ReplicaStatus {
+  state: 'starting' | 'idle' | 'syncing' | 'offline' | 'error';
+  remote: string;
+  device: string;
+  lastSync: string | null;
+  lastContact: string | null;
+  lastError: string | null;
+  conflicts: string[];
+  skipped: { path: string; reason: string }[];
+}
+
+/** Peer sync, for this notebook: the devices that sync with it, and, for a copy, its own sync. */
 export interface SyncStatus {
   notebook: string;
   hub: { epoch: string; generation: number; devices: SyncDevice[] };
+  remote?: { url: string; notebook: string } | null;
+  replica?: ReplicaStatus | null;
 }
 
 /** What one computer keeps that the server only lists (CAD drawings, archives…): never stored there. */

@@ -68,6 +68,8 @@ export interface SyncConfig {
   exclude: string[];
   /** The largest file a device may send, in megabytes. */
   maxFileMB: number;
+  /** This computer's name, for a notebook here that is a copy of one on another server. Null: the computer's own. */
+  device: string | null;
 }
 
 export interface DriveConfig {
@@ -261,7 +263,11 @@ function syncConfig(raw: unknown): SyncConfig {
   if (typeof maxFileMB !== 'number' || !Number.isFinite(maxFileMB) || maxFileMB <= 0 || maxFileMB > 4096) {
     fail('"sync.maxFileMB" must be a number of megabytes from 1 to 4096');
   }
-  return { exclude: (exclude as string[]).map((e) => e.trim()), maxFileMB: maxFileMB as number };
+  const device = o.device ?? null;
+  if (device !== null && (typeof device !== 'string' || !/^[\p{L}\p{N}][\p{L}\p{N} ._'-]{0,63}$/u.test(device))) {
+    fail('"sync.device" must be a name of letters, digits, spaces, dots and dashes, at most 64');
+  }
+  return { exclude: (exclude as string[]).map((e) => e.trim()), maxFileMB: maxFileMB as number, device: device as string | null };
 }
 
 /** The user's own settings file (it may not exist yet). */

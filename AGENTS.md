@@ -60,5 +60,6 @@ This repository is public. Nothing personal may appear in tracked files, file na
 ## Documentation
 
 - Every piece that adds or changes something a user can see updates [docs/user-guide.md](docs/user-guide.md): what the feature does, how to use it, and a screenshot.
-- Screenshots come from the invented demo notebook only (`scripts/demo/notebook/`), taken with `npm run docs:screenshots` into `docs/images/`. Never screenshot real notes, real paths or a real Google account.
+- Screenshots come from the invented demo notebook only (`scripts/demo/notebook/`), taken in the dark theme with `npm run docs:screenshots` into `docs/images/` (`DEMO_PORT` runs the demo on a port other than 8871). Never screenshot real notes, real paths or a real Google account.
+- Colours come only from the tokens in `client/src/styles/theme.css`, in both themes; `npm test` checks their contrast.
 - Keep `npm run docs:check` passing: every link, anchor and picture must exist.

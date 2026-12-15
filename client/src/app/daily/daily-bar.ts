@@ -32,7 +32,7 @@ import { dailyDays, dayOf, isoDay } from './dates';
   styles: `
     :host { position: relative; display: flex; gap: 0.35rem; align-items: center; }
     button { padding: 0.2rem 0.55rem; font-size: 0.85rem; }
-    .pick { display: inline-flex; align-items: center; padding: 0.25rem 0.45rem; color: var(--muted); }
+    .pick { display: inline-flex; align-items: center; padding: 0.25rem 0.45rem; color: var(--text-secondary); }
     .pop { position: absolute; top: calc(100% + 0.3rem); left: 0; z-index: 20; }
   `,
   host: { '(document:click)': 'open.set(false)', '(document:keydown.escape)': 'open.set(false)' },

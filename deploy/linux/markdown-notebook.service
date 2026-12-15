@@ -1,5 +1,6 @@
 # Markdown Notebook as a systemd service on a Linux server. See docs/server-setup.md.
-# Check User and the paths, then:
+# install.sh (beside this file) writes it for your user, home and Node.js. To do it by hand,
+# check User and the paths, then:
 #   sudo cp markdown-notebook.service /etc/systemd/system/
 #   sudo systemctl daemon-reload && sudo systemctl enable --now markdown-notebook
 [Unit]
@@ -17,17 +18,38 @@ Environment=NODE_ENV=production
 Restart=on-failure
 RestartSec=5
 
-# Hardening: the app may write only to the notes folder and its own settings and state.
+# Hardening: the app may write only to the notes folder and its own state (version history, and
+# the Google Drive token). Its settings folder, like the rest of the home folder, is read-only.
 NoNewPrivileges=yes
 PrivateTmp=yes
+PrivateDevices=yes
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/home/ubuntu/Notes /home/ubuntu/.config/markdown-notebook /home/ubuntu/.local/state/markdown-notebook
+ReadWritePaths=/home/ubuntu/Notes /home/ubuntu/.local/state/markdown-notebook
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
+ProtectKernelLogs=yes
 ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
 RestrictSUIDSGID=yes
+RemoveIPC=yes
 LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+# The network for its own address and Google Drive; AF_UNIX for local sockets. No netlink: the
+# app never lists network interfaces.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+# Not MemoryDenyWriteExecute (Node.js compiles JavaScript to machine code), nor PrivateUsers.
 
 [Install]
 WantedBy=multi-user.target

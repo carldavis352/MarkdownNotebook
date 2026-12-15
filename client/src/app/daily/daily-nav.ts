@@ -18,9 +18,9 @@ import { dailyDays, dayOf, longDay, neighbours } from './dates';
   `,
   styles: `
     :host { display: contents; }
-    .step { border: 1px solid var(--line); background: var(--panel); padding: 0 0.5rem; font-size: 1rem; line-height: 1.5; }
+    .step { border: 1px solid var(--border-control); background: var(--surface); padding: 0 0.5rem; font-size: 1rem; line-height: 1.5; }
     .step:disabled { opacity: 0.4; cursor: default; }
-    .long { color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
+    .long { color: var(--text-secondary); font-size: 0.85rem; white-space: nowrap; }
   `,
 })
 export class DailyNavComponent {

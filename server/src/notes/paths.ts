@@ -20,7 +20,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
  *     links inside the notebook (which the tree does not follow either).
  */
 
-export type ErrorCode = 'BAD_PATH' | 'NOT_FOUND' | 'EXISTS' | 'CONFLICT' | 'NO_NOTEBOOK' | 'BAD_REQUEST' | 'TOO_LARGE' | 'BAD_TYPE' | 'NO_HISTORY' | 'FORBIDDEN';
+export type ErrorCode = 'BAD_PATH' | 'NOT_FOUND' | 'EXISTS' | 'CONFLICT' | 'NO_NOTEBOOK' | 'BAD_REQUEST' | 'TOO_LARGE' | 'BAD_TYPE' | 'NO_HISTORY' | 'FORBIDDEN' | 'NO_SPACE';
 
 const STATUS: Record<ErrorCode, number> = {
   BAD_PATH: 400,
@@ -33,6 +33,7 @@ const STATUS: Record<ErrorCode, number> = {
   BAD_TYPE: 415,
   NO_HISTORY: 503,
   FORBIDDEN: 403,
+  NO_SPACE: 507,
 };
 
 /** A refusal the browser can show as it is. Messages name notebook-relative paths only. */

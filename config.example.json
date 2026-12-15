@@ -27,6 +27,9 @@
   "//sync": "Peer sync: other computers keeping a copy of a notebook in step with this app (docs/peer-sync.md).",
   "sync": {
     "exclude": [],
-    "maxFileMB": 512
+    "maxFileMB": 512,
+    "maxNotebookMB": 20480,
+    "minFreeMB": 1024,
+    "allowPluginFiles": false
   }
 }

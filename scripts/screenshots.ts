@@ -244,7 +244,7 @@ if (!only || only === 'sync') {
   try {
     const note = 'Garden Journal/Spring planting.md';
     const copy = 'Garden Journal/Spring planting (conflict 2026-03-14 0930 Robin laptop).md';
-    const text = readFileSync(join(demo.notes, note), 'utf8');
+    const text = ((await (await fetch(`${demo.base}/api/notes/${note.split('/').map(encodeURIComponent).join('/')}`)).json()) as { content: string }).content;
     const theirs = text
       .replace('| South | Tomatoes | Plant out after the last frost |', '| South | Tomatoes, basil | Plant out after the last frost, basil between |')
       .replace('Kit is bringing.', 'Kit is bringing, and one for beans.');

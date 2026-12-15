@@ -1,0 +1,168 @@
+import { encodePath, type NotebookFile } from '../api/notebook-api';
+
+/**
+ * Files in the notebook that are not notes (pictures, recordings, PDFs), and how a note refers to
+ * them. No Angular here.
+ *
+ * A note can name a file two ways, and both are found the way Obsidian finds them:
+ *
+ * - a Markdown link, `![](../attachments/seed-tray.svg)`: from the note's own folder first, then
+ *   from the top of the notebook, then by the file's name alone;
+ * - an embed, `![[seed-tray.svg]]` or `![[attachments/seed-tray.svg|300]]`: the path from the top
+ *   of the notebook, then from the note's folder, then by name, the shortest path winning.
+ *
+ * Case is ignored, as Windows and macOS ignore it.
+ */
+
+export type FileKind = NotebookFile['kind'];
+
+const KINDS: Record<string, Exclude<FileKind, 'other'>> = {
+  png: 'image',
+  jpg: 'image',
+  jpeg: 'image',
+  gif: 'image',
+  webp: 'image',
+  avif: 'image',
+  svg: 'image',
+  mp3: 'audio',
+  m4a: 'audio',
+  ogg: 'audio',
+  wav: 'audio',
+  mp4: 'video',
+  webm: 'video',
+  pdf: 'pdf',
+};
+
+/** The types the server takes as attachments, for a file picker's `accept`. */
+export const ACCEPTED = Object.keys(KINDS)
+  .map((ext) => `.${ext}`)
+  .join(',');
+
+export function extensionOf(name: string): string {
+  const slash = name.lastIndexOf('/');
+  const dot = name.lastIndexOf('.');
+  return dot > slash + 1 ? name.slice(dot + 1).toLowerCase() : '';
+}
+
+export const kindOf = (name: string): FileKind => (Object.hasOwn(KINDS, extensionOf(name)) ? KINDS[extensionOf(name)]! : 'other');
+
+export const isNotePath = (path: string): boolean => /\.md$/i.test(path);
+
+/** The address the server serves a file at. */
+export const fileUrl = (path: string, download = false): string => `/api/files/${encodePath(path)}${download ? '?download=1' : ''}`;
+
+export const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
+
+export function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} bytes`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function decoded(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+/** `a/./b/../c` as `a/c`, from `base` (a folder path); null when it climbs out of the notebook. */
+function normalize(base: string, ref: string): string | null {
+  const parts = base ? base.split('/') : [];
+  for (const part of ref.split('/')) {
+    if (part === '' || part === '.') continue;
+    if (part === '..') {
+      if (!parts.length) return null;
+      parts.pop();
+    } else parts.push(part);
+  }
+  return parts.length ? parts.join('/') : null;
+}
+
+const folderOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+
+/** Shortest path first, then alphabetical, so the answer doesn't depend on the order of a listing. */
+const byDepth = (a: string, b: string): number => a.split('/').length - b.split('/').length || a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
+
+/** The notebook's files, looked up by path and by name. */
+export class FileIndex {
+  private readonly byPath = new Map<string, NotebookFile>();
+  private readonly byName = new Map<string, string[]>();
+
+  constructor(readonly files: readonly NotebookFile[] = []) {
+    for (const f of files) {
+      this.byPath.set(f.path.toLowerCase(), f);
+      const name = fileName(f.path).toLowerCase();
+      this.byName.set(name, [...(this.byName.get(name) ?? []), f.path]);
+    }
+    for (const list of this.byName.values()) list.sort(byDepth);
+  }
+
+  get(path: string): NotebookFile | undefined {
+    return this.byPath.get(path.toLowerCase());
+  }
+
+  private found(path: string | null): string | null {
+    return path === null ? null : (this.byPath.get(path.toLowerCase())?.path ?? null);
+  }
+
+  private named(ref: string): string | null {
+    return this.byName.get(fileName(ref).toLowerCase())?.[0] ?? null;
+  }
+
+  /**
+   * The file a Markdown link in `note` points at (`../attachments/a%20b.png`). When no file is
+   * there, the path it names from the note's folder (so a missing picture shows as missing), or
+   * null for a link that is not a path in the notebook.
+   */
+  link(href: string, note: string): string | null {
+    const raw = href.trim().replace(/^<|>$/g, '');
+    if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith('#') || /^[\\/]{2}/.test(raw)) return null;
+    const ref = decoded(raw.split('#')[0]!.split('?')[0]!);
+    if (!ref) return null;
+    if (ref.startsWith('/')) return this.found(normalize('', ref)) ?? normalize('', ref);
+    const near = normalize(folderOf(note), ref);
+    return this.found(near) ?? this.found(normalize('', ref)) ?? this.named(ref) ?? near;
+  }
+
+  /** The file an embed in `note` names (`seed-tray.svg`, `attachments/seed-tray.svg`), or null. */
+  embed(target: string, note: string): string | null {
+    const ref = target.trim();
+    if (!ref || /^[a-z][a-z0-9+.-]*:/i.test(ref)) return null;
+    return this.found(normalize('', ref)) ?? this.found(normalize(folderOf(note), ref)) ?? this.named(ref);
+  }
+}
+
+/** A relative link from a note to a file: `../attachments/Seed%20tray.png`. */
+export function relativeLink(from: string, to: string): string {
+  const base = from.split('/').slice(0, -1);
+  const target = to.split('/');
+  let same = 0;
+  while (same < base.length && same < target.length - 1 && base[same] === target[same]) same++;
+  const up = base.slice(same).map(() => '..');
+  return [...up, ...target.slice(same)].map((part) => (part === '..' ? part : encodeURIComponent(part).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`))).join('/');
+}
+
+/**
+ * The Markdown that shows an attachment in a note: an embed for a picture, a recording or a film
+ * (they show in place), a link for anything else.
+ */
+export function attachmentMarkdown(note: string, file: string): string {
+  const name = fileName(file);
+  const link = relativeLink(note, file);
+  const label = name.replace(/[[\]\\]/g, '');
+  const kind = kindOf(name);
+  if (kind === 'image' || kind === 'audio' || kind === 'video') return `![${label.replace(/\.[^.]*$/, '')}](${link})`;
+  return `[${label}](${link})`;
+}
+
+/** A name for a picture pasted from the clipboard, which browsers call `image.png`. */
+export function pastedName(file: { name: string; type: string }, now: Date): string {
+  const generic = !file.name || /^image\.(png|jpe?g|gif|webp)$/i.test(file.name);
+  if (!generic) return file.name;
+  const ext = extensionOf(file.name) || ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' } as Record<string, string>)[file.type] || 'png';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return `Pasted image ${stamp}.${ext}`;
+}

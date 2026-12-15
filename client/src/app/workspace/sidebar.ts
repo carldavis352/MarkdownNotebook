@@ -1,21 +1,27 @@
 import { Component, signal, viewChild } from '@angular/core';
 import { DailyBarComponent } from '../daily/daily-bar';
+import { UnusedAttachmentsComponent } from '../files/unused-attachments';
 import { SearchPanelComponent } from '../search/search-panel';
 import { TreeSidebarComponent } from '../tree/tree-sidebar';
 
-/** The left side: the search box, Today and the calendar, then the folder tree (or the search results). */
+/**
+ * The left side: the search box, Today and the calendar, then the folder tree (or the search
+ * results), and at the foot, tidying up unused attachments.
+ */
 @Component({
   selector: 'app-sidebar',
-  imports: [SearchPanelComponent, DailyBarComponent, TreeSidebarComponent],
+  imports: [SearchPanelComponent, DailyBarComponent, TreeSidebarComponent, UnusedAttachmentsComponent],
   template: `
     <app-search-panel #search [class.grow]="searching()" (active)="searching.set($event)" />
     <app-daily-bar class="daily" [hidden]="searching()" />
     <app-tree-sidebar class="grow" [hidden]="searching()" />
+    <app-unused-attachments class="tools" [hidden]="searching()" />
   `,
   styles: `
     :host { display: flex; flex-direction: column; min-height: 0; height: 100%; }
     .daily { padding: 0.5rem 0.6rem 0; }
     .grow { flex: 1; min-height: 0; }
+    .tools { border-top: 1px solid var(--border); padding: 0.15rem 0.25rem; }
     [hidden] { display: none !important; }
   `,
 })

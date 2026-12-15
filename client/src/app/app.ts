@@ -1,4 +1,6 @@
 import { Component, computed, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
+import { FileViewComponent } from './files/file-view';
+import { isNotePath } from './files/files';
 import { describe, versionLabel, type Health } from './health';
 import { NoteViewComponent } from './note/note-view';
 import { NotebookService } from './notebook.service';
@@ -12,7 +14,7 @@ import { SidebarComponent } from './workspace/sidebar';
  */
 @Component({
   selector: 'app-root',
-  imports: [SidebarComponent, NoteViewComponent, DialogComponent, QuickOpenComponent],
+  imports: [SidebarComponent, NoteViewComponent, FileViewComponent, DialogComponent, QuickOpenComponent],
   template: `
     <header class="top">
       <span class="brand">Markdown Notebook</span>
@@ -35,7 +37,11 @@ import { SidebarComponent } from './workspace/sidebar';
     @if (ready()) {
       <div class="workspace">
         <app-sidebar #sidebar class="sidebar" />
-        <app-note-view class="note" />
+        @if (fileOpen()) {
+          <app-file-view class="note" />
+        } @else {
+          <app-note-view class="note" />
+        }
       </div>
       <app-quick-open />
     } @else {
@@ -93,6 +99,11 @@ export class App implements OnInit {
   readonly ready = computed(() => this.health()?.notes === 'ready');
   readonly status = computed(() => describe(this.health(), this.error()));
   readonly version = computed(() => versionLabel(this.health()?.version ?? ''));
+  /** A file that is not a note (a PDF, a picture) is open. */
+  readonly fileOpen = computed(() => {
+    const open = this.notebook.openPath();
+    return open !== null && !isNotePath(open);
+  });
   private readonly sidebar = viewChild<SidebarComponent>('sidebar');
 
   constructor() {

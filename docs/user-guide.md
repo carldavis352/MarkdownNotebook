@@ -38,7 +38,7 @@ A note is a Markdown file (`.md`) in the notebook. The folder tree on the left l
 
 - **Three views.** The buttons at the top right switch between **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). The app remembers your choice. See [Editing](#editing).
 - **Properties** (YAML frontmatter, between `---` lines at the top) are shown in a panel above the note, where you can change them. See [Properties and tags](#properties-and-tags).
-- **Links** to web pages open in a new tab. A link to another note, such as `[[Tomato soup]]` or `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here. See [Links and backlinks](#links-and-backlinks).
+- **Links** to web pages open in a new tab. A link to another note, such as `[[Tomato soup]]` or `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here, and a link to a picture or PDF in the notebook opens that file. See [Links and backlinks](#links-and-backlinks) and [Attachments](#attachments).
 - **Pictures from other websites** (`![](https://…)`) are not shown, so opening a note never tells someone else's server that you read it.
 - **New note:** click **+ Note**, type a name and press Enter. It is made in the folder of the note you have open (or at the top of the notebook). To make one in a particular folder, use **New note here** in that folder's **⋯** menu.
 - **Rename, move or delete** a note from its **⋯** menu in the tree (the menu appears when you point at the row). Renaming or moving a note keeps it open, with anything you were typing. Deleting asks first, and can't be undone.
@@ -56,7 +56,7 @@ Folders in the tree are the folders in your notebook, so a folder made in Explor
 - **Deleting a folder** deletes everything in it. The app says first how many notes, folders and other files that is, and asks you to confirm. It can't be undone.
 - **Sorting:** the box beside the buttons orders each folder by name (A to Z or Z to A), by when notes were last changed, or by when they were made. Folders always come first. Sorted A to Z, notes named by date (`2026-03-14`) come newest first, like a journal.
 
-Folders starting with a dot (such as `.git` or `.obsidian`) belong to other programs and are not shown, nor is the attachments folder. Files that are not notes are not listed.
+Folders starting with a dot (such as `.git` or `.obsidian`) belong to other programs and are not shown, nor is the attachments folder. Files that are not notes are not listed; notes show them (see [Attachments](#attachments)).
 
 Note and folder names must work the same on Windows, macOS and Linux, so a name can't contain `\ / : * ? " < > |`, start with a dot, or end with a dot or a space. It can't be a name Windows keeps for devices (`CON`, `NUL`, `COM1`, `LPT1`, `CONIN$` and the like), or end in `~` and a number (`Draft~1`), which Windows uses for short names. Notes and folders already named like that stay on disk but are not listed.
 
@@ -154,6 +154,26 @@ weather:
 ```
 
 ![Choosing a template for a new note](images/new-from-template.png)
+
+### Attachments
+
+Pictures, recordings, videos and PDFs can go in a note. They are saved as ordinary files in the notebook's `attachments` folder (or the folder `attachmentsDir` in `config.json` names), and the note links to them with plain Markdown, so they show in other editors too.
+
+- **Attach a file:** click **Attach** above the note and pick one or more files, drag files from Explorer or Finder onto the note, or paste a picture (a screenshot, say) with **Ctrl+V**. In Live and Source the link goes where the cursor is (where you drop the file, when you drop one); in Preview it goes at the end of the note.
+- **What can be attached:** pictures (PNG, JPEG, GIF, WebP, AVIF, SVG), sound (MP3, M4A, Ogg, WAV), video (MP4, WebM) and PDFs, up to 50 MB each (`maxUploadMB` in `config.json` changes the limit). The app checks that a file really is what its name says. A file never replaces another: a second `photo.png` is saved as `photo 2.png`. A pasted picture is named by when it was pasted, such as `Pasted image 20260314090507.png`.
+- **What goes in the note:** a picture, recording or video is embedded, `![Seedlings](../attachments/seedlings.png)`, so it shows in place; a PDF is a link, `[Seed list.pdf](../attachments/Seed%20list.pdf)`. Links are written from the note's own folder, which is what most Markdown editors expect.
+- **Obsidian's embeds work too:** `![[seedlings.png]]` shows the picture, found by its name anywhere in the notebook, and `![[seedlings.png|300]]` shows it 300 pixels wide (`|300x200` sets the height as well). An embed that names no file is marked *Missing*.
+- **In the note:** pictures show as pictures, in Preview and in Live (the line the cursor is on shows its Markdown). Recordings and videos get a player. Click a link to a PDF or another file to open it in the app, with buttons to open it in the browser's own viewer or download it.
+
+The app only shows files from the notebook; a picture from another website still isn't loaded. Files are shown read-only, and an SVG picture can't run anything in the app. The tree doesn't list the attachments folder.
+
+![A note with a picture, a recording and a PDF attached](images/attachments.png)
+
+#### Unused attachments
+
+Deleting a link from a note leaves its file in the attachments folder, in case another note uses it, or you want it back. **Unused attachments…**, at the foot of the folder tree, lists the files there that no note mentions (by name, in any form). Tick the ones to delete and click **Delete selected…**; the app asks once more first. Nothing is ever deleted without that, and a file that a note started using in the meantime is kept. Deleted files can't be brought back from the app.
+
+![Unused attachments, one ticked to delete](images/unused-attachments.png)
 
 ### Links and backlinks
 

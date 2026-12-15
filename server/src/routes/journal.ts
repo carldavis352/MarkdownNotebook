@@ -8,7 +8,7 @@ import { rootHandler, text } from './notebook.js';
 /**
  * Daily notes and templates.
  *
- *   GET  /api/settings                    { dailyFolder, templatesFolder }
+ *   GET  /api/settings                    { dailyFolder, templatesFolder, attachmentsDir, maxUploadMB }
  *   GET  /api/templates                   [{ name, path }] in the templates folder
  *   POST /api/daily                       { date: 'YYYY-MM-DD' }: that day's note, made if it isn't
  *                                         there yet (from the Daily template, when there is one).
@@ -19,7 +19,7 @@ export function journalRouter(config: Config, now: () => Date = () => new Date()
   const withRoot = rootHandler(config);
 
   router.get('/settings', (_req, res) => {
-    res.json({ dailyFolder: config.dailyFolder, templatesFolder: config.templatesFolder });
+    res.json({ dailyFolder: config.dailyFolder, templatesFolder: config.templatesFolder, attachmentsDir: config.attachmentsDir, maxUploadMB: config.maxUploadMB });
   });
 
   router.get(

@@ -3,6 +3,8 @@ import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { ApiError } from '../api/notebook-api';
 import { DailyNavComponent } from '../daily/daily-nav';
 import { NoteEditorComponent } from '../editor/note-editor';
+import { AttachService } from '../files/attach.service';
+import { ACCEPTED, isNotePath } from '../files/files';
 import { BacklinksComponent } from '../links/backlinks-panel';
 import { copyCodeBlock } from '../markdown/clipboard';
 import { renderNote } from '../markdown/markdown';
@@ -41,7 +43,12 @@ const STATE_LABEL: Record<SaveState, string> = {
 export class NoteViewComponent {
   private readonly notebook = inject(NotebookService);
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly attacher = inject(AttachService);
   private readonly editor = viewChild(NoteEditorComponent);
+  readonly accepted = ACCEPTED;
+  readonly uploading = computed(() => this.attacher.busy() > 0);
+  /** Files are being dragged over the preview. */
+  readonly dropping = signal(false);
 
   readonly modes = MODES;
   readonly mode = signal<ViewMode>(readMode());
@@ -61,7 +68,9 @@ export class NoteViewComponent {
   readonly html = computed<SafeHtml>(() =>
     // renderNote sanitizes with DOMPurify; Angular's own sanitizer would also strip the checkboxes.
     this.sanitizer.bypassSecurityTrustHtml(
-      this.mode() === 'preview' ? renderNote(this.text(), { note: this.path() ?? '', notes: this.notebook.noteIndex() }) : '',
+      this.mode() === 'preview'
+        ? renderNote(this.text(), { note: this.path() ?? '', files: this.notebook.fileIndex(), notes: this.notebook.noteIndex() })
+        : '',
     ),
   );
 
@@ -71,7 +80,9 @@ export class NoteViewComponent {
   constructor() {
     this.notebook.flushOpen = () => this.session?.flush() ?? Promise.resolve();
     effect(() => {
-      const path = this.notebook.openPath();
+      // A file that is not a note opens in the file view instead.
+      const open = this.notebook.openPath();
+      const path = open && isNotePath(open) ? open : null;
       untracked(() => void this.show(path));
     });
     // Links in this note were changed on disk (another note was renamed): show the file's text.
@@ -188,6 +199,46 @@ export class NoteViewComponent {
     void this.session?.reload().catch((err: unknown) => this.notebook.fail(err));
   }
 
+  /** Files chosen with the Attach button. */
+  async attachChosen(input: HTMLInputElement): Promise<void> {
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+    await this.attachFiles(files);
+  }
+
+  /**
+   * Attach files to the open note: where the cursor is when editing; at the end of the note in
+   * Preview, which has no cursor.
+   */
+  async attachFiles(files: File[]): Promise<void> {
+    const path = this.path();
+    if (!files.length || !path) return;
+    const markdown = await this.attacher.attach(files, path);
+    if (!markdown || this.path() !== path) return;
+    const editor = this.editor();
+    if (this.mode() !== 'preview' && editor) {
+      editor.insert(markdown);
+      return;
+    }
+    const text = this.text();
+    const sep = text === '' || text.endsWith('\n\n') ? '' : text.endsWith('\n') ? '\n' : '\n\n';
+    this.replaceText(`${text}${sep}${markdown}\n`);
+  }
+
+  previewDragOver(ev: DragEvent): void {
+    if (!ev.dataTransfer?.types.includes('Files')) return;
+    ev.preventDefault();
+    this.dropping.set(true);
+  }
+
+  previewDrop(ev: DragEvent): void {
+    this.dropping.set(false);
+    const files = Array.from(ev.dataTransfer?.files ?? []);
+    if (!files.length) return;
+    ev.preventDefault();
+    void this.attachFiles(files);
+  }
+
   /** Clicks in the preview: tick a task, copy a code block, follow a link. */
   previewClick(ev: MouseEvent): void {
     const target = ev.target as HTMLElement;
@@ -203,6 +254,13 @@ export class NoteViewComponent {
       return;
     }
     const link = target.closest('a');
+    // A file the app found (its data-file is set after sanitizing, never by the note).
+    const file = link?.getAttribute('data-file');
+    if (file) {
+      ev.preventDefault();
+      this.notebook.open(file);
+      return;
+    }
     // A [[wikilink]]: its note (data-note), or one not made yet (data-new). Both are set after
     // sanitizing, never by the note's own HTML.
     const note = link?.getAttribute('data-note');
@@ -223,6 +281,11 @@ export class NoteViewComponent {
     const target = linkTarget(href, this.path() ?? '');
     if (target.kind === 'web') window.open(target.url, '_blank', 'noopener,noreferrer');
     else if (target.kind === 'note') this.notebook.open(target.path);
+    else {
+      // A link to a picture or a PDF in the notebook opens it in the file view.
+      const file = this.notebook.fileIndex().link(href, this.path() ?? '');
+      if (file && this.notebook.fileIndex().get(file)) this.notebook.open(file);
+    }
   }
 
   onKey(ev: KeyboardEvent): void {

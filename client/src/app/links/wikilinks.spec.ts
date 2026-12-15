@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findWikilinks, newNotePath, NoteIndex, splitLink, typedLink } from './wikilinks';
+import { findWikilinks, markdownLinkTo, newNotePath, NOT_IN_WIKILINK, NoteIndex, splitLink, typedLink } from './wikilinks';
 
 const index = new NoteIndex(['Soup.md', 'Recipes/Soup.md', 'Old/Recipes/Soup.md', 'Recipes/Basil pesto.md', 'Garden Journal/Seed swap.md']);
 
@@ -37,6 +37,14 @@ describe('wikilinks', () => {
     expect(newNotePath('Kit Harlow', 'Meetings/Acme Co kickoff.md')).toBe('Meetings/Kit Harlow.md');
     expect(newNotePath('People/Kit Harlow', 'Meetings/Acme Co kickoff.md')).toBe('People/Kit Harlow.md');
     expect(newNotePath('Kit Harlow.md', 'Welcome.md')).toBe('Kit Harlow.md');
+  });
+
+  it('links a note whose name a wikilink can\u2019t hold with Markdown', () => {
+    const odd = new NoteIndex(['Recipes/Soup ]] #2 ^a.md']);
+    const [s] = odd.suggest('soup');
+    expect(NOT_IN_WIKILINK.test(s!.insert)).toBe(true);
+    expect(markdownLinkTo('Daily/2026-03-14.md', s!.path, s!.name)).toBe('[Soup \\]\\] #2 ^a](../Recipes/Soup%20%5D%5D%20%232%20%5Ea.md)');
+    expect(markdownLinkTo('Recipes/Pesto.md', 'Recipes/Soup (old).md', 'Soup (old)')).toBe('[Soup (old)](Soup%20%28old%29.md)');
   });
 
   it('reads long, broken links in linear time', () => {

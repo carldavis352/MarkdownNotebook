@@ -1,5 +1,6 @@
 import { allNoteLinks, markdownNote, type NoteLinks } from './backlinks.js';
 import { moveFolder } from './folders.js';
+import { bodyOf } from './frontmatter.js';
 import { folderOf, indexNotes, resolveWikilink, type NoteIndex } from './links.js';
 import { hashOf, moveNote, readNote, saveNote } from './notes.js';
 import { NotebookError } from './paths.js';
@@ -14,6 +15,10 @@ import { NotebookError } from './paths.js';
  *     Anything after the name (`#heading`, `|words to show`) stays as written.
  *   - `[Soup](../Recipes/Tomato%20soup.md)` gets the new relative path, written the same way.
  *   - A moved note's own relative Markdown links are changed so that they still lead where they did.
+ *   - A new name a wikilink can't hold (with `[`, `]`, `#`, `|` or `^`) makes the wikilink a Markdown
+ *     link instead: `[[Soup]]` → `[Soup [old]](Soup%20%5Bold%5D.md)`.
+ *   - In the frontmatter, wikilinks are changed only to names that keep the YAML valid, and Markdown
+ *     links are left alone. Links in code are never changed.
  *
  * Then the move is made, and each changed note is saved the way the editor saves (refused if the
  * note changed since it was read). If any save fails, the notes already saved get their old text
@@ -54,13 +59,28 @@ function wikiTarget(after: NoteIndex, path: string, asPath: boolean): string {
 function rewrite(note: NoteLinks, moves: ReadonlyMap<string, string>, before: NoteIndex, after: NoteIndex): { text: string; links: number } {
   const edits: { from: number; to: number; text: string }[] = [];
   const newPath = moves.get(note.path) ?? note.path;
+  const head = note.text.length - bodyOf(note.text).length;
   for (const w of note.wiki) {
     const old = resolveWikilink(before, w.target);
     const target = old === null ? null : moves.get(old);
     if (!target || resolveWikilink(after, w.target) === target) continue;
-    edits.push({ from: w.targetFrom, to: w.targetTo, text: wikiTarget(after, target, w.target.includes('/')) });
+    const written = wikiTarget(after, target, w.target.includes('/'));
+    if (w.from < head) {
+      // In the frontmatter (`related: "[[Soup]]"`): only a name that can't upset YAML or the link.
+      if (!/[[\]#|^'"\\]/.test(written)) edits.push({ from: w.targetFrom, to: w.targetTo, text: written });
+    } else if (/[[\]#|^]/.test(written)) {
+      // A name a wikilink can't hold (`Soup [old]`, `Soup #2`): a Markdown link to the note instead.
+      const name = target.slice(target.lastIndexOf('/') + 1, -3);
+      const label = (w.label || name).replace(/[[\]\\]/g, '\\$&');
+      const anchor = w.heading ? `#${encodeURIComponent(w.heading)}` : '';
+      edits.push({ from: w.embed ? w.from - 1 : w.from, to: w.to, text: `[${label}](${relativeHref(folderOf(newPath), target, false)}${anchor})` });
+    } else {
+      edits.push({ from: w.targetFrom, to: w.targetTo, text: written });
+    }
   }
   for (const m of note.markdown) {
+    // Markdown links in the frontmatter are left alone: there they are YAML text, not links.
+    if (m.from < head) continue;
     const found = markdownNote(before, m.href, note.path);
     if (!found) continue;
     const target = moves.get(found.path) ?? found.path;

@@ -61,6 +61,7 @@ export class NoteEditorComponent {
           onOpenLink: (href) => this.openLink.emit(href),
           render: (markdown) => renderMarkdown(markdown, { note: untracked(this.path), notes: untracked(this.notebook.noteIndex) }),
           notes: () => untracked(this.notebook.noteIndex),
+          notePath: () => untracked(this.path),
           onOpenWikilink: (target) => this.followWikilink(target),
           onPaste: (data) => pasteAsMarkdown(data.getData('text/html'), data.getData('text/plain')),
         });

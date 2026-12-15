@@ -37,6 +37,8 @@ export interface EditorOptions {
   onPaste(data: DataTransfer): string | null;
   /** The notebook's notes, for `[[wikilinks]]`. */
   notes(): NoteIndex;
+  /** The note being edited. */
+  notePath(): string;
   /** A `[[wikilink]]` was clicked: what was written between the brackets. */
   onOpenWikilink(target: string): void;
 }
@@ -365,7 +367,7 @@ export function createNoteEditor(o: EditorOptions): NoteEditor {
           indentWithTab,
         ]),
         live ? [blocks(o.render), drawing, hiddenFrontmatter()] : [],
-        wikilinks({ notes: o.notes, open: o.onOpenWikilink }, live),
+        wikilinks({ notes: o.notes, notePath: o.notePath, open: o.onOpenWikilink }, live),
         events(o),
         EditorView.updateListener.of((u) => {
           if (u.docChanged && !u.transactions.some((t) => t.annotation(FromFile))) o.onChange(u.state.sliceDoc());

@@ -41,30 +41,79 @@ export interface MarkdownLink {
 }
 
 const MAX_WIKILINK = 1000;
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const FENCE = /^[ \t]*(`{3,}|~{3,})/;
+/** Blockquote markers at the start of a line (`> > `). Each round takes a `>`, so it can't backtrack far. */
+const QUOTES = /^(?:[ \t]{0,3}>[ \t]?)*/;
+const LIST_ITEM = /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)/;
 
-/** Which characters of `text` are code (fenced blocks and `inline spans`): 1 for code. */
+/**
+ * Which characters of `text` are code, or otherwise not read as Markdown: 1 for those. Fenced code
+ * blocks (also inside `>` quotes and list items), indented code blocks (four spaces or a tab, after
+ * a blank line, outside lists), inline code (which may run over several lines of a paragraph),
+ * and `<!-- HTML comments -->`.
+ */
 export function codeMask(text: string): Uint8Array {
   const mask = new Uint8Array(text.length);
   let fence: { char: string; len: number } | null = null;
+  let para: [number, number] | null = null;
+  let prevBlank = true;
+  let inList = false;
+  let indented = false;
+  const flush = (): void => {
+    if (para) maskSpans(text.slice(para[0], para[1]), para[0], mask);
+    para = null;
+  };
   for (let start = 0; start <= text.length; ) {
     let end = text.indexOf('\n', start);
     if (end < 0) end = text.length;
     const line = text.slice(start, end);
-    const open = FENCE.exec(line);
-    if (open || fence) {
-      if (open && !fence) fence = { char: open[1]![0]!, len: open[1]!.length };
-      else if (open && fence && open[1]![0] === fence.char && open[1]!.length >= fence.len && line.slice(open[0].length).trim() === '') fence = null;
+    const content = line.slice(QUOTES.exec(line)![0].length);
+    const item = LIST_ITEM.exec(content);
+    const inner = item ? content.slice(item[0].length) : content;
+    const open = FENCE.exec(inner);
+    if (fence) {
       mask.fill(1, start, end);
+      if (open && open[1]![0] === fence.char && open[1]!.length >= fence.len && inner.slice(open[0].length).trim() === '') fence = null;
+    } else if (open && !(open[1]![0] === '`' && inner.slice(open[0].length).includes('`'))) {
+      flush();
+      fence = { char: open[1]![0]!, len: open[1]!.length };
+      mask.fill(1, start, end);
+      prevBlank = false;
+    } else if (content.trim() === '') {
+      flush();
+      prevBlank = true;
+      indented = false;
     } else {
-      maskSpans(line, start, mask);
+      const deep = /^(?: {4}| {0,3}\t)/.test(content);
+      if (item) inList = true;
+      else if (!/^[ \t]/.test(content)) inList = false;
+      if (!item && deep && !inList && !para && (prevBlank || indented)) {
+        mask.fill(1, start, end);
+        indented = true;
+      } else {
+        indented = false;
+        if (para) para[1] = end;
+        else para = [start, end];
+      }
+      prevBlank = false;
     }
     start = end + 1;
+  }
+  flush();
+  for (let p = text.indexOf('<!--'); p >= 0; ) {
+    if (mask[p]) {
+      p = text.indexOf('<!--', p + 4);
+      continue;
+    }
+    const close = text.indexOf('-->', p + 4);
+    const to = close < 0 ? text.length : close + 3;
+    mask.fill(1, p, to);
+    p = text.indexOf('<!--', to);
   }
   return mask;
 }
 
-/** Inline code on one line: a run of backticks, closed by the next run of the same length. */
+/** Inline code in a paragraph: a run of backticks, closed by the next run of the same length. */
 function maskSpans(line: string, offset: number, mask: Uint8Array): void {
   const runs: { at: number; len: number }[] = [];
   for (let i = 0; i < line.length; ) {

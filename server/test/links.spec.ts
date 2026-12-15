@@ -20,6 +20,34 @@ describe('reading links', () => {
     ]);
   });
 
+  it('leaves out links in every kind of code, and in HTML comments', () => {
+    const text = [
+      'A [[Real]] link.',
+      '',
+      '    [[Indented code]]',
+      '',
+      '> ```',
+      '> [[Fenced in a quote]]',
+      '> ```',
+      '- item',
+      '  ```',
+      '  [[Fenced in a list]]',
+      '  ```',
+      '    - [[Nested item]] stays a link',
+      '',
+      'Inline `code over',
+      'two [[Lines]]` ends.',
+      '<!-- [[Commented]]',
+      '-->',
+      '~~~',
+      '[[Tilde]]',
+      '~~~',
+      'Last [[Too]].',
+    ].join('\n');
+    expect(wikilinks(text).map((l) => l.target)).toEqual(['Real', 'Nested item', 'Too']);
+    expect(markdownLinks('<!-- [a](b.md) -->\n\n    [c](d.md)\n\n[e](f.md)').map((l) => l.href)).toEqual(['f.md']);
+  });
+
   it('finds Markdown link destinations, in angle brackets and references too', () => {
     const text = '[a](../Recipes/Tomato%20soup.md) [b](<Kit Harlow.md> "title") [c](x_(1).md)\n[ref]: Notes/ref.md\n`[d](no.md)`';
     expect(markdownLinks(text).map((l) => [l.href, l.angle])).toEqual([
@@ -56,6 +84,12 @@ describe('reading links', () => {
       '```\n'.repeat(30_000),
       '[x]: '.repeat(30_000),
       `${'[x'.repeat(500)}]: y\n`.repeat(120),
+      '<!--'.repeat(30_000),
+      '> '.repeat(60_000),
+      '    x\n\n'.repeat(20_000),
+      '- '.repeat(60_000),
+      `${'`'.repeat(3)}${'x`'.repeat(60_000)}`,
+      '`a\n'.repeat(40_000),
     ];
     for (const text of texts) {
       expect(text.length).toBeGreaterThan(100_000);
@@ -146,6 +180,24 @@ describe('keeping links right on a rename or move', () => {
     expect(read('Daily/2026-03-14.md')).toBe('Made [soup](../Kitchen/Tomato%20soup.md) for Robin Vale.\n');
     expect(read('Welcome.md')).toContain('[[Kitchen/Tomato soup]]');
     expect(read('Kitchen/Basil pesto.md')).toBe('Goes with [[Tomato soup]].\n');
+  });
+
+  it('writes a Markdown link when the new name is one a wikilink can\u2019t hold', async () => {
+    write('Notes.md', '---\nrelated: "[[Tomato soup]]"\nsee: [Soup](Recipes/Tomato%20soup.md)\n---\n[[Tomato soup|the soup]] and ![[Tomato soup#Method]] and [[Basil pesto]].\n');
+    await request(app()).post('/api/notes/move').set('Host', HOST).send({ from: 'Recipes/Tomato soup.md', to: 'Recipes/Soup ]] [[x #1 ^a.md', updateLinks: true }).expect(200);
+    const notes = read('Notes.md');
+    // The frontmatter keeps its old link rather than becoming invalid YAML; the Markdown link there is left as text.
+    expect(notes).toBe('---\nrelated: "[[Tomato soup]]"\nsee: [Soup](Recipes/Tomato%20soup.md)\n---\n[the soup](Recipes/Soup%20%5D%5D%20%5B%5Bx%20%231%20%5Ea.md) and [Soup \\]\\] \\[\\[x #1 ^a](Recipes/Soup%20%5D%5D%20%5B%5Bx%20%231%20%5Ea.md#Method) and [[Basil pesto]].\n');
+    expect(read('Recipes/Basil pesto.md')).toBe('Goes with [Soup \\]\\] \\[\\[x #1 ^a](Soup%20%5D%5D%20%5B%5Bx%20%231%20%5Ea.md).\n');
+    // And they still lead there.
+    const res = await request(app()).get('/api/backlinks').query({ path: 'Recipes/Soup ]] [[x #1 ^a.md' }).set('Host', HOST).expect(200);
+    expect(res.body.map((b: { path: string }) => b.path).sort()).toEqual(['Daily/2026-03-14.md', 'Notes.md', 'Recipes/Basil pesto.md', 'Welcome.md']);
+  });
+
+  it('changes wikilinks in the frontmatter to names that keep it valid', async () => {
+    write('Notes.md', '---\nrelated: "[[Tomato soup]]"\n---\nx\n');
+    await request(app()).post('/api/notes/move').set('Host', HOST).send({ from: 'Recipes/Tomato soup.md', to: 'Recipes/Soup.md', updateLinks: true }).expect(200);
+    expect(read('Notes.md')).toBe('---\nrelated: "[[Soup]]"\n---\nx\n');
   });
 
   it('changes nothing at all when one save fails', () => {

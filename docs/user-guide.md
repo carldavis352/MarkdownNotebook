@@ -179,7 +179,7 @@ Notes can link to each other the way Obsidian's do, with the note's name in doub
 
 When you rename or move a note, or a folder with notes in it, links to them in other notes are changed to match: `[[Tomato soup]]` becomes `[[Roast tomato soup]]`, `[soup](../Recipes/Tomato%20soup.md)` gets the new path, and headings and the words shown are kept. A link that still finds the note (a plain name, when the note only moved folder) is left as it is. A moved note's own Markdown links are changed too, so they still lead where they did.
 
-The app asks first, saying how many links in how many notes will change. Each note is saved the way the editor saves it: if one of them changed in the meantime (in another program, say), nothing is renamed or moved, and nothing is changed, so you can try again. Links inside code are left alone.
+The app asks first, saying how many links in how many notes will change. Each note is saved the way the editor saves it: if one of them changed in the meantime (in another program, say), nothing is renamed or moved, and nothing is changed, so you can try again. Links inside code and HTML comments are left alone. A new name that a wikilink can't hold (one with `[`, `]`, `#` or `^` in it) turns those links into Markdown links, such as `[Soup #2](Soup%20%232.md)`; typing `[[` and picking such a note writes one too. In the properties at the top of a note, wikilinks are only changed to names that keep the properties valid, and Markdown links there are left as they are.
 
 ![Renaming a note that other notes link to](images/rename-links.png)
 

@@ -2,7 +2,7 @@ import { autocompletion, type Completion, type CompletionContext, type Completio
 import { syntaxTree } from '@codemirror/language';
 import type { EditorState, Extension, Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
-import { findWikilinks, typedLink, type NoteIndex } from '../links/wikilinks';
+import { findWikilinks, markdownLinkTo, NOT_IN_WIKILINK, typedLink, type NoteIndex } from '../links/wikilinks';
 import { frontmatterEnd } from './hidden-frontmatter';
 
 /**
@@ -13,6 +13,8 @@ import { frontmatterEnd } from './hidden-frontmatter';
 
 export interface WikilinkOptions {
   notes(): NoteIndex;
+  /** The note being edited, for links that have to be written as Markdown. */
+  notePath(): string;
   /** A link was clicked: what was written between the brackets. */
   open(target: string): void;
 }
@@ -74,6 +76,12 @@ function completions(o: WikilinkOptions) {
       detail: s.path.includes('/') ? s.path.slice(0, s.path.lastIndexOf('/')) : '',
       apply: (view, _c, a, b) => {
         const closed = view.state.sliceDoc(b, b + 2) === ']]';
+        if (NOT_IN_WIKILINK.test(s.insert)) {
+          // A name a wikilink can't hold: the `[[` typed so far becomes a Markdown link.
+          const link = markdownLinkTo(o.notePath(), s.path, s.name);
+          view.dispatch({ changes: { from: a - 2, to: closed ? b + 2 : b, insert: link }, selection: { anchor: a - 2 + link.length }, userEvent: 'input.complete' });
+          return;
+        }
         view.dispatch({
           changes: { from: a, to: b, insert: closed ? s.insert : `${s.insert}]]` },
           selection: { anchor: a + s.insert.length + 2 },

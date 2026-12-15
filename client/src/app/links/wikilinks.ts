@@ -158,3 +158,17 @@ export function newNotePath(target: string, fromNote: string): string {
   const folder = fromNote.slice(0, Math.max(0, fromNote.lastIndexOf('/')));
   return folder ? `${folder}/${t}.md` : `${t}.md`;
 }
+
+/** Characters a wikilink can't hold in its target: such a note is linked with Markdown instead. */
+export const NOT_IN_WIKILINK = /[[\]#|^]/;
+
+/** A Markdown link from one note to another, relative and percent-encoded: `[Soup #2](../Soup%20%232.md)`. */
+export function markdownLinkTo(from: string, to: string, label: string): string {
+  const base = from.split('/').slice(0, -1);
+  const target = to.split('/');
+  let same = 0;
+  while (same < base.length && same < target.length - 1 && base[same] === target[same]) same++;
+  const href = [...base.slice(same).map(() => '..'), ...target.slice(same).map((p) => encodeURIComponent(p).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`))].join('/');
+  return `[${label.replace(/[[\]\\]/g, '\\$&')}](${href})`;
+}
+

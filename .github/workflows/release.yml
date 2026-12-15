@@ -10,7 +10,8 @@ name: Release
 #   archive    the built app for Linux and macOS
 #   release    checksums, attestations, the tag and the release
 #
-# semantic-release is fetched at pinned versions here and is not a dependency of the app.
+# semantic-release is installed from the lockfile in .github/release-tools (npm ci, no install
+# scripts), so every package under it is pinned, and is not a dependency of the app.
 # To retry a release that failed, run this by hand on master.
 on:
   push:
@@ -30,14 +31,7 @@ defaults:
     shell: bash # with pipefail, so a failing semantic-release is not hidden by tee
 
 env:
-  SEMANTIC_RELEASE: >-
-    npx --yes
-    -p semantic-release@25.0.9
-    -p @semantic-release/commit-analyzer@13.0.1
-    -p @semantic-release/release-notes-generator@14.1.1
-    -p @semantic-release/github@12.0.11
-    -p conventional-changelog-conventionalcommits@9.3.1
-    semantic-release
+  SEMANTIC_RELEASE: .github/release-tools/node_modules/.bin/semantic-release
 
 jobs:
   test:
@@ -77,6 +71,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
+      - name: Install the release tools
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix .github/release-tools
       - name: Next version (dry run)
         id: next
         env:
@@ -165,6 +161,8 @@ jobs:
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
           subject-path: release-assets/*
+      - name: Install the release tools
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix .github/release-tools
       - name: Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

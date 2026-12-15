@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
@@ -175,7 +175,15 @@ describe('the repository setup', () => {
         assert.ok(uses!.startsWith('./') || /@[0-9a-f]{40}$/.test(uses!), `${file}: ${uses}`);
       }
     }
-    for (const [, pkg] of read('.github/workflows/release.yml').matchAll(/-p (\S+)/g)) assert.match(pkg!, /@\d+\.\d+\.\d+$/, pkg);
+    const release = read('.github/workflows/release.yml');
+    assert.ok(!/npx\b/.test(release), 'release.yml must not fetch tools with npx');
+    assert.match(release, /npm ci --ignore-scripts .*--prefix \.github\/release-tools/);
+    const tools = JSON.parse(read('.github/release-tools/package.json'));
+    assert.equal(tools.private, true);
+    for (const [name, version] of Object.entries(tools.dependencies)) assert.match(version as string, /^\d+\.\d+\.\d+$/, name);
+    assert.ok(tools.dependencies['semantic-release']);
+    assert.ok(existsSync(join(root, '.github/release-tools/package-lock.json')), 'the release tools need a lockfile');
+    assert.match(read('.github/dependabot.yml'), /directory: \/\.github\/release-tools/);
     assert.match(read('.github/actions/build-installer/action.yml'), /INNO_SHA256: [0-9a-f]{64}/);
   });
 

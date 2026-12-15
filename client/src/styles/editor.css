@@ -10,7 +10,7 @@
 .cm-editor .cm-gutters { background: var(--bg); color: var(--text-muted); border-right: 1px solid var(--border); }
 .cm-editor .cm-matchingBracket { background: var(--selected); outline: 1px solid var(--border-control); }
 
-.mn-source .cm-scroller { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 0.88rem; line-height: 1.6; }
+.mn-source .cm-scroller { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 0.88em; line-height: 1.6; }
 .mn-source .tok-heading { font-weight: 700; color: var(--accent); }
 .mn-source .tok-emphasis { font-style: italic; }
 .mn-source .tok-strong { font-weight: 700; }

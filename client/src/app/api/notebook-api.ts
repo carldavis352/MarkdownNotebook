@@ -215,6 +215,11 @@ export class NotebookApi {
     return this.call('POST', `${this.base}/notes/move`, { from, to, updateLinks });
   }
 
+  /** Make a note or folder private: the server moves it into `private/` (it picks the place). */
+  makePrivate(path: string, kind: 'note' | 'folder', updateLinks = false): Promise<{ from: string; to: string; updatedLinks?: string[] }> {
+    return this.call('POST', '/api/private', { path, kind, updateLinks });
+  }
+
   createFolder(path: string): Promise<{ path: string }> {
     return this.call('POST', `${this.base}/folders`, { path });
   }

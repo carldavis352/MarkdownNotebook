@@ -91,6 +91,14 @@ if (only !== 'drive') {
     await page.getByRole('menuitem', { name: 'Delete…' }).click();
     await page.locator('dialog .message').waitFor();
     await shot(page, 'delete-folder');
+    await page.keyboard.press('Escape');
+
+    // Making a note private asks first (and is cancelled here: later pictures need the note).
+    await page.getByRole('button', { name: 'Actions for Tomato soup' }).click();
+    await page.getByRole('menuitem', { name: 'Make private…' }).click();
+    await page.locator('dialog .message').waitFor();
+    await shot(page, 'make-private');
+    await page.keyboard.press('Escape');
 
     // A daily note, with the calendar open on its month. The browser's clock says 16 March 2026.
     page = await fresh();

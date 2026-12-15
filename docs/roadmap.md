@@ -7,7 +7,7 @@ The app is built one piece at a time. Each piece is one pull request, or several
 | 0 | Repository | Rules, privacy checks, CI, release setup, docs | ✅ |
 | 1 | Skeleton and installer | Server and web app in one process, `config.json`, health check, Windows installer with a tray icon, release workflow, demo notebook, screenshot tooling and the user guide | ✅ |
 | 2 | Notes | List, open, create, edit, delete notes; atomic writes; Markdown preview | ✅ |
-| 3 | Folders | Folder tree: create, rename, move, delete, sort | ✅ |
+| 3 | Folders | Folder tree: create, rename, move, delete, sort; make a note or folder private (hidden from AI tools) | ✅ |
 | 4 | Editor | CodeMirror live-preview and source modes, autosave, code highlighting, task lists, smart paste | ✅ |
 | 5 | Search | Full-text search, and Ctrl+O to find or create a note | ✅ |
 | 6 | Properties | YAML frontmatter: title, tags, date | ✅ |

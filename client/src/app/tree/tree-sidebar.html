@@ -59,6 +59,9 @@
             }
             <button type="button" role="menuitem" (click)="rename(node)">Rename…</button>
             <button type="button" role="menuitem" (click)="move(node)">Move to…</button>
+            @if (!isPrivate(node.path)) {
+              <button type="button" role="menuitem" (click)="makePrivate(node)" title="Move into the private folder, which AI tools skip">Make private…</button>
+            }
             <button type="button" role="menuitem" class="danger" (click)="remove(node)">Delete…</button>
           </div>
         }

@@ -66,7 +66,7 @@ Note and folder names must work the same on Windows, macOS and Linux, so a name 
 
 #### Private notes
 
-**Make private…** in a note's or folder's **⋯** menu hides it from AI tools. It moves to a folder named `private` at the top of the notebook, keeping its own path inside it (`Recipes/Tomato soup.md` becomes `private/Recipes/Tomato soup.md`), and the app asks first. It is still yours: the app shows, searches and edits it like any other note, version history keeps it, and sync (Google Drive, OneDrive and the like) carries it as before. What skips the `private` folder is everything that hands notes to an AI: the export for AI tools and the MCP server, when they come. To undo, move it back out of `private`.
+**Make private…** in a note's or folder's **⋯** menu hides it from AI tools. It moves to a folder named `private` at the top of the notebook, keeping its own path inside it (`Recipes/Tomato soup.md` becomes `private/Recipes/Tomato soup.md`), and the app asks first. It is still yours: the app shows, searches and edits it like any other note, version history keeps it, and sync (Google Drive, OneDrive and the like) carries it as before. What skips the `private` folder is everything that hands notes to an AI: the [export for AI tools](#export-for-ai-tools), and the MCP server when it comes. To undo, move it back out of `private`.
 
 Private is a place, not a mark in the note, so nothing has to read a note to know to leave it out. Any folder named `private` at the top of the notebook counts, in any letter case.
 
@@ -327,6 +327,23 @@ The app keeps earlier versions of your notes, so a change you regret, or a note 
 **A backup in the cloud.** Set `historyBackupPath` to a file in a folder that is synced, such as `C:\Users\you\OneDrive\Notes-history.bundle`, and the app writes the whole history there as one file (a *git bundle*), at most once an hour after a change. It writes the file beside its place, checks it, and only then swaps it in, so a sync program never copies half of one. To look inside a backup: `git clone Notes-history.bundle restored-notes`.
 
 **Turning it off:** set `"history": false` in `config.json`. History is kept separately on each computer; sharing one history between computers is planned with [sync between your own computers](roadmap.md).
+
+### Export for AI tools
+
+To ask an AI about your notes (a model you run yourself in [LM Studio](https://lmstudio.ai), say), the app can give them as one Markdown document: every note, oldest first by date, each under its title with its date, tags and path, and without its frontmatter. Notes in the [private folder](#private-notes) are never in it, nor are tool folders (names starting with a dot), the attachments folder, or files over 5 MB.
+
+**From the command line**, in the folder Markdown Notebook is installed in (or a checkout, after `npm run build`):
+
+```sh
+npm run export -- --out notes-for-ai.md                     # every note, to a file
+npm run export -- --from 2026-01-01 --to 2026-03-31 --tag garden
+npm run export -- --folder Meetings --format json           # printed, as JSON
+npm run export -- --notebook acme-co --out acme.md          # another notebook, by its id
+```
+
+Without npm, `node server/dist/export-cli.js` takes the same options. It uses the same `config.json` as the app (or the one `MARKDOWN_NOTEBOOK_CONFIG` names). Without `--out` it prints the document. Nothing is sent anywhere unless you add **`--send`**: then the document goes to LM Studio's server on this computer (`http://127.0.0.1:1234`), with `--prompt` as the question (a summary of themes and open questions by default) and `--model` naming the model, and the answer is printed. To send it to another address, give it after `--send` (`--send http://100.64.0.10:1234/v1/chat/completions`): the address is printed before anything is sent. At most 16 MB is sent; narrow a bigger export with `--from`, `--to`, `--tag` or `--folder`. `npm run export -- --help` lists every option.
+
+**From the app's address:** `GET /api/export` gives the same document, with the same filters as query parameters (`?from=2026-01-01&to=2026-03-31&tag=garden&folder=Meetings&format=json`); JSON is `{ "markdown", "noteCount", "truncated" }`. For another notebook: `/api/notebooks/<id>/export`. It is written a note at a time (only the start of each note is read to choose it), and stops at 200 MB or 100,000 notes, saying so at its end.
 
 ### Install as an app
 

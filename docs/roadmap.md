@@ -22,6 +22,7 @@ The app is built one piece at a time. Each piece is one pull request, or several
 | 15 | Linux server | systemd unit, [server guide](server-setup.md) for Oracle Cloud and Tailscale, an update script, CI check that the tarball runs under the unit's hardening | ✅ |
 | 16 | Later | An MCP server so AI apps can read and write notes; sync between your own computers without a cloud | |
 | 17 | Blocks | A note as cards split at `<!-- block N -->` lines: edit, add and delete blocks, the note staying plain Markdown ([format](note-format.md#blocks)) | ✅ |
+| 18 | Export for AI tools | All notes (never the private folder) as one document: `npm run export`, optionally sent to LM Studio on this computer, and `GET /api/export` | ✅ |
 
 ## Storage format
 

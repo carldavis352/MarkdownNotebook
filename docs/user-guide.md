@@ -88,7 +88,7 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 - **Colours:** **Classic** (the default: greys with an indigo accent) or **Sage** (warm greys with a green accent). Each has a light and a dark version, so the theme above still chooses between them.
 - **Text size:** **A−** and **A+** make the notes' text smaller or larger (13 to 22 pixels; 16 is usual), in every view. The rest of the app stays the same size; your browser's zoom (Ctrl and + or −) changes everything.
 - **Note width:** how wide a line of a note can be: **Narrow**, **Medium** (the usual), **Wide**, or **Full width** to use the whole pane.
-- **Sidebar:** untick **Show the sidebar** (or press **Ctrl+\**, or the **☰** button at the top left) to hide the folder tree and give the notes the whole window. Drag the sidebar's right edge to make it wider or narrower, or focus the edge with Tab and use the arrow keys; double-click it for the usual width.
+- **Sidebar:** untick **Show the sidebar** (or press **Ctrl+\**, or the **«** button at the top left of the notes, which becomes **»** to bring it back) to hide the folder tree and give the notes the whole window. Drag the bar between the sidebar and the notes to make it wider or narrower, or focus the edge with Tab and use the arrow keys; double-click it for the usual width.
 - **Reset all** goes back to how the app comes.
 
 ![The Appearance panel](images/appearance.png)

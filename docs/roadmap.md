@@ -17,12 +17,13 @@ The app is built one piece at a time. Each piece is one pull request, or several
 | 10 | Live refresh | Watch the folder and refresh open notes, so OneDrive or Dropbox folders are safe | ✅ |
 | 11 | History | Version history with git, kept outside the notes folder; restore; backup bundle | ✅ |
 | 12 | Workspace | Tabs, split panes, a light/dark theme switch (the dark theme itself already follows the system setting), install as an app (PWA) | ✅ |
-| 13 | Notebooks | More than one notebook, and switching between them | |
+| 13 | Notebooks | More than one notebook, and switching between them | ✅ |
 | 14 | Google Drive | Two-way sync through the Drive API with your own OAuth client (`drive.file`), conflict copies; connecting works headless on a server (paste the redirect URL back) | ✅ |
 | 15 | Linux server | systemd unit, [server guide](server-setup.md) for Oracle Cloud and Tailscale, an update script, CI check that the tarball runs under the unit's hardening | ✅ |
 | 16 | Peer sync | Sync between your own computers over Tailscale, without a cloud ([peer sync](peer-sync.md)): the hub's sync routes ✅; three-way merge and conflict copies ✅; the sync client; the conflicts screen; copies of a notebook held by another app | |
-| 17 | Later | An MCP server so AI apps can read and write notes | |
+| 17 | Blocks | A note as cards split at `<!-- block N -->` lines: edit, add and delete blocks, the note staying plain Markdown ([format](note-format.md#blocks)) | ✅ |
+| 18 | Later | An MCP server so AI apps can read and write notes | |
 
 ## Storage format
 
-Notes are `.md` files at real paths in the notebook folder, with optional YAML frontmatter. Attachments are in `attachments/`. App state lives in dot-folders (`.notebook/`) that other editors ignore. A notebook should open in other Markdown editors, such as Obsidian, without changes.
+Notes are `.md` files at real paths in the notebook folder, with optional YAML frontmatter. Attachments are in `attachments/`. App state lives in dot-folders (`.notebook/`) that other editors ignore. A notebook should open in other Markdown editors, such as Obsidian, without changes. [Note format](note-format.md) describes the format exactly.

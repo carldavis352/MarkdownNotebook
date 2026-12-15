@@ -6,6 +6,7 @@ import { NoteEditorComponent } from '../editor/note-editor';
 import { AttachService } from '../files/attach.service';
 import { ACCEPTED, isNotePath } from '../files/files';
 import { BacklinksComponent } from '../links/backlinks-panel';
+import { BlocksViewComponent } from '../blocks/blocks-view';
 import { copyCodeBlock } from '../markdown/clipboard';
 import { renderNote } from '../markdown/markdown';
 import { toggleTask } from '../markdown/tasks';
@@ -18,9 +19,10 @@ import { NoteSession, type SaveState } from './note-session';
 import { linkTarget } from './links';
 import { wantsNewTab } from '../workspace/new-tab';
 
-export type ViewMode = 'preview' | 'live' | 'source';
+export type ViewMode = 'blocks' | 'preview' | 'live' | 'source';
 const MODE_KEY = 'markdown-notebook.view-mode';
 const MODES: { id: ViewMode; label: string; hint: string }[] = [
+  { id: 'blocks', label: 'Blocks', hint: 'The note as separate cards' },
   { id: 'preview', label: 'Preview', hint: 'Read the note' },
   { id: 'live', label: 'Live', hint: 'Edit, seeing the note as it will read' },
   { id: 'source', label: 'Source', hint: 'Edit the Markdown as it is in the file' },
@@ -41,7 +43,7 @@ const STATE_LABEL: Record<SaveState, string> = {
  */
 @Component({
   selector: 'app-note-view',
-  imports: [NoteEditorComponent, PropertiesPanelComponent, DailyNavComponent, BacklinksComponent],
+  imports: [NoteEditorComponent, PropertiesPanelComponent, DailyNavComponent, BacklinksComponent, BlocksViewComponent],
   templateUrl: './note-view.html',
   styleUrl: './note-view.css',
   host: { '(window:keydown)': 'onKey($event)', '(window:beforeunload)': 'onLeave()' },
@@ -51,6 +53,7 @@ export class NoteViewComponent {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly attacher = inject(AttachService);
   private readonly editor = viewChild(NoteEditorComponent);
+  private readonly blocksView = viewChild(BlocksViewComponent);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** The note to show: the pane's tab in front. */
   readonly note = input<string | null>(null);
@@ -209,8 +212,8 @@ export class NoteViewComponent {
   private showHeading(heading: string): void {
     this.notebook.pendingHeading.set(null);
     const want = heading.trim().toLowerCase();
-    if (this.mode() === 'preview') {
-      const found = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>('[data-testid=preview] :is(h1, h2, h3, h4, h5, h6)')).find((h) => h.textContent?.trim().toLowerCase() === want);
+    if (this.mode() === 'preview' || this.mode() === 'blocks') {
+      const found = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>(':is([data-testid=preview], [data-testid=blocks]) :is(h1, h2, h3, h4, h5, h6)')).find((h) => h.textContent?.trim().toLowerCase() === want);
       found?.scrollIntoView({ block: 'start' });
       return;
     }
@@ -297,13 +300,18 @@ export class NoteViewComponent {
     void this.attachFiles(files);
   }
 
+  /** ＋ Add block, in the Blocks view. */
+  addBlock(): void {
+    this.blocksView()?.add();
+  }
+
   /** Clicks in the preview: tick a task, copy a code block, follow a link (Ctrl or the middle button: in a new tab). */
   previewClick(ev: MouseEvent): void {
     const target = ev.target as HTMLElement;
     if (ev.type === 'auxclick' && (ev.button !== 1 || !target.closest('a'))) return;
     const newTab = wantsNewTab(ev);
     if (copyCodeBlock(target)) return;
-    if (target instanceof HTMLInputElement && target.dataset['task'] !== undefined) {
+    if (ev.type === 'click' && target instanceof HTMLInputElement && target.dataset['task'] !== undefined) {
       // The box shows what the file says: the click changes the file, and the box follows.
       ev.preventDefault();
       const next = toggleTask(this.text(), Number(target.dataset['task']));

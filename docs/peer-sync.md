@@ -28,7 +28,7 @@ This is setup 3 in [Choosing a setup](choosing-a-setup.md): the server holds eve
 - **Nothing is overwritten unseen.** Every change a device sends names the version it replaces, and the hub refuses it if the file there is anything else (a change made in the app, or by another device, since). The device then fetches the newer version and tries again.
 - **Edits on both sides.** Each side remembers the last version both agreed on. A note edited on a laptop and on the server while they were apart is merged line by line when the edits are in different places, as git does: an edit at the top in Obsidian and one at the bottom in the app become one note with both. Edits to the same lines, or to lines next to each other, are never guessed at: the server's version keeps the note's name, and the laptop's is saved beside it as `Note (conflict 2026-10-29 1530 Robin laptop).md`, which syncs everywhere like any note. Only text is merged; for a picture or a PDF changed on both sides there is always a copy.
 - **What the hub keeps.** Notes, other readable text up to 1 MB (code, CSV, small JSON), and anything a browser can show (pictures, PDFs, audio, video) sync both ways. Other files (CAD drawings, 3D models, archives, large data files) stay on the device that has them: the hub is only sent a list of them (name, size, which device), and sync never moves or deletes them on either side.
-- **Tool folders sync too.** `.obsidian` (themes, hotkeys, plugins) syncs, so a second Obsidian gets the same setup. Never synced: `.git`, Obsidian's `workspace.json` (which panes are open on one device), `desktop.ini`, `Thumbs.db`, `.DS_Store`, Office `~$` lock files and temporary files.
+- **Tool folders sync too, but not what they run.** `.obsidian` (themes, hotkeys, settings) syncs, so a second Obsidian gets the same setup. Files that another program *runs* when it opens the folder never sync unless you allow it: Obsidian's community plugins (`.obsidian/plugins`, `.obsidian/community-plugins.json`), CSS snippets (`.obsidian/snippets`) and VS Code's `.vscode` folder. Otherwise any device that can reach the server could make your other computers run its code. Install plugins on each computer yourself, or set `sync.allowPluginFiles` (see below) on every computer you trust. (Google Drive sync never syncs any dot folder.) Never synced: `.git`, Obsidian's `workspace.json` (which panes are open on one device), `desktop.ini`, `Thumbs.db`, `.DS_Store`, Office `~$` lock files and temporary files.
 - **Names every system accepts.** A file whose name Windows can't hold (`Q&A: why?.md`), or that the app refuses for notes (`con.md`, `Draft~1.md`), is not synced and is reported as skipped.
 
 ## Settings on the hub
@@ -48,8 +48,11 @@ Optional, in `config.json`:
 | --- | --- |
 | `sync.exclude` | Folders or files (from the top of the notebook) that devices can never read or write through peer sync. |
 | `sync.maxFileMB` | The largest file a device may send. Default 512. |
+| `sync.maxNotebookMB` | The most a notebook may hold after a device's file is written; past it the server answers *507*. Default 20480 (20 GB). |
+| `sync.minFreeMB` | Space that must stay free on the server's disk after a device's file is written. Default 1024. |
+| `sync.allowPluginFiles` | `true` also syncs Obsidian plugins and snippets and `.vscode`. Only if every device that can reach the server is yours and trusted. Default `false`. |
 
-The hub also limits how fast any one address may call it, so a runaway device slows down rather than keeping the server busy.
+The hub also limits how fast any one address may call it, so a runaway device slows down rather than keeping the server busy, and a device's list of the files it keeps (see above) to 20,000 files (100,000 for all devices together).
 
 ## What the hub answers
 

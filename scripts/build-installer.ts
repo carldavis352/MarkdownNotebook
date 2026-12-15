@@ -49,20 +49,32 @@ export function readWinswPin(text: string): WinswPin {
 /** Windows' file details want four numbers: 1.2.3 is 1.2.3.0. */
 export const versionInfo = (version: string): string => `${/^\d+\.\d+\.\d+/.exec(version)![0]}.0`;
 
-const matches = (path: string, sha256: string) => createHash('sha256').update(readFileSync(path)).digest('hex') === sha256;
 
-/** A pinned download, from the cache when it is there and matches; deleted if it does not match. */
+const sha256Of = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+
+/** The cached file's bytes, when it is there. */
+function cached(file: string): Buffer | null {
+  try {
+    return readFileSync(file);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A pinned download, from the cache when it is there and matches. A download is checked in memory
+ * against its pin before it is written anywhere, so a file that does not match never reaches disk.
+ */
 async function pinned(what: string, pin: { url: string; sha256: string }, file: string): Promise<string> {
-  if (existsSync(file) && matches(file, pin.sha256)) return file;
+  const have = cached(file);
+  if (have && sha256Of(have) === pin.sha256) return file;
   await mkdir(dirname(file), { recursive: true });
   console.log(`Downloading ${pin.url}`);
   const res = await fetch(pin.url, { signal: AbortSignal.timeout(300_000) });
   if (!res.ok) throw new Error(`Downloading ${what} failed: ${res.status}`);
-  writeFileSync(file, new Uint8Array(await res.arrayBuffer()));
-  if (!matches(file, pin.sha256)) {
-    await rm(file, { force: true });
-    throw new Error(`The ${what} download does not match its pin: not used.`);
-  }
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (sha256Of(bytes) !== pin.sha256) throw new Error(`The ${what} download does not match its pin: not used.`);
+  writeFileSync(file, bytes);
   return file;
 }
 

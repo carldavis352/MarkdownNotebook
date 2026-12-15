@@ -12,7 +12,9 @@ const config = join(state, 'config.json');
 
 /** The text of one element, unescaped. */
 const element = (xml: string, name: string): string[] =>
-  [...xml.matchAll(new RegExp(`<${name}>([^<]*)</${name}>`, 'g'))].map((m) => m[1]!.replace(/&amp;/g, '&').replace(/&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
+  [...xml.matchAll(new RegExp(`<${name}>([^<]*)</${name}>`, 'g'))].map((m) => m[1]!.replace(/&(amp|apos|quot|lt|gt);/g, (_, e: string) => ENTITIES[e]!));
+
+const ENTITIES: Record<string, string> = { amp: '&', apos: "'", quot: '"', lt: '<', gt: '>' };
 
 describe('the Windows service definition', () => {
   it('runs the bundled Node.js on the installed server, with the settings and state folder given', () => {

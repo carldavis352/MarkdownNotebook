@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { readPin, versionInfo } from '../scripts/build-installer.ts';
 import { problems, slug } from '../scripts/check-docs.ts';
-import { parseDenylist } from '../scripts/check-private.ts';
+import { decode, fileId, findHits, isNoreply, parseDenylist, scanFiles } from '../scripts/check-private.ts';
 import { licenceText, packagesIn, START } from '../scripts/package.ts';
 import { cleanVersion, stampVersion } from '../scripts/stamp-version.ts';
 
@@ -41,6 +41,78 @@ describe('the privacy check', () => {
 
   it('allows the invented ones the documentation uses', () => {
     assert.equal(privateCheck(`C:\\Users\\you\\OneDrive\\Notes 100.64.0.10 127.0.0.1 me${at}example.com YOUR_CLIENT_ID.apps.googleusercontent.com`), 0);
+  });
+
+  it('is not fooled by spelling: case, full-width letters, invisible characters', () => {
+    const zw = '\u200B';
+    const word = 'my-laptop';
+    const list = { deny: [word], allow: [] };
+    for (const text of [
+      `see ${word.slice(0, 3)}${zw}${word.slice(3)}`,
+      `see ${word.slice(0, 3)}\u00AD${word.slice(3)}`,
+      `see ${word.slice(0, 3)}\uFEFF${word.slice(3)}`,
+      'see ' + [...word].map((c) => (/[a-z]/.test(c) ? String.fromCodePoint(c.charCodeAt(0) + 0xfee0) : c)).join(''),
+      `see ${word.toUpperCase()}`,
+    ]) {
+      assert.equal(findHits(text, list, 'x').length, 1, text);
+    }
+    for (const text of [
+      ['C:', 'USERS', 'somebody'].join('\\'),
+      ['c:', 'users', 'somebody'].join('\\'),
+      ['', 'HOME', 'somebody'].join('/'),
+      `someone\uFF20mail-provider.net`,
+      `someone${at}mail\u200B-provider.net`,
+      `someone${at}mail-provider.NET`,
+      `noreply${at}some-company.com`,
+      ['\uFF11\uFF10\uFF10', '101', '102', '103'].join('.'),
+    ]) {
+      assert.notEqual(privateCheck(`see ${text} for more`), 0, text);
+    }
+  });
+
+  it('refuses every private address range, but not public ones or the documentation address', () => {
+    for (const ip of [['10', '1', '2', '3'], ['10', '255', '0', '1'], ['172', '16', '0', '1'], ['172', '31', '9', '9'], ['192', '168', '0', '1'], ['100', '64', '0', '11'], ['10', '0', '0', '1/32']]) {
+      assert.notEqual(privateCheck(`host ${ip.join('.')}`), 0, ip.join('.'));
+    }
+    for (const v6 of [['fd7a', '115c', 'a1e0', 'ab12::1'].join(':'), ['FD7A', '115C', 'A1E0::1'].join(':'), ['fc00', '1234::5'].join(':')]) {
+      assert.notEqual(privateCheck(`host ${v6}`), 0, v6);
+    }
+    for (const ip of ['172.15.0.1', '172.32.0.1', '11.1.2.3', '1.10.2.3', '8.8.8.8', '127.0.0.1', '100.64.0.10', '10.0.0.0/8', '100.64.0.0/10', ['fd7a', '115c', 'a1e0::/48'].join(':'), 'version 10.2.3']) {
+      assert.equal(privateCheck(`host ${ip}`), 0, ip);
+    }
+  });
+
+  it('allows only known noreply senders', () => {
+    assert.ok(isNoreply(`12345+someone${at}users.noreply.github.com`));
+    assert.ok(isNoreply(`noreply${at}anthropic.com`));
+    assert.ok(!isNoreply(`noreply${at}some-company.com`));
+    assert.equal(privateCheck(`Co-Authored-By: Claude <noreply${at}anthropic.com>`), 0);
+  });
+
+  it('reads UTF-16 files, and files with a stray zero byte, and skips only real binaries', () => {
+    const line = ['C:', 'Users', 'somebody', 'Notes'].join('\\');
+    const le = Buffer.from(line, 'utf16le');
+    const be = Buffer.from(le).swap16();
+    assert.equal(decode(Buffer.concat([Buffer.from([0xff, 0xfe]), le])), line);
+    assert.equal(decode(Buffer.concat([Buffer.from([0xfe, 0xff]), be])), line);
+    assert.equal(decode(le), line, 'little-endian without a mark');
+    assert.equal(decode(be), line, 'big-endian without a mark');
+    assert.match(decode(Buffer.from(`text\0 ${line}`))!, /Users/);
+    assert.equal(decode(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2])), null);
+    assert.equal(findHits(decode(le)!, { deny: [], allow: [] }, 'x').length, 1);
+  });
+
+  it('never prints a file name that is itself the hit, or what matched', () => {
+    const secret = ['somebody', 'private-host'].join('-');
+    const list = { deny: [secret], allow: [] };
+    const name = `notes/${secret}.md`;
+    const hits = scanFiles([name, 'ok.md', 'bad.md'], (p) => Buffer.from(p === 'bad.md' ? `ip ${['192', '168', '7', '7'].join('.')}` : `mentions ${secret}`), list);
+    const shown = JSON.stringify(hits);
+    assert.ok(!shown.includes(secret) && !shown.includes('192.168'), shown);
+    assert.ok(hits.some((h) => h.where === `${fileId(name)} (file name)`));
+    assert.ok(hits.some((h) => h.where === fileId(name)), 'its content hits are labelled by the hash too');
+    assert.ok(hits.some((h) => h.where === 'bad.md'));
+    assert.match(fileId(name), /^file #[0-9a-f]{8}$/);
   });
 
   it('reads a private list, with exceptions', () => {

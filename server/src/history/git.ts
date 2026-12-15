@@ -55,6 +55,8 @@ function environment(stateDir: string): NodeJS.ProcessEnv {
     GIT_TERMINAL_PROMPT: '0',
     GIT_OPTIONAL_LOCKS: '0',
     GIT_PAGER: 'cat',
+    // A note's path is a path, never a pattern: `[` or `*` in a name match only themselves.
+    GIT_LITERAL_PATHSPECS: '1',
     LC_ALL: 'C',
     GIT_AUTHOR_NAME: AUTHOR_NAME,
     GIT_AUTHOR_EMAIL: AUTHOR_EMAIL,

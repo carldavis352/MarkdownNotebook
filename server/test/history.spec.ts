@@ -127,6 +127,17 @@ describe.skipIf(!hasGit)('version history', () => {
     expect((await diffVersion(h.place, versions[2]!.id, versions[2]!.path, null)).diff).toBe('+# Spring\n+\n+Sow peas.\n+');
   });
 
+  it('takes a note\u2019s name literally, never as a pattern', async () => {
+    writeFileSync(join(root, 'Plans', 'x.md'), 'x');
+    writeFileSync(join(root, 'Plans', '[x].md'), 'bracket');
+    const h = open();
+    await h.ready;
+    writeFileSync(join(root, 'Plans', 'x.md'), 'x, changed');
+    await h.commitNow();
+    expect((await listVersions(h.place, 'Plans/[x].md')).map((v) => v.status)).toEqual(['A']);
+    expect(await readVersion(h.place, (await listVersions(h.place, 'Plans/[x].md'))[0]!.id, 'Plans/[x].md')).toBe('bracket');
+  });
+
   it('lists deleted notes (not renamed ones, not ones that are back) with their last text', async () => {
     const h = open();
     await h.ready;

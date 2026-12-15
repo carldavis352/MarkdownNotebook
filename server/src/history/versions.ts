@@ -78,13 +78,16 @@ export async function listVersions(place: GitPlace, path: string, limit = MAX_VE
   return versions;
 }
 
-/** One commit of `git log -z --format=RS%H US%aI`: its id, date, and the NUL-separated fields after. */
-function parseRecord(record: string): [string, string, string[]] {
+/**
+ * One commit of `git log -z --format=RS%H US%aI[US%P]`: its id, date, first parent, and the
+ * NUL-separated fields after.
+ */
+function parseRecord(record: string): [string, string, string[], string] {
   const nl = record.indexOf('\n');
   const head = (nl < 0 ? record : record.slice(0, nl)).replace(/\0$/, '');
-  const [id = '', date = ''] = head.split(US);
+  const [id = '', date = '', parents = ''] = head.split(US);
   const fields = nl < 0 ? [] : record.slice(nl + 1).split('\0');
-  return [id, date, fields.filter((f) => f !== '')];
+  return [id, date, fields.filter((f) => f !== ''), parents.split(' ')[0] ?? ''];
 }
 
 /** A note's text in a version, or null if that version doesn't have it. */
@@ -125,15 +128,16 @@ export async function diffVersion(place: GitPlace, id: string, path: string, bef
 export async function deletedNotes(place: GitPlace, exists: (path: string) => boolean, limit = MAX_VERSIONS): Promise<DeletedNote[]> {
   if (!(await hasCommits(place))) return [];
   // Renames are found (-M), so a renamed note isn't listed as deleted under its old name.
-  const out = await git(place, ['log', '--diff-filter=D', '-M', '--name-only', '-z', `--format=${RS}%H${US}%aI`, 'HEAD', '--', '*.md'], { bare: true });
+  const out = await git(place, ['log', '--diff-filter=D', '-M', '--name-only', '-z', `--format=${RS}%H${US}%aI${US}%P`, 'HEAD'], { bare: true });
   const seen = new Set<string>();
   const notes: DeletedNote[] = [];
   for (const record of out.split(RS)) {
     if (!record) continue;
-    const [id, date, paths] = parseRecord(record);
-    if (!ID.test(id)) continue;
+    const [id, date, paths, parent] = parseRecord(record);
+    // The text is in the version before the one that deleted it.
+    if (!ID.test(id) || !ID.test(parent)) continue;
     for (const p of paths) {
-      if (seen.has(p)) continue;
+      if (seen.has(p) || !p.toLowerCase().endsWith('.md')) continue;
       seen.add(p);
       try {
         checkNotePath(p);
@@ -141,9 +145,6 @@ export async function deletedNotes(place: GitPlace, exists: (path: string) => bo
         continue;
       }
       if (exists(p)) continue;
-      // The text is in the version before the one that deleted it.
-      const parent = (await git(place, ['rev-parse', '--verify', '--quiet', `${id}^`], { bare: true })).trim();
-      if (!ID.test(parent)) continue;
       notes.push({ path: p, deleted: date, id: parent });
       if (notes.length >= limit) return notes;
     }

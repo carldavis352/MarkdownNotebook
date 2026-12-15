@@ -104,7 +104,7 @@ jobs:
       - uses: ./.github/actions/build-installer
         with:
           version: v${{ needs.version.outputs.version }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: asset-installer
           path: installer/output/markdown-notebook-setup-${{ needs.version.outputs.version }}.exe
@@ -127,7 +127,7 @@ jobs:
       - run: npm run package -- "v$VERSION"
         env:
           VERSION: ${{ needs.version.outputs.version }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: asset-archive
           path: release-assets/*.tar.gz

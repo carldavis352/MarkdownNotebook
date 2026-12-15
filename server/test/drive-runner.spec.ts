@@ -101,3 +101,51 @@ describe('syncing through the app', () => {
     expect(drive.remotePaths()).toEqual(['From phone.md', 'Garden plan.md', 'Welcome.md']);
   });
 });
+
+describe('the panel’s controls', () => {
+  it('limits Sync now to once in ten seconds', async () => {
+    const { app } = await connected();
+    await request(app).post('/api/drive/sync').expect(200);
+    const res = await request(app).post('/api/drive/sync').expect(429);
+    expect(res.headers['retry-after']).toBe('10');
+  });
+
+  it('holds many deletes for the person, lets them keep or allow, and restores removed files', async () => {
+    const { app, sync } = await connected();
+    for (let i = 0; i < 25; i++) drive.remoteWrite(`Old/${i}.md`, `note ${i}`);
+    await sync.syncNow();
+    drive.remoteTrash('Old');
+    await sync.syncNow();
+    let body = (await request(app).get('/api/drive').expect(200)).body;
+    expect(body.sync.waiting).toEqual([{ direction: 'local', count: 25, paths: expect.arrayContaining(['Old/0.md']) }]);
+    await request(app).post('/api/drive/deletes').set('Host', '127.0.0.1:8870').set('Origin', 'https://example.com').send({ direction: 'local', allow: true }).expect(403);
+    await request(app).post('/api/drive/deletes').send({ direction: 'sideways', allow: true }).expect(400);
+    await request(app).post('/api/drive/deletes').send({ direction: 'local', allow: true }).expect(200);
+    await sync.syncNow();
+    body = (await request(app).get('/api/drive').expect(200)).body;
+    expect(body.sync.waiting).toEqual([]);
+    expect(body.sync.removed).toHaveLength(25);
+    expect(JSON.stringify(body)).not.toContain(folder); // the trash is named, not its path
+    const id = body.sync.removed.find((r: { path: string }) => r.path === 'Old/3.md').id;
+    const restored = await request(app).post('/api/drive/restore').send({ id }).expect(200);
+    expect(restored.body.restored).toBe('Old/3.md');
+    expect(readFileSync(join(folder, 'Garden Journal', 'Old', '3.md'), 'utf8')).toBe('note 3');
+    await request(app).post('/api/drive/restore').send({ id }).expect(404);
+    await request(app).post('/api/drive/restore').send({ id: '../../secrets.json' }).expect(400);
+  });
+
+  it('stops a running sync before disconnecting, and sends nothing to Google after', async () => {
+    const { app, sync } = await connected();
+    for (let i = 0; i < 30; i++) writeFileSync(join(folder, 'Garden Journal', `n${i}.md`), `${i}`);
+    drive.delayMs = 15;
+    const running = sync.syncNow().catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 60));
+    await request(app).post('/api/drive/disconnect').expect(200);
+    const after = drive.seen.length;
+    await running;
+    await new Promise((r) => setTimeout(r, 100));
+    expect(drive.seen.slice(after).filter((s) => s.auth)).toEqual([]);
+    expect(drive.remotePaths().length).toBeLessThan(31);
+    expect(logged.some((l) => l.includes('sync stopped'))).toBe(true);
+  });
+});

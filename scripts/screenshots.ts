@@ -147,6 +147,21 @@ if (only !== 'drive') {
     await shot(page, 'rename-links');
     await page.keyboard.press('Escape');
 
+    // Tabs and split panes: three notes in tabs on the left, a fourth beside them.
+    page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
+    await page.locator('a.note', { hasText: 'Basil pesto' }).click({ modifiers: ['Control'] });
+    await page.locator('a.note', { hasText: 'Welcome' }).click({ modifiers: ['Control'] });
+    await page.getByRole('tab', { name: 'Tomato soup' }).click();
+    await page.getByTestId('split-right').click();
+    await page.getByRole('button', { name: 'Garden Journal', exact: true }).click();
+    await page.locator('a.note', { hasText: 'Spring planting' }).click();
+    await page.getByTestId('pane').nth(1).getByRole('button', { name: 'Live', exact: true }).click();
+    await page.locator('[data-ready="live"] .cm-content').waitFor();
+    await page.getByTestId('pane-divider').focus();
+    await page.keyboard.press('ArrowRight');
+    await page.getByTestId('pane-divider').blur();
+    await shot(page, 'tabs-split');
+
     // Typing [[ offers the notes. (It types into the demo's Welcome note.)
     page = await openNote(demo.base, 'Welcome.md', 'Live');
     await page.locator('.cm-line').last().click();
@@ -231,6 +246,7 @@ try {
     body: JSON.stringify({ path: copy, content: '# Tomato soup\n\nServes 2. Roast the tomatoes first, with garlic.\n' }),
   });
   if (!made.ok) throw new Error(`could not make the conflict copy (${made.status})`);
+  let waitingNow: unknown[] = [];
   const connected = await fresh();
   await connected.clock.setFixedTime(new Date('2026-03-14T09:35:00Z'));
   await connected.route('**/api/drive', (route) =>
@@ -246,7 +262,9 @@ try {
           lastError: null,
           last: { full: false, uploaded: 2, downloaded: 3, deletedLocal: 0, trashedRemote: 0, moved: 1 },
           conflicts: [{ path: 'Recipes/Tomato soup.md', copy, at: '2026-03-14T09:30:00Z' }],
-          skipped: { tooLarge: [], badNames: [], duplicates: [], native: 1, failed: [] },
+          skipped: { tooLarge: [], badNames: [], duplicates: [], native: 1, failed: [], clashes: [] },
+          waiting: waitingNow,
+          removed: [{ id: '2026-03-13T18-02-11-000Z/Garden Journal/Old seed list.md', path: 'Garden Journal/Old seed list.md', removedAt: '2026-03-13T18:02:11Z' }],
         },
       },
     }),
@@ -255,6 +273,13 @@ try {
   await connected.getByRole('button', { name: /^Google Drive/ }).click();
   await connected.getByTestId('drive-conflicts').waitFor();
   await shot(connected, 'drive-panel');
+
+  // Many deletes at once wait for the person (invented: a Drive folder trashed by mistake).
+  waitingNow = [{ direction: 'local', count: 24, paths: ['Garden Journal/Beans.md', 'Garden Journal/Peas.md', 'Garden Journal/Seed swap.md'] }];
+  await connected.getByTestId('drive-panel').getByRole('button', { name: 'Close', exact: true }).click();
+  await connected.getByRole('button', { name: /^Google Drive/ }).click();
+  await connected.getByTestId('drive-waiting').waitFor();
+  await shot(connected, 'drive-waiting');
 } finally {
   await browser.close();
   await driveDemo.stop();

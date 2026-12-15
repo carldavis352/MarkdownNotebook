@@ -3,8 +3,9 @@ import { NotebookError } from '../notes/paths.js';
 import { DriveApiError, FOLDER, isGoogleNative, type DriveClient, type DriveFile } from './client.js';
 import { defaultLog, type Log } from './google.js';
 import * as local from './local.js';
-import { conflictPath, existsIn, foldKey, join, mimeOf, newSkipped, parentOf, walkRemote, type Skipped } from './remote.js';
-import { SyncState, type Baseline, type ConflictRecord } from './syncState.js';
+import { conflictPathFree, existsIn, foldKey, join, mimeOf, newSkipped, parentOf, walkRemote, type Skipped } from './remote.js';
+import { SyncState, type Baseline, type ConflictRecord, type DeleteItem, type Direction } from './syncState.js';
+import { stampOf, type LocalTrash } from './trash.js';
 
 /**
  * Two-way sync between the notebook folder and the app's folder in Google Drive.
@@ -37,6 +38,10 @@ export interface SyncOptions {
   fullEveryMs?: number;
   /** With the folder watcher's hints, how often to walk the notebook anyway, in case it missed one. */
   localScanEveryMs?: number;
+  /** Where notes the sync removes here go, instead of being deleted. */
+  trash: LocalTrash;
+  /** More deletes than this in one sync (either way) wait for the person to allow them. */
+  maxDeletes: number;
 }
 
 export interface PassResult {
@@ -52,6 +57,9 @@ export interface PassResult {
 }
 
 const SIX_HOURS = 6 * 3600_000;
+/** How long the person's "Allow" holds: for the sync it starts, and not after. */
+export const APPROVAL_MS = 10 * 60_000;
+const CLASH = new Set(['EEXIST', 'ENOTDIR', 'EISDIR', 'ENAMETOOLONG']);
 const TEN_MINUTES = 10 * 60_000;
 type Remote = DriveFile | null;
 
@@ -63,6 +71,8 @@ export class SyncEngine {
   private readonly caseInsensitive: boolean;
   private result!: PassResult;
   private lastLocalScan = 0;
+  /** This sync's deletes, done only at its end, and only if not too many. */
+  private plan: Record<Direction, DeleteItem[]> = { local: [], remote: [] };
 
   constructor(
     private readonly client: DriveClient,
@@ -79,15 +89,21 @@ export class SyncEngine {
    * changed here since the last sync, from the folder watcher and the app's own saves; without
    * them (no watcher), or every so often anyway, the whole notebook is looked at.
    */
-  async pass({ full = false, hints = null }: { full?: boolean; hints?: ReadonlySet<string> | null } = {}): Promise<PassResult> {
+  async pass({ full = false, hints = null, signal }: { full?: boolean; hints?: ReadonlySet<string> | null; signal?: AbortSignal } = {}): Promise<PassResult> {
+    this.client.signal = signal;
     this.result = { full: false, uploaded: 0, downloaded: 0, deletedLocal: 0, trashedRemote: 0, moved: 0, conflicts: [], changedLocal: [] };
-    this.skipped = newSkipped();
+    this.plan = { local: [], remote: [] };
     try {
+      const dropped = this.o.trash.prune();
+      if (dropped) this.log(`the local trash of removed notes is full: the oldest ${dropped} files in it were deleted for good`);
       await this.ensureFolder();
       const due = Date.now() - this.state.lastFull > (this.o.fullEveryMs ?? SIX_HOURS);
       if (full || due || !this.state.pageToken || !(await this.deltaPass(hints))) await this.fullPass();
+      await this.applyDeletes();
       this.state.lastSync = this.now().toISOString();
     } finally {
+      // An "Allow" is for one sync only: what it didn't cover asks again.
+      this.state.approved = {};
       this.state.save(); // what was agreed so far is kept, even when the pass stops part way
     }
     return this.result;
@@ -112,6 +128,8 @@ export class SyncEngine {
 
   private async fullPass(): Promise<void> {
     this.result.full = true;
+    // Everything is looked at again, so what was left out is listed afresh (a delta sync adds to it).
+    this.skipped = newSkipped();
     this.state.lastFull = Date.now();
     // The token first: a change made while listing is then still in the next list of changes.
     const token = await this.client.startPageToken();
@@ -166,7 +184,7 @@ export class SyncEngine {
         if (path !== null) {
           this.state.folders.set(path, id);
           foldersById.set(id, path);
-          local.makeFolder(this.o.root, path);
+          await this.guard(path, async () => local.makeFolder(this.o.root, path));
         }
         continue;
       }
@@ -324,21 +342,14 @@ export class SyncEngine {
         this.state.files.delete(path);
       } else if (mine && !remote) {
         if (b && !(await this.changedHere(path, mine, b))) {
-          local.deleteLocal(this.o.root, path);
-          this.state.files.delete(path);
-          this.result.deletedLocal++;
-          this.result.changedLocal.push(path);
-          this.log(`deleted here, as in Google Drive: ${path}`);
+          this.plan.local.push({ path, id: b.id, md5: b.md5 });
         } else {
           if (b) this.log(`kept: ${path} changed here after it was deleted in Google Drive`);
           await this.upload(path, mine, null);
         }
       } else if (!mine && remote) {
         if (b && remote.md5Checksum === b.md5) {
-          await this.client.trash(remote.id);
-          this.state.files.delete(path);
-          this.result.trashedRemote++;
-          this.log(`moved to the Google Drive trash, as deleted here: ${path}`);
+          this.plan.remote.push({ path, id: remote.id, md5: b.md5 });
         } else {
           if (b) this.log(`brought back: ${path} changed in Google Drive after it was deleted here`);
           await this.download(path, remote, null);
@@ -393,7 +404,12 @@ export class SyncEngine {
   /** Changed on both sides: this computer's version keeps the name; Drive's is saved beside it. */
   private async conflict(path: string, remote: DriveFile, mine: local.LocalFile): Promise<void> {
     const bytes = await this.client.download(remote, this.o.maxBytes);
-    const copy = conflictPath(path, this.now(), existsIn((p) => local.fileAt(this.o.root, p)));
+    const here = existsIn((p) => local.fileAt(this.o.root, p));
+    const copy = await conflictPathFree(path, this.now(), async (p) => {
+      if (here(p) || this.state.files.has(p)) return true;
+      const folder = this.state.folders.get(parentOf(p));
+      return folder ? this.client.hasChild(folder, posix.basename(p)) : false;
+    });
     const stat = local.writeLocal(this.o.root, copy, bytes);
     this.result.changedLocal.push(copy);
     await this.upload(copy, stat, null);
@@ -441,15 +457,94 @@ export class SyncEngine {
   }
 
   /**
+   * The person's answer about held deletes. Allow: exactly the files they were shown, as they were
+   * then, may go in the next sync (and within ten minutes). Keep: forgetting what was agreed makes
+   * each file new to the sync, so it is copied back to the side it went from.
+   */
+  decide(direction: Direction, allow: boolean): void {
+    const items = this.state.pending[direction] ?? [];
+    if (allow) this.state.approved[direction] = { at: Date.now(), items };
+    else for (const item of items) this.state.files.delete(item.path);
+    delete this.state.pending[direction];
+    this.state.lastFull = 0;
+    this.state.save();
+  }
+
+  /**
+   * The deletes this sync found, done now unless there are many. Many deletes at once (a folder
+   * trashed in Drive, a notebook folder emptied by mistake) wait until the person says, in the
+   * Google Drive panel, to go ahead or to keep the files. An "Allow" covers only the files they
+   * were shown, unchanged since; anything else is counted afresh. Notes removed here go to the
+   * local trash.
+   */
+  private async applyDeletes(): Promise<void> {
+    const synced = Math.max(this.state.files.size, 1);
+    const tooMany = (n: number) => n > this.o.maxDeletes || (n >= 5 && n > synced * 0.1);
+    for (const direction of ['local', 'remote'] as const) {
+      const plan = this.plan[direction];
+      const approval = this.state.approved[direction];
+      const fresh = approval && Date.now() - approval.at < APPROVAL_MS;
+      const allowed = new Map(fresh ? approval.items.map((i) => [i.path, i]) : []);
+      const covered = plan.filter((i) => {
+        const a = allowed.get(i.path);
+        return a !== undefined && a.id === i.id && a.md5 === i.md5;
+      });
+      const rest = plan.filter((i) => !covered.includes(i));
+      let go = covered;
+      if (rest.length && tooMany(rest.length)) {
+        this.state.pending[direction] = rest;
+        this.state.lastFull = 0; // looked at afresh, in full, next time
+        this.log(`waiting: ${rest.length} files would be ${direction === 'local' ? 'removed here, as in Google Drive' : 'moved to the Google Drive trash, as deleted here'}. Allow it or keep them in the Google Drive panel.`);
+      } else {
+        delete this.state.pending[direction];
+        go = plan;
+      }
+      if (direction === 'local') {
+        const stamp = stampOf(this.now());
+        for (const { path } of go) {
+          await this.guard(path, async () => {
+            this.o.trash.put(this.o.root, path, stamp);
+            this.state.files.delete(path);
+            this.result.deletedLocal++;
+            this.result.changedLocal.push(path);
+            this.log(`removed here, as in Google Drive (in the local trash for 30 days): ${path}`);
+          });
+        }
+      } else {
+        for (const { path, id } of go) {
+          await this.guard(path, async () => {
+            await this.client.trash(id);
+            this.state.files.delete(path);
+            this.result.trashedRemote++;
+            this.log(`moved to the Google Drive trash, as deleted here: ${path}`);
+          });
+        }
+      }
+    }
+  }
+
+  /**
    * One path's trouble stays with that path: a name the notebook can't hold, or Drive refusing one
    * file, is noted and the sync goes on. Anything else (no network, the sign-in refused) stops it.
    */
   private async guard(path: string, fn: () => Promise<void>): Promise<void> {
+    // Looked at again: listed again only if it is still a problem.
+    for (const list of [this.skipped.badNames, this.skipped.clashes, this.skipped.failed, this.skipped.tooLarge]) list.delete(path);
     try {
       await fn();
     } catch (err) {
       if (err instanceof NotebookError) {
-        this.skipped.badNames.add(path);
+        if (local.fileOnTheWay(this.o.root, path)) {
+          this.skipped.clashes.add(path);
+          this.log(`skipped ${path}: a file here has the name of a folder in its path`);
+        } else this.skipped.badNames.add(path);
+        return;
+      }
+      // A file where a folder should be, or the other way round (`Notes` and `Notes/a.md`).
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code && CLASH.has(code)) {
+        this.skipped.clashes.add(path);
+        this.log(`skipped ${path}: a file and a folder have the same name (${code})`);
         return;
       }
       if (err instanceof DriveApiError && err.status === 413) {

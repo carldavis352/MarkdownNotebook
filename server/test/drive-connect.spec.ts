@@ -291,4 +291,39 @@ describe('connecting through the API', () => {
     expect(logged.some((l) => l.includes('connected to Google Drive'))).toBe(true);
     expect(google.leaks(logged.join('\n'))).toEqual([]);
   });
+
+  it('never tells the browser a full path, only file and folder names; the log has them', async () => {
+    writeFileSync(join(folder, 'settings', 'secrets.json'), '{ broken');
+    const { app } = setup();
+    let res = await request(app).get('/api/drive').expect(200);
+    expect(res.body.detail).toMatch(/secrets\.json.*settings folder/);
+    expect(JSON.stringify(res.body)).not.toContain(folder);
+    res = await request(app).post('/api/drive/connect').expect(400);
+    expect(JSON.stringify(res.body)).not.toContain(folder);
+    expect(logged.some((l) => l.includes(join(folder, 'settings', 'secrets.json')))).toBe(true);
+
+    writeFileSync(join(folder, 'settings', 'secrets.json'), secretsJson());
+    mkdirSync(join(folder, 'state'), { recursive: true });
+    writeFileSync(tokenFile(), 'damaged');
+    res = await request(app).get('/api/drive').expect(200);
+    expect(res.body).toMatchObject({ state: 'error', detail: expect.stringMatching(/drive-token\.json, in the state folder/) });
+    expect(JSON.stringify(res.body)).not.toContain(folder);
+    for (const path of ['/api/health', '/api/drive']) expect(JSON.stringify((await request(app).get(path)).body)).not.toMatch(/[A-Za-z]:\\\\|\/(home|Users|tmp)\//);
+  });
+
+  it('keeps a refresh token that Google replaced, written whole and private', async () => {
+    google.rotateRefresh = true;
+    const { app, connection } = setup();
+    await connectByPaste(app);
+    const before = JSON.parse(readFileSync(tokenFile(), 'utf8'));
+    const tokens = connection.tokens()!;
+    tokens.invalidate();
+    await tokens.get();
+    const after = JSON.parse(readFileSync(tokenFile(), 'utf8'));
+    expect(after.refreshToken).not.toBe(before.refreshToken);
+    expect(google.refreshTokens.has(after.refreshToken)).toBe(true);
+    expect(after.account).toBe('robin.vale@example.com');
+    if (process.platform !== 'win32') expect(statSync(tokenFile()).mode & 0o777).toBe(0o600);
+    expect(google.leaks(logged.join('\n'))).toEqual([]);
+  });
 });

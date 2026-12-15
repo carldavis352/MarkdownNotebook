@@ -59,14 +59,16 @@ function main(): void {
     },
   });
   const app = createApp(config, appVersion(), { history, hub, drive, sync });
-  // Changes made outside the app (another editor, a sync program) reach the open pages too, and
-  // tell Google Drive sync which files to look at.
+  // Changes made outside the app (another editor, a sync program) reach the open pages too, are
+  // saved as a version once they have settled (30 s without another change), and tell Google
+  // Drive sync which files to look at.
   if (config.notesRoot) {
     const watcher = watchFolder(config.notesRoot, {
       onChange: (paths) => {
         log(`${paths.length} change${paths.length === 1 ? '' : 's'} from outside the app`);
         notesChanged();
         hub.publish({ paths, origin: null });
+        history?.record();
         sync.hint(paths);
       },
     });

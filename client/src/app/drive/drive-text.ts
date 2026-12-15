@@ -9,6 +9,7 @@ export function driveLabel(s: DriveStatus): string {
       const sync = s.sync;
       if (sync?.state === 'syncing') return 'syncing…';
       if (sync?.state === 'error') return 'sync failed';
+      if (sync?.waiting?.length) return 'waiting for you';
       const n = sync?.conflicts.length ?? 0;
       if (n) return `${n} conflict${n === 1 ? '' : 's'}`;
       return 'synced';
@@ -60,6 +61,7 @@ export function skippedLines(sync: DriveSync): { text: string; paths: string[] }
   if (k.tooLarge.length) lines.push({ text: `${n(k.tooLarge.length, 'file is', 'files are')} larger than the size limit`, paths: k.tooLarge });
   if (k.badNames.length) lines.push({ text: `${n(k.badNames.length, 'file in Drive has a name', 'files in Drive have names')} a notebook can't hold`, paths: k.badNames });
   if (k.duplicates.length) lines.push({ text: `${n(k.duplicates.length, 'name is', 'names are')} used twice in one Drive folder`, paths: k.duplicates });
+  if (k.clashes.length) lines.push({ text: `${n(k.clashes.length, 'name is', 'names are')} a file on one side and a folder on the other`, paths: k.clashes });
   if (k.failed.length) lines.push({ text: `Google Drive refused ${n(k.failed.length, 'file', 'files')}`, paths: k.failed });
   if (k.native) lines.push({ text: `${n(k.native, 'Google Doc or Sheet is', 'Google Docs or Sheets are')} left in Drive`, paths: [] });
   return lines;

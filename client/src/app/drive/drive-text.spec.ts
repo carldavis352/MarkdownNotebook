@@ -8,7 +8,9 @@ const sync = (over: Partial<DriveSync> = {}): DriveSync => ({
   lastError: null,
   last: { full: false, uploaded: 2, downloaded: 1, deletedLocal: 0, trashedRemote: 0, moved: 0 },
   conflicts: [],
-  skipped: { tooLarge: [], badNames: [], duplicates: [], native: 0, failed: [] },
+  skipped: { tooLarge: [], badNames: [], duplicates: [], native: 0, failed: [], clashes: [] },
+  waiting: [],
+  removed: [],
   ...over,
 });
 const status = (over: Partial<DriveStatus> = {}): DriveStatus => ({ state: 'connected', detail: null, account: 'robin.vale@example.com', folderName: 'Markdown Notebook', sync: sync(), ...over });
@@ -18,6 +20,7 @@ describe('the Google Drive panel’s words', () => {
     expect(driveLabel(status())).toBe('synced');
     expect(driveLabel(status({ sync: sync({ state: 'syncing' }) }))).toBe('syncing…');
     expect(driveLabel(status({ sync: sync({ state: 'error' }) }))).toBe('sync failed');
+    expect(driveLabel(status({ sync: sync({ waiting: [{ direction: 'local', count: 25, paths: [] }] }) }))).toBe('waiting for you');
     expect(driveLabel(status({ sync: sync({ conflicts: [{ path: 'a.md', copy: 'b.md', at: '' }] }) }))).toBe('1 conflict');
     expect(driveLabel(status({ state: 'not-connected', sync: null }))).toBe('not connected');
     expect(driveLabel(status({ state: 'no-client', sync: null }))).toBe('needs attention');
@@ -33,7 +36,7 @@ describe('the Google Drive panel’s words', () => {
   });
 
   it('list what was left out', () => {
-    const lines = skippedLines(sync({ skipped: { tooLarge: ['attachments/film.mp4'], badNames: ['a:b.md', 'con.md'], duplicates: [], native: 1, failed: [] } }));
+    const lines = skippedLines(sync({ skipped: { tooLarge: ['attachments/film.mp4'], badNames: ['a:b.md', 'con.md'], duplicates: [], native: 1, failed: [], clashes: [] } }));
     expect(lines.map((l) => l.text)).toEqual(['1 file is larger than the size limit', "2 files in Drive have names a notebook can't hold", '1 Google Doc or Sheet is left in Drive']);
     expect(skippedLines(sync())).toEqual([]);
   });

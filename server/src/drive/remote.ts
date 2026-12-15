@@ -17,9 +17,11 @@ export interface Skipped {
   native: Set<string>;
   /** Google Drive refused them (no permission, no space). */
   failed: Set<string>;
+  /** A file and a folder with the same name, one on each side. */
+  clashes: Set<string>;
 }
 
-export const newSkipped = (): Skipped => ({ tooLarge: new Set(), badNames: new Set(), duplicates: new Set(), native: new Set(), failed: new Set() });
+export const newSkipped = (): Skipped => ({ tooLarge: new Set(), badNames: new Set(), duplicates: new Set(), native: new Set(), failed: new Set(), clashes: new Set() });
 
 /** Names compared as this computer's disk compares them. */
 export const foldKey = (path: string, caseInsensitive: boolean): string => (caseInsensitive ? path.normalize('NFC').toLowerCase() : path);
@@ -38,9 +40,24 @@ export function mimeOf(path: string): string {
 
 /**
  * Where the Drive version goes when a file changed on both sides:
- * `Name (conflict from Drive 2026-01-31 14-05).md`, beside it, with a number if that is taken.
+ * `Name (conflict from Drive 2026-01-31 14-05).md`, beside it, with a number if that is taken
+ * (here or in Drive).
  */
+export async function conflictPathFree(path: string, when: Date, taken: (path: string) => Promise<boolean>): Promise<string> {
+  for (let n = 1; ; n++) {
+    const candidate = conflictName(path, when, n);
+    if (!(await taken(candidate))) return candidate;
+  }
+}
+
 export function conflictPath(path: string, when: Date, taken: (path: string) => boolean): string {
+  for (let n = 1; ; n++) {
+    const candidate = conflictName(path, when, n);
+    if (!taken(candidate)) return candidate;
+  }
+}
+
+function conflictName(path: string, when: Date, n: number): string {
   const dir = parentOf(path);
   const name = posix.basename(path);
   const dot = name.lastIndexOf('.');
@@ -48,10 +65,7 @@ export function conflictPath(path: string, when: Date, taken: (path: string) => 
   const base = (dot > 0 ? name.slice(0, dot) : name).slice(0, 120);
   const pad = (n: number) => String(n).padStart(2, '0');
   const stamp = `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())} ${pad(when.getHours())}-${pad(when.getMinutes())}`;
-  for (let n = 1; ; n++) {
-    const candidate = join(dir, `${base} (conflict from Drive ${stamp}${n > 1 ? ` ${n}` : ''})${ext}`);
-    if (!taken(candidate)) return candidate;
-  }
+  return join(dir, `${base} (conflict from Drive ${stamp}${n > 1 ? ` ${n}` : ''})${ext}`);
 }
 
 export const existsIn = (abs: (path: string) => string) => (path: string) => existsSync(abs(path));
@@ -73,6 +87,8 @@ export async function walkRemote(client: DriveClient, rootId: string, exclusions
   const queue: { id: string; path: string }[] = [{ id: rootId, path: '' }];
   while (queue.length) {
     const { id, path: dir } = queue.shift()!;
+    // A folder dropped as a duplicate after it was queued (a file of the same name won): nothing in it syncs.
+    if (folders.get(dir) !== id) continue;
     for await (const child of client.children(id)) {
       if (child.trashed) continue;
       const path = join(dir, child.name);

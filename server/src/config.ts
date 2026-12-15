@@ -61,6 +61,8 @@ export interface DriveConfig {
   exclude: string[];
   /** Files larger than this many megabytes are not synced. */
   maxFileMB: number;
+  /** More deletes than this in one sync (either way) wait for the person to allow them. */
+  maxDeletesPerPass: number;
 }
 
 export const DEFAULT_PORT = 8870;
@@ -197,6 +199,10 @@ function driveConfig(raw: unknown, baseDir: string, notesRoot: string | null): D
   if (typeof maxFileMB !== 'number' || !Number.isFinite(maxFileMB) || maxFileMB <= 0 || maxFileMB > 1024) {
     fail('"drive.maxFileMB" must be a number of megabytes from 1 to 1024');
   }
+  const maxDeletesPerPass = o.maxDeletesPerPass ?? 20;
+  if (typeof maxDeletesPerPass !== 'number' || !Number.isInteger(maxDeletesPerPass) || maxDeletesPerPass < 0 || maxDeletesPerPass > 100_000) {
+    fail('"drive.maxDeletesPerPass" must be a whole number from 0 to 100000');
+  }
   return {
     enabled: enabled as boolean,
     secretsPath,
@@ -205,6 +211,7 @@ function driveConfig(raw: unknown, baseDir: string, notesRoot: string | null): D
     intervalSeconds: intervalSeconds as number,
     exclude: (exclude as string[]).map((e) => e.trim()),
     maxFileMB: maxFileMB as number,
+    maxDeletesPerPass: maxDeletesPerPass as number,
   };
 }
 

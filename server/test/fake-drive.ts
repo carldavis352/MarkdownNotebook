@@ -117,6 +117,13 @@ export class FakeDrive extends FakeGoogle {
     this.touch(item.id);
   }
 
+  /** Out of the trash again (the item, by id: a trashed path can't be found). */
+  remoteUntrash(id: string): void {
+    const item = this.items.get(id)!;
+    item.trashed = false;
+    this.touch(id);
+  }
+
   remoteMove(path: string, to: string): void {
     const item = this.find(path)!;
     const slash = to.lastIndexOf('/');

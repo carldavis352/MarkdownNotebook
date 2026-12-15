@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { userInfo } from 'node:os';
-import { dirname } from 'node:path';
+import { basename, dirname } from 'node:path';
 import { writeFileAtomic } from '../notes/atomicWrite.js';
 import { DRIVE_SCOPE, DriveProblem, GOOGLE, type FetchLike, type GoogleEndpoints } from './google.js';
 import type { OAuthClient } from './secrets.js';
@@ -150,13 +150,19 @@ export async function revokeToken(fetcher: FetchLike, token: string, endpoints: 
 export class TokenStore {
   constructor(readonly path: string) {}
 
+  /** A problem naming the file for the browser (no path), and with its path for the log. */
+  private problem(message: string): DriveProblem {
+    const named = `The Google Drive token file (${basename(this.path)}, in the state folder)`;
+    return new DriveProblem(message.replace('THE_FILE', named), 500, undefined, undefined, message.replace('THE_FILE', this.path));
+  }
+
   load(): StoredToken | null {
     let text: string;
     try {
       text = readFileSync(this.path, 'utf8');
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
-      throw new DriveProblem(`The Google Drive token file at ${this.path} can't be read.`, 500);
+      throw this.problem("THE_FILE can't be read.");
     }
     try {
       const o = JSON.parse(text) as Partial<StoredToken>;
@@ -168,7 +174,7 @@ export class TokenStore {
         connectedAt: typeof o.connectedAt === 'string' ? o.connectedAt : '',
       };
     } catch {
-      throw new DriveProblem(`The Google Drive token file at ${this.path} is damaged. Disconnect, then connect again.`, 500);
+      throw this.problem('THE_FILE is damaged. Disconnect, then connect again.');
     }
   }
 
@@ -200,8 +206,10 @@ export class AccessTokens {
   constructor(
     private readonly fetcher: FetchLike,
     private readonly client: OAuthClient,
-    private readonly refreshToken: string,
+    private refreshToken: string,
     private readonly endpoints: GoogleEndpoints = GOOGLE,
+    /** Google sent a new refresh token in place of the old one: keep it. */
+    private readonly onRotate?: (refreshToken: string) => void,
   ) {}
 
   /** Start with an access token already in hand (straight after connecting). */
@@ -231,6 +239,11 @@ export class AccessTokens {
       grant_type: 'refresh_token',
     });
     if (!body.access_token) throw new DriveProblem('Google did not renew the sign-in. Connect again.', 502);
+    // Google may replace the refresh token; the old one then stops working, so the new one is saved.
+    if (body.refresh_token && body.refresh_token !== this.refreshToken) {
+      this.refreshToken = body.refresh_token;
+      this.onRotate?.(body.refresh_token);
+    }
     this.current = { token: body.access_token, expiresAt: Date.now() + (body.expires_in ?? 3600) * 1000 };
     return body.access_token;
   }

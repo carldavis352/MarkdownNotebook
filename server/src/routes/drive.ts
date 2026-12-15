@@ -13,7 +13,9 @@ import type { DriveSync } from '../drive/runner.js';
  *   POST /api/drive/finish       { url }: the address Google sent the browser to (pasted)
  *   POST /api/drive/cancel       abandon the sign-in
  *   POST /api/drive/disconnect   delete the token, and revoke it at Google
- *   POST /api/drive/sync         sync now; answers when it is done
+ *   POST /api/drive/sync         sync now; answers when it is done (429 if asked again too soon)
+ *   POST /api/drive/deletes      { direction: 'local' | 'remote', allow: boolean }: held deletes
+ *   POST /api/drive/restore      { id }: put a file the sync removed back in the notebook
  */
 
 type Handler = (req: Request, res: Response) => Promise<void> | void;
@@ -49,8 +51,29 @@ export function driveRouter(drive: DriveConnection, sync: DriveSync): Router {
   router.post(
     '/drive/sync',
     handle(async (_req, res) => {
-      await sync.syncNow();
+      if (!(await sync.requestNow())) {
+        res.setHeader('Retry-After', '10');
+        res.status(429).json({ error: 'A sync was asked for a moment ago. Try again in a few seconds.', code: 'DRIVE' });
+        return;
+      }
       res.json(status());
+    }),
+  );
+
+  router.post(
+    '/drive/deletes',
+    handle(async (req, res) => {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      await sync.decide(body['direction'], body['allow']);
+      res.json(status());
+    }),
+  );
+
+  router.post(
+    '/drive/restore',
+    handle((req, res) => {
+      const path = sync.restore(((req.body ?? {}) as Record<string, unknown>)['id']);
+      res.json({ ...status(), restored: path });
     }),
   );
 

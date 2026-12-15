@@ -25,6 +25,16 @@ export interface ConflictRecord {
   at: string;
 }
 
+/** Which way deletes go: `local` removes files here (as in Drive), `remote` trashes them in Drive. */
+export type Direction = 'local' | 'remote';
+
+/** One delete the sync would make: the file, and what was agreed about it then. */
+export interface DeleteItem {
+  path: string;
+  id: string;
+  md5: string;
+}
+
 interface Stored {
   version: 1;
   /** The notebook this belongs to: another notebook starts afresh. */
@@ -38,6 +48,10 @@ interface Stored {
   lastSync: string | null;
   /** When both sides were last listed in full (ms since 1970). */
   lastFull: number;
+  /** Deletes held back because there were too many, waiting for the person. */
+  pending: Partial<Record<Direction, DeleteItem[]>>;
+  /** The deletes the person allowed (exactly these), and when: the next sync may do them. */
+  approved: Partial<Record<Direction, { at: number; items: DeleteItem[] }>>;
 }
 
 /** How many conflicts the panel lists. */
@@ -52,6 +66,8 @@ export class SyncState {
   conflicts: ConflictRecord[] = [];
   lastSync: string | null = null;
   lastFull = 0;
+  pending: Partial<Record<Direction, DeleteItem[]>> = {};
+  approved: Partial<Record<Direction, { at: number; items: DeleteItem[] }>> = {};
 
   constructor(
     readonly path: string,
@@ -74,6 +90,17 @@ export class SyncState {
     this.conflicts = Array.isArray(raw.conflicts) ? raw.conflicts.slice(-KEEP_CONFLICTS) : [];
     this.lastSync = typeof raw.lastSync === 'string' ? raw.lastSync : null;
     this.lastFull = Number(raw.lastFull) || 0;
+    const items = (list: unknown): DeleteItem[] | null =>
+      Array.isArray(list)
+        ? list.filter((i): i is DeleteItem => !!i && typeof i.path === 'string' && typeof i.id === 'string' && typeof i.md5 === 'string')
+        : null;
+    for (const d of ['local', 'remote'] as const) {
+      const pending = items(raw.pending?.[d]);
+      if (pending) this.pending[d] = pending;
+      const approved = raw.approved?.[d];
+      const list = items(approved?.items);
+      if (approved && list && typeof approved.at === 'number') this.approved[d] = { at: approved.at, items: list };
+    }
   }
 
   /** Forget everything about Drive (its folder went): the next sync starts afresh. */
@@ -81,6 +108,8 @@ export class SyncState {
     this.folderId = null;
     this.pageToken = null;
     this.lastFull = 0;
+    this.pending = {};
+    this.approved = {};
     this.folders.clear();
     this.files.clear();
   }
@@ -101,6 +130,8 @@ export class SyncState {
       conflicts: this.conflicts,
       lastSync: this.lastSync,
       lastFull: this.lastFull,
+      pending: this.pending,
+      approved: this.approved,
     };
     mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
     writeFileAtomic(this.path, JSON.stringify(stored), { mode: 0o600 });

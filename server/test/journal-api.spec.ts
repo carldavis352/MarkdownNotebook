@@ -214,7 +214,7 @@ describe('templates', () => {
       { name: 'Meeting', path: 'Templates/Meeting.md' },
     ]);
     const settings = (await request(server).get('/api/settings').expect(200)).body as Record<string, string>;
-    expect(settings).toMatchObject({ dailyFolder: 'Daily', templatesFolder: 'Templates' });
+    expect(settings).toMatchObject({ dailyFolder: 'Daily', templatesFolder: 'Templates', attachmentsDir: 'attachments', maxUploadMB: 50 });
     // An id for the notebook, the same each time, that does not give its location away.
     expect(settings['notebookId']).toMatch(/^[0-9a-f]{16}$/);
     expect((await request(server).get('/api/settings').expect(200)).body.notebookId).toBe(settings['notebookId']);

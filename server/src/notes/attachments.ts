@@ -1,0 +1,231 @@
+import { closeSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync } from 'node:fs';
+import { registerArrival, registerGone } from '../live/writeRegistry.js';
+import { join, relative, sep } from 'node:path';
+import { normalisedText, referencedPaths } from './file-refs.js';
+import { extensionOf, fileType, kindOf, listFiles, sniffed, SNIFF_BYTES, type NotebookFile } from './files.js';
+import { checkPath, locate, nameProblem, NotebookError, recheck } from './paths.js';
+
+/**
+ * Attachments: files put in the notebook from the app (dropped, pasted or chosen), all in one
+ * folder, `attachments` unless the settings say otherwise. A note refers to one with an ordinary
+ * Markdown link (`![](../attachments/seed-tray.svg)`) or Obsidian's `![[seed-tray.svg]]`.
+ *
+ * An upload never replaces a file: a second `photo.png` becomes `photo 2.png`. Nothing is deleted
+ * as a side effect of editing a note. Unused attachments are listed on request, and only the ones
+ * the person picks are deleted, each checked again at that moment.
+ */
+
+/** The folder for attachments, made if it isn't there yet. */
+export function attachmentsFolder(root: string, folder: string): string {
+  const dir = locate(root, folder, 'folder');
+  mkdirSync(dir, { recursive: true });
+  // Checked again now that it exists: a part of it may be a link.
+  return locate(root, folder, 'folder');
+}
+
+/**
+ * A safe name for an upload, from whatever name the browser sent: no folders, no characters
+ * Windows or a link would trip over (`#`, `|`, `[`, `]`, `%`, `^` break links), the extension in
+ * lower case. Null when the extension is not one the app takes.
+ */
+export function uploadName(original: string): string | null {
+  const base = (original.split(/[\\/]/).pop() ?? '').normalize('NFC');
+  const ext = extensionOf(base);
+  if (!fileType(base)) return null;
+  let stem = base
+    .slice(0, base.length - ext.length - 1)
+    // Control characters, and invisible ones that reorder or hide text (bidi controls, zero widths).
+    .replace(/[\p{Cc}\p{Cf}\p{Bidi_Control}\u2028\u2029]/gu, '')
+    .replace(/[\\/:*?"<>|#^[\]%]/g, '-')
+    .replace(/~(?=\d)/g, '-')
+    .replace(/\s+/g, ' ')
+    .slice(0, 100);
+  stem = stem.replace(/^[\s.]+/, '').replace(/[\s.]+$/, '');
+  if (!stem || nameProblem(`${stem}.${ext}`)) stem = 'file';
+  return `${stem}.${ext}`;
+}
+
+function readHead(path: string): Buffer {
+  const fd = openSync(path, 'r');
+  try {
+    const head = Buffer.alloc(SNIFF_BYTES);
+    return head.subarray(0, readSync(fd, head, 0, SNIFF_BYTES, 0));
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Check an upload that has been written to `temp` (in the attachments folder), and give it its
+ * name there without replacing anything. Returns its notebook-relative path.
+ */
+export function keepUpload(root: string, folder: string, temp: string, original: string): NotebookFile {
+  const name = uploadName(original);
+  if (!name) throw new NotebookError('BAD_TYPE', 'That kind of file can’t be attached. Pictures, sound, video and PDFs can.');
+  if (!sniffed(extensionOf(name), readHead(temp))) {
+    throw new NotebookError('BAD_TYPE', `"${name}" is not the kind of file its name says (.${extensionOf(name)}).`);
+  }
+  const dir = attachmentsFolder(root, folder);
+  const dot = name.lastIndexOf('.');
+  for (let i = 1; i < 10_000; i++) {
+    const candidate = i === 1 ? name : `${name.slice(0, dot)} ${i}${name.slice(dot)}`;
+    const path = `${folder}/${candidate}`;
+    const full = join(dir, candidate);
+    if (existsSync(full)) continue;
+    recheck(root, path, full, 'file');
+    registerArrival(full);
+    try {
+      // A link fails if the name was taken a moment ago, where a rename would replace it.
+      linkSync(temp, full);
+      rmSync(temp, { force: true });
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'EEXIST') continue;
+      // Some disks (FAT, some network and cloud folders) have no hard links.
+      if (existsSync(full)) continue;
+      renameSync(temp, full);
+    }
+    return { path, size: statSync(full).size, kind: kindOf(candidate) };
+  }
+  throw new NotebookError('EXISTS', `There are too many files called "${name}" already.`);
+}
+
+// ---- unused attachments ---------------------------------------------------------------------------
+
+/** Files that can name an attachment: notes, and Obsidian's canvases. */
+const SCANNED = /\.(md|canvas)$/i;
+
+export interface TrieNode {
+  next: Map<string, TrieNode>;
+  /** The attachments whose name (in some spelling) ends here. */
+  ends: number[];
+}
+
+/**
+ * The names to look for, written backwards into a trie, so that each place in a note is checked
+ * against all of them in one walk that stops as soon as no name fits. Each name is looked for as
+ * it is and percent-encoded (`seed%20tray.svg`), in lower case.
+ */
+export function nameTrie(names: readonly string[]): TrieNode {
+  const root: TrieNode = { next: new Map(), ends: [] };
+  names.forEach((name, i) => {
+    let encoded = name;
+    try {
+      encoded = encodeURIComponent(name);
+    } catch {
+      // A lone surrogate: looked for as it is.
+    }
+    // As written, percent-encoded, and in both Unicode forms (macOS stores names decomposed).
+    const spellings = [name, encoded, name.normalize('NFC'), name.normalize('NFD')].map((n) => n.toLowerCase());
+    for (const spelling of new Set(spellings)) {
+      let node = root;
+      for (let at = spelling.length - 1; at >= 0; at--) {
+        const c = spelling.charAt(at);
+        let child = node.next.get(c);
+        if (!child) node.next.set(c, (child = { next: new Map(), ends: [] }));
+        node = child;
+      }
+      node.ends.push(i);
+    }
+  });
+  return root;
+}
+
+/**
+ * Which of `names` appear anywhere in `text` (case aside), as they are or percent-encoded. Any
+ * mention counts, in a link or not: keeping a file that is not used is the harmless mistake;
+ * deleting one that is would lose it. Each place in the text is looked at no more times than the
+ * longest name is long, so the time grows with the text, never faster.
+ */
+export function mentioned(text: string, trie: TrieNode, found: Set<number>): void {
+  const lower = text.toLowerCase();
+  for (let end = lower.length - 1; end >= 0; end--) {
+    let node: TrieNode | undefined = trie;
+    for (let at = end; at >= 0 && node; at--) {
+      node = node.next.get(lower.charAt(at));
+      if (node) for (const i of node.ends) found.add(i);
+    }
+  }
+}
+
+/** Every note and canvas in the notebook, outside dot folders. */
+function scannedFiles(root: string): string[] {
+  const out: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile() && SCANNED.test(entry.name)) out.push(full);
+    }
+  };
+  walk(root);
+  return out;
+}
+
+export interface Unused {
+  /** Attachments no note mentions. */
+  files: NotebookFile[];
+  /** How many notes were read to find that out. */
+  scanned: number;
+}
+
+/**
+ * The attachments that no note mentions. Every note is read; if one can't be, the answer is an
+ * error, never a list built from some of them.
+ */
+export function unusedAttachments(root: string, folder: string): Unused {
+  const dir = locate(root, folder, 'folder');
+  if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return { files: [], scanned: 0 };
+  const files = listFiles(dir, folder);
+  const names = files.map((f) => f.path.slice(f.path.lastIndexOf('/') + 1));
+  const trie = nameTrie(names);
+  const used = new Set<number>();
+  const notes = scannedFiles(root);
+  for (const note of notes) {
+    let text: string;
+    try {
+      text = readFileSync(note, 'utf8');
+    } catch {
+      throw new NotebookError('CONFLICT', 'A note could not be read, so it can’t be said which attachments are unused. Try again.');
+    }
+    // Cautious on purpose: a name anywhere in the note, as written or as a reader would see it once
+    // escapes and encodings are undone, counts as a use. Every link, found from the note, counts too.
+    mentioned(text, trie, used);
+    const plain = normalisedText(text);
+    mentioned(plain.normalize('NFC'), trie, used);
+    mentioned(plain.normalize('NFD'), trie, used);
+    const refs = referencedPaths(text, relative(root, note).split(sep).join('/'));
+    files.forEach((f, i) => {
+      if (refs.paths.has(f.path.toLowerCase()) || refs.names.has(names[i]!.toLowerCase())) used.add(i);
+    });
+    if (used.size === files.length) break;
+  }
+  return { files: files.filter((_f, i) => !used.has(i)), scanned: notes.length };
+}
+
+/**
+ * Delete the attachments asked for that are still unused now. Anything else asked for (used since
+ * the list was made, not in the attachments folder, not there) is left alone and listed as kept.
+ */
+export function deleteUnused(root: string, folder: string, paths: unknown): { deleted: string[]; kept: string[] } {
+  if (!Array.isArray(paths) || paths.length > 10_000 || paths.some((p) => typeof p !== 'string')) {
+    throw new NotebookError('BAD_REQUEST', '"paths" is required, as a list of attachments.');
+  }
+  const unused = new Set(unusedAttachments(root, folder).files.map((f) => f.path));
+  const deleted: string[] = [];
+  const kept: string[] = [];
+  for (const path of new Set(paths as string[])) {
+    if (!unused.has(path) || !path.startsWith(`${folder}/`)) {
+      kept.push(path);
+      continue;
+    }
+    checkPath(path, 'file');
+    const full = locate(root, path, 'file');
+    recheck(root, path, full, 'file');
+    registerGone(full);
+    rmSync(full);
+    deleted.push(path);
+  }
+  return { deleted, kept };
+}

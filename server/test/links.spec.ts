@@ -48,6 +48,13 @@ describe('reading links', () => {
     expect(markdownLinks('<!-- [a](b.md) -->\n\n    [c](d.md)\n\n[e](f.md)').map((l) => l.href)).toEqual(['f.md']);
   });
 
+  it('lets an unclosed comment hide the rest only when it starts a line', () => {
+    expect(wikilinks('Text <!-- not closed [[Shown]]\n\n[[Also shown]]').map((l) => l.target)).toEqual(['Shown', 'Also shown']);
+    expect(wikilinks('[[Before]]\n   <!-- open to the end\n[[Hidden]]').map((l) => l.target)).toEqual(['Before']);
+    expect(wikilinks('a <!-- x --> [[One]] <!-- y [[Two]]\n<!-- z --> [[Three]]').map((l) => l.target)).toEqual(['One', 'Three']);
+    expect(wikilinks('    <!-- four spaces is not a block\n[[Kept]]').map((l) => l.target)).toEqual(['Kept']);
+  });
+
   it('finds Markdown link destinations, in angle brackets and references too', () => {
     const text = '[a](../Recipes/Tomato%20soup.md) [b](<Kit Harlow.md> "title") [c](x_(1).md)\n[ref]: Notes/ref.md\n`[d](no.md)`';
     expect(markdownLinks(text).map((l) => [l.href, l.angle])).toEqual([
@@ -85,6 +92,9 @@ describe('reading links', () => {
       '[x]: '.repeat(30_000),
       `${'[x'.repeat(500)}]: y\n`.repeat(120),
       '<!--'.repeat(30_000),
+      'x <!--'.repeat(20_000),
+      `${'x <!--'.repeat(20_000)}\n<!--`,
+      `${'   <!-- -->'.repeat(10_000)} <!--`,
       '> '.repeat(60_000),
       '    x\n\n'.repeat(20_000),
       '- '.repeat(60_000),

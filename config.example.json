@@ -4,6 +4,7 @@
   "port": 8870,
   "bind": "127.0.0.1",
   "attachmentsDir": "attachments",
+  "maxUploadMB": 50,
   "dailyFolder": "Daily",
   "templatesFolder": "Templates",
   "history": true,

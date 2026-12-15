@@ -16,6 +16,13 @@
 .markdown-body th, .markdown-body td { border: 1px solid var(--border); padding: 0.35em 0.75em; text-align: left; }
 .markdown-body th { background: var(--code-bg); }
 .markdown-body img { max-width: 100%; }
+/* Attachments: players, links to files, and embeds that name no file. */
+.markdown-body video { max-width: 100%; border-radius: 6px; }
+.markdown-body audio { width: min(28rem, 100%); vertical-align: middle; }
+.markdown-body .file-link::before { content: '📄 '; }
+.markdown-body .embed-missing { color: var(--text-secondary); border: 1px dashed var(--border); border-radius: 4px; padding: 0 0.35em; }
+.markdown-body .embed-missing::before { content: 'Missing: '; }
+.lp-embed > p { display: inline; margin: 0; }
 .markdown-body hr { border: 0; border-top: 1px solid var(--border); margin: 1.5em 0; }
 .markdown-body code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 0.9em; }
 .markdown-body :not(pre) > code { background: var(--code-inline-bg); border-radius: 4px; padding: 0.1em 0.35em; }

@@ -24,6 +24,8 @@ export interface Config {
   allowedHosts: string[];
   /** Folder in the notebook for attachments. */
   attachmentsDir: string;
+  /** The largest attachment that can be uploaded, in megabytes. */
+  maxUploadMB: number;
   /** Folder in the notebook for daily notes. */
   dailyFolder: string;
   /** Folder in the notebook for templates. */
@@ -39,6 +41,7 @@ export interface Config {
 }
 
 export const DEFAULT_PORT = 8870;
+export const DEFAULT_MAX_UPLOAD_MB = 50;
 
 export class ConfigError extends Error {
   constructor(message: string) {
@@ -98,6 +101,11 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
     fail('"allowedHosts" must be a list of host names');
   }
 
+  const maxUploadMB = o.maxUploadMB ?? DEFAULT_MAX_UPLOAD_MB;
+  if (typeof maxUploadMB !== 'number' || !Number.isFinite(maxUploadMB) || maxUploadMB <= 0 || maxUploadMB > 4096) {
+    fail('"maxUploadMB" must be a number of megabytes from 1 to 4096');
+  }
+
   const history = o.history ?? true;
   if (typeof history !== 'boolean') fail('"history" must be true or false');
 
@@ -107,6 +115,7 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
     bind: (bind as string[]).map((b) => b.trim()),
     allowedHosts: allowedHosts as string[],
     attachmentsDir: folderName(o, 'attachmentsDir', 'attachments'),
+    maxUploadMB: maxUploadMB as number,
     dailyFolder: folderName(o, 'dailyFolder', 'Daily'),
     templatesFolder: folderName(o, 'templatesFolder', 'Templates'),
     history: history as boolean,

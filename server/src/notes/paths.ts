@@ -20,7 +20,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
  *     links inside the notebook (which the tree does not follow either).
  */
 
-export type ErrorCode = 'BAD_PATH' | 'NOT_FOUND' | 'EXISTS' | 'CONFLICT' | 'NO_NOTEBOOK' | 'BAD_REQUEST';
+export type ErrorCode = 'BAD_PATH' | 'NOT_FOUND' | 'EXISTS' | 'CONFLICT' | 'NO_NOTEBOOK' | 'BAD_REQUEST' | 'TOO_LARGE' | 'BAD_TYPE';
 
 const STATUS: Record<ErrorCode, number> = {
   BAD_PATH: 400,
@@ -29,6 +29,8 @@ const STATUS: Record<ErrorCode, number> = {
   EXISTS: 409,
   CONFLICT: 409,
   NO_NOTEBOOK: 503,
+  TOO_LARGE: 413,
+  BAD_TYPE: 415,
 };
 
 /** A refusal the browser can show as it is. Messages name notebook-relative paths only. */
@@ -74,7 +76,7 @@ export function nameProblem(name: string): string | null {
 export const isNotePath = (path: string): boolean => /\.md$/i.test(path);
 
 /** Check a notebook-relative path and split it into its names. `''` is the notebook itself. */
-export function checkPath(path: unknown, kind: 'note' | 'folder', { allowRoot = false } = {}): string[] {
+export function checkPath(path: unknown, kind: 'note' | 'folder' | 'file', { allowRoot = false } = {}): string[] {
   const bad = (why: string): never => {
     throw new NotebookError('BAD_PATH', `Can't use the path "${String(path)}": ${why}.`);
   };
@@ -117,7 +119,7 @@ function inside(root: string, path: string): boolean {
  * The absolute location of a checked path, confirmed to be in the notebook. Checked twice: once
  * by name, once where it really is on disk (a folder in the notebook may be a link to elsewhere).
  */
-export function locate(root: string, path: string, kind: 'note' | 'folder', options: { allowRoot?: boolean } = {}): string {
+export function locate(root: string, path: string, kind: 'note' | 'folder' | 'file', options: { allowRoot?: boolean } = {}): string {
   const names = checkPath(path, kind, options);
   const full = resolve(root, ...names);
   if (!inside(resolve(root), full)) outside(path);
@@ -154,7 +156,7 @@ export function confirmOnDisk(root: string, path: string, names: string[], full:
  * remove or rename a file relative to an open folder. It would need someone who can already
  * change the notebook folder on this computer, who could change the files directly anyway.
  */
-export function recheck(root: string, path: string, full: string, kind: 'note' | 'folder'): void {
+export function recheck(root: string, path: string, full: string, kind: 'note' | 'folder' | 'file'): void {
   confirmOnDisk(root, path, checkPath(path, kind), full);
 }
 

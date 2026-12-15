@@ -3,6 +3,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { syntaxTree } from '@codemirror/language';
 import { EditorSelection, EditorState, StateField, Transaction, type Extension, type Range, type StateCommand } from '@codemirror/state';
 import { Decoration, drawSelection, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { fileDrops, fileEmbeds, redrawFiles } from './file-embeds';
 import type { NoteIndex } from '../links/wikilinks';
 import { firstEditable, frontmatterEnd, FromFile, hiddenFrontmatter } from './hidden-frontmatter';
 import { wikilinks } from './wikilinks-live';
@@ -35,6 +36,8 @@ export interface EditorOptions {
   render(markdown: string): string;
   /** Rich clipboard contents as Markdown, or null to paste the plain text. */
   onPaste(data: DataTransfer): string | null;
+  /** Files dropped or pasted into the note, to attach; the cursor is where they go. */
+  onFiles(files: File[]): void;
   /** The notebook's notes, for `[[wikilinks]]`. */
   notes(): NoteIndex;
   /** The note being edited. */
@@ -46,6 +49,10 @@ export interface EditorOptions {
 export interface NoteEditor {
   /** Show newer text (the file was re-read), keeping the cursor where it can. Not undoable. */
   setText(text: string): void;
+  /** Type `text` where the cursor is. */
+  insert(text: string): void;
+  /** Draw pictures and players again (the list of files changed). */
+  redraw(): void;
   /** Put the cursor at `pos` (a heading, say) and scroll it into view. */
   goTo(pos: number): void;
   focus(): void;
@@ -366,7 +373,8 @@ export function createNoteEditor(o: EditorOptions): NoteEditor {
           ...historyKeymap,
           indentWithTab,
         ]),
-        live ? [blocks(o.render), drawing, hiddenFrontmatter()] : [],
+        live ? [blocks(o.render), drawing, fileEmbeds(o.render), hiddenFrontmatter()] : [],
+        fileDrops(o.onFiles),
         wikilinks({ notes: o.notes, notePath: o.notePath, open: o.onOpenWikilink }, live),
         events(o),
         EditorView.updateListener.of((u) => {
@@ -395,6 +403,14 @@ export function createNoteEditor(o: EditorOptions): NoteEditor {
         annotations: [FromFile.of(true), Transaction.addToHistory.of(false)],
       });
     },
+    insert(text) {
+      // On a line of its own, so that pictures one after another don't run together.
+      const { from } = view.state.selection.main;
+      const sep = view.state.lineBreak;
+      const start = from > view.state.doc.lineAt(from).from ? sep : '';
+      view.dispatch(view.state.replaceSelection(start + text.split('\n').join(sep)), { userEvent: 'input', scrollIntoView: true });
+    },
+    redraw: () => view.dispatch({ effects: redrawFiles.of(null) }),
     goTo(pos) {
       const at = Math.min(Math.max(pos, 0), view.state.doc.length);
       view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: 'start', yMargin: 40 }) });

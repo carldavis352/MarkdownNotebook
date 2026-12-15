@@ -116,6 +116,19 @@ try {
   await page.getByTestId('quick-open').locator('mark').first().waitFor();
   await shot(page, 'quick-open');
 
+  // A note with a picture, a recording and a PDF attached.
+  page = await openNote('Garden Journal/Seedlings.md', 'Preview');
+  await page.locator('[data-testid=preview] img').evaluate((img: HTMLImageElement) => img.decode());
+  await shot(page, 'attachments');
+
+  // Attachments no note uses, one picked to delete.
+  await page.getByRole('button', { name: 'Unused attachments…' }).click();
+  const unused = page.getByTestId('unused-attachments');
+  await unused.locator('li').first().waitFor();
+  await unused.locator('li input').first().check();
+  await unused.locator('li img').first().evaluate((img: HTMLImageElement) => img.decode());
+  await shot(page, 'unused-attachments');
+
   // Wikilinks and backlinks: the notes that link to the soup, below it.
   page = await openNote('Recipes/Tomato soup.md', 'Preview');
   await page.getByTestId('backlinks').locator('li').first().waitFor();

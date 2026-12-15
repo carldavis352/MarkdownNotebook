@@ -103,7 +103,7 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/unpack"
           tar -xzf release-assets/markdown-notebook-v0.0.1.tar.gz -C "$RUNNER_TEMP/unpack"
-          "$RUNNER_TEMP/unpack/markdown-notebook-v0.0.1/deploy/linux/install.sh" --version 0.0.1 --attestation skip
+          "$RUNNER_TEMP/unpack/markdown-notebook-v0.0.1/deploy/linux/install.sh" --version 0.0.1 --no-attestation
           cat ~/.config/markdown-notebook/config.json
           cat /etc/systemd/system/markdown-notebook.service
           systemctl is-active markdown-notebook
@@ -114,39 +114,77 @@ jobs:
       - name: The service file, and its hardening at work
         run: |
           systemd-analyze verify /etc/systemd/system/markdown-notebook.service
-          systemd-analyze security markdown-notebook --no-pager | tail -n 1
-          # It can write notes...
+          systemd-analyze security markdown-notebook --no-pager
+          test "$(stat -c %a ~/.config/markdown-notebook)" = 700
+          test "$(stat -c %a ~/.config/markdown-notebook/config.json)" = 600
+          # It can create and save notes...
           curl -fsS -X POST -H 'Content-Type: application/json' -d '{"path":"Hello.md","content":"# Hello"}' http://127.0.0.1:8870/api/notes
-          grep -q '# Hello' ~/Notes/Hello.md
+          hash=$(curl -fsS http://127.0.0.1:8870/api/notes/Hello.md | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).hash')
+          curl -fsS -X PUT -H 'Content-Type: application/json' -d "{\"content\":\"# Hello again\",\"baseHash\":\"$hash\"}" http://127.0.0.1:8870/api/notes/Hello.md
+          grep -q '# Hello again' ~/Notes/Hello.md
           # ...but nothing else in the home folder, nor the system.
           pid=$(systemctl show -p MainPID --value markdown-notebook)
           sudo nsenter -t "$pid" -m -- touch ~/Notes/allowed
-          for path in ~/not-allowed ~/markdown-notebook/not-allowed /etc/not-allowed; do
+          for path in ~/not-allowed ~/markdown-notebook/not-allowed ~/.config/markdown-notebook/not-allowed /etc/not-allowed; do
             if sudo nsenter -t "$pid" -m -- touch "$path"; then echo "::error::the service could write $path"; exit 1; fi
           done
           test ! -e ~/not-allowed && test ! -e /etc/not-allowed
+      - name: Git, DNS and the settings folder under the same hardening
+        # A one-shot copy of the installed unit runs a probe instead of the server.
+        run: |
+          cat > "$RUNNER_TEMP/probe.sh" <<'PROBE'
+          set -eu
+          git --version
+          repo="$HOME/.local/state/markdown-notebook/probe.git"
+          git init -q "$repo"
+          echo probe > "$repo/file"
+          git -C "$repo" add file
+          git -C "$repo" -c user.name=Probe -c user.email=probe@example.com commit -q -m probe
+          git -C "$repo" log --oneline
+          "$1" -e 'require("dns").lookup("github.com", (e, a) => { if (e) { console.error(e); process.exit(1); } console.log("dns", a); })'
+          if touch "$HOME/.config/markdown-notebook/probe"; then echo 'settings folder is writable'; exit 1; fi
+          echo probe ok
+          PROBE
+          node_bin=$(sed -n 's/^ExecStart=\([^ ]*\) .*/\1/p' /etc/systemd/system/markdown-notebook.service)
+          sed -e 's/^Type=.*/Type=oneshot/' -e '/^Restart/d' \
+            -e "s|^ExecStart=.*|ExecStart=/bin/sh $RUNNER_TEMP/probe.sh $node_bin|" \
+            /etc/systemd/system/markdown-notebook.service | sudo tee /etc/systemd/system/markdown-notebook-probe.service >/dev/null
+          sudo systemctl daemon-reload
+          sudo systemctl start markdown-notebook-probe || { journalctl -u markdown-notebook-probe --no-pager; exit 1; }
+          journalctl -u markdown-notebook-probe --no-pager | tee "$RUNNER_TEMP/probe.log"
+          grep -q 'probe ok' "$RUNNER_TEMP/probe.log"
       - name: Update, refuse a bad download, roll back a release that does not start
         run: |
           update=~/markdown-notebook/deploy/linux/update.sh
-          "$update" --version 0.0.2 --attestation skip
+          "$update" --version 0.0.2 --no-attestation
           test "$(readlink ~/markdown-notebook)" = "$HOME/markdown-notebook-v0.0.2"
           curl -fsS http://127.0.0.1:8870/api/health | grep -q '"version":"0.0.2"'
-          "$update" --version 0.0.2 --attestation skip | grep -q 'already installed'
+          "$update" --version 0.0.2 --no-attestation | grep -q 'already installed'
+          "$update" --version 0.0.2 --no-attestation --force
+          curl -fsS http://127.0.0.1:8870/api/health | grep -q '"version":"0.0.2"'
+          # gh is on the runner: without --no-attestation, a file with no attestation is refused.
+          if "$update" --version 0.0.2 --force; then echo '::error::an unattested file was installed while gh is there'; exit 1; fi
+          if MARKDOWN_NOTEBOOK_RELEASE_BASE=http://example.com "$update" --version 0.0.2 --force --no-attestation; then echo '::error::a non-loopback test source was used'; exit 1; fi
+          test "$(readlink ~/markdown-notebook)" = "$HOME/markdown-notebook-v0.0.2"
 
-          if "$update" --version 0.0.4 --attestation skip; then echo '::error::a file that does not match SHA256SUMS was installed'; exit 1; fi
+          if "$update" --version 0.0.4 --no-attestation; then echo '::error::a file that does not match SHA256SUMS was installed'; exit 1; fi
           test ! -e ~/markdown-notebook-v0.0.4
           test "$(readlink ~/markdown-notebook)" = "$HOME/markdown-notebook-v0.0.2"
 
-          if "$update" --version 0.0.3 --attestation skip; then echo '::error::a release that does not start was kept'; exit 1; fi
+          if "$update" --version 0.0.3 --no-attestation; then echo '::error::a release that does not start was kept'; exit 1; fi
           test "$(readlink ~/markdown-notebook)" = "$HOME/markdown-notebook-v0.0.2"
           curl -fsS http://127.0.0.1:8870/api/health | grep -q '"version":"0.0.2"'
           systemctl is-active markdown-notebook
       - name: Running install.sh again changes nothing
         run: |
           before=$(sha256sum ~/.config/markdown-notebook/config.json /etc/systemd/system/markdown-notebook.service)
-          ~/markdown-notebook/deploy/linux/install.sh --port 9999 --attestation skip
+          ~/markdown-notebook/deploy/linux/install.sh --port 9999 --no-attestation
           test "$(sha256sum ~/.config/markdown-notebook/config.json /etc/systemd/system/markdown-notebook.service)" = "$before"
           curl -fsS http://127.0.0.1:8870/api/health | grep -q '"version":"0.0.2"'
+      - name: No system call was refused
+        run: |
+          journalctl -u markdown-notebook -u markdown-notebook-probe --no-pager > "$RUNNER_TEMP/service.log"
+          if grep -E 'SIGSYS|status=31/SYS|EPERM|Operation not permitted' "$RUNNER_TEMP/service.log"; then exit 1; fi
       - name: The service's log
         if: always()
         run: journalctl -u markdown-notebook --no-pager -n 200 || true

@@ -15,9 +15,10 @@
 #   --version X.Y.Z          the release to install (default: the latest)
 #   --notes DIR              the notes folder (default ~/Notes), for a new config.json
 #   --port N                 the port (default 8870), for a new config.json
-#   --attestation MODE       passed to update.sh: auto (default), require or skip
+#   --no-attestation         passed to update.sh: do not check build provenance
 #   --replace-unit           replace an installed service file that differs from this one
 set -euo pipefail
+umask 077
 
 here=$(cd "$(dirname "$0")" && pwd)
 service=${MARKDOWN_NOTEBOOK_SERVICE:-markdown-notebook}
@@ -29,7 +30,7 @@ link="$HOME/markdown-notebook"
 version=''
 notes="$HOME/Notes"
 port=8870
-attestation=auto
+attestation=1
 replace_unit=0
 
 say() { printf '%s\n' "$*"; }
@@ -41,13 +42,14 @@ while [ $# -gt 0 ]; do
     --version) [ $# -ge 2 ] || die '--version needs a version'; version=$2; shift 2 ;;
     --notes) [ $# -ge 2 ] || die '--notes needs a folder'; notes=$2; shift 2 ;;
     --port) [ $# -ge 2 ] || die '--port needs a number'; port=$2; shift 2 ;;
-    --attestation) [ $# -ge 2 ] || die '--attestation needs auto, require or skip'; attestation=$2; shift 2 ;;
+    --no-attestation) attestation=0; shift ;;
     --replace-unit) replace_unit=1; shift ;;
     -h | --help) usage; exit 0 ;;
     *) die "unknown option: $1 (see --help)" ;;
   esac
 done
 
+[[ $service =~ ^[A-Za-z0-9_.@-]+$ ]] || die "MARKDOWN_NOTEBOOK_SERVICE is not a service name: $service"
 [ "$(id -u)" != 0 ] || die 'run this as the user the app should run as (it uses sudo where it must), not as root'
 for tool in curl tar sha256sum node systemctl sudo; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool is needed (Node.js: see docs/server-setup.md)"
@@ -66,6 +68,7 @@ done
 
 # 1. Folders.
 mkdir -p "$config_dir" "$state_dir"
+chmod 700 "$config_dir" "$state_dir"
 if [ -f "$config" ]; then
   # The notes folder the existing settings name, so that the service may write there.
   notes=$(node -p 'require(process.argv[1]).notesRoot ?? ""' "$config")
@@ -80,7 +83,12 @@ else
   tailscale_ip=''
   if command -v tailscale >/dev/null 2>&1; then
     tailscale_ip=$(tailscale ip -4 2>/dev/null | head -n 1 || true)
-    [[ $tailscale_ip =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || tailscale_ip=''
+    # Only a Tailscale address (100.64.0.0/10), never anything that could be public or 0.0.0.0.
+    if [[ $tailscale_ip =~ ^100\.([0-9]{1,3})\.[0-9]{1,3}\.[0-9]{1,3}$ ]] &&
+      [ "${BASH_REMATCH[1]}" -ge 64 ] && [ "${BASH_REMATCH[1]}" -le 127 ]; then :; else
+      [ -z "$tailscale_ip" ] || say "Not listening on $tailscale_ip: it is not a Tailscale address (100.64.0.0/10)."
+      tailscale_ip=''
+    fi
   fi
   node -e '
     const [file, notes, port, state, ts] = process.argv.slice(1);
@@ -88,6 +96,7 @@ else
     const config = { notesRoot: notes, port: Number(port), bind, allowedHosts: [], historyGitDir: state + "/history.git" };
     require("fs").writeFileSync(file, JSON.stringify(config, null, 2) + "\n", { flag: "wx" });
   ' "$config" "$notes" "$port" "$state_dir" "$tailscale_ip"
+  chmod 600 "$config"
   say "Wrote $config"
   if [ -n "$tailscale_ip" ]; then
     say "  It listens on 127.0.0.1 and on this server's Tailscale address, $tailscale_ip."
@@ -101,7 +110,7 @@ unit=$(sed \
   -e "s|^User=.*|User=$user|" \
   -e "s|^WorkingDirectory=.*|WorkingDirectory=$link|" \
   -e "s|^ExecStart=[^ ]*node |ExecStart=$node_bin |" \
-  -e "s|^ReadWritePaths=.*|ReadWritePaths=$notes $config_dir $state_dir|" \
+  -e "s|^ReadWritePaths=.*|ReadWritePaths=$notes $state_dir|" \
   "$here/markdown-notebook.service")
 if [ -f "$unit_file" ] && [ "$(cat "$unit_file")" = "$unit" ]; then
   say "The service file is up to date."
@@ -118,11 +127,12 @@ fi
 sudo systemctl enable --quiet "$service"
 
 # 4. The app.
-update_args=(--attestation "$attestation")
+update_args=()
+[ "$attestation" = 1 ] || update_args+=(--no-attestation)
 [ -z "$version" ] || update_args+=(--version "$version")
 if [ -L "$link" ] && [ -z "$version" ]; then
   say "Markdown Notebook is installed ($(readlink "$link")). To update it: $here/update.sh"
   sudo systemctl start "$service"
 else
-  "$here/update.sh" "${update_args[@]}"
+  "$here/update.sh" ${update_args[@]+"${update_args[@]}"}
 fi

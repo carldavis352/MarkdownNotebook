@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appVersion, createApp } from './app.js';
+import { DriveConnection } from './drive/connection.js';
 import { configPath, ConfigError, historyGitDir, loadConfig, notesState, portFromEnv, type Config } from './config.js';
 import { History } from './history/history.js';
 import { ChangeHub } from './live/events.js';
@@ -42,7 +43,12 @@ function main(): void {
 
   const history = startHistory(config);
   const hub = new ChangeHub();
-  const app = createApp(config, appVersion(), { history, hub });
+  const drive = new DriveConnection(config.drive);
+  if (config.drive.enabled) {
+    const status = drive.status();
+    log(`Google Drive sync: ${status.state}${status.detail ? ` (${status.detail})` : ''}`);
+  }
+  const app = createApp(config, appVersion(), { history, hub, drive });
   // Changes made outside the app (another editor, a sync program) reach the open pages too, and
   // are saved as a version once they have settled (30 s without another change).
   if (config.notesRoot) {

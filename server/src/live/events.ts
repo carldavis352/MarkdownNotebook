@@ -74,6 +74,15 @@ export class ChangeHub {
   router(): Router {
     const router = Router({ caseSensitive: true, strict: true });
     router.get('/events', (req, res) => {
+      const browser = typeof req.query['browser'] === 'string' && BROWSER_ID.test(req.query['browser']) ? req.query['browser'] : null;
+      // A browser reconnecting replaces its own older stream, so that one doesn't count against the cap.
+      const older = browser ? this.browsers.get(browser) : undefined;
+      if (older) {
+        // The tab that held it steps down when it next runs (see live-changes.ts in the client).
+        older.end();
+        this.listeners.delete(older);
+        this.browsers.delete(browser!);
+      }
       if (this.listeners.size >= MAX_LISTENERS) {
         res.status(503).json({ error: 'Too many pages are open.', code: 'BUSY' });
         return;
@@ -87,16 +96,7 @@ export class ChangeHub {
       // Reconnect quickly after the server restarts.
       res.write('retry: 2000\n\n');
       this.listeners.add(res);
-      const browser = typeof req.query['browser'] === 'string' && BROWSER_ID.test(req.query['browser']) ? req.query['browser'] : null;
-      if (browser) {
-        const older = this.browsers.get(browser);
-        this.browsers.set(browser, res);
-        if (older) {
-          // The tab that held it steps down when it next runs (see live-changes.ts in the client).
-          older.end();
-          this.listeners.delete(older);
-        }
-      }
+      if (browser) this.browsers.set(browser, res);
       this.beat();
       req.on('close', () => {
         if (browser && this.browsers.get(browser) === res) this.browsers.delete(browser);

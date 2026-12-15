@@ -19,13 +19,28 @@ import { join, relative, resolve } from 'node:path';
  * events, or several writes as one. The cost of that choice is small and safe: an outside change
  * to a path the app wrote within the last few seconds, with exactly the same bytes, goes
  * unreported, and it changed nothing anyway. A different change (other bytes) is always reported.
+ *
+ * The API, for any code that writes to the notebook (all of it must register, before writing):
+ *
+ *   registerWrite(path, bytes)   about to write these bytes to this file (writeFileAtomic does it)
+ *   registerGone(path)           about to delete this file, or move it away from here
+ *   registerArrival(path)        about to move a file here (its bytes are not known)
+ *   registerTree(dir, to?)       about to delete a folder, or move it to `to`: every file in it
+ *   isOwnChange(path, file)      for the watcher: is this event the app's own?
+ *
+ * A `gone` registration covers only the file disappearing: a file appearing there afterwards (a
+ * sync program bringing it back) is reported. An `arrival` covers a file there that was last
+ * written before the registration, not one written after it.
  */
 
 /** How long a registration can match an event. */
 export const WRITE_TTL_MS = 5_000;
 
+type Kind = 'write' | 'gone' | 'arrival';
+
 interface Registration {
-  /** Hash of the bytes written, or null for "this exact path, moved or deleted". */
+  kind: Kind;
+  /** Hash of the bytes written (`write` only). */
   hash: string | null;
   /** When it was registered (ms since 1970, as file times are). */
   at: number;
@@ -41,11 +56,11 @@ const key = (path: string): string => {
 
 export const contentHash = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex');
 
-function add(path: string, hash: string | null, ttlMs: number): void {
+function add(path: string, kind: Kind, hash: string | null, ttlMs: number): void {
   const now = Date.now();
   const k = key(path);
   const entries = (live.get(k) ?? []).filter((e) => e.expiresAt > now);
-  entries.push({ hash, at: now, expiresAt: now + ttlMs });
+  entries.push({ kind, hash, at: now, expiresAt: now + ttlMs });
   live.set(k, entries);
   // A long-running server would otherwise keep one dead key per file it ever wrote.
   if (live.size > 256) {
@@ -59,12 +74,17 @@ function add(path: string, hash: string | null, ttlMs: number): void {
 
 /** The server is about to write `bytes` to `path`. */
 export function registerWrite(path: string, bytes: Buffer | string, ttlMs = WRITE_TTL_MS): void {
-  add(path, contentHash(bytes), ttlMs);
+  add(path, 'write', contentHash(bytes), ttlMs);
 }
 
-/** The server is about to move, delete or create `path` (that path only). */
-export function registerPath(path: string, ttlMs = WRITE_TTL_MS): void {
-  add(path, null, ttlMs);
+/** The server is about to delete the file or folder at `path`, or move it away from there. */
+export function registerGone(path: string, ttlMs = WRITE_TTL_MS): void {
+  add(path, 'gone', null, ttlMs);
+}
+
+/** The server is about to move a file or folder to `path` (or make a folder there). */
+export function registerArrival(path: string, ttlMs = WRITE_TTL_MS): void {
+  add(path, 'arrival', null, ttlMs);
 }
 
 /**
@@ -72,8 +92,8 @@ export function registerPath(path: string, ttlMs = WRITE_TTL_MS): void {
  * registered by its exact path (and its new one), so nothing else arriving there is hidden.
  */
 export function registerTree(dir: string, to?: string, ttlMs = WRITE_TTL_MS): void {
-  registerPath(dir, ttlMs);
-  if (to) registerPath(to, ttlMs);
+  registerGone(dir, ttlMs);
+  if (to) registerArrival(to, ttlMs);
   let entries;
   try {
     entries = readdirSync(dir, { recursive: true, withFileTypes: true });
@@ -82,8 +102,8 @@ export function registerTree(dir: string, to?: string, ttlMs = WRITE_TTL_MS): vo
   }
   for (const entry of entries) {
     const abs = join(entry.parentPath, entry.name);
-    registerPath(abs, ttlMs);
-    if (to) registerPath(join(to, relative(dir, abs)), ttlMs);
+    registerGone(abs, ttlMs);
+    if (to) registerArrival(join(to, relative(dir, abs)), ttlMs);
   }
 }
 
@@ -112,13 +132,14 @@ export function isOwnChange(path: string, file: SeenFile | null): boolean {
   const k = key(path);
   const mine = entries(k, now);
   if (mine.length === 0) return false;
-  // Moved or deleted by the app, and not written since.
-  if (mine.some((e) => e.hash === null && (file === null || file.mtimeMs <= e.at + CLOCK_SLACK_MS))) return true;
-  if (file === null) return false; // gone, and no move or delete was registered
+  if (file === null) return mine.some((e) => e.kind === 'gone');
+  // Moved here by the app, and not written since.
+  if (mine.some((e) => e.kind === 'arrival' && file.mtimeMs <= e.at + CLOCK_SLACK_MS)) return true;
+  if (!mine.some((e) => e.kind === 'write')) return false;
   const bytes = file.read();
   if (bytes === null) return false;
   const hash = contentHash(bytes);
-  return mine.some((e) => e.hash === hash);
+  return mine.some((e) => e.kind === 'write' && e.hash === hash);
 }
 
 /** Forget everything (tests). */

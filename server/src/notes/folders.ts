@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { registerPath, registerTree } from '../live/writeRegistry.js';
+import { registerArrival, registerTree } from '../live/writeRegistry.js';
 import { isSameEntry, locate, nameProblem, NotebookError, parentOf, recheck } from './paths.js';
 
 /**
@@ -88,7 +88,7 @@ export function createFolder(root: string, path: string): void {
   const full = locate(root, path, 'folder');
   existingParent(root, path);
   if (existsSync(full)) throw new NotebookError('EXISTS', `"${path}" already exists.`);
-  registerPath(full);
+  registerArrival(full);
   mkdirSync(full);
 }
 

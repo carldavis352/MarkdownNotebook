@@ -4,7 +4,7 @@ import { Router, type Request, type Response } from 'express';
  * Tells every open page what changed in the notebook, so the tree and the open note stay current:
  * changes made in another tab, and changes made outside the app (another editor, a sync program).
  *
- *   GET /api/events     a Server-Sent Events stream of `changed` events:
+ *   GET /api/events     a Server-Sent Events stream of `changed` events (and a `tick` every 2 s):
  *                       { paths, moves?, origin }, or { paths: [], everything: true, origin }
  *                       when more than MAX_PATHS changed at once: look at everything again.
  *
@@ -44,7 +44,8 @@ export function clientId(req: Request): string | null {
 
 /** More pages than one person opens; a limit so a runaway script can't hold every socket. */
 const MAX_LISTENERS = 64;
-const HEARTBEAT_MS = 25_000;
+/** A `tick` this often: keeps proxies from dropping a quiet stream, and paces the browser's leading tab. */
+const HEARTBEAT_MS = 2_000;
 
 export class ChangeHub {
   private readonly listeners = new Set<Response>();
@@ -89,11 +90,11 @@ export class ChangeHub {
     return router;
   }
 
-  /** A comment now and then keeps proxies and sleeping laptops from dropping a quiet stream. */
+  /** A tick every 2 s keeps proxies and sleeping laptops from dropping a quiet stream. */
   private beat(): void {
     if (this.heartbeat) return;
     this.heartbeat = setInterval(() => {
-      for (const res of this.listeners) res.write(': still here\n\n');
+      for (const res of this.listeners) res.write('event: tick\ndata: 1\n\n');
     }, HEARTBEAT_MS);
     this.heartbeat.unref?.();
   }

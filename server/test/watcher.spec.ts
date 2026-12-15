@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { isIgnored, watchFolder, type FolderWatcher } from '../src/live/watcher.js';
-import { clearWriteRegistry, isOwnChange, registerTree, registerWrite } from '../src/live/writeRegistry.js';
+import { clearWriteRegistry, isOwnChange, registerGone, registerTree, registerWrite } from '../src/live/writeRegistry.js';
 import { writeFileAtomic } from '../src/notes/atomicWrite.js';
 import { createFolder, deleteFolder, moveFolder } from '../src/notes/folders.js';
 import { createNote, moveNote, saveNote } from '../src/notes/notes.js';
@@ -67,10 +67,19 @@ describe('the write registry', () => {
     // A file that wasn't there when the folder moved (a sync program's) is someone else's.
     expect(isOwnChange(join(root, 'Plans', 'Arrived meanwhile.md'), null)).toBe(false);
     expect(isOwnChange(join(root, 'Plots', 'Arrived meanwhile.md'), seen('new', 0))).toBe(false);
-    expect(isOwnChange(join(root, 'Plans', 'Spring planting.md'), seen('moved here', Date.now() - 60_000))).toBe(true);
-    // Written after the app moved it: someone else's change.
-    expect(isOwnChange(join(root, 'Plans', 'Spring planting.md'), seen('edited', Date.now() + 1000))).toBe(false);
+    // A file back where the app moved one away from: someone else's.
+    expect(isOwnChange(join(root, 'Plans', 'Spring planting.md'), seen('back', Date.now() - 60_000))).toBe(false);
+    // Written after the app moved it there: someone else's change.
+    expect(isOwnChange(join(root, 'Plots', 'Spring planting.md'), seen('edited', Date.now() + 1000))).toBe(false);
     expect(isOwnChange(join(root, 'Plansx', 'a.md'), null)).toBe(false);
+  });
+
+  it('reports a file that reappears where the app just deleted one', () => {
+    const file = join(root, 'A.md');
+    registerGone(file);
+    expect(isOwnChange(file, null)).toBe(true);
+    // A sync program brings it back a moment later: someone else's change, whatever its time.
+    expect(isOwnChange(file, { mtimeMs: 0, read: () => Buffer.from('back') })).toBe(false);
   });
 
   it('forgets a write after its time is up', async () => {

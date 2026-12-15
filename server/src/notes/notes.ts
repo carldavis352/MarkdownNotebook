@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { registerPath } from '../live/writeRegistry.js';
+import { registerArrival, registerGone } from '../live/writeRegistry.js';
 import { writeFileAtomic } from './atomicWrite.js';
 import { isSameEntry, locate, NotebookError, parentOf, recheck } from './paths.js';
 
@@ -63,7 +63,7 @@ export function createNote(root: string, path: string, content = '', { makeFolde
     const parent = parentOf(path);
     if (parent) {
       const dir = locate(root, parent, 'folder');
-      if (!existsSync(dir)) registerPath(dir);
+      if (!existsSync(dir)) registerArrival(dir);
       mkdirSync(dir, { recursive: true });
     }
   }
@@ -90,7 +90,7 @@ export function saveNote(root: string, path: string, content: string, baseHash: 
 
 export function deleteNote(root: string, path: string): void {
   const full = existingNote(root, path);
-  registerPath(full);
+  registerGone(full);
   rmSync(full);
 }
 
@@ -107,8 +107,8 @@ export function moveNote(root: string, from: string, to: string): Note {
   mkdirSync(dirname(target), { recursive: true });
   recheck(root, from, source, 'note');
   recheck(root, to, target, 'note');
-  registerPath(source);
-  registerPath(target);
+  registerGone(source);
+  registerArrival(target);
   renameSync(source, target);
   return noteAt(to, target);
 }

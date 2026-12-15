@@ -29,83 +29,214 @@ export function movedTo(change: Change, path: string): string | null {
   return null;
 }
 
-/** What the leading tab passes on to the others: an event as the server sent it, or "opened". */
-type Relay = { kind: 'changed'; data: string } | { kind: 'open' };
+/** Messages between the tabs of one browser (one origin) over a BroadcastChannel. */
+export type TabMessage =
+  /** The leader is alive (sent every BEAT_MS, and on each tick from the server). */
+  | { t: 'beat'; id: string }
+  /** A tab wants to lead; the lowest id among those claiming wins. */
+  | { t: 'claim'; id: string }
+  /** The leader is going away (its page is closing). */
+  | { t: 'bye'; id: string }
+  /** An event from the server, as it came, relayed by the leader. */
+  | { t: 'changed'; data: string }
+  /** The leader's stream (re)opened: anything may have changed meanwhile. */
+  | { t: 'open' };
 
 const SHARED = 'markdown-notebook-live';
+export const BEAT_MS = 2_000;
+/** Followers take over after this long without a beat. */
+export const SILENCE_MS = 5_000;
+/** How long a claim waits for a lower id to object. */
+export const CLAIM_MS = 300;
+
+export interface LiveDeps {
+  channel(): Pick<BroadcastChannel, 'postMessage' | 'close'> & { onmessage: ((ev: MessageEvent<TabMessage>) => void) | null };
+  events(url: string): Pick<EventSource, 'addEventListener' | 'close'>;
+  now(): number;
+  /** A random id for this tab. */
+  id(): string;
+}
+
+const browserDeps = (): LiveDeps | null =>
+  typeof BroadcastChannel === 'undefined' || typeof EventSource === 'undefined'
+    ? null
+    : {
+        channel: () => new BroadcastChannel(SHARED) as ReturnType<LiveDeps['channel']>,
+        events: (url) => new EventSource(url),
+        now: () => Date.now(),
+        id: () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join(''),
+      };
 
 /**
  * Listens to the server's change stream. The browser reconnects by itself if the server restarts;
- * each time it opens, listeners hear `everything`, since changes may have been missed.
- * Changes this page made itself are left out: it already knows.
+ * each time it opens, listeners hear `everything`, since changes may have been missed. Changes
+ * this page made itself are left out: it already knows.
  *
- * One stream per browser, not per tab: a browser opens at most six connections to one server
- * over HTTP/1.1, and a stream holds one open for good, so a seventh tab would never load. The
- * tabs elect a leader with a Web Lock; the leader holds the stream and passes each event on to
- * the other tabs over a BroadcastChannel. When the leader closes, its lock goes to another tab,
- * which opens the stream (and everyone hears `everything`). A browser without Web Locks or
- * BroadcastChannel gives each tab its own stream.
+ * One stream per browser, not per tab: a browser opens at most six connections to one server over
+ * HTTP/1.1, and a stream holds one open for good, so a seventh tab would never load. The tabs
+ * elect a leader over a BroadcastChannel, which works on plain http too (Web Locks and
+ * SharedWorker need a secure context, which http://100.64.0.10 over Tailscale is not):
+ *
+ *   - the leader holds the stream, relays each event to the other tabs, and beats every 2 s (and
+ *     on each 2 s tick from the server, which a background tab's throttled timers can't delay);
+ *   - a tab that hears no beat for 5 s (or a `bye` from a closing leader) claims the lead; after
+ *     300 ms without hearing a lower id it leads. Two leaders (a frozen tab waking up) settle it
+ *     the same way: the higher id steps down;
+ *   - a new leader's stream opens, and every tab re-checks what it shows.
+ *
+ * Without BroadcastChannel (very old browsers), each tab has its own stream.
  */
 export class LiveChanges {
-  private source: EventSource | null = null;
-  private channel: BroadcastChannel | null = null;
-  private release: (() => void) | null = null;
-  private started = false;
-  private stopped = false;
+  private readonly deps: LiveDeps | null;
+  private channel: ReturnType<LiveDeps['channel']> | null = null;
+  private source: ReturnType<LiveDeps['events']> | null = null;
+  private role: 'off' | 'follower' | 'claiming' | 'leader' = 'off';
+  private id = '';
+  private leaderId: string | null = null;
+  private lastBeat = 0;
+  private url = '/api/events';
+  private timers: ReturnType<typeof setInterval>[] = [];
+  private claimTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private readonly heard: (h: Heard) => void) {}
-
-  start(url = '/api/events'): void {
-    if (this.started || typeof EventSource === 'undefined') return;
-    this.started = true;
-    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
-    if (!locks || typeof BroadcastChannel === 'undefined') {
-      this.lead(url);
-      return;
-    }
-    const channel = new BroadcastChannel(SHARED);
-    this.channel = channel;
-    channel.onmessage = (ev: MessageEvent<Relay>) => this.receive(ev.data);
-    void locks
-      .request(
-        SHARED,
-        () =>
-          new Promise<void>((release) => {
-            if (this.stopped) return release();
-            this.release = release;
-            this.lead(url);
-          }),
-      )
-      .catch(() => undefined);
+  constructor(
+    private readonly heard: (h: Heard) => void,
+    deps?: LiveDeps | null,
+  ) {
+    this.deps = deps === undefined ? browserDeps() : deps;
   }
 
-  /** This tab holds the stream (for every tab, when there is a channel). */
-  private lead(url: string): void {
-    const source = new EventSource(url);
+  /** Whether this tab holds the stream (tests). */
+  get leading(): boolean {
+    return this.role === 'leader';
+  }
+
+  start(url = '/api/events'): void {
+    if (this.role !== 'off') return;
+    this.url = url;
+    const deps = this.deps;
+    if (!deps) {
+      if (typeof EventSource !== 'undefined') this.openStream(new EventSource(url));
+      this.role = 'leader';
+      return;
+    }
+    this.id = deps.id();
+    this.role = 'follower';
+    this.channel = deps.channel();
+    this.channel.onmessage = (ev) => this.onMessage(ev.data);
+    // A leader already there beats within BEAT_MS; until then, wait.
+    this.lastBeat = deps.now() - SILENCE_MS + BEAT_MS + 500;
+    this.timers.push(setInterval(() => this.check(), 1000));
+    if (typeof window !== 'undefined') window.addEventListener('pagehide', () => this.stop());
+  }
+
+  private post(m: TabMessage): void {
+    try {
+      this.channel?.postMessage(m);
+    } catch {
+      // closed
+    }
+  }
+
+  private check(): void {
+    if (this.role === 'follower' && this.deps!.now() - this.lastBeat > SILENCE_MS) this.claim();
+  }
+
+  private claim(): void {
+    this.role = 'claiming';
+    this.post({ t: 'claim', id: this.id });
+    if (this.claimTimer) clearTimeout(this.claimTimer);
+    this.claimTimer = setTimeout(() => {
+      this.claimTimer = null;
+      if (this.role === 'claiming') this.lead();
+    }, CLAIM_MS);
+  }
+
+  private follow(leader: string | null): void {
+    this.role = 'follower';
+    this.leaderId = leader;
+    this.lastBeat = this.deps!.now();
+  }
+
+  private onMessage(m: TabMessage | null | undefined): void {
+    if (!m || typeof m !== 'object') return;
+    switch (m.t) {
+      case 'beat':
+        if (typeof m.id !== 'string') return;
+        if (this.role === 'leader') {
+          if (m.id < this.id) this.stepDown(m.id);
+          else this.beat(); // let the other one hear us and step down
+        } else this.follow(m.id);
+        return;
+      case 'claim':
+        if (typeof m.id !== 'string') return;
+        if (this.role === 'leader') this.beat();
+        else if (this.role === 'claiming' && m.id < this.id) this.follow(null);
+        else if (this.role === 'follower') this.lastBeat = this.deps!.now();
+        return;
+      case 'bye':
+        if (this.role !== 'leader' && (this.leaderId === null || m.id === this.leaderId)) this.claim();
+        return;
+      case 'changed':
+      case 'open':
+        if (this.role !== 'leader') this.receive(m);
+        return;
+    }
+  }
+
+  private beat(): void {
+    this.post({ t: 'beat', id: this.id });
+  }
+
+  /** Marks the page that holds the stream (`data-live-leader` on <html>), for tests and debugging. */
+  private mark(on: boolean): void {
+    if (typeof document !== 'undefined') document.documentElement.toggleAttribute('data-live-leader', on);
+  }
+
+  private lead(): void {
+    this.role = 'leader';
+    this.mark(true);
+    this.leaderId = this.id;
+    this.beat();
+    const beats = setInterval(() => this.beat(), BEAT_MS);
+    this.timers.push(beats);
+    this.openStream(this.deps!.events(this.url));
+  }
+
+  private stepDown(leader: string): void {
+    this.mark(false);
+    this.source?.close();
+    this.source = null;
+    for (const t of this.timers.splice(1)) clearInterval(t); // keep the watch, drop the beats
+    this.follow(leader);
+  }
+
+  private openStream(source: ReturnType<LiveDeps['events']>): void {
     this.source = source;
     source.addEventListener('changed', (ev) => {
       const data = (ev as MessageEvent<string>).data;
-      this.receive({ kind: 'changed', data });
-      this.channel?.postMessage({ kind: 'changed', data } satisfies Relay);
+      this.receive({ t: 'changed', data });
+      this.post({ t: 'changed', data });
     });
+    // The server's tick: beat on it too, as a hidden tab's timers may be slowed right down.
+    source.addEventListener('tick', () => this.beat());
     // Each time the stream opens, the first time included: a change may have landed between
     // reading the note and the stream starting, while the server was away, or while the stream
     // passed from one tab to another.
     source.addEventListener('open', () => {
-      this.receive({ kind: 'open' });
-      this.channel?.postMessage({ kind: 'open' } satisfies Relay);
+      this.receive({ t: 'open' });
+      this.post({ t: 'open' });
     });
   }
 
-  private receive(relay: Relay | null | undefined): void {
-    if (relay?.kind === 'open') {
+  private receive(m: TabMessage): void {
+    if (m.t === 'open') {
       this.heard({ kind: 'everything' });
       return;
     }
-    if (relay?.kind !== 'changed' || typeof relay.data !== 'string') return;
+    if (m.t !== 'changed' || typeof m.data !== 'string') return;
     let change: Change;
     try {
-      change = JSON.parse(relay.data) as Change;
+      change = JSON.parse(m.data) as Change;
     } catch {
       return;
     }
@@ -118,12 +249,13 @@ export class LiveChanges {
   }
 
   stop(): void {
-    this.stopped = true;
+    if (this.role === 'leader') this.post({ t: 'bye', id: this.id });
+    this.role = 'off';
+    for (const t of this.timers.splice(0)) clearInterval(t);
+    if (this.claimTimer) clearTimeout(this.claimTimer);
     this.source?.close();
     this.source = null;
     this.channel?.close();
     this.channel = null;
-    this.release?.();
-    this.release = null;
   }
 }

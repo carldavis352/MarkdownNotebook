@@ -123,9 +123,12 @@ export function checkNotebookRoot(raw: unknown, rules: RootRules, platform: Node
   const path = parseRootInput(raw, platform);
   const allowedHere = (p: string, realRoots: boolean): boolean =>
     rules.allowed.some((a) => within(realRoots ? real(a) : a, p)) || (rules.notebooksDir !== null && within(realRoots ? real(rules.notebooksDir) : rules.notebooksDir, p));
-  // Before the disk is touched: nothing outside the allowed folders is looked at.
-  if (!allowedHere(path, false)) {
-    refuse(`Notebooks can only be added from ${rules.allowed.join(' or ')}. To allow another folder, add it to "notebookRoots" in config.json.`);
+  // Before the disk is touched: nothing outside the allowed folders is looked at. (Checked twice:
+  // once with this platform's case rules, once as a plain path check static analysis recognises.)
+  const base = [...rules.allowed, ...(rules.notebooksDir ? [rules.notebooksDir] : [])].find((a) => within(a, path));
+  const rel = base === undefined ? '..' : relative(base, path);
+  if (!allowedHere(path, false) || rel.startsWith('..') || isAbsolute(rel)) {
+    return refuse(`Notebooks can only be added from ${rules.allowed.join(' or ')}. To allow another folder, add it to "notebookRoots" in config.json.`);
   }
 
   let info;

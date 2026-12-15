@@ -1,5 +1,5 @@
 :host { display: block; }
-.props { max-width: 46rem; margin: 0 auto; padding: 0.9rem 2rem 0; }
+.props { max-width: var(--note-width, 46rem); margin: 0 auto; padding: 0.9rem 2rem 0; }
 dl { margin: 0 0 0.25rem; display: flex; flex-direction: column; gap: 0.15rem; }
 .prop { display: grid; grid-template-columns: 8rem 1fr 1.6rem; align-items: center; gap: 0.5rem; border-radius: 4px; padding: 0.05rem 0.25rem; }
 .prop:hover, .prop:focus-within { background: var(--hover); }

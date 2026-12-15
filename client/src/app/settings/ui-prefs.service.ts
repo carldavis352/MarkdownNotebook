@@ -1,0 +1,81 @@
+import { effect, Injectable, signal } from '@angular/core';
+import * as P from './prefs';
+
+function browserStore(): P.Store | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The appearance settings (see prefs.ts), applied to the page as they change: the theme as
+ * `data-theme` on <html>, the text size and note width as CSS variables that the note styles use.
+ * public/theme.js has already set the theme before the page was first drawn.
+ */
+@Injectable({ providedIn: 'root' })
+export class UiPrefsService {
+  private readonly store = browserStore();
+  readonly theme = signal<P.Theme>(P.readTheme(this.store));
+  readonly fontSize = signal(P.readFontSize(this.store));
+  readonly lineWidth = signal<P.LineWidth>(P.readLineWidth(this.store));
+  readonly sidebarWidth = signal(P.readSidebarWidth(this.store));
+  readonly sidebarHidden = signal(P.readSidebarHidden(this.store));
+
+  constructor() {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    effect(() => {
+      const theme = this.theme();
+      if (theme === 'system') root.removeAttribute('data-theme');
+      else root.setAttribute('data-theme', theme);
+    });
+    effect(() => root.style.setProperty('--note-font-size', `${this.fontSize()}px`));
+    effect(() => root.style.setProperty('--note-width', P.LINE_WIDTHS.find((w) => w.id === this.lineWidth())!.css));
+  }
+
+  setTheme(theme: P.Theme): void {
+    this.theme.set(theme);
+    P.put(this.store, P.THEME_KEY, theme === 'system' ? null : theme);
+  }
+
+  setFontSize(size: number): void {
+    this.fontSize.set(size);
+    P.put(this.store, P.FONT_KEY, size === P.DEFAULT_FONT_SIZE ? null : String(size));
+  }
+
+  stepFontSize(step: 1 | -1): void {
+    this.setFontSize(P.stepFontSize(this.fontSize(), step));
+  }
+
+  setLineWidth(width: P.LineWidth): void {
+    this.lineWidth.set(width);
+    P.put(this.store, P.WIDTH_KEY, width === 'medium' ? null : width);
+  }
+
+  /** While dragging: shown at once, remembered with `saveSidebarWidth` when the drag ends. */
+  setSidebarWidth(px: number): void {
+    this.sidebarWidth.set(P.clampSidebar(px));
+  }
+
+  saveSidebarWidth(): void {
+    const px = this.sidebarWidth();
+    P.put(this.store, P.SIDEBAR_WIDTH_KEY, px === P.SIDEBAR_DEFAULT ? null : String(px));
+  }
+
+  setSidebarHidden(hidden: boolean): void {
+    this.sidebarHidden.set(hidden);
+    P.put(this.store, P.SIDEBAR_HIDDEN_KEY, hidden ? '1' : null);
+  }
+
+  /** Back to how the app comes. */
+  reset(): void {
+    this.setTheme('system');
+    this.setFontSize(P.DEFAULT_FONT_SIZE);
+    this.setLineWidth('medium');
+    this.setSidebarWidth(P.SIDEBAR_DEFAULT);
+    this.saveSidebarWidth();
+    this.setSidebarHidden(false);
+  }
+}

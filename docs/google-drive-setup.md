@@ -93,6 +93,10 @@ Don't copy `drive-token.json`. Each computer gets its own token when it connects
 - If Google asks the app to slow down, or doesn't answer, it waits and tries again, waiting longer each time.
 - The app keeps what it last agreed with Drive in `drive-sync.json`, beside the token in its state folder. Deleting that file is safe: the next sync compares both sides afresh, and keeps both versions of anything that differs.
 
+## Watching it
+
+**Google Drive** at the foot of the app's sidebar shows the state of the sync: when it last ran and what it did, notes that changed on both sides (with links to both versions), and files it left out. **Sync now** syncs at once. See [the Google Drive panel](user-guide.md#the-google-drive-panel).
+
 ## Disconnecting
 
 **Google Drive → Disconnect…** in the app deletes the token and asks Google to revoke it. If Google can't be reached, the token is deleted anyway; then also remove the app at <https://myaccount.google.com/permissions>. Your notes stay both on your computer and in Drive.

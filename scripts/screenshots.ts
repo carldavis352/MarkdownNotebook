@@ -162,6 +162,12 @@ if (only !== 'drive') {
     await page.getByTestId('pane-divider').blur();
     await shot(page, 'tabs-split');
 
+    // The Appearance panel: theme, text size, note width and the sidebar.
+    page = await openNote(demo.base, 'Garden Journal/Spring planting.md', 'Preview');
+    await page.getByTestId('appearance').click();
+    await page.locator('#appearance-panel').waitFor();
+    await shot(page, 'appearance');
+
     // Typing [[ offers the notes. (It types into the demo's Welcome note.)
     page = await openNote(demo.base, 'Welcome.md', 'Live');
     await page.locator('.cm-line').last().click();
@@ -236,6 +242,50 @@ try {
   await paste.press('Home');
   await shot(page, 'drive-paste');
   await panel.getByRole('button', { name: 'Cancel' }).click();
+
+  // Connected, with a note that changed on both sides. The account and the sync are invented;
+  // the conflict copy is a real note in the demo, so its link opens it.
+  const copy = 'Recipes/Tomato soup (conflict from Drive 2026-03-14 09-30).md';
+  const made = await fetch(`${driveDemo.base}/api/notes`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: copy, content: '# Tomato soup\n\nServes 2. Roast the tomatoes first, with garlic.\n' }),
+  });
+  if (!made.ok) throw new Error(`could not make the conflict copy (${made.status})`);
+  let waitingNow: unknown[] = [];
+  const connected = await fresh();
+  await connected.clock.setFixedTime(new Date('2026-03-14T09:35:00Z'));
+  await connected.route('**/api/drive', (route) =>
+    route.fulfill({
+      json: {
+        state: 'connected',
+        detail: null,
+        account: 'robin.vale@example.com',
+        folderName: 'Markdown Notebook',
+        sync: {
+          state: 'idle',
+          lastSync: '2026-03-14T09:30:00Z',
+          lastError: null,
+          last: { full: false, uploaded: 2, downloaded: 3, deletedLocal: 0, trashedRemote: 0, moved: 1 },
+          conflicts: [{ path: 'Recipes/Tomato soup.md', copy, at: '2026-03-14T09:30:00Z' }],
+          skipped: { tooLarge: [], badNames: [], duplicates: [], native: 1, failed: [], clashes: [] },
+          waiting: waitingNow,
+          removed: [{ id: '2026-03-13T18-02-11-000Z/Garden Journal/Old seed list.md', path: 'Garden Journal/Old seed list.md', removedAt: '2026-03-13T18:02:11Z' }],
+        },
+      },
+    }),
+  );
+  await connected.goto(`${driveDemo.base}/?note=${encodeURIComponent('Recipes/Tomato soup.md')}`);
+  await connected.getByRole('button', { name: /^Google Drive/ }).click();
+  await connected.getByTestId('drive-conflicts').waitFor();
+  await shot(connected, 'drive-panel');
+
+  // Many deletes at once wait for the person (invented: a Drive folder trashed by mistake).
+  waitingNow = [{ direction: 'local', count: 24, paths: ['Garden Journal/Beans.md', 'Garden Journal/Peas.md', 'Garden Journal/Seed swap.md'] }];
+  await connected.getByTestId('drive-panel').getByRole('button', { name: 'Close', exact: true }).click();
+  await connected.getByRole('button', { name: /^Google Drive/ }).click();
+  await connected.getByTestId('drive-waiting').waitFor();
+  await shot(connected, 'drive-waiting');
 } finally {
   await browser.close();
   await driveDemo.stop();

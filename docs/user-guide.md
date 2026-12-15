@@ -419,7 +419,7 @@ The app keeps checking: if a notebook's folder is later replaced by a link, or m
 
 ### Windows installer
 
-The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).
+The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in, or, as an option for an administrator, run it as a [Windows service](install.md#as-a-windows-service) from start-up; the tray icon then shows whether the service is running. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).
 
 ### Linux server
 

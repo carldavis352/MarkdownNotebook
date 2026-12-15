@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
-import { readPin, versionInfo } from '../scripts/build-installer.ts';
+import { readPin, readWinswPin, versionInfo } from '../scripts/build-installer.ts';
 import { problems, slug } from '../scripts/check-docs.ts';
 import { decode, fileId, findHits, isNoreply, parseDenylist, scanFiles } from '../scripts/check-private.ts';
 import { licenceText, packagesIn, SERVER_SCRIPTS, START } from '../scripts/package.ts';
@@ -267,14 +267,44 @@ describe('the Windows installer', () => {
 
   it('never deletes notes, settings or history on uninstall', () => {
     const deleted = section('UninstallDelete');
-    assert.deepEqual([...deleted.matchAll(/Name: "(.*?)"/g)].map(m => m[1]), ['{localappdata}\\Markdown Notebook\\server.log']);
+    assert.deepEqual([...deleted.matchAll(/Name: "(.*?)"/g)].map(m => m[1]), [
+      '{localappdata}\\Markdown Notebook\\server.log',
+      '{localappdata}\\Markdown Notebook\\service-logs',
+      '{app}\\service\\MarkdownNotebookService.xml',
+      '{app}\\service\\*.log',
+    ]);
     assert.match(deleted, /Type: files;/);
     assert.match(section('UninstallRun'), /--quit/);
   });
 
+  it('can also run as a Windows service: off by default, as administrator only for that step, removed on uninstall', () => {
+    assert.match(section('Tasks'), /^Name: "service"; .*needs an administrator.*; Flags: unchecked\r?$/m);
+    assert.match(section('Files'), /^Source: "\{#StageDir\}\\service\\\*"; DestDir: "\{app\}\\service"/m);
+    assert.doesNotMatch(iss, /PrivilegesRequiredOverridesAllowed/);
+    assert.match(iss, /ShellExec\('runas', ExpandConstant\('\{app\}\\service\\service\.cmd'\)/);
+    assert.match(iss, /WizardIsTaskSelected\('service'\)/);
+    assert.match(iss, /service\.js'\) \+ '" --write-xml "/);
+    assert.match(iss, /\(CurUninstallStep = usUninstall\) and ServiceInstalled/);
+    // The settings are written before the service is set up, which starts it.
+    assert.ok(iss.indexOf('setup.js') < iss.lastIndexOf('SetUpService;'));
+    const cmd = read('installer/service.cmd');
+    assert.match(cmd, /"%WINSW%" install \/p/);
+    assert.match(cmd, /"%WINSW%" uninstall/);
+    assert.doesNotMatch(cmd + iss, /LocalSystem/i);
+  });
+
+  it('pins WinSW by its SHA-256, and carries its licence', () => {
+    const pin = readWinswPin(read('installer/winsw.json'));
+    assert.equal(pin.url, `https://github.com/winsw/winsw/releases/download/v${pin.version}/WinSW-x64.exe`);
+    assert.throws(() => readWinswPin(JSON.stringify({ ...pin, url: 'https://example.com/WinSW-x64.exe' })));
+    assert.throws(() => readWinswPin(JSON.stringify({ ...pin, sha256: 'abc' })));
+    assert.match(read('installer/winsw-LICENSE.txt'), /^MIT License/);
+    assert.match(read('scripts/build-installer.ts'), /pinned\('WinSW', winsw/);
+  });
+
   it('has a tray program that starts in the background and quits on request', () => {
     const cs = read('installer/MarkdownNotebook.cs');
-    for (const word of ['"--background"', '"--quit"', 'Start the server', 'Stop the server', 'Open Markdown Notebook', 'MARKDOWN_NOTEBOOK_PARENT', '8870']) assert.ok(cs.includes(word), word);
+    for (const word of ['"--background"', '"--quit"', 'Start the server', 'Stop the server', 'Open Markdown Notebook', 'MARKDOWN_NOTEBOOK_PARENT', '8870', 'Windows service: ', 'ServiceId = "MarkdownNotebook"']) assert.ok(cs.includes(word), word);
     // The compiler in Windows is C# 5: no string interpolation or null-conditional operators.
     assert.doesNotMatch(cs, /\$"|\?\./);
   });

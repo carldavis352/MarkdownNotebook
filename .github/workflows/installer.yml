@@ -1,7 +1,16 @@
 name: Windows installer
 
-# Builds the installer by hand, to try it. A release builds its own, with the same steps.
+# Builds the installer by hand, to try it, and on pull requests that change it. A release builds
+# its own, with the same steps.
 on:
+  pull_request:
+    paths:
+      - 'installer/**'
+      - 'scripts/build-installer.ts'
+      - 'scripts/package.ts'
+      - 'server/src/service.ts'
+      - '.github/actions/build-installer/**'
+      - '.github/workflows/installer.yml'
   workflow_dispatch:
     inputs:
       version:

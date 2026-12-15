@@ -203,8 +203,8 @@ describe('the repository setup', () => {
 });
 
 describe('what a release is made of', () => {
-  it('bundles a pinned Node.js 24', () => {
-    assert.equal(readPin(read('installer/node.json')).version.split('.')[0], '24');
+  it('bundles a pinned Node.js 26', () => {
+    assert.equal(readPin(read('installer/node.json')).version.split('.')[0], '26');
     assert.throws(() => readPin('{"version":"24.1.0","url":"https://example.com/node.zip","sha256":""}'));
     assert.equal(versionInfo('1.2.3-beta.1'), '1.2.3.0');
   });

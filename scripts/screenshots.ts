@@ -3,7 +3,7 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { chromium, type Page } from 'playwright-core';
 import { DEMO_NOTEBOOK, startDemo } from './demo.ts';
 
 const out = resolve(fileURLToPath(import.meta.url), '../../docs/images');
@@ -11,16 +11,70 @@ mkdirSync(out, { recursive: true });
 
 const demo = await startDemo();
 const browser = await chromium.launch({ channel: process.env.SCREENSHOT_BROWSER ?? 'msedge' });
-try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
-  const shot = async (name: string) => {
-    await page.screenshot({ path: join(out, `${name}.png`) });
-    console.log(`docs/images/${name}.png`);
-  };
 
+/** A fresh browser profile each time, so no remembered mode or open folders carry over. */
+async function fresh(): Promise<Page> {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
+  return context.newPage();
+}
+
+async function shot(page: Page, name: string): Promise<void> {
+  // No hover highlight in the tree, and fonts settled.
+  await page.mouse.move(1270, 790);
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: join(out, `${name}.png`) });
+  console.log(`docs/images/${name}.png`);
+}
+
+/** Open a note in one of the three views. */
+async function openNote(path: string, mode: 'Preview' | 'Live' | 'Source'): Promise<Page> {
+  const page = await fresh();
+  await page.goto(`${demo.base}/?note=${encodeURIComponent(path)}`);
+  await page.getByRole('button', { name: mode, exact: true }).click();
+  if (mode === 'Preview') await page.getByTestId('preview').waitFor();
+  else await page.locator(`[data-ready="${mode === 'Live' ? 'live' : 'source'}"] .cm-content`).waitFor();
+  return page;
+}
+
+try {
+  // The start page, as it looks when the notes folder can't be found.
+  let page = await fresh();
+  await page.route('**/api/health', async (route) => {
+    const health = (await (await route.fetch()).json()) as Record<string, unknown>;
+    await route.fulfill({ json: { ...health, configured: false, notes: 'missing', notebook: DEMO_NOTEBOOK } });
+  });
   await page.goto(demo.base);
-  await page.getByText(`Notebook: ${DEMO_NOTEBOOK}`).waitFor();
-  await shot('app-shell');
+  await page.getByText('cannot be found').waitFor();
+  await shot(page, 'start-page');
+
+  page = await openNote('Recipes/Tomato soup.md', 'Preview');
+  await page.getByRole('button', { name: 'Garden Journal', exact: true }).click();
+  await shot(page, 'notes-preview');
+
+  page = await openNote('Meetings/Acme Co kickoff.md', 'Live');
+  // The cursor on one line shows its Markdown; the rest reads as the note.
+  await page.locator('.cm-line', { hasText: 'Robin Vale (Acme Co)' }).click();
+  await page.keyboard.press('End');
+  await shot(page, 'editor-live');
+
+  page = await openNote('Garden Journal/Spring planting.md', 'Source');
+  await shot(page, 'editor-source');
+
+  page = await openNote('Tasks.md', 'Preview');
+  await shot(page, 'task-list');
+
+  page = await openNote('Snippets/Rename photos.md', 'Preview');
+  await page.locator('.hljs-keyword').first().waitFor();
+  await shot(page, 'code-block');
+
+  page = await openNote('Recipes/Tomato soup.md', 'Preview');
+  await page.getByRole('button', { name: 'Actions for Garden Journal' }).click();
+  await page.getByRole('menuitem', { name: 'Rename…' }).waitFor();
+  await shot(page, 'folder-menu');
+
+  await page.getByRole('menuitem', { name: 'Delete…' }).click();
+  await page.locator('dialog .message').waitFor();
+  await shot(page, 'delete-folder');
 } finally {
   await browser.close();
   await demo.stop();

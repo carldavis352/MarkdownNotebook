@@ -1,0 +1,127 @@
+import { basename } from 'node:path';
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import { notesState, type Config } from '../config.js';
+import { createFolder, deleteFolder, moveFolder, readTree } from '../notes/folders.js';
+import { createNote, deleteNote, freeNoteName, moveNote, readNote, saveNote } from '../notes/notes.js';
+import { NotebookError } from '../notes/paths.js';
+
+/**
+ * The notebook's API. Paths are notebook-relative with forward slashes; a note's includes `.md`.
+ * In a URL each part is encoded on its own: `/api/notes/Garden%20Journal/Spring%20planting.md`.
+ *
+ *   GET    /api/tree                      folders and notes
+ *   GET    /api/notes/<path>              one note: { path, content, hash, modifiedMs }
+ *   POST   /api/notes                     { path, content? } or { folder }: a new note
+ *   PUT    /api/notes/<path>              { content, baseHash }: save, refused if it changed
+ *   DELETE /api/notes/<path>
+ *   POST   /api/notes/move                { from, to }: rename or move a note
+ *   POST   /api/folders                   { path }
+ *   POST   /api/folders/move              { from, to }: rename or move a folder
+ *   DELETE /api/folders/<path>            the folder and everything in it
+ */
+
+/** The `*path` part of a URL, decoded, as one notebook-relative path. */
+function urlPath(req: Request): string {
+  const raw = (req.params as Record<string, string | string[] | undefined>)['path'];
+  return Array.isArray(raw) ? raw.join('/') : (raw ?? '');
+}
+
+function text(body: unknown, key: string, { optional = false } = {}): string {
+  const value = (body as Record<string, unknown> | undefined)?.[key];
+  if (value === undefined && optional) return '';
+  if (typeof value !== 'string') throw new NotebookError('BAD_REQUEST', `"${key}" is required, as text.`);
+  return value;
+}
+
+type Handler = (req: Request, res: Response, root: string) => void;
+
+export function notebookRouter(config: Config): Router {
+  const router = Router();
+
+  /** Runs a handler with the notes folder, or answers that there isn't one right now. */
+  const withRoot =
+    (handler: Handler) =>
+    (req: Request, res: Response, next: NextFunction): void => {
+      try {
+        if (!config.notesRoot || notesState(config) !== 'ready') {
+          throw new NotebookError('NO_NOTEBOOK', 'The notes folder is not available. See the start page.');
+        }
+        handler(req, res, config.notesRoot);
+      } catch (err) {
+        next(err);
+      }
+    };
+
+  router.get(
+    '/tree',
+    withRoot((_req, res, root) => {
+      res.json(readTree(root, basename(root), [config.attachmentsDir]));
+    }),
+  );
+
+  router.post(
+    '/notes/move',
+    withRoot((req, res, root) => {
+      res.json(moveNote(root, text(req.body, 'from'), text(req.body, 'to')));
+    }),
+  );
+
+  router.post(
+    '/notes',
+    withRoot((req, res, root) => {
+      const body = req.body as Record<string, unknown> | undefined;
+      const path = typeof body?.['path'] === 'string' ? body['path'] : freeNoteName(root, text(body, 'folder'));
+      res.status(201).json(createNote(root, path, text(body, 'content', { optional: true })));
+    }),
+  );
+
+  router.get(
+    '/notes/*path',
+    withRoot((req, res, root) => {
+      res.json(readNote(root, urlPath(req)));
+    }),
+  );
+
+  router.put(
+    '/notes/*path',
+    withRoot((req, res, root) => {
+      res.json(saveNote(root, urlPath(req), text(req.body, 'content'), text(req.body, 'baseHash')));
+    }),
+  );
+
+  router.delete(
+    '/notes/*path',
+    withRoot((req, res, root) => {
+      deleteNote(root, urlPath(req));
+      res.status(204).end();
+    }),
+  );
+
+  router.post(
+    '/folders/move',
+    withRoot((req, res, root) => {
+      const to = text(req.body, 'to');
+      moveFolder(root, text(req.body, 'from'), to);
+      res.json({ path: to });
+    }),
+  );
+
+  router.post(
+    '/folders',
+    withRoot((req, res, root) => {
+      const path = text(req.body, 'path');
+      createFolder(root, path);
+      res.status(201).json({ path });
+    }),
+  );
+
+  router.delete(
+    '/folders/*path',
+    withRoot((req, res, root) => {
+      const path = urlPath(req);
+      res.json({ path, ...deleteFolder(root, path) });
+    }),
+  );
+
+  return router;
+}

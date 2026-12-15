@@ -1,0 +1,40 @@
+/* The CodeMirror editor (editor/live-editor.ts), which builds its own DOM. */
+.cm-editor { background: transparent; color: var(--text); }
+.cm-editor.cm-focused { outline: none; }
+.cm-editor .cm-scroller { font-family: inherit; line-height: 1.65; overflow: visible; }
+.cm-editor .cm-content { padding: 0; caret-color: var(--text); }
+.cm-editor .cm-line { padding: 0; }
+.cm-editor .cm-cursor { border-left-color: var(--text); }
+.cm-editor .cm-selectionBackground, .cm-editor.cm-focused .cm-selectionBackground { background: var(--selected) !important; }
+
+.mn-source .cm-scroller { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 0.88rem; line-height: 1.6; }
+.mn-source .tok-heading { font-weight: 700; color: var(--accent); }
+.mn-source .tok-emphasis { font-style: italic; }
+.mn-source .tok-strong { font-weight: 700; }
+.mn-source .tok-link, .mn-source .tok-url { color: var(--accent); }
+.mn-source .tok-meta, .mn-source .tok-comment { color: var(--faint); }
+
+.lp-h { font-weight: 700; line-height: 1.3; padding-top: 0.45em !important; }
+.lp-h1 { font-size: 1.75em; }
+.lp-h2 { font-size: 1.4em; }
+.lp-h3 { font-size: 1.2em; }
+.lp-h4 { font-size: 1.05em; }
+.lp-h5, .lp-h6 { color: var(--muted); }
+.lp-em { font-style: italic; }
+.lp-strong { font-weight: 700; }
+.lp-strike, .lp-done { text-decoration: line-through; }
+.lp-done { color: var(--muted); }
+.lp-code, .cm-line.lp-codeline { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 0.9em; }
+.lp-code { background: var(--code-inline-bg); border-radius: 4px; padding: 0.1em 0.3em; }
+.cm-line.lp-codeline { background: var(--code-bg); padding: 0 0.9em; }
+.cm-line.lp-frontmatter { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 0.82em; color: var(--muted); padding-left: 0.9em; border-left: 3px solid var(--line); }
+.cm-line.lp-quote { border-left: 3px solid var(--accent); padding-left: 1em; color: var(--muted); }
+.cm-line.lp-rule { position: relative; }
+.cm-line.lp-rule::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--line); }
+.lp-bullet, .lp-number { color: var(--accent); }
+.lp-check { width: 1.05em; height: 1.05em; margin: 0 0.4em 0 0; vertical-align: -0.15em; accent-color: var(--accent); cursor: pointer; }
+.lp-link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.lp-link-raw { color: var(--accent); }
+.lp-comment { color: var(--faint); }
+.lp-rendered.lp-block { display: block; }
+.lp-rendered .code-block, .lp-rendered table { margin: 0.4em 0; }

@@ -20,9 +20,60 @@ The app is being built piece by piece; the [roadmap](roadmap.md) says what comes
 
 ### The start page
 
-Opening the app shows its version and whether the notes folder is ready. When no folder is set, or the folder can't be found (a cloud or removable drive that isn't connected yet), the page says so and what to do. It shows only the folder's name, never its whole path.
+With the notes folder ready, the app opens straight to your notes. When no folder is set, or the folder can't be found (a cloud or removable drive that isn't connected yet), it shows the start page instead, saying what is wrong and what to do. It shows only the folder's name, never its whole path, and picks the folder up when it appears.
 
-![The start page, with the demo notebook ready](images/app-shell.png)
+![The start page, when the notes folder can't be found](images/start-page.png)
+
+### Notes
+
+A note is a Markdown file (`.md`) in the notebook. The folder tree on the left lists them; click one to open it. The note's place in the notebook is shown above it, and the address in the browser names it, so a bookmark or a reload opens the same note, and Back returns to the one before.
+
+- **Three views.** The buttons at the top right switch between **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). The app remembers your choice. See [Editing](#editing).
+- **Properties** (YAML frontmatter, between `---` lines at the top) are shown above the note as they are written. They are kept exactly as they are when you save.
+- **Links** to web pages open in a new tab. A link to another note, such as `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here.
+- **New note:** click **+ Note**, type a name and press Enter. It is made in the folder of the note you have open (or at the top of the notebook). To make one in a particular folder, use **New note here** in that folder's **⋯** menu.
+- **Rename, move or delete** a note from its **⋯** menu in the tree (the menu appears when you point at the row). Renaming or moving a note keeps it open, with anything you were typing. Deleting asks first, and can't be undone.
+
+The app writes every change as a whole new file and then swaps it in, so a crash or a sync program never sees half a note. It never overwrites a change made somewhere else: see [If a note changes somewhere else](#if-a-note-changes-somewhere-else).
+
+![A note open in Preview, beside the folder tree](images/notes-preview.png)
+
+### Folders
+
+Folders in the tree are the folders in your notebook, so a folder made in Explorer, Finder or another editor simply appears. Click a folder to open or close it; the app remembers which are open.
+
+- **New folder:** click **+ Folder** for one at the top of the notebook, or **New folder here** in a folder's **⋯** menu for one inside it.
+- **Rename, move or delete** a folder from its **⋯** menu. **Move to…** offers every folder it can go into. You can also drag a note or a folder onto another folder, or onto the empty space below the tree to move it to the top.
+- **Deleting a folder** deletes everything in it. The app says first how many notes, folders and other files that is, and asks you to confirm. It can't be undone.
+- **Sorting:** the box beside the buttons orders each folder by name (A to Z or Z to A), by when notes were last changed, or by when they were made. Folders always come first. Sorted A to Z, notes named by date (`2026-03-14`) come newest first, like a journal.
+
+Folders starting with a dot (such as `.git` or `.obsidian`) belong to other programs and are not shown, nor is the attachments folder. Files that are not notes are not listed.
+
+![A folder's menu](images/folder-menu.png)
+
+![Deleting a folder says what it holds first](images/delete-folder.png)
+
+### Editing
+
+**Live** mode shows the note as it will read while you type: headings are large, **bold** is bold, lists have bullets, tasks are checkboxes, and tables and code blocks are drawn whole. The line the cursor is on shows its Markdown, so you can see and change it. **Source** mode shows the file's text exactly, in a fixed-width font. Both edit the same text, so you can switch at any time.
+
+![Live mode: the line with the cursor shows its Markdown](images/editor-live.png)
+
+![Source mode: the file as it is](images/editor-source.png)
+
+- **Saving is automatic,** a moment after you stop typing; **Ctrl+S** (Cmd+S on a Mac) saves at once. The word beside the view buttons says *Editing…*, *Saving…* or *Saved*. A note with Windows line endings keeps them.
+- **Tasks:** `- [ ] Something to do` is a checkbox. Click it, in Preview or in Live mode, to tick it off; the note is saved straight away.
+- **Code:** a fenced code block that names its language (` ```ts `, ` ```python `, ` ```powershell ` and about twenty more) is coloured, with the language's name above it. **Copy** puts the code on the clipboard.
+- **Keys:** Ctrl+B for bold and Ctrl+I for italic (Cmd on a Mac), Tab to indent, Ctrl+Z to undo.
+- **Smart paste:** text copied from a web page, Word or Google Docs arrives as Markdown: headings, lists, bold, links and tables keep their shape. Code copied from a code editor, and anything pasted into a code block, arrives exactly as it was.
+
+![Ticking off tasks in Preview](images/task-list.png)
+
+![A coloured code block with its Copy button](images/code-block.png)
+
+#### If a note changes somewhere else
+
+Every save says which version of the note it replaces. If the file changed in the meantime (in another editor, another browser tab, or by a sync program), the save is refused and the app says so. Choose **Show the file and drop my edits** to see the note as it is now, or **Keep my version** to save yours over it.
 
 ### Windows installer
 

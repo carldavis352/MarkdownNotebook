@@ -1,0 +1,50 @@
+@if (path()) {
+  <header class="note-head">
+    <div class="place">
+      @for (f of folders(); track $index) {
+        <span class="crumb">{{ f }}</span><span class="sep" aria-hidden="true">/</span>
+      }
+      <h1>{{ title() }}</h1>
+    </div>
+    <span class="save-state" [class.bad]="state() === 'conflict' || state() === 'error' || state() === 'gone'" role="status">{{ stateLabel() }}</span>
+    <div class="modes" role="group" aria-label="View">
+      @for (m of modes; track m.id) {
+        <button type="button" [class.on]="mode() === m.id" [attr.aria-pressed]="mode() === m.id" [title]="m.hint" (click)="setMode(m.id)">{{ m.label }}</button>
+      }
+    </div>
+  </header>
+
+  @if (state() === 'conflict') {
+    <div class="banner" role="alert">
+      <p><strong>This note changed outside this window</strong> since you opened it (another editor, another tab, or a sync). Your latest edits are not saved.</p>
+      <div class="banner-buttons">
+        <button type="button" (click)="reload()">Show the file and drop my edits</button>
+        <button type="button" class="primary" (click)="keepMine()">Keep my version</button>
+      </div>
+    </div>
+  } @else if (message()) {
+    <div class="banner" role="alert"><p>{{ message() }}</p></div>
+  }
+
+  <div class="page">
+    @if (loadError()) {
+      <p class="load-error" role="alert">{{ loadError() }}</p>
+    } @else if (loading()) {
+      <p class="loading">Opening…</p>
+    } @else if (mode() === 'preview') {
+      <article class="markdown-body preview" data-testid="preview" [innerHTML]="html()" (click)="previewClick($event)"></article>
+    } @else {
+      <app-note-editor
+        [mode]="mode() === 'source' ? 'source' : 'live'"
+        [text]="editorText()"
+        (textChange)="edited($event)"
+        (save)="saveNow()"
+        (openLink)="openLink($event)"
+      />
+    }
+  </div>
+} @else {
+  <div class="nothing">
+    <p>Pick a note on the left, or make one with <strong>+ Note</strong>.</p>
+  </div>
+}

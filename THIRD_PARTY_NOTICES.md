@@ -1,6 +1,6 @@
 # Third-party notices
 
-Markdown Notebook's own code is under the [MIT license](LICENSE). It is built on other people's work, all under permissive licences such as MIT, ISC and BSD.
+Markdown Notebook's own code is under the [MIT license](LICENSE). It is built on other people's work, all under permissive licences such as MIT, ISC, BSD and Apache 2.0.
 
 Every release includes their licence texts:
 

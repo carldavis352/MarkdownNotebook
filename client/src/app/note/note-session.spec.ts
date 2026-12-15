@@ -1,0 +1,111 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError, type Note } from '../api/notebook-api';
+import { NoteSession, type SaveState } from './note-session';
+
+const hash = (text: string): string => `h${text.length}:${text}`;
+
+/** A pretend server holding one note. */
+function server(initial: string) {
+  const disk = { content: initial };
+  const saves: { content: string; baseHash: string }[] = [];
+  const api = {
+    save: vi.fn(async (path: string, content: string, baseHash: string): Promise<Note> => {
+      saves.push({ content, baseHash });
+      if (baseHash !== hash(disk.content) && content !== disk.content) throw new ApiError('changed', 409, 'CONFLICT', { hash: hash(disk.content) });
+      disk.content = content;
+      return { path, content, hash: hash(content), modifiedMs: 1 };
+    }),
+    read: vi.fn(async (path: string): Promise<Note> => ({ path, content: disk.content, hash: hash(disk.content), modifiedMs: 2 })),
+  };
+  return { disk, saves, api };
+}
+
+function open(initial = '# Soup\n') {
+  const s = server(initial);
+  const states: SaveState[] = [];
+  const replaced: string[] = [];
+  const note: Note = { path: 'Recipes/Soup.md', content: initial, hash: hash(initial), modifiedMs: 0 };
+  const session = new NoteSession(note, s.api, { state: (st) => states.push(st), replaced: (t) => replaced.push(t) }, 500);
+  return { ...s, session, states, replaced };
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe('saving a note', () => {
+  it('saves once typing stops, with the hash of what it replaces', async () => {
+    const t = open();
+    t.session.edit('# Soup\nServes');
+    t.session.edit('# Soup\nServes 4');
+    expect(t.session.state).toBe('unsaved');
+    await vi.advanceTimersByTimeAsync(499);
+    expect(t.saves).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(t.saves).toEqual([{ content: '# Soup\nServes 4', baseHash: hash('# Soup\n') }]);
+    expect(t.session.state).toBe('saved');
+    expect(t.disk.content).toBe('# Soup\nServes 4');
+  });
+
+  it('saves at once on request, and chains the next save to the new hash', async () => {
+    const t = open();
+    t.session.edit('a');
+    await t.session.saveNow();
+    t.session.edit('ab');
+    await t.session.saveNow();
+    expect(t.saves.map((s) => s.baseHash)).toEqual([hash('# Soup\n'), hash('a')]);
+    expect(t.session.dirty).toBe(false);
+  });
+
+  it('does not save when nothing changed', async () => {
+    const t = open();
+    t.session.edit('# Soup\n');
+    await t.session.flush();
+    expect(t.saves).toHaveLength(0);
+  });
+
+  it('stops on a conflict until told what to do', async () => {
+    const t = open();
+    t.disk.content = '# Soup\nEdited elsewhere\n';
+    t.session.edit('# Soup\nMine\n');
+    await t.session.saveNow();
+    expect(t.session.state).toBe('conflict');
+    t.session.edit('# Soup\nMine, more\n');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(t.saves).toHaveLength(1);
+    expect(t.disk.content).toBe('# Soup\nEdited elsewhere\n');
+
+    await t.session.keepMine();
+    expect(t.disk.content).toBe('# Soup\nMine, more\n');
+    expect(t.session.state).toBe('saved');
+  });
+
+  it('can drop its edits and show the file instead', async () => {
+    const t = open();
+    t.disk.content = 'theirs';
+    t.session.edit('mine');
+    await t.session.saveNow();
+    await t.session.reload();
+    expect(t.replaced).toEqual(['theirs']);
+    expect(t.session.text).toBe('theirs');
+    expect(t.session.state).toBe('saved');
+  });
+
+  it('retries after a failed save', async () => {
+    const t = open();
+    t.api.save.mockRejectedValueOnce(new ApiError('The Markdown Notebook server does not answer. Is it running?', 0, 'OFFLINE'));
+    t.session.edit('# Soup\nServes 4');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(t.session.state).toBe('error');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(t.session.state).toBe('saved');
+    expect(t.disk.content).toBe('# Soup\nServes 4');
+  });
+
+  it('follows a rename', async () => {
+    const t = open();
+    t.session.moved('Recipes/Tomato soup.md');
+    t.session.edit('x');
+    await t.session.saveNow();
+    expect(t.api.save.mock.calls[0]![0]).toBe('Recipes/Tomato soup.md');
+  });
+});

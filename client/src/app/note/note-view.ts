@@ -1,0 +1,187 @@
+import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
+import { ApiError } from '../api/notebook-api';
+import { NoteEditorComponent } from '../editor/note-editor';
+import { copyCodeBlock } from '../markdown/clipboard';
+import { renderNote } from '../markdown/markdown';
+import { toggleTask } from '../markdown/tasks';
+import { NotebookService } from '../notebook.service';
+import { noteTitle, parentOf } from '../tree/tree-model';
+import { NoteSession, type SaveState } from './note-session';
+import { linkTarget } from './links';
+
+export type ViewMode = 'preview' | 'live' | 'source';
+const MODE_KEY = 'markdown-notebook.view-mode';
+const MODES: { id: ViewMode; label: string; hint: string }[] = [
+  { id: 'preview', label: 'Preview', hint: 'Read the note' },
+  { id: 'live', label: 'Live', hint: 'Edit, seeing the note as it will read' },
+  { id: 'source', label: 'Source', hint: 'Edit the Markdown as it is in the file' },
+];
+
+const STATE_LABEL: Record<SaveState, string> = {
+  saved: 'Saved',
+  unsaved: 'Editing…',
+  saving: 'Saving…',
+  conflict: 'Not saved',
+  error: 'Not saved',
+  gone: 'Not saved',
+};
+
+/** The open note: a header with its place and the mode buttons, then the note itself. */
+@Component({
+  selector: 'app-note-view',
+  imports: [NoteEditorComponent],
+  templateUrl: './note-view.html',
+  styleUrl: './note-view.css',
+  host: { '(window:keydown)': 'onKey($event)', '(window:beforeunload)': 'onLeave()' },
+})
+export class NoteViewComponent {
+  private readonly notebook = inject(NotebookService);
+  private readonly sanitizer = inject(DomSanitizer);
+
+  readonly modes = MODES;
+  readonly mode = signal<ViewMode>(readMode());
+  readonly path = signal<string | null>(null);
+  /** The text as typed; the preview draws it. */
+  readonly text = signal('');
+  /** The text handed to the editor: set on opening, reloading and switching mode, not on typing. */
+  readonly editorText = signal('');
+  readonly state = signal<SaveState>('saved');
+  readonly message = signal('');
+  readonly loading = signal(false);
+  readonly loadError = signal('');
+
+  readonly title = computed(() => noteTitle(this.path() ?? ''));
+  readonly folders = computed(() => (parentOf(this.path() ?? '') || '').split('/').filter(Boolean));
+  readonly stateLabel = computed(() => STATE_LABEL[this.state()]);
+  readonly html = computed<SafeHtml>(() =>
+    // renderNote sanitizes with DOMPurify; Angular's own sanitizer would also strip the checkboxes.
+    this.sanitizer.bypassSecurityTrustHtml(this.mode() === 'preview' ? renderNote(this.text()) : ''),
+  );
+
+  private session: NoteSession | null = null;
+  private loads = 0;
+
+  constructor() {
+    this.notebook.flushOpen = () => this.session?.flush() ?? Promise.resolve();
+    effect(() => {
+      const path = this.notebook.openPath();
+      untracked(() => void this.show(path));
+    });
+    inject(DestroyRef).onDestroy(() => {
+      void this.session?.flush();
+      this.session?.dispose();
+    });
+  }
+
+  private async show(path: string | null): Promise<void> {
+    const current = this.session;
+    if (current && current.path === path) return;
+    // Renamed or moved from the sidebar: same note, same editor.
+    if (current && path && this.notebook.takeMove(current.path) === path) {
+      current.moved(path);
+      this.path.set(path);
+      return;
+    }
+    const load = ++this.loads;
+    if (current) {
+      await current.flush();
+      current.dispose();
+      this.session = null;
+    }
+    this.path.set(path);
+    this.loadError.set('');
+    if (!path) return;
+    this.loading.set(true);
+    try {
+      const note = await this.notebook.api.read(path);
+      if (load !== this.loads) return;
+      this.session = new NoteSession(note, this.notebook.api, {
+        state: (state, message) => {
+          this.state.set(state);
+          this.message.set(message ?? '');
+        },
+        replaced: (text) => {
+          this.text.set(text);
+          this.editorText.set(text);
+        },
+      });
+      this.text.set(note.content);
+      this.editorText.set(note.content);
+      this.state.set('saved');
+    } catch (err) {
+      if (load !== this.loads) return;
+      this.loadError.set(err instanceof ApiError && err.code === 'NOT_FOUND' ? 'This note is not there any more.' : err instanceof Error ? err.message : String(err));
+    } finally {
+      if (load === this.loads) this.loading.set(false);
+    }
+  }
+
+  setMode(mode: ViewMode): void {
+    this.editorText.set(this.text());
+    this.mode.set(mode);
+    localStorage.setItem(MODE_KEY, mode);
+  }
+
+  edited(text: string): void {
+    this.text.set(text);
+    this.session?.edit(text);
+  }
+
+  saveNow(): void {
+    void this.session?.saveNow();
+  }
+
+  keepMine(): void {
+    void this.session?.keepMine();
+  }
+
+  reload(): void {
+    void this.session?.reload().catch((err: unknown) => this.notebook.fail(err));
+  }
+
+  /** Clicks in the preview: tick a task, copy a code block, follow a link. */
+  previewClick(ev: MouseEvent): void {
+    const target = ev.target as HTMLElement;
+    if (copyCodeBlock(target)) return;
+    if (target instanceof HTMLInputElement && target.dataset['task'] !== undefined) {
+      // The box shows what the file says: the click changes the file, and the box follows.
+      ev.preventDefault();
+      const next = toggleTask(this.text(), Number(target.dataset['task']));
+      if (next !== this.text()) {
+        this.edited(next);
+        this.saveNow();
+      }
+      return;
+    }
+    const link = target.closest('a');
+    const href = link?.getAttribute('href');
+    if (href && !/^(https?:|mailto:)/i.test(href)) {
+      ev.preventDefault();
+      this.openLink(href);
+    }
+  }
+
+  openLink(href: string): void {
+    const target = linkTarget(href, this.path() ?? '');
+    if (target.kind === 'web') window.open(target.url, '_blank', 'noopener,noreferrer');
+    else if (target.kind === 'note') this.notebook.open(target.path);
+  }
+
+  onKey(ev: KeyboardEvent): void {
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === 's') {
+      ev.preventDefault();
+      this.saveNow();
+    }
+  }
+
+  onLeave(): void {
+    // `keepalive` lets the last save finish after the page has gone.
+    if (this.session?.dirty) void this.session.flush(true);
+  }
+}
+
+function readMode(): ViewMode {
+  const saved = localStorage.getItem(MODE_KEY);
+  return MODES.some((m) => m.id === saved) ? (saved as ViewMode) : 'live';
+}

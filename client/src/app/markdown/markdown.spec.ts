@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { renderMarkdown, renderNote } from './markdown';
+import { isLocalSource, renderMarkdown, renderNote } from './markdown';
 import { toggleTask } from './tasks';
 
 describe('rendering Markdown', () => {
@@ -42,5 +42,106 @@ describe('rendering Markdown', () => {
   it('shows a note’s frontmatter as written, escaped, above the rest', () => {
     const html = renderNote('---\ntitle: <b>Soup</b>\ntags: [recipe]\n---\n# Soup\n');
     expect(html).toMatch(/^<pre class="frontmatter"[^>]*>title: &lt;b&gt;Soup&lt;\/b&gt;\ntags: \[recipe\]<\/pre><h1>Soup<\/h1>/);
+  });
+});
+
+/** The rendered HTML read back the way the page reads it. */
+function parse(html: string): DocumentFragment {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  return template.content;
+}
+
+const elements = (root: DocumentFragment): Element[] => Array.from(root.querySelectorAll('*'));
+const attributes = (root: DocumentFragment): string[] => elements(root).flatMap((el) => Array.from(el.attributes, (a) => `${a.name}=${a.value}`));
+
+/** No script handlers, no elements a note may not make, and nothing the app didn't put there. */
+function expectHarmless(root: DocumentFragment): void {
+  expect(elements(root).map((el) => el.nodeName).filter((n) => /^(SCRIPT|IFRAME|OBJECT|EMBED|STYLE|FORM|BASE|META|LINK)$/.test(n))).toEqual([]);
+  expect(attributes(root).filter((a) => /^on/i.test(a) || /^style=/i.test(a) || /javascript:/i.test(a))).toEqual([]);
+}
+
+describe('rendering hostile notes', () => {
+  it('ignores a code fence whose language is markup', () => {
+    const root = parse(renderMarkdown('```<img/src/onerror=alert(1)//\nx\n```'));
+    expectHarmless(root);
+    expect(root.querySelectorAll('img')).toHaveLength(0);
+    expect(root.querySelector('.code-lang')).toBeNull();
+    expect(root.querySelector('pre')!.hasAttribute('data-lang')).toBe(false);
+    expect(root.querySelector('code')!.className).toBe('hljs');
+    expect(root.querySelector('pre code')!.textContent).toBe('x');
+  });
+
+  it('builds the label from a <pre data-lang> in a note only as text, and only for a plain name', () => {
+    let root = parse(renderMarkdown('<pre data-lang="<img src=x onerror=alert(1)>">x</pre>'));
+    expectHarmless(root);
+    expect(root.querySelectorAll('img')).toHaveLength(0);
+    expect(root.querySelector('.code-lang')).toBeNull();
+    expect(root.querySelector('pre')!.hasAttribute('data-lang')).toBe(false);
+
+    root = parse(renderMarkdown('<pre data-lang="&quot;&gt;&lt;img src=x onerror=alert(1)&gt;">x</pre>'));
+    expectHarmless(root);
+    expect(root.querySelectorAll('img')).toHaveLength(0);
+
+    root = parse(renderMarkdown('<pre data-lang="HTML, XML">x</pre>'));
+    expect(root.querySelector('.code-lang')!.textContent).toBe('HTML, XML');
+    expect(root.querySelector('.code-lang')!.children).toHaveLength(0);
+  });
+
+  it('labels a code block with the language name as text', () => {
+    const root = parse(renderMarkdown('```c++\nint x;\n```\n\n```html\n<b>x</b>\n```'));
+    expect(Array.from(root.querySelectorAll('.code-lang'), (el) => el.textContent)).toEqual(['C++', 'HTML, XML']);
+    expect(root.querySelectorAll('pre b')).toHaveLength(0);
+  });
+
+  it('drops style attributes, so a note cannot cover the page', () => {
+    const root = parse(renderMarkdown('<div style="position:fixed;inset:0;background:white">Sign in again</div>\n\n<span style="color:red">red</span>'));
+    expectHarmless(root);
+    expect(root.querySelectorAll('[style]')).toHaveLength(0);
+    expect(root.textContent).toContain('Sign in again');
+  });
+
+  it('loads no pictures or media from other servers, and keeps the notebook’s own', () => {
+    const md = [
+      '![remote](https://example.com/a.png)',
+      '<img src="//example.com/b.png"> <img src=" https://example.com/c.png"> <img src="ht&#9;tps://example.com/d.png">',
+      '<img src="x.png" srcset="https://example.com/e.png 2x"> <img src="\\\\example.com\\f.png">',
+      '<video src="https://example.com/v.mp4" poster="https://example.com/p.png"></video> <audio src="https://example.com/a.mp3"></audio>',
+      '<svg><image href="https://example.com/g.png"></image></svg>',
+      '![local](attachments/seed-tray.svg) ![up](../Recipes/soup.png) <img src="data:image/png;base64,iVBORw0KGgo=">',
+    ].join('\n\n');
+    const root = parse(renderMarkdown(md));
+    expectHarmless(root);
+    expect(attributes(root).filter((a) => /example\.com/.test(a))).toEqual([]);
+    expect(Array.from(root.querySelectorAll('img[src]'), (img) => img.getAttribute('src'))).toEqual([
+      'x.png',
+      'attachments/seed-tray.svg',
+      '../Recipes/soup.png',
+      'data:image/png;base64,iVBORw0KGgo=',
+    ]);
+  });
+
+  it('opens web links in a new tab without a referrer, and nothing else in another frame', () => {
+    const root = parse(renderMarkdown('<a href="https://example.com" target="_top" rel="opener">web</a> <a href="Other.md" target="_top">note</a> [site](http://example.com)'));
+    const [web, note, site] = Array.from(root.querySelectorAll('a'));
+    expect([web!.getAttribute('target'), web!.getAttribute('rel')]).toEqual(['_blank', 'noopener noreferrer']);
+    expect(note!.hasAttribute('target')).toBe(false);
+    expect([site!.getAttribute('target'), site!.getAttribute('rel')]).toEqual(['_blank', 'noopener noreferrer']);
+  });
+
+  it('lets no note pose as the app’s own controls', () => {
+    const root = parse(renderMarkdown('<span data-code-copy class="code-copy">Copy</span> <a data-task="0">x</a>\n\n```\ncode\n```'));
+    expect(root.querySelectorAll('[data-code-copy]')).toHaveLength(1);
+    expect(root.querySelector('[data-code-copy]')!.nodeName).toBe('BUTTON');
+    expect(root.querySelectorAll('[data-task]')).toHaveLength(0);
+  });
+
+  it('tells a notebook path from another site’s address', () => {
+    for (const url of ['a.png', 'attachments/x y.png', '../a.png', '/a.png', 'data:image/png;base64,AA']) {
+      expect(isLocalSource(url), url).toBe(true);
+    }
+    for (const url of ['https://example.com/a.png', 'HTTP://example.com', '//example.com/a', '\\\\example.com\\a', ' https://example.com', '\thttps://example.com', 'ht\ntps://example.com', 'blob:https://example.com/1', 'file:///C:/a.png', 'ftp://example.com']) {
+      expect(isLocalSource(url), url).toBe(false);
+    }
   });
 });

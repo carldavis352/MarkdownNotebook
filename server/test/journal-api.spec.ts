@@ -6,7 +6,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { normalizeConfig } from '../src/config.js';
-import { readProperties } from '../src/notes/frontmatter.js';
+import { MAX_LINE, readProperties } from '../src/notes/frontmatter.js';
 import { dailyPath, fillTemplate, isDay, localDateTime } from '../src/notes/templates.js';
 import { journalRouter } from '../src/routes/journal.js';
 import { notebookRouter } from '../src/routes/notebook.js';
@@ -84,6 +84,40 @@ describe('placeholders and dates', () => {
     expect(readProperties(quotes).map((p) => p.value)).toEqual([`Kit's "best" notes`, `Kit's "best" notes`]);
     // A plain name is written as it is.
     expect(fillTemplate('---\ntitle: {{title}}\n---\n{{title}}\n', { ...values, title: 'Garden Journal' })).toBe('---\ntitle: Garden Journal\n---\nGarden Journal\n');
+  });
+
+  it('keeps a name inside a one-line {map} or [list] from adding keys or items', () => {
+    const values = { title: 'b, evil: yes', date: '2026-03-14', time: '09:05' };
+    expect(fillTemplate('---\nm: {a: {{title}}}\n---\n', values)).toBe('---\nm: {a: "b, evil: yes"}\n---\n');
+    expect(fillTemplate('---\nm: {a: [x, {{title}}], b: {{date}}}\n---\n', { ...values, title: 'c]d' })).toBe('---\nm: {a: [x, "c]d"], b: 2026-03-14}\n---\n');
+    expect(fillTemplate('---\nm: {a: {{title}}}\n---\n', { ...values, title: '{x}' })).toBe('---\nm: {a: "{x}"}\n---\n');
+    // Brackets inside quotes are text, not a collection.
+    expect(fillTemplate('---\nm: {a: "[{", b: {{title}}}\n---\n', values)).toBe('---\nm: {a: "[{", b: "b, evil: yes"}\n---\n');
+  });
+
+  it('still escapes quotes on a frontmatter line longer than a property line can be', () => {
+    const values = { title: `O'Brien "notes"`, date: '2026-03-14', time: '09:05' };
+    const pad = 'x'.repeat(MAX_LINE + 10);
+    expect(fillTemplate(`---\nsingle: '${pad} {{title}}'\n---\n`, values)).toBe(`---\nsingle: '${pad} O''Brien "notes"'\n---\n`);
+    expect(fillTemplate(`---\ndouble: "${pad} {{title}}"\n---\n`, values)).toBe(`---\ndouble: "${pad} O'Brien \\"notes\\""\n---\n`);
+    expect(fillTemplate(`---\nm: {a: ${pad}, b: {{title}}}\n---\n`, { ...values, title: 'b, c' })).toBe(`---\nm: {a: ${pad}, b: "b, c"}\n---\n`);
+  });
+
+  it('fills long, many-placeholder frontmatter lines in linear time', () => {
+    const SLOW = 1500;
+    const values = { title: `a'b, {c}`, date: '2026-03-14', time: '09:05' };
+    const lines = [
+      `single: '${'{{title}} '.repeat(20_000)}'`,
+      `double: "${'\\{{title}}"'.repeat(20_000)}`,
+      `map: ${'{a: {{title}}, '.repeat(20_000)}`,
+      `odd: ${"'{{title}}".repeat(20_000)}`,
+    ];
+    for (const line of lines) {
+      expect(line.length).toBeGreaterThan(100_000);
+      const started = performance.now();
+      fillTemplate(`---\n${line}\n---\n`, values);
+      expect(performance.now() - started).toBeLessThan(SLOW);
+    }
   });
 
   it('writes the computer’s own date and time', () => {

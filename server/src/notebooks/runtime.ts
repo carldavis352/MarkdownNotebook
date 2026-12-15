@@ -261,6 +261,15 @@ export interface NotebookSettings {
   syncExclude: string[];
 }
 
+/** Without slashes at either end. */
+function trimSlashes(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && text[start] === '/') start++;
+  while (end > start && text[end - 1] === '/') end--;
+  return text.slice(start, end);
+}
+
 /** An entry's own settings, over config.json's. */
 function overrides(entry: NotebookEntry | undefined): Partial<NotebookSettings> {
   return settingsOf(entry);
@@ -521,7 +530,7 @@ export class Notebooks {
     for (const key of FOLDER_SETTINGS) {
       const value = input[key];
       if (value === undefined) continue;
-      const trimmed = typeof value === 'string' ? value.trim().replace(/^\/+|\/+$/g, '') : value;
+      const trimmed = typeof value === 'string' ? trimSlashes(value.trim()) : value;
       const problem = folderProblem(trimmed);
       if (problem) throw new NotebookError('BAD_REQUEST', `${labels[key]} can't be used. ${problem}`);
       changes[key] = trimmed as string;
@@ -534,10 +543,21 @@ export class Notebooks {
     // Saved as the notebook's own only where it differs from config.json's.
     const old = this.entries.find((e) => e.id === nb.id);
     const entry: NotebookEntry = { ...(old ?? { id: nb.id, name: nb.name }) };
-    for (const [key, value] of Object.entries(changes) as [keyof NotebookSettings, NotebookSettings[keyof NotebookSettings]][]) {
-      const same = JSON.stringify(value) === JSON.stringify(this.base[key]);
-      if (same && nb.isDefault) delete entry[key];
-      else (entry as unknown as Record<string, unknown>)[key] = value;
+    const differs = <K extends keyof NotebookSettings>(key: K): boolean => !nb.isDefault || JSON.stringify(changes[key]) !== JSON.stringify(this.base[key]);
+    // Each known setting by name: nothing from the request names a property.
+    if (changes.history !== undefined) {
+      if (differs('history')) entry.history = changes.history;
+      else delete entry.history;
+    }
+    for (const key of FOLDER_SETTINGS) {
+      const value = changes[key];
+      if (value === undefined) continue;
+      if (differs(key)) entry[key] = value;
+      else delete entry[key];
+    }
+    if (changes.syncExclude !== undefined) {
+      if (differs('syncExclude')) entry.syncExclude = changes.syncExclude;
+      else delete entry.syncExclude;
     }
     const before = { ...nb.config };
     const historyChanged = changes.history !== undefined && changes.history !== nb.config.history;

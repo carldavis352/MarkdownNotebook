@@ -33,7 +33,7 @@ With the notes folder ready, the app opens straight to your notes. When no folde
 A note is a Markdown file (`.md`) in the notebook. The folder tree on the left lists them; click one to open it. The note's place in the notebook is shown above it, and the address in the browser names it, so a bookmark or a reload opens the same note, and Back returns to the one before.
 
 - **Three views.** The buttons at the top right switch between **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). The app remembers your choice. See [Editing](#editing).
-- **Properties** (YAML frontmatter, between `---` lines at the top) are shown above the note as they are written. They are kept exactly as they are when you save.
+- **Properties** (YAML frontmatter, between `---` lines at the top) are shown in a panel above the note, where you can change them. See [Properties and tags](#properties-and-tags).
 - **Links** to web pages open in a new tab. A link to another note, such as `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here.
 - **Pictures from other websites** (`![](https://…)`) are not shown, so opening a note never tells someone else's server that you read it.
 - **New note:** click **+ Note**, type a name and press Enter. It is made in the folder of the note you have open (or at the top of the notebook). To make one in a particular folder, use **New note here** in that folder's **⋯** menu.
@@ -81,6 +81,75 @@ Note and folder names must work the same on Windows, macOS and Linux, so a name 
 #### If a note changes somewhere else
 
 Every save says which version of the note it replaces. If the file changed in the meantime (in another editor, another browser tab, or by a sync program), the save is refused and the app says so. Choose **Show the file and drop my edits** to see the note as it is now, or **Keep my version** to save yours over it.
+
+### Properties and tags
+
+Properties are facts about a note, kept at the top of its file as YAML frontmatter, the way Obsidian and many other Markdown tools keep them:
+
+```yaml
+---
+title: Spring planting
+tags: [garden, plans]
+date: 2026-03-02
+---
+```
+
+The panel above each note shows them, one row each, in every view:
+
+- **Text** (`title`, `status`, anything else): click the value, type, and press **Enter** or click away.
+- **Dates** (a property called `date`, `day` or `due`, holding a date such as `2026-03-02`) get a date picker.
+- **Lists** (`tags`, `aliases`, or any `[a, b]` list) are shown as chips. Type in the last box and press **Enter** to add one (several at once with commas); **×** removes one. A tag is written without `#`.
+- **+ Add property** adds one by name; the **×** at the end of a row removes it.
+- Anything more complicated (a nested list of settings, several lines of text) is shown as written; change it in **Source** view. So are lines in the frontmatter that aren't a property the panel can show (a comment, a property written twice, a very long line), marked **(as written)**, so nothing in the frontmatter is out of sight.
+
+A change rewrites only that property's own lines and saves at once, like typing does, including the check that the note hasn't changed somewhere else meanwhile. Everything else in the file stays exactly as it was: other properties and their order, comments, quoting, Windows line endings, and the note below. In **Live** view the frontmatter itself is hidden, since the panel shows it; **Source** view shows the file as it is.
+
+Tags can be searched: `tag:garden` in the search box finds every note tagged `garden` (see [Search](#search)).
+
+![The properties panel above a note](images/properties.png)
+
+### Daily notes and templates
+
+A daily note is a note for one day, named by its date: `Daily/2026-03-14.md`. They are ordinary notes in an ordinary folder (`Daily`, unless `dailyFolder` in `config.json` names another), so they sort, search and sync like the rest.
+
+- **Today**, above the folder tree, opens today's note, and makes it first if there isn't one yet.
+- **The calendar** button beside it shows a month. Days that have a note are bold, with a dot; today is outlined; the day open now is filled in. Click any day to open its note, or make it. **‹** and **›** change the month.
+- **On a daily note,** the date is written out beside its name, and **‹** and **›** go to the daily notes before and after it. They skip days without a note, so stepping back through a journal never makes empty notes; use the calendar to make one for a missed day.
+
+![A daily note with the calendar open](images/daily-note.png)
+
+#### Templates
+
+A template is an ordinary note in the `Templates` folder (or the folder `templatesFolder` in `config.json` names). A new note can start as a copy of one, with these filled in:
+
+| Placeholder | Becomes |
+| --- | --- |
+| `{{title}}` | the new note's name |
+| `{{date}}` | the date, such as `2026-03-14` (for a daily note, its own day) |
+| `{{time}}` | the time it was made, such as `09:05` |
+
+In the template's properties (its frontmatter), a placeholder is written as YAML, in quotes where needed, so a note named `Robin: plans` still has a valid `title`.
+
+- **A new daily note** starts from the template called `Daily`, when there is one. Without it, a daily note starts empty.
+- **A new note** (**+ Note**) can start from any template: once the `Templates` folder holds one, the dialog asks what to start from, a blank note or a template.
+
+The demo notebook's `Templates/Daily.md`, for example:
+
+```markdown
+---
+date: {{date}}
+tags: [daily]
+weather:
+---
+
+# {{date}}
+
+## Garden
+
+## Notes
+```
+
+![Choosing a template for a new note](images/new-from-template.png)
 
 ### Search
 

@@ -1,8 +1,9 @@
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { syntaxTree } from '@codemirror/language';
-import { Annotation, EditorSelection, EditorState, StateField, Transaction, type Extension, type Range, type StateCommand } from '@codemirror/state';
+import { EditorSelection, EditorState, StateField, Transaction, type Extension, type Range, type StateCommand } from '@codemirror/state';
 import { Decoration, drawSelection, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { firstEditable, frontmatterEnd, FromFile, hiddenFrontmatter } from './hidden-frontmatter';
 
 /**
  * The note in a CodeMirror editor, in one of two modes:
@@ -41,10 +42,6 @@ export interface NoteEditor {
   destroy(): void;
 }
 
-/** A change that came from the file, not from typing. */
-const FromFile = Annotation.define<boolean>();
-
-const FRONTMATTER = /^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/;
 
 // ---- pieces drawn in place of Markdown ------------------------------------------------------------
 
@@ -113,12 +110,6 @@ const hidden = Decoration.replace({});
 const lineClass = (className: string): Decoration => Decoration.line({ class: className });
 const markClass = (className: string, attributes?: Record<string, string>): Decoration => Decoration.mark({ class: className, attributes });
 
-/** Where the frontmatter ends, or 0. The Markdown grammar doesn't know about frontmatter. */
-function frontmatterEnd(state: EditorState): number {
-  if (state.doc.line(1).text.trimEnd() !== '---') return 0;
-  // Positions count a line break as one character, whatever the file uses.
-  return FRONTMATTER.exec(state.sliceDoc(0, Math.min(state.doc.length, 20_000)).replace(/\r\n/g, '\n'))?.[0].length ?? 0;
-}
 
 /** Whether the cursor or selection is in or touching `from`–`to`: then the Markdown shows. */
 function touches(state: EditorState, focused: boolean, from: number, to: number): boolean {
@@ -365,7 +356,7 @@ export function createNoteEditor(o: EditorOptions): NoteEditor {
           ...historyKeymap,
           indentWithTab,
         ]),
-        live ? [blocks(o.render), drawing] : [],
+        live ? [blocks(o.render), drawing, hiddenFrontmatter()] : [],
         events(o),
         EditorView.updateListener.of((u) => {
           if (u.docChanged && !u.transactions.some((t) => t.annotation(FromFile))) o.onChange(u.state.sliceDoc());
@@ -373,6 +364,9 @@ export function createNoteEditor(o: EditorOptions): NoteEditor {
       ],
     }),
   });
+
+  // In Live mode the cursor starts below the frontmatter, which is hidden.
+  if (live) view.dispatch({ selection: { anchor: firstEditable(view.state) } });
 
   return {
     setText(text) {

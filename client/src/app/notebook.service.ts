@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
-import { NotebookApi, type TreeFolder } from './api/notebook-api';
+import { NotebookApi, type Settings, type Template, type TreeFolder } from './api/notebook-api';
+import { dailyPath } from './daily/dates';
 import { noteHref } from './note-link';
 import { join, movedPath, nameOf, parentOf } from './tree/tree-model';
 
@@ -15,6 +16,10 @@ export class NotebookService {
   readonly openPath = signal<string | null>(null);
   /** A short message for the person: what failed, or what happened. */
   readonly notice = signal<{ text: string; tone: 'info' | 'error' } | null>(null);
+  /** Where daily notes and templates go. */
+  readonly settings = signal<Settings>({ dailyFolder: 'Daily', templatesFolder: 'Templates' });
+  /** The notes in the templates folder. */
+  readonly templates = signal<Template[]>([]);
   /** The find-or-create box (Ctrl+O) is showing. */
   readonly finderOpen = signal(false);
 
@@ -33,9 +38,20 @@ export class NotebookService {
   async refresh(): Promise<void> {
     try {
       this.tree.set(await this.api.tree());
+      this.templates.set(await this.api.templates());
     } catch (err) {
       this.fail(err);
     }
+  }
+
+  /** Read the settings once, when the notebook is ready. */
+  async load(): Promise<void> {
+    try {
+      this.settings.set(await this.api.settings());
+    } catch (err) {
+      this.fail(err);
+    }
+    await this.refresh();
   }
 
   open(path: string | null, { replace = false } = {}): void {
@@ -71,15 +87,28 @@ export class NotebookService {
     }
   }
 
-  /** A new, empty note named `name` in `folder`. */
-  async createNote(folder: string, name: string): Promise<void> {
-    await this.createAt(join(folder, `${name}.md`));
+  /** A new note named `name` in `folder`, empty or from a template (by name). */
+  async createNote(folder: string, name: string, template = ''): Promise<void> {
+    await this.createAt(join(folder, `${name}.md`), template);
   }
 
-  /** A new, empty note at a path; any folders in it that aren't there yet are made. */
-  async createAt(path: string): Promise<void> {
-    const note = await this.change(() => this.api.create({ path, content: '', makeFolders: true }));
+  /** A new note at a path; any folders in it that aren't there yet are made. */
+  async createAt(path: string, template = ''): Promise<void> {
+    const note = await this.change(() => this.api.create({ path, ...(template ? { template } : { content: '' }), makeFolders: true }));
     if (note) this.open(note.path);
+  }
+
+  /** Open a day's daily note, making it (from the Daily template, if there is one) when it isn't there. */
+  async openDay(day: string): Promise<void> {
+    const path = dailyPath(this.settings().dailyFolder, day);
+    if (this.openPath() === path) return;
+    const exists = this.tree() !== null && findPath(this.tree()!, path);
+    if (exists) {
+      this.open(path);
+      return;
+    }
+    const made = await this.change(() => this.api.daily(day));
+    if (made) this.open(made.note.path);
   }
 
   async createFolder(parent: string, name: string): Promise<void> {
@@ -130,4 +159,9 @@ export class NotebookService {
   static movedInto(path: string, folder: string): string {
     return join(folder, nameOf(path));
   }
+}
+
+/** Whether the tree has a note at `path`. */
+function findPath(folder: TreeFolder, path: string): boolean {
+  return folder.children.some((c) => c.path === path || (c.type === 'folder' && path.startsWith(`${c.path}/`) && findPath(c, path)));
 }

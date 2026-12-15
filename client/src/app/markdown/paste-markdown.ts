@@ -3,6 +3,7 @@
  * lists, bold, links, tables, code) instead of losing its shape. Plain text gets a light tidy:
  * bullet characters become `- `, and `1)` becomes `1.`.
  */
+import DOMPurify from 'dompurify';
 
 const BLOCKS = new Set(['P', 'DIV', 'SECTION', 'ARTICLE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'BLOCKQUOTE', 'PRE', 'TABLE', 'HR']);
 
@@ -141,9 +142,11 @@ function container(el: Node): string {
 }
 
 export function htmlToMarkdown(html: string): string {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  doc.querySelectorAll('style, script, meta, title, head').forEach((n) => n.remove());
-  return container(doc.body).replace(/\n{3,}/g, '\n\n').trim();
+  // Only read, never shown, but sanitized first all the same: the clipboard is anyone's HTML.
+  const body = DOMPurify(window).sanitize(html, { RETURN_DOM: true, FORBID_TAGS: ['style'] }) as HTMLElement | null;
+  if (!body) return ''; // DOMPurify can't run here
+  body.querySelectorAll('style, script, meta, title, head').forEach((n) => n.remove());
+  return container(body).replace(/\n{3,}/g, '\n\n').trim();
 }
 
 export function tidyPlainText(text: string): string {

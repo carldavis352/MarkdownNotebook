@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { writeFileAtomic } from '../notes/atomicWrite.js';
-import { HashCache, scanTree, type FileEntry } from './manifest.js';
+import { HashCache, scanTree, type FileEntry, type SyncRules } from './manifest.js';
 
 /** A file a device has that the hub only lists. Same shape as a manifest entry. */
 export type ListedFile = FileEntry;
@@ -37,6 +37,16 @@ export interface HubStatus {
 export const ONLINE_WINDOW_MS = 2 * 60_000;
 /** Devices remembered per notebook; the one heard from longest ago makes room. */
 export const MAX_DEVICES = 64;
+/** Files one device may list here, all devices together, and devices with a listing. */
+export const MAX_LISTED_PER_DEVICE = 20_000;
+export const MAX_LISTED_TOTAL = 100_000;
+export const MAX_LISTING_DEVICES = 16;
+/** A listing file larger than this is not read back (20,000 entries take far less). */
+const LISTING_FILE_MAX_BYTES = 16 * 1024 * 1024;
+
+/** A listing over the limits above. */
+export class ListingTooLarge extends Error {}
+
 /** A device's name: what it calls itself in `X-Sync-Device`. Shown in the app and in conflict copies. */
 export const DEVICE_NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._'-]{0,63}$/u;
 
@@ -59,18 +69,20 @@ export class SyncHub {
   private readonly devices = new Map<string, DeviceSeen>();
   private readonly cache: HashCache;
   private scanning: Promise<FileEntry[]> | null = null;
+  private total: number | null = null;
   private queue: Promise<unknown> = Promise.resolve();
-  private readonly listingsPath: string | null;
+  private readonly listingsDir: string | null;
   private readonly listings_ = new Map<string, DeviceListing>();
+  private readonly writing = new Map<string, Promise<void>>();
 
   constructor(
     private readonly root: string,
     /** Where it keeps its hash cache and the devices' listings; null: in memory only (tests). */
     stateDir: string | null,
-    private readonly exclude: readonly string[] = [],
+    private readonly exclude: SyncRules = {},
   ) {
     this.cache = new HashCache(stateDir ? join(stateDir, 'hub-hashes.json') : null);
-    this.listingsPath = stateDir ? join(stateDir, 'device-listings.json') : null;
+    this.listingsDir = stateDir ? join(stateDir, 'listings') : null;
     this.loadListings();
   }
 
@@ -117,7 +129,9 @@ export class SyncHub {
       this.scanning = scanTree(this.root, this.cache, this.exclude)
         .then((files) => {
           this.cache.save();
-          return [...files.values()];
+          const list = [...files.values()];
+          this.total = list.reduce((n, f) => n + f.size, 0);
+          return list;
         })
         .finally(() => {
           this.scanning = null;
@@ -128,11 +142,19 @@ export class SyncHub {
 
   /** What was just written, so the next manifest need not hash it again. */
   remember(path: string, size: number, mtimeMs: number, hash: string): void {
+    if (this.total !== null) this.total += size - this.cache.sizeOf(path);
     this.cache.set(path, size, mtimeMs, hash);
   }
 
   forget(path: string): void {
+    if (this.total !== null) this.total -= this.cache.sizeOf(path);
     this.cache.delete(path);
+  }
+
+  /** How many bytes the notebook holds: from the last look, kept up to date with sync's own writes. */
+  async totalBytes(): Promise<number> {
+    if (this.total === null) await this.manifest();
+    return this.total ?? 0;
   }
 
   /**
@@ -157,27 +179,65 @@ export class SyncHub {
     return [...this.listings_.values()].sort((a, b) => a.device.localeCompare(b.device));
   }
 
-  /** Replace a device's listing: it always sends the whole of it. */
-  setListing(device: string, root: string, files: ListedFile[]): void {
-    if (!this.listings_.has(device) && this.listings_.size >= MAX_DEVICES) {
-      const oldest = this.listings().sort((a, b) => a.updated.localeCompare(b.updated))[0];
-      if (oldest) this.listings_.delete(oldest.device);
+  /**
+   * Replace a device's listing: it always sends the whole of it. Each device's is kept in a file of
+   * its own, written in the background, so one device's large list never costs the others' or
+   * holds up the server.
+   */
+  async setListing(device: string, root: string, files: ListedFile[]): Promise<void> {
+    if (files.length > MAX_LISTED_PER_DEVICE) throw new ListingTooLarge(`A device can list at most ${MAX_LISTED_PER_DEVICE} files.`);
+    const others = [...this.listings_.values()].filter((l) => l.device !== device);
+    if (others.reduce((n, l) => n + l.files.length, files.length) > MAX_LISTED_TOTAL) {
+      throw new ListingTooLarge(`The devices together can list at most ${MAX_LISTED_TOTAL} files here.`);
     }
-    this.listings_.set(device, { device, root, updated: new Date().toISOString(), files });
-    if (!this.listingsPath) return;
-    mkdirSync(join(this.listingsPath, '..'), { recursive: true });
-    writeFileAtomic(this.listingsPath, JSON.stringify(this.listings()));
+    if (!this.listings_.has(device) && this.listings_.size >= MAX_LISTING_DEVICES) {
+      const oldest = others.sort((a, b) => a.updated.localeCompare(b.updated))[0];
+      if (oldest) {
+        this.listings_.delete(oldest.device);
+        if (this.listingsDir) await this.write(oldest.device, null);
+      }
+    }
+    const listing = { device, root, updated: new Date().toISOString(), files };
+    this.listings_.set(device, listing);
+    if (this.listingsDir) await this.write(device, listing);
+  }
+
+  /** Write (or with null, remove) one device's listing file, one write per device at a time. */
+  private write(device: string, listing: DeviceListing | null): Promise<void> {
+    const file = join(this.listingsDir!, `${createHash('sha256').update(device).digest('hex').slice(0, 24)}.json`);
+    const prior = this.writing.get(device) ?? Promise.resolve();
+    const next = prior
+      .catch(() => undefined)
+      .then(async () => {
+        if (listing === null) {
+          await rm(file, { force: true });
+          return;
+        }
+        await mkdir(this.listingsDir!, { recursive: true });
+        const tmp = `${file}.${process.pid}.tmp`;
+        await writeFile(tmp, JSON.stringify(listing));
+        await rename(tmp, file);
+      });
+    this.writing.set(device, next);
+    return next;
   }
 
   private loadListings(): void {
-    if (!this.listingsPath || !existsSync(this.listingsPath)) return;
-    try {
-      const raw = JSON.parse(readFileSync(this.listingsPath, 'utf8')) as DeviceListing[];
-      for (const l of raw) {
-        if (l && typeof l.device === 'string' && DEVICE_NAME.test(l.device) && Array.isArray(l.files)) this.listings_.set(l.device, l);
+    if (!this.listingsDir || !existsSync(this.listingsDir)) return;
+    let total = 0;
+    for (const name of readdirSync(this.listingsDir)) {
+      if (!name.endsWith('.json') || this.listings_.size >= MAX_LISTING_DEVICES) continue;
+      try {
+        const text = readFileSync(join(this.listingsDir, name), 'utf8');
+        if (text.length > LISTING_FILE_MAX_BYTES) continue;
+        const l = JSON.parse(text) as DeviceListing;
+        if (!l || typeof l.device !== 'string' || !DEVICE_NAME.test(l.device) || !Array.isArray(l.files) || l.files.length > MAX_LISTED_PER_DEVICE) continue;
+        if (total + l.files.length > MAX_LISTED_TOTAL) continue;
+        total += l.files.length;
+        this.listings_.set(l.device, l);
+      } catch {
+        // A lost listing comes back with that device's next pass.
       }
-    } catch {
-      // Lost listings come back with each device's next pass.
     }
   }
 }

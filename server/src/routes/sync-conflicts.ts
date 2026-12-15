@@ -4,6 +4,7 @@ import { registerGone } from '../live/writeRegistry.js';
 import { writeFileAtomic } from '../notes/atomicWrite.js';
 import { locateSync, NotebookError, recheckSync } from '../notes/paths.js';
 import { compareText, isText, originalOf } from '../remote/conflicts.js';
+import { HASH_RE, hashBuffer, hashFile } from '../remote/manifest.js';
 import type { SyncHub } from '../remote/hub.js';
 
 /**
@@ -55,7 +56,7 @@ const run =
     }
   };
 
-export function conflictsRouter(ready: Ready): Router {
+export function conflictsRouter(ready: Ready, excluded: (path: string) => boolean): Router {
   const router = Router({ caseSensitive: true, strict: true });
 
   /** A conflict copy named in the request, and its original, both checked by notes/paths.ts. */
@@ -65,6 +66,7 @@ export function conflictsRouter(ready: Ready): Router {
     const original = originalOf(copy);
     if (!original) throw new NotebookError('BAD_PATH', `"${copy}" is not a conflict copy.`);
     const originalAbs = locateSync(root, original);
+    if (excluded(copy) || excluded(original)) throw new NotebookError('FORBIDDEN', `"${copy}" is never synced.`);
     return { copy, copyAbs, original, originalAbs };
   };
 
@@ -85,7 +87,7 @@ export function conflictsRouter(ready: Ready): Router {
 
   router.get(
     '/conflicts/compare',
-    run((req, res) => {
+    run(async (req, res) => {
       const { root } = ready();
       const p = pair(root, req.query['copy']);
       const copy = readSmall(p.copyAbs);
@@ -105,6 +107,8 @@ export function conflictsRouter(ready: Ready): Router {
         text,
         copySize,
         originalSize,
+        copyHash: copyBytes ? hashBuffer(copyBytes) : await hashFile(p.copyAbs),
+        originalHash: originalBytes ? hashBuffer(originalBytes) : orig ? await hashFile(p.originalAbs) : null,
         blocks: text ? compareText(originalBytes?.toString('utf8') ?? '', copyBytes!.toString('utf8')) : [],
       });
     }),
@@ -112,22 +116,36 @@ export function conflictsRouter(ready: Ready): Router {
 
   router.post(
     '/conflicts/resolve',
-    run((req, res) => {
+    run(async (req, res) => {
       if (!req.is('application/json')) throw new NotebookError('BAD_TYPE', 'Send this as JSON.');
-      const { root } = ready();
+      const { root, hub } = ready();
       const b = (req.body ?? {}) as Record<string, unknown>;
       if (b['keep'] !== 'original' && b['keep'] !== 'copy') throw new NotebookError('BAD_REQUEST', 'keep must be "original" or "copy".');
       const p = pair(root, b['copy']);
-      const copy = readSmall(p.copyAbs, Number.POSITIVE_INFINITY);
-      if (!copy) throw new NotebookError('NOT_FOUND', `There is no file "${p.copy}".`);
-      if (b['keep'] === 'original' && !existsSync(p.originalAbs)) throw new NotebookError('NOT_FOUND', `"${p.original}" is not there any more: keep the copy instead.`);
-      if (b['keep'] === 'copy') {
-        recheckSync(root, p.original, p.originalAbs);
-        writeFileAtomic(p.originalAbs, copy.bytes!);
+      // The versions the person compared: anything else (changed since, by sync or another tab) is refused.
+      const copyHash = b['copyHash'];
+      const originalHash = b['originalHash'];
+      if (typeof copyHash !== 'string' || !HASH_RE.test(copyHash) || (originalHash !== null && (typeof originalHash !== 'string' || !HASH_RE.test(originalHash)))) {
+        throw new NotebookError('BAD_REQUEST', 'Name the versions compared: copyHash, and originalHash (null when the note is gone).');
       }
-      recheckSync(root, p.copy, p.copyAbs);
-      registerGone(p.copyAbs);
-      unlinkSync(p.copyAbs);
+      await hub.exclusive(async () => {
+        const copy = readSmall(p.copyAbs, Number.POSITIVE_INFINITY);
+        if (!copy) throw new NotebookError('NOT_FOUND', `There is no file "${p.copy}".`);
+        const orig = readSmall(p.originalAbs, Number.POSITIVE_INFINITY);
+        if (hashBuffer(copy.bytes!) !== copyHash || (orig ? hashBuffer(orig.bytes!) : null) !== originalHash) {
+          throw new NotebookError('CONFLICT', 'The note or its copy changed since they were compared. Compare them again.');
+        }
+        if (b['keep'] === 'original' && !orig) throw new NotebookError('NOT_FOUND', `"${p.original}" is not there any more: keep the copy instead.`);
+        if (b['keep'] === 'copy') {
+          recheckSync(root, p.original, p.originalAbs);
+          writeFileAtomic(p.originalAbs, copy.bytes!);
+          hub.forget(p.original);
+        }
+        recheckSync(root, p.copy, p.copyAbs);
+        registerGone(p.copyAbs);
+        unlinkSync(p.copyAbs);
+        hub.forget(p.copy);
+      });
       res.locals['changed'] = { paths: [p.original, p.copy] };
       res.json({ original: p.original, kept: b['keep'] });
     }),

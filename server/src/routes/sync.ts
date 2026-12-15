@@ -1,13 +1,14 @@
 import { createReadStream, mkdirSync, rmSync, statSync, unlinkSync, utimesSync } from 'node:fs';
+import { statfs } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { notesState } from '../config.js';
 import { registerGone, registerWriteHash } from '../live/writeRegistry.js';
 import type { Notebook } from '../notebooks/runtime.js';
-import { locateSync, NotebookError, recheckSync } from '../notes/paths.js';
+import { locateSync, NotebookError, recheckSync, syncPathProblem } from '../notes/paths.js';
 import { pruneEmptyParents, receiveToTemp, tempPathFor, TooLarge } from '../remote/files.js';
-import { DEVICE_NAME, type ListedFile, type SyncHub } from '../remote/hub.js';
-import { HASH_RE, hashFile, isSyncExcluded, MAX_FILES, SYNC_PROTOCOL, type FileEntry } from '../remote/manifest.js';
+import { DEVICE_NAME, ListingTooLarge, MAX_LISTED_PER_DEVICE, type ListedFile, type SyncHub } from '../remote/hub.js';
+import { HASH_RE, hashFile, isSyncExcluded, SYNC_PROTOCOL, type FileEntry } from '../remote/manifest.js';
 import { RateLimit } from '../remote/rate.js';
 import { DEFAULT_STORAGE_POLICY, isStoredOnHub } from '../remote/storage.js';
 import { renameRetrying } from '../notes/atomicWrite.js';
@@ -45,8 +46,8 @@ import { conflictsRouter } from './sync-conflicts.js';
  * (`sync.maxFileMB`), and limit how fast one address may call them.
  */
 
-/** A listing is one entry per file; this is room for a very large notebook. */
-const LISTING_MAX_BYTES = 16 * 1024 * 1024;
+/** A listing is one entry per file: room for 20,000 of them. */
+const LISTING_MAX_BYTES = 6 * 1024 * 1024;
 /** A file time further ahead than this is not believed (the file keeps the time it arrived). */
 const MTIME_SLACK_MS = 24 * 60 * 60_000;
 
@@ -78,7 +79,7 @@ async function jsonBody(req: Request, max: number): Promise<unknown> {
 /** The entries of a listing, checked, or an error naming the first that is not usable. */
 function listedFiles(raw: unknown): ListedFile[] {
   if (!Array.isArray(raw)) throw new NotebookError('BAD_REQUEST', '"files" must be a list.');
-  if (raw.length > MAX_FILES) throw new NotebookError('TOO_LARGE', `A list can name at most ${MAX_FILES} files.`);
+  if (raw.length > MAX_LISTED_PER_DEVICE) throw new NotebookError('TOO_LARGE', `A list can name at most ${MAX_LISTED_PER_DEVICE} files.`);
   return raw.map((f: unknown, i): ListedFile => {
     const e = f as Partial<ListedFile> | null;
     if (
@@ -136,11 +137,13 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
     return { root: config.notesRoot, hub };
   };
 
+  const excluded = (path: string): boolean => isSyncExcluded(path, config.sync);
+
   /** `?path=`, checked by notes/paths.ts. Paths that never sync are refused, not ignored. */
   const target = (req: Request, root: string): Target => {
     const rel = typeof req.query['path'] === 'string' ? req.query['path'] : '';
     const abs = locateSync(root, rel);
-    if (isSyncExcluded(rel, config.sync.exclude)) throw new NotebookError('FORBIDDEN', `"${rel}" is never synced.`);
+    if (excluded(rel)) throw new NotebookError('FORBIDDEN', `"${rel}" is never synced.`);
     return { rel, abs };
   };
 
@@ -175,6 +178,27 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
     return generation;
   };
 
+  /**
+   * Refuse a file that would take the notebook past `sync.maxNotebookMB`, or leave less than
+   * `sync.minFreeMB` free on its disk: a device can't fill the server's disk.
+   */
+  const roomFor = async (hub: SyncHub, root: string, t: Target, size: number): Promise<void> => {
+    let replaced = 0;
+    try {
+      replaced = statSync(t.abs).size;
+    } catch {
+      // A new file.
+    }
+    const total = await hub.totalBytes();
+    if (total - replaced + size > config.sync.maxNotebookMB * 1024 * 1024) {
+      throw new NotebookError('NO_SPACE', 'This notebook is full: it would be larger than this app allows (sync.maxNotebookMB).');
+    }
+    const disk = await statfs(root).catch(() => null);
+    if (disk && disk.bavail * disk.bsize - size < config.sync.minFreeMB * 1024 * 1024) {
+      throw new NotebookError('NO_SPACE', "The server's disk is nearly full (sync.minFreeMB).");
+    }
+  };
+
   const conflict = (res: Response, rel: string, current: string | null): void => {
     res.status(409).json({ error: `"${rel}" changed here since the device last saw it.`, code: 'CONFLICT', current });
   };
@@ -190,7 +214,12 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
       res.status(429).json({ error: 'Too many sync requests; try again shortly.', code: 'RATE_LIMIT' });
       return;
     }
-    if (req.get('x-sync-device') !== undefined && Number(req.get('x-sync-protocol') ?? 1) < SYNC_PROTOCOL) {
+    const name = req.get('x-sync-device');
+    if (name !== undefined && !DEVICE_NAME.test(name)) {
+      res.status(400).json({ error: 'X-Sync-Device must be a device name: letters, digits, spaces, dots, dashes, at most 64.', code: 'BAD_REQUEST' });
+      return;
+    }
+    if (name !== undefined && Number(req.get('x-sync-protocol') ?? 1) < SYNC_PROTOCOL) {
       res.status(426).json({ error: `This sync client is too old for this app (it needs protocol ${SYNC_PROTOCOL}). Update it.`, code: 'UPGRADE_REQUIRED' });
       return;
     }
@@ -236,15 +265,14 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
       const body = (await jsonBody(req, LISTING_MAX_BYTES)) as { root?: unknown; files?: unknown } | null;
       // eslint-disable-next-line no-control-regex
       const deviceRoot = typeof body?.root === 'string' ? body.root.slice(0, 1024).replace(/[\u0000-\u001f\u007f]/g, '') : '';
-      const listed = listedFiles(body?.files).filter((f) => {
-        try {
-          locateSync(config.notesRoot!, f.path);
-        } catch {
-          return false;
-        }
-        return !isSyncExcluded(f.path, config.sync.exclude) && !isStoredOnHub(f.path, f.size, policy);
-      });
-      hub.setListing(who, deviceRoot, listed);
+      // Checked by name only: nothing in the list is looked for on disk.
+      const listed = listedFiles(body?.files).filter((f) => syncPathProblem(f.path) === null && !excluded(f.path) && !isStoredOnHub(f.path, f.size, policy));
+      try {
+        await hub.setListing(who, deviceRoot, listed);
+      } catch (err) {
+        if (err instanceof ListingTooLarge) throw new NotebookError('TOO_LARGE', err.message);
+        throw err;
+      }
       hub.seen(who, address(req));
       res.locals['unchanged'] = true;
       res.json({ device: who, listed: listed.length });
@@ -294,6 +322,7 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
       if (!req.is('application/octet-stream')) throw new NotebookError('BAD_TYPE', 'Send the file as application/octet-stream.');
       const length = Number(req.get('content-length'));
       if (Number.isFinite(length) && length > maxBytes) throw new NotebookError('TOO_LARGE', `"${t.rel}" is larger than this app takes (sync.maxFileMB).`);
+      if (Number.isFinite(length)) await roomFor(hub, root, t, length);
 
       try {
         mkdirSync(dirname(t.abs), { recursive: true });
@@ -320,6 +349,12 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
       }
 
       const mtime = Number(req.get('x-mtime'));
+      try {
+        await roomFor(hub, root, t, got.size);
+      } catch (err) {
+        rmSync(tmp, { force: true });
+        throw err;
+      }
       const result = await hub.exclusive(async () => {
         const current = await currentHash(hub, t, true).catch((err: unknown) => {
           rmSync(tmp, { force: true });
@@ -397,7 +432,7 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
     }),
   );
 
-  router.use(conflictsRouter(ready));
+  router.use(conflictsRouter(ready, excluded));
 
   router.use((_req, res) => {
     res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });

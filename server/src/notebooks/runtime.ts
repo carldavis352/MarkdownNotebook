@@ -176,7 +176,7 @@ export class Notebook {
    */
   get syncHub(): SyncHub | null {
     if (!this.config.notesRoot) return null;
-    return (this.syncHubRef ??= new SyncHub(this.config.notesRoot, this.stateDir ? join(this.stateDir, 'sync') : null, this.config.sync.exclude));
+    return (this.syncHubRef ??= new SyncHub(this.config.notesRoot, this.stateDir ? join(this.stateDir, 'sync') : null, this.config.sync));
   }
 
   /**

@@ -434,6 +434,24 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
 
   router.use(conflictsRouter(ready, excluded));
 
+  /** A copy of a notebook on another server: allow its waiting deletes, or keep the files. */
+  router.post(
+    '/replica/deletes',
+    run((req, res) => {
+      if (!req.is('application/json')) throw new NotebookError('BAD_TYPE', 'Send this as JSON.');
+      const replica = nb.replica;
+      if (!replica) throw new NotebookError('NOT_FOUND', 'This notebook is not a copy of one on another server.');
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      if ((b['direction'] !== 'local' && b['direction'] !== 'remote') || typeof b['allow'] !== 'boolean') {
+        throw new NotebookError('BAD_REQUEST', 'Send { direction: "local" | "remote", allow: true | false }.');
+      }
+      replica.decide(b['direction'], b['allow']);
+      void replica.syncNow().catch(() => undefined);
+      res.locals['unchanged'] = true;
+      res.json({ replica: replica.status() });
+    }),
+  );
+
   router.use((_req, res) => {
     res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });
   });

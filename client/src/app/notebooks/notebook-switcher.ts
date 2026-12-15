@@ -4,7 +4,7 @@ import { NotebookService } from '../notebook.service';
 import { DialogService } from '../shared/dialog';
 import type { SyncDevice } from '../api/notebook-api';
 import { ConflictsComponent } from '../sync/conflicts';
-import { deviceLine, online, syncDot } from '../sync/sync-text';
+import { ago, deviceLine, online, replicaLabel, syncDot } from '../sync/sync-text';
 import { SyncService } from '../sync/sync.service';
 
 /**
@@ -55,13 +55,30 @@ import { SyncService } from '../sync/sync.service';
           <div class="sync-section" data-testid="notebook-sync">
             <div class="section-label">This notebook</div>
             @if (sync.status(); as st) {
+              @if (st.replica; as r) {
+                <div class="line">Syncs with {{ st.remote?.url ?? r.remote }} — <strong>{{ replicaLabel(r.state) }}</strong>, last {{ when(r.lastSync) }}</div>
+                @if (r.lastError) {
+                  <div class="line warn">{{ r.lastError }}</div>
+                }
+                @for (w of r.waiting; track w.direction) {
+                  <div class="waiting" data-testid="replica-waiting">
+                    <div class="line warn">
+                      {{ w.count }} files {{ w.direction === 'local' ? 'are gone from the other server' : 'were deleted here' }}: nothing has been deleted {{ w.direction === 'local' ? 'here' : 'there' }} yet.
+                    </div>
+                    <div class="choice">
+                      <button type="button" (click)="decide(w.direction, false)">Keep them</button>
+                      <button type="button" class="danger" (click)="decide(w.direction, true)">Allow the deletes</button>
+                    </div>
+                  </div>
+                }
+              }
               @for (d of st.hub.devices; track d.device) {
                 <div class="line device">
                   <span class="dot" [attr.data-state]="isOnline(d) ? 'ok' : 'off'"></span>
                   <span>{{ deviceText(d) }}</span>
                 </div>
               }
-              @if (!st.hub.devices.length) {
+              @if (!st.replica && !st.hub.devices.length) {
                 <div class="line muted">No other machine has synced this notebook since the server started.</div>
               }
             }
@@ -82,7 +99,12 @@ import { SyncService } from '../sync/sync.service';
       <form method="dialog" (submit)="submitAdd($event)">
         <h2 id="add-title">{{ plan() ? 'Add this notebook?' : 'New notebook' }}</h2>
         @if (plan(); as p) {
-          @if (p.create) {
+          @if (p.remote; as r) {
+            <p class="message" data-testid="remote-confirm">
+              “{{ p.name }}” will be a copy of the notebook “{{ r.notebook }}” on <strong>{{ r.url }}</strong>. This server will connect to that address, now and in the
+              background, to keep the copy in step with it. A new, empty folder will be made for it:
+            </p>
+          } @else if (p.create) {
             <p class="message">A new, empty folder will be made for “{{ p.name }}”:</p>
           } @else {
             <p class="message">“{{ p.name }}” will use this folder on the server. Markdown Notebook will be able to read and change every file in it:</p>
@@ -99,6 +121,12 @@ import { SyncService } from '../sync/sync.service';
             <input #folderField name="folder" [value]="folder()" (input)="folder.set(folderField.value)" autocomplete="off" spellcheck="false" placeholder="Leave empty to make a new folder" />
           </label>
           <p class="hint">To use notes you already have, type the full path of their folder on the computer that runs Markdown Notebook, such as C:\\Users\\you\\Notes or /home/you/notes.</p>
+          <details class="remote" [open]="remoteUrl() !== ''">
+            <summary>Copy of a notebook on another server</summary>
+            <input #remoteUrlField name="remoteUrl" [value]="remoteUrl()" (input)="remoteUrl.set(remoteUrlField.value)" autocomplete="off" spellcheck="false" placeholder="http://100.64.0.10:8870" aria-label="The other server's address" />
+            <input #remoteIdField name="remoteId" [value]="remoteId()" (input)="remoteId.set(remoteIdField.value)" autocomplete="off" spellcheck="false" placeholder="That server's notebook id" aria-label="The notebook's id on that server" />
+            <p class="hint">Keeps a full copy here, in a new folder, in step with that notebook over peer sync, offline too. The id is in that notebook's address (/api/notebooks/&lt;id&gt;), or “default”.</p>
+          </details>
         }
         @if (problem()) {
           <p class="problem" role="alert">{{ problem() }}</p>
@@ -159,6 +187,12 @@ import { SyncService } from '../sync/sync.service';
     .path { margin: 0 0 0.75rem; padding: 0.5rem 0.6rem; font-family: var(--mono, monospace); font-size: 0.85rem; word-break: break-all; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
     label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.9rem; }
     .folder { margin-top: 0.85rem; }
+    .remote { margin-top: 0.85rem; font-size: 0.9rem; color: var(--text-secondary); }
+    .remote input { display: block; width: 100%; box-sizing: border-box; margin-top: 0.4rem; }
+    .remote summary { cursor: pointer; }
+    .waiting { margin: 0.3rem 0; }
+    .waiting .choice { display: flex; gap: 0.4rem; margin-top: 0.25rem; }
+    .waiting .choice button { border: 1px solid var(--border-control); padding: 0.15rem 0.5rem; font-size: 0.82rem; }
     input { font: inherit; padding: 0.4rem 0.5rem; border: 1px solid var(--border-control); border-radius: 4px; background: var(--bg); color: var(--text); }
     .hint { margin: 0.4rem 0 0; color: var(--text-secondary); font-size: 0.85rem; }
     .problem { color: var(--danger); margin: 0.6rem 0 0; font-size: 0.9rem; }
@@ -187,6 +221,8 @@ export class NotebookSwitcherComponent {
   // The "New notebook" dialog.
   readonly name = signal('');
   readonly folder = signal('');
+  readonly remoteUrl = signal('');
+  readonly remoteId = signal('');
   readonly plan = signal<NotebookPlan | null>(null);
   readonly problem = signal<string | null>(null);
   readonly busy = signal(false);
@@ -233,6 +269,16 @@ export class NotebookSwitcherComponent {
     return deviceLine(d, this.now());
   }
 
+  readonly replicaLabel = replicaLabel;
+
+  when(iso: string | null): string {
+    return ago(iso, this.now());
+  }
+
+  async decide(direction: 'local' | 'remote', allow: boolean): Promise<void> {
+    await this.sync.decideDeletes(direction, allow);
+  }
+
 
   /** Open another notebook: save what is open, then load the page for it. */
   async switchTo(id: string): Promise<void> {
@@ -252,6 +298,8 @@ export class NotebookSwitcherComponent {
     this.menuOpen.set(false);
     this.name.set('');
     this.folder.set('');
+    this.remoteUrl.set('');
+    this.remoteId.set('');
     this.plan.set(null);
     this.problem.set(null);
     this.addBox().nativeElement.showModal();
@@ -273,11 +321,13 @@ export class NotebookSwitcherComponent {
     try {
       const plan = this.plan();
       if (!plan) {
-        this.plan.set(await this.api.check(this.name().trim(), this.folder().trim()));
+        const url = this.remoteUrl().trim();
+        const remote = url ? { url, notebook: this.remoteId().trim() || 'default' } : undefined;
+        this.plan.set(await this.api.check(this.name().trim(), remote ? '' : this.folder().trim(), remote));
         return;
       }
-      // The folder confirmed is the one added: its real path, as the server gave it.
-      const added = await this.api.add(plan.name, plan.create ? '' : plan.root);
+      // The folder (or other server) confirmed is the one added, as the server gave it.
+      const added = await this.api.add(plan.name, plan.create ? '' : plan.root, plan.remote);
       this.addBox().nativeElement.close();
       await this.switchTo(added.id);
     } catch (err) {

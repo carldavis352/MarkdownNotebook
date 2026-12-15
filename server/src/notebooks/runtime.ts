@@ -12,6 +12,7 @@ import { startReplica } from './replica.js';
 import { notebookApi } from './api.js';
 import { DEFAULT_ID, folderNameFor, MAX_NOTEBOOKS, nameIssue, NOTEBOOK_STATE_DIR, readEntries, remoteIssue, slugify, validId, writeEntries, type NotebookEntry, type RemoteSpec } from './registry.js';
 import { checkServerUrl } from '../remote/hub-client.js';
+import { remoteProblem } from '../remote/remote-guard.js';
 import { checkNotebookRoot, checkRootByName, displayPath, notebooksDirProblem, rootsOverlap, stillRealFolder, verifyRoot, type RootRules } from './roots.js';
 
 /**
@@ -417,6 +418,8 @@ export class Notebooks {
       if (chosen) throw new NotebookError('BAD_REQUEST', 'A copy of a notebook on another server gets a new folder of its own: leave the folder empty.');
       const r = input.remote as RemoteSpec;
       remote = { url: checkServerUrl(r.url), notebook: r.notebook };
+      const unsafe = remoteProblem(remote.url, this.base.sync.allowedRemotes);
+      if (unsafe) throw new NotebookError('BAD_REQUEST', `This server won't connect to ${remote.url}: ${unsafe}.`);
     }
     if (chosen) {
       // Reached from other computers, the app hands out only folders the settings name themselves.

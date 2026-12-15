@@ -32,7 +32,7 @@ describe('the sync dot', () => {
     const copy = (state: 'idle' | 'syncing' | 'offline' | 'error', lastError: string | null = null): SyncStatus => ({
       ...status([]),
       remote: { url: 'http://100.64.0.10:8870', notebook: 'default' },
-      replica: { state, remote: 'http://100.64.0.10:8870/api', device: 'Robin laptop', lastSync: new Date(now - 120_000).toISOString(), lastContact: null, lastError, conflicts: [], skipped: [] },
+      replica: { state, remote: 'http://100.64.0.10:8870/api', device: 'Robin laptop', lastSync: new Date(now - 120_000).toISOString(), lastContact: null, lastError, conflicts: [], skipped: [], waiting: [] },
     });
     expect(syncDot(copy('idle'), now)).toEqual({ state: 'ok', text: 'Synced 2 min ago' });
     expect(syncDot(copy('syncing'), now)).toEqual({ state: 'busy', text: 'Syncing…' });

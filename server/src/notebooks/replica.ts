@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { DEVICE_NAME } from '../remote/hub.js';
 import { notebookUrl } from '../remote/hub-client.js';
 import { ReplicaSync } from '../remote/replica.js';
+import { guardedFetch } from '../remote/remote-guard.js';
 import type { RemoteSpec } from './registry.js';
 import type { Notebook } from './runtime.js';
 
@@ -31,6 +32,11 @@ export function startReplica(nb: Notebook, remote: RemoteSpec, log: (m: string) 
     stateDir: join(nb.stateDir!, 'replica'),
     device: deviceName(nb.config.sync.device),
     exclude: nb.config.sync.exclude,
+    allowPluginFiles: nb.config.sync.allowPluginFiles,
+    maxFileMB: nb.config.sync.maxFileMB,
+    maxDeletesPerPass: nb.config.sync.maxDeletesPerPass,
+    // Only where remote-guard.ts allows, checked again on every connection.
+    fetch: guardedFetch(nb.config.sync.allowedRemotes),
     onLocalChange: (paths) => {
       fromReplica = true;
       try {

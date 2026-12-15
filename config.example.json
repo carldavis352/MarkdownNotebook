@@ -31,6 +31,8 @@
     "maxNotebookMB": 20480,
     "minFreeMB": 1024,
     "allowPluginFiles": false,
-    "device": "Robin laptop"
+    "device": "Robin laptop",
+    "allowedRemotes": [],
+    "maxDeletesPerPass": 20
   }
 }

@@ -88,6 +88,7 @@ export interface ReplicaStatus {
   lastError: string | null;
   conflicts: string[];
   skipped: { path: string; reason: string }[];
+  waiting: { direction: 'local' | 'remote'; count: number; paths: string[] }[];
 }
 
 /** Peer sync, for this notebook: the devices that sync with it, and, for a copy, its own sync. */
@@ -355,6 +356,10 @@ export class NotebookApi {
 
   syncStatus(): Promise<SyncStatus> {
     return this.call('GET', `${this.base}/sync/status`);
+  }
+
+  replicaDeletes(direction: 'local' | 'remote', allow: boolean): Promise<unknown> {
+    return this.call('POST', `${this.base}/sync/replica/deletes`, { direction, allow });
   }
 
   syncListing(): Promise<DeviceListing[]> {

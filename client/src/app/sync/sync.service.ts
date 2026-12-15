@@ -76,6 +76,12 @@ export class SyncService {
     return this.run(() => this.notebook.api.syncCompare(copy));
   }
 
+  /** A copy of a notebook on another server: allow its waiting deletes, or keep the files. */
+  async decideDeletes(direction: 'local' | 'remote', allow: boolean): Promise<void> {
+    const done = await this.run(() => this.notebook.api.replicaDeletes(direction, allow));
+    if (done) await this.refreshStatus();
+  }
+
   /** Keep one side. The note's open pages reload, and the list is looked at again. */
   async resolve(cmp: ConflictCompare, keep: 'original' | 'copy'): Promise<boolean> {
     const done = await this.run(() => this.notebook.api.syncResolve(cmp, keep));

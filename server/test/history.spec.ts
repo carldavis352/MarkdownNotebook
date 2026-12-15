@@ -8,6 +8,7 @@ import { createApp } from '../src/app.js';
 import { normalizeConfig } from '../src/config.js';
 import { AUTHOR_EMAIL, AUTHOR_NAME, git } from '../src/history/git.js';
 import { commitMessage, History } from '../src/history/history.js';
+import { watchFolder } from '../src/live/watcher.js';
 import { ignoreLine } from '../src/history/scan.js';
 import { deletedNotes, diffVersion, listVersions, readVersion } from '../src/history/versions.js';
 
@@ -277,6 +278,22 @@ describe.skipIf(!hasGit)('version history', () => {
     const clone = join(base, 'restored');
     execFileSync('git', ['clone', '--quiet', backupPath, clone]);
     expect(existsSync(join(clone, 'Welcome.md'))).toBe(true);
+  });
+});
+
+describe.skipIf(!hasGit)('changes made outside the app', () => {
+  it('are saved as a version once the folder watcher has seen them settle', async () => {
+    const h = open({ quietMs: 300 });
+    await h.ready;
+    const watcher = watchFolder(root, { onChange: () => h.record(), debounceMs: 100, settleMs: 50, log: () => {} });
+    try {
+      await new Promise((r) => setTimeout(r, 500));
+      writeFileSync(join(root, 'Plans', 'From Kit.md'), 'written by another program');
+      for (let i = 0; i < 50 && !(await log('%s')).startsWith('Add Plans/From Kit.md'); i++) await new Promise((r) => setTimeout(r, 200));
+      expect((await log('%s')).split('\n')[0]).toBe('Add Plans/From Kit.md');
+    } finally {
+      watcher.close();
+    }
   });
 });
 

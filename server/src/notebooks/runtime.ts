@@ -110,10 +110,14 @@ export class Notebook {
     }
   }
 
-  /** Files changed outside the app (another program, a sync engine): searches look again, pages hear. */
+  /**
+   * Files changed outside the app (another program, a sync engine): searches look again, pages
+   * hear, and a version is saved once the changes settle (30 s without another).
+   */
   changedOutside(paths: string[]): void {
     notesChanged();
     this.publish({ paths, origin: null });
+    this.historyRef?.record();
   }
 
   /** Hear every change to this notebook, the app's own and others'. Returns a function to stop. */

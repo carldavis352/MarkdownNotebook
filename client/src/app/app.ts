@@ -19,24 +19,19 @@ import { WorkspaceComponent } from './workspace/workspace';
   imports: [SidebarComponent, WorkspaceComponent, DialogComponent, QuickOpenComponent, HistoryPanelComponent, SettingsMenuComponent, SidebarEdgeComponent],
   template: `
     @if (ready()) {
-      <div class="shell" [style.grid-template-columns]="columns()">
+      <div class="shell" [class.side-right]="prefs.sidebarSide() === 'right'" [style.grid-template-columns]="columns()">
+        @if (prefs.sidebarHidden()) {
+          <!-- What is left of the sidebar while it is hidden: the way back. -->
+          <button type="button" class="rail" title="Show the menu (Ctrl+\\)" aria-label="Show the menu" data-testid="sidebar-show" (click)="prefs.setSidebarHidden(false)">
+            {{ prefs.sidebarSide() === 'left' ? '»' : '«' }}
+          </button>
+        }
         <app-sidebar #sidebar class="sidebar" [notebookName]="health()?.notebook ?? ''" [hidden]="prefs.sidebarHidden()" />
         @if (!prefs.sidebarHidden()) {
-          <app-sidebar-edge />
+          <app-sidebar-edge class="edge" />
         }
         <div class="main">
           <header class="top">
-            <button
-              type="button"
-              class="icon-btn"
-              [attr.aria-label]="prefs.sidebarHidden() ? 'Show the sidebar' : 'Hide the sidebar'"
-              [attr.aria-pressed]="!prefs.sidebarHidden()"
-              [title]="toggleTitle()"
-              data-testid="sidebar-toggle"
-              (click)="prefs.setSidebarHidden(!prefs.sidebarHidden())"
-            >
-              <span aria-hidden="true">{{ prefs.sidebarHidden() ? '»' : '«' }}</span>
-            </button>
             <button type="button" class="find" title="Find a note by name, or make one (Ctrl+O or Ctrl+P)" (click)="notebook.finderOpen.set(true)">
               <span>Find or create a note</span> <kbd>Ctrl O</kbd>
             </button>
@@ -89,8 +84,16 @@ import { WorkspaceComponent } from './workspace/workspace';
       display: flex; align-items: center; gap: 8px; flex: none; min-height: 41px; box-sizing: border-box;
       padding: 4px 10px; border-bottom: 1px solid var(--border); background: var(--bg-sidebar);
     }
-    .icon-btn { border: none; background: transparent; color: var(--text-muted); font-size: 15px; padding: 2px 8px; }
-    .icon-btn:hover { color: var(--accent); background: transparent; }
+    /* Sidebar on the right: the same parts in the other order. */
+    .side-right .sidebar, .side-right .rail { order: 4; }
+    .side-right .edge { order: 3; }
+    .side-right .main { order: 1; }
+    .side-right .history-panel { order: 2; }
+    .rail {
+      border: 0; border-radius: 0; border-inline: 1px solid var(--border); padding: 0;
+      background: var(--bg-sidebar); color: var(--text-secondary); font-size: 16px;
+    }
+    .rail:hover { background: var(--hover); color: var(--accent); }
     .find {
       margin: 0 auto; display: flex; align-items: center; gap: 10px; min-width: min(18rem, 50%);
       justify-content: space-between; color: var(--text-secondary); background: var(--surface);
@@ -124,11 +127,13 @@ export class App implements OnInit {
   readonly ready = computed(() => this.health()?.notes === 'ready');
   readonly status = computed(() => describe(this.health(), this.error()));
   readonly prefs = inject(UiPrefsService);
-  readonly toggleTitle = computed(() => `${this.prefs.sidebarHidden() ? 'Show' : 'Hide'} the sidebar (Ctrl+\\)`);
   /** The sidebar (unless hidden), the notes, and the history panel when it is open. */
-  readonly columns = computed(() =>
-    [this.prefs.sidebarHidden() ? '' : `${this.prefs.sidebarWidth()}px 6px`, 'minmax(0, 1fr)', this.notebook.historyOpen() ? 'minmax(18rem, 26rem)' : ''].filter(Boolean).join(' '),
-  );
+  readonly columns = computed(() => {
+    const side = this.prefs.sidebarHidden() ? '26px' : `${this.prefs.sidebarWidth()}px 6px`;
+    const history = this.notebook.historyOpen() ? 'minmax(18rem, 26rem)' : '';
+    const parts = this.prefs.sidebarSide() === 'left' ? [side, 'minmax(0, 1fr)', history] : ['minmax(0, 1fr)', history, side.split(' ').reverse().join(' ')];
+    return parts.filter(Boolean).join(' ');
+  });
   readonly version = computed(() => versionLabel(this.health()?.version ?? ''));
   private readonly sidebar = viewChild<SidebarComponent>('sidebar');
 

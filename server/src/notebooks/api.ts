@@ -71,6 +71,7 @@ export function notebookApi(nb: Notebook): Router {
         if (res.statusCode < 400) history?.record();
         const changed = res.locals['changed'] as Changed | undefined;
         if (changed && res.statusCode < 400) nb.publish({ ...changed, origin: clientId(req) });
+        if (res.statusCode < 400) nb.appWrote(changed ? [...changed.paths, ...(changed.moves ?? []).flatMap((m) => [m.from, m.to])] : null);
       });
     }
     next();

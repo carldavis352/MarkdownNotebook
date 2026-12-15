@@ -76,6 +76,22 @@ export interface DriveStatus {
   detail: string | null;
   account: string | null;
   folderName: string;
+  /** The sync, once connected. */
+  sync: DriveSync | null;
+}
+
+export interface DriveSync {
+  state: 'idle' | 'syncing' | 'error';
+  lastSync: string | null;
+  lastError: string | null;
+  last: { full: boolean; uploaded: number; downloaded: number; deletedLocal: number; trashedRemote: number; moved: number } | null;
+  /** Newest first: the note, and where Drive's version was saved. */
+  conflicts: { path: string; copy: string; at: string }[];
+  skipped: { tooLarge: string[]; badNames: string[]; duplicates: string[]; native: number; failed: string[]; clashes: string[] };
+  /** Deletes held back for the person: how many, and which. */
+  waiting: { direction: 'local' | 'remote'; count: number; paths: string[] }[];
+  /** Files the sync removed here (in its local trash), newest first. */
+  removed: { id: string; path: string; removedAt: string }[];
 }
 
 export type HistoryState = 'off' | 'starting' | 'ready' | 'unavailable' | 'error';
@@ -277,6 +293,21 @@ export class NotebookApi {
 
   driveDisconnect(): Promise<DriveStatus> {
     return this.call('POST', '/api/drive/disconnect', {});
+  }
+
+  /** Allow the deletes the sync held back, or keep the files. */
+  driveDeletes(direction: 'local' | 'remote', allow: boolean): Promise<DriveStatus> {
+    return this.call('POST', '/api/drive/deletes', { direction, allow });
+  }
+
+  /** Put a file the sync removed back in the notebook. */
+  driveRestore(id: string): Promise<DriveStatus & { restored: string }> {
+    return this.call('POST', '/api/drive/restore', { id });
+  }
+
+  /** Sync now; answers when it is done. */
+  driveSync(): Promise<DriveStatus> {
+    return this.call('POST', '/api/drive/sync', {});
   }
 
   historyStatus(): Promise<HistoryStatus> {

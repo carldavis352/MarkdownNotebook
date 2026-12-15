@@ -1,23 +1,21 @@
 import { Component, computed, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import { API, CURRENT_NOTEBOOK, DEFAULT_NOTEBOOK, notebookHome, rememberNotebook } from './api/notebooks';
-import { FileViewComponent } from './files/file-view';
-import { isNotePath } from './files/files';
 import { describe, versionLabel, type Health } from './health';
 import { HistoryPanelComponent } from './history/history-panel';
-import { NoteViewComponent } from './note/note-view';
 import { NotebookService } from './notebook.service';
 import { NotebookSwitcherComponent } from './notebooks/notebook-switcher';
 import { QuickOpenComponent } from './search/quick-open';
 import { DialogComponent } from './shared/dialog';
 import { SidebarComponent } from './workspace/sidebar';
+import { WorkspaceComponent } from './workspace/workspace';
 
 /**
- * The app shell. With a notes folder ready: the folder tree beside the open note. Without one:
+ * The app shell. With a notes folder ready: the folder tree beside the open notes. Without one:
  * the start page, saying what is wrong and what to do.
  */
 @Component({
   selector: 'app-root',
-  imports: [NotebookSwitcherComponent, SidebarComponent, NoteViewComponent, FileViewComponent, DialogComponent, QuickOpenComponent, HistoryPanelComponent],
+  imports: [NotebookSwitcherComponent, SidebarComponent, WorkspaceComponent, DialogComponent, QuickOpenComponent, HistoryPanelComponent],
   template: `
     <header class="top">
       <span class="brand">Markdown Notebook</span>
@@ -52,11 +50,7 @@ import { SidebarComponent } from './workspace/sidebar';
     @if (ready()) {
       <div class="workspace" [class.with-history]="notebook.historyOpen()">
         <app-sidebar #sidebar class="sidebar" />
-        @if (fileOpen()) {
-          <app-file-view class="note" />
-        } @else {
-          <app-note-view class="note" />
-        }
+        <app-workspace class="note" />
         @if (notebook.historyOpen()) {
           <app-history-panel class="history-panel" />
         }
@@ -120,11 +114,6 @@ export class App implements OnInit {
   readonly ready = computed(() => this.health()?.notes === 'ready');
   readonly status = computed(() => describe(this.health(), this.error()));
   readonly version = computed(() => versionLabel(this.health()?.version ?? ''));
-  /** A file that is not a note (a PDF, a picture) is open. */
-  readonly fileOpen = computed(() => {
-    const open = this.notebook.openPath();
-    return open !== null && !isNotePath(open);
-  });
   private readonly sidebar = viewChild<SidebarComponent>('sidebar');
 
   constructor() {

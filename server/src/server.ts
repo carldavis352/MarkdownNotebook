@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appVersion, createApp } from './app.js';
 import { DriveConnection } from './drive/connection.js';
+import { DriveSync } from './drive/runner.js';
 import { configPath, ConfigError, historyGitDir, loadConfig, notesState, portFromEnv, stateDir, type Config } from './config.js';
 import { History } from './history/history.js';
 import { watchFolder } from './live/watcher.js';
@@ -40,33 +41,42 @@ function main(): void {
     else log('the web app is not built (npm run build); only the API is served');
   }
 
-  const notebooks = new Notebooks(config, {
-    stateDir: stateDir(),
-    // A notebook must not hold the settings or the app itself.
-    protectedDirs: [dirname(settings), appDir],
-    services: {
-      history: (nb) => startHistory(nb),
-      // Changes made outside the app (another editor, a sync program) reach the open pages too, and
-      // are saved as a version once they have settled (see Notebook.changedOutside).
-      watch: (nb, changed) =>
-        nb.config.notesRoot
-          ? watchFolder(nb.config.notesRoot, {
-              onChange: (paths) => {
-                log(`${paths.length} change${paths.length === 1 ? '' : 's'} from outside the app${nb.isDefault ? '' : ` in notebook "${nb.id}"`}`);
-                changed(paths);
-              },
-            })
-          : null,
-    },
-  });
-  const others = notebooks.all().length - 1;
-  if (others > 0) log(`${others} other notebook${others === 1 ? '' : 's'} (started when first opened)`);
   const drive = new DriveConnection(config.drive);
   if (config.drive.enabled) {
     const status = drive.status();
     log(`Google Drive sync: ${status.state}${status.detail ? ` (${status.detail})` : ''}`);
   }
-  const app = createApp(config, appVersion(), { notebooks, drive });
+  // Google Drive sync is for config.json's notebook. Files it changed here are in search, in
+  // history, and on the open pages. (The folder watcher doesn't report them: the sync registers
+  // its writes as the app's own.)
+  const sync = new DriveSync(config, drive, { onLocalChange: (paths) => notebooks.default.changedOutside(paths) });
+  const notebooks: Notebooks = new Notebooks(config, {
+    stateDir: stateDir(),
+    // A notebook must not hold the settings or the app itself.
+    protectedDirs: [dirname(settings), appDir],
+    services: {
+      history: (nb) => startHistory(nb),
+      // Changes made outside the app (another editor, a sync program) reach the open pages too, are
+      // saved as a version once they have settled (see Notebook.changedOutside), and tell Google
+      // Drive sync which files to look at.
+      watch: (nb, changed) => {
+        if (!nb.config.notesRoot) return null;
+        const watcher = watchFolder(nb.config.notesRoot, {
+          onChange: (paths) => {
+            log(`${paths.length} change${paths.length === 1 ? '' : 's'} from outside the app${nb.isDefault ? '' : ` in notebook "${nb.id}"`}`);
+            changed(paths);
+            if (nb.isDefault) sync.hint(paths);
+          },
+        });
+        if (nb.isDefault) sync.watching(() => watcher.mode !== 'waiting');
+        return watcher;
+      },
+    },
+  });
+  const others = notebooks.all().length - 1;
+  if (others > 0) log(`${others} other notebook${others === 1 ? '' : 's'} (started when first opened)`);
+  const app = createApp(config, appVersion(), { notebooks, drive, sync });
+  sync.start();
   for (const bind of config.bind) {
     const server = app.listen(config.port, bind, () => log(`open http://${bind.includes(':') ? `[${bind}]` : bind}:${config.port}`));
     server.on('error', (err: NodeJS.ErrnoException) => {
@@ -86,6 +96,7 @@ function main(): void {
     stopping = true;
     const done = () => process.exit(0);
     setTimeout(done, 5000).unref();
+    sync.stop();
     void notebooks.closeAll().finally(done);
   };
   process.on('SIGINT', shutdown);

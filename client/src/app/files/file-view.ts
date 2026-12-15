@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { NotebookService } from '../notebook.service';
 import { fileName, fileUrl, formatSize, kindOf } from './files';
 
@@ -70,7 +70,8 @@ const KIND_LABEL = { image: 'Picture', audio: 'Recording', video: 'Video', pdf: 
 })
 export class FileViewComponent {
   readonly notebook = inject(NotebookService);
-  readonly path = this.notebook.openPath;
+  /** The file shown (the tab's path). */
+  readonly path = input<string | null>(null);
   readonly info = computed(() => this.notebook.fileIndex().get(this.path() ?? ''));
   readonly name = computed(() => fileName(this.path() ?? ''));
   readonly folders = computed(() => (this.path() ?? '').split('/').slice(0, -1));

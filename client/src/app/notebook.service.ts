@@ -1,23 +1,36 @@
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { notebookHome } from './api/notebooks';
-import { computed, inject, Injectable, signal } from '@angular/core';
 import { NotebookApi, type NotebookFile, type Settings, type Template, type TreeFolder } from './api/notebook-api';
 import { dailyPath } from './daily/dates';
-import { LiveChanges, movedTo, type Heard } from './live/live-changes';
+import { LiveChanges, type Heard } from './live/live-changes';
 import { FileIndex } from './files/files';
 import { NoteIndex, notePaths } from './links/wikilinks';
 import { noteHref, openFromSearch } from './note-link';
 import { DialogService } from './shared/dialog';
-import { join, movedPath, nameOf, noteTitle, parentOf } from './tree/tree-model';
+import { join, nameOf, noteTitle, parentOf } from './tree/tree-model';
+import { WorkspaceService } from './workspace/workspace.service';
+
+/** A note open in a pane, as the notebook sees it (see NoteViewComponent). */
+export interface OpenNote {
+  /** Save whatever is pending. */
+  flush(): Promise<void>;
+  /** Replace the text and save it (restoring a version). */
+  restore(text: string): void;
+  /** In the focused pane. */
+  focused(): boolean;
+}
 
 /**
- * The notebook as the app sees it: the folder tree, which note is open, and the changes made from
- * the sidebar. The open note is part of the address (`?note=Folder/Note.md`), so a reload or a
- * bookmark opens it again, and Back goes to the note before.
+ * The notebook as the app sees it: the folder tree, which notes are open (in tabs and panes, see
+ * WorkspaceService), and the changes made from the sidebar. The note in front is part of the
+ * address (`?note=Folder/Note.md`), so a reload or a bookmark opens it again, and Back goes to the
+ * note before.
  */
 @Injectable({ providedIn: 'root' })
 export class NotebookService {
   readonly api = new NotebookApi();
   private readonly dialogs = inject(DialogService);
+  readonly workspace = inject(WorkspaceService);
   readonly tree = signal<TreeFolder | null>(null);
   /** The notes, for finding the one a `[[wikilink]]` names. */
   readonly noteIndex = computed(() => new NoteIndex(notePaths(this.tree())));
@@ -25,7 +38,10 @@ export class NotebookService {
   readonly rewritten = signal<{ paths: ReadonlySet<string> }>({ paths: new Set() });
   /** A heading to show once the note being opened is open (from `[[Note#Heading]]`). */
   readonly pendingHeading = signal<{ path: string; heading: string } | null>(null);
-  readonly openPath = signal<string | null>(null);
+  /** The note (or file) in front: the one shown in the focused pane. */
+  readonly openPath = this.workspace.activePath;
+  /** The last note saved from this page, and by which pane: another pane showing it re-reads it. */
+  readonly wrote = signal<{ path: string; by: object } | null>(null);
   /** A short message for the person: what failed, or what happened. */
   readonly notice = signal<{ text: string; tone: 'info' | 'error' } | null>(null);
   /** Where daily notes and templates go. */
@@ -46,18 +62,52 @@ export class NotebookService {
   /** The version history panel is showing. */
   readonly historyOpen = signal(false);
 
-  /** Set by the open note: replace its text with `text` and save it (restoring a version). */
-  restoreOpen: (text: string) => void = () => undefined;
-  /** Set by the open note: save whatever is pending before a change could affect it. */
-  flushOpen: () => Promise<void> = async () => undefined;
-  /** Renames and moves of the open note, so its editor follows it instead of reopening it. */
+  /** The notes open in panes. */
+  private readonly views = new Set<OpenNote>();
+  /** Renames and moves of open notes, so their editors follow them instead of reopening them. */
   private readonly moves = new Map<string, string>();
+  /** The next change of the note in front replaces the address instead of adding to Back. */
+  private replaceUrl = true;
 
   constructor() {
     if (typeof window === 'undefined') return;
     const fromUrl = () => openFromSearch(window.location.search);
-    this.openPath.set(fromUrl());
-    window.addEventListener('popstate', () => this.openPath.set(fromUrl()));
+    const first = fromUrl();
+    if (first) this.workspace.show(first);
+    window.addEventListener('popstate', () => {
+      const path = fromUrl();
+      if (path) this.workspace.show(path);
+    });
+    // The address follows the note in front, however it came to the front.
+    effect(() => {
+      const path = this.openPath();
+      untracked(() => this.syncUrl(path));
+    });
+  }
+
+  private syncUrl(path: string | null): void {
+    const replace = this.replaceUrl;
+    this.replaceUrl = false;
+    if (openFromSearch(window.location.search) === path) return;
+    const url = path ? noteHref(path) : notebookHome();
+    if (replace) window.history.replaceState(null, '', url);
+    else window.history.pushState(null, '', url);
+  }
+
+  /** A note view in a pane comes and goes. */
+  register(view: OpenNote): () => void {
+    this.views.add(view);
+    return () => this.views.delete(view);
+  }
+
+  /** Save whatever is pending in every open note, before a change could affect them. */
+  async flushOpen(): Promise<void> {
+    await Promise.all([...this.views].map((v) => v.flush()));
+  }
+
+  /** Replace the text of the note in front and save it (restoring a version). */
+  restoreOpen(text: string): void {
+    [...this.views].find((v) => v.focused())?.restore(text);
   }
 
   async refresh(): Promise<void> {
@@ -83,18 +133,23 @@ export class NotebookService {
     } finally {
       this.settingsDone();
     }
+    this.replaceUrl = true;
+    const wanted = openFromSearch(window.location.search);
+    this.workspace.restore(this.settings().notebookId, wanted);
     await this.refresh();
+    // Tabs from last time whose notes have gone since; a note asked for in the address stays,
+    // so a broken link says so.
+    const tree = this.tree();
+    if (tree) {
+      const files = new Set(this.files().map((f) => f.path));
+      this.workspace.keepOnly((p) => p === wanted || files.has(p) || findPath(tree, p));
+    }
     this.live.start();
   }
 
-  /** A change made elsewhere: follow a move of the open note, re-read the tree, tell the note. */
+  /** A change made elsewhere: open notes follow a move, the tree is re-read, the notes are told. */
   private onHeard(heard: Heard): void {
-    const open = this.openPath();
-    const to = open && heard.kind === 'change' ? movedTo(heard.change, open) : null;
-    if (open && to) {
-      this.moves.set(open, to);
-      this.open(to, { replace: true });
-    }
+    if (heard.kind === 'change') for (const { from, to } of heard.change.moves ?? []) this.relocate(from, to);
     this.heard.set({ heard, seq: ++this.heardSeq });
     // A sync program brings changes in bursts: one re-read for the lot.
     if (this.treeTimer) clearTimeout(this.treeTimer);
@@ -113,20 +168,36 @@ export class NotebookService {
     }
   }
 
-  /** Open a note, or another file (a PDF, a picture) in the file view. */
-  open(path: string | null, { replace = false } = {}): void {
+  /**
+   * Open a note, or another file (a PDF, a picture), in the focused pane: in place of the tab
+   * shown there, or with `newTab` in a tab of its own.
+   */
+  open(path: string, { replace = false, newTab = false } = {}): void {
     if (path === this.openPath()) return;
-    this.openPath.set(path);
-    const url = path ? noteHref(path) : notebookHome();
-    if (replace) window.history.replaceState(null, '', url);
-    else window.history.pushState(null, '', url);
+    this.replaceUrl = replace;
+    if (newTab) this.workspace.openTab(path);
+    else this.workspace.show(path);
   }
 
-  /** Where the open note went, if it was just renamed or moved here; forgets it once asked. */
+  /** A note or folder moved: tabs showing it (or notes in it) follow, keeping their editors. */
+  private relocate(from: string, to: string): void {
+    const moved = this.workspace.rename(from, to);
+    if (moved.some(([old]) => old === this.openPath())) this.replaceUrl = true;
+    for (const [old, now] of moved) {
+      this.moves.set(old, now);
+      // Every pane showing it asks in the moment after; then it is forgotten.
+      setTimeout(() => this.moves.delete(old), 2_000);
+    }
+  }
+
+  /** Where an open note went, if it was just renamed or moved here. */
   takeMove(from: string): string | undefined {
-    const to = this.moves.get(from);
-    this.moves.delete(from);
-    return to;
+    return this.moves.get(from);
+  }
+
+  /** A pane saved a note: other panes showing it re-read it. */
+  noteWritten(path: string, by: object): void {
+    this.wrote.set({ path, by });
   }
 
   fail(err: unknown): void {
@@ -221,10 +292,7 @@ export class NotebookService {
     const updateLinks = await this.askLinks(from, to, false);
     if (updateLinks === null) return;
     const note = await this.change(() => this.api.moveNote(from, to, updateLinks));
-    if (note && this.openPath() === from) {
-      this.moves.set(from, note.path);
-      this.open(note.path, { replace: true });
-    }
+    if (note) this.relocate(from, note.path);
     this.rewroteLinks(note?.updatedLinks);
   }
 
@@ -234,16 +302,12 @@ export class NotebookService {
     const updateLinks = await this.askLinks(from, to, true);
     if (updateLinks === null) return;
     const done = await this.change(() => this.api.moveFolder(from, to, updateLinks));
-    const open = this.openPath();
-    if (done && open && movedPath(open, from, to) !== open) {
-      this.moves.set(open, movedPath(open, from, to));
-      this.open(movedPath(open, from, to), { replace: true });
-    }
+    if (done) this.relocate(from, to);
     this.rewroteLinks(done?.updatedLinks);
   }
 
   /** Follow a `[[wikilink]]`: open its note (at its heading); for a note not made yet, offer to make it. */
-  async openLink(link: { path: string; heading?: string } | { create: string }): Promise<void> {
+  async openLink(link: { path: string; heading?: string } | { create: string }, newTab = false): Promise<void> {
     if ('create' in link) {
       const ok = await this.dialogs.confirm({
         title: `Make "${noteTitle(link.create)}"?`,
@@ -254,7 +318,7 @@ export class NotebookService {
       return;
     }
     if (link.heading) this.pendingHeading.set({ path: link.path, heading: link.heading });
-    this.open(link.path);
+    this.open(link.path, { newTab });
   }
 
   async deleteNote(path: string): Promise<void> {
@@ -262,13 +326,12 @@ export class NotebookService {
       await this.api.deleteNote(path);
       return true;
     });
-    if (done && this.openPath() === path) this.open(null);
+    if (done) this.workspace.remove(path);
   }
 
   async deleteFolder(path: string): Promise<void> {
     const done = await this.change(() => this.api.deleteFolder(path));
-    const open = this.openPath();
-    if (done && open?.startsWith(`${path}/`)) this.open(null);
+    if (done) this.workspace.remove(path);
   }
 
   /** A note's new path when it is renamed to `name` (no `.md`) in the same folder. */

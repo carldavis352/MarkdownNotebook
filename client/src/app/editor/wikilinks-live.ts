@@ -16,7 +16,7 @@ export interface WikilinkOptions {
   /** The note being edited, for links that have to be written as Markdown. */
   notePath(): string;
   /** A link was clicked: what was written between the brackets. */
-  open(target: string): void;
+  open(target: string, newTab: boolean): void;
 }
 
 function inCode(state: EditorState, pos: number): boolean {
@@ -115,7 +115,7 @@ export function wikilinks(o: WikilinkOptions, live: boolean): Extension {
         const link = (ev.target as HTMLElement).closest<HTMLElement>('.lp-wikilink');
         if (ev.button !== 0 || !link || !view.contentDOM.contains(link)) return false;
         ev.preventDefault();
-        o.open(link.dataset['wiki'] ?? '');
+        o.open(link.dataset['wiki'] ?? '', ev.ctrlKey || ev.metaKey);
         return true;
       },
     }),

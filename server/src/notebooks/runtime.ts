@@ -4,11 +4,11 @@ import type { Router } from 'express';
 import { listensBeyondThisComputer, notesState, type Config, type NotesState } from '../config.js';
 import type { History } from '../history/history.js';
 import { ChangeHub, type ChangeEvent } from '../live/events.js';
-import { NotebookError } from '../notes/paths.js';
+import { NotebookError, requireExactRoot } from '../notes/paths.js';
 import { notesChanged } from '../notes/search.js';
 import { notebookApi } from './api.js';
 import { DEFAULT_ID, folderNameFor, MAX_NOTEBOOKS, nameIssue, NOTEBOOK_STATE_DIR, readEntries, slugify, validId, writeEntries, type NotebookEntry } from './registry.js';
-import { checkNotebookRoot, checkRootByName, displayPath, notebooksDirProblem, rootsOverlap, verifyRoot, type RootRules } from './roots.js';
+import { checkNotebookRoot, checkRootByName, displayPath, notebooksDirProblem, rootsOverlap, stillRealFolder, verifyRoot, type RootRules } from './roots.js';
 
 /**
  * The notebooks this app serves, each one live: its folder, its settings, its change stream, its
@@ -104,6 +104,8 @@ export class Notebook {
    */
   rootProblem(now = Date.now()): string | null {
     if (!this.verify) return null;
+    // Uncached, on every call: still a real folder at its own path (no link swapped in since).
+    if (!this.problem && !stillRealFolder(this.config.notesRoot!)) this.checkedAt = Number.NEGATIVE_INFINITY;
     if (now - this.checkedAt < VERIFY_MS) return this.problem;
     this.checkedAt = now;
     const before = this.problem;
@@ -176,6 +178,22 @@ export class Notebook {
     notesChanged();
     this.publish({ paths, origin: null });
     this.historyRef?.record();
+  }
+
+  private readonly writeListeners = new Set<(paths: string[] | null) => void>();
+
+  /**
+   * Hear every change made through this notebook's API, as it happens: its paths, or null when it
+   * may have changed anything (Google Drive sync uses it). Returns a function to stop.
+   */
+  onAppWrite(listener: (paths: string[] | null) => void): () => void {
+    this.writeListeners.add(listener);
+    return () => this.writeListeners.delete(listener);
+  }
+
+  /** The API changed something (see api.ts). */
+  appWrote(paths: string[] | null): void {
+    for (const listener of this.writeListeners) listener(paths);
   }
 
   /** Hear every change to this notebook, the app's own and others'. Returns a function to stop. */
@@ -283,6 +301,7 @@ export class Notebooks {
       historyBackupPath: null,
     };
     const root = entry.root;
+    requireExactRoot(root);
     return new Notebook(entry.id, entry.name, config, stateDir, this.opts.services ?? {}, undefined, () => verifyRoot(root, this.rules(entry.id)), this.log);
   }
 
@@ -424,6 +443,7 @@ export class Notebooks {
     this.list.splice(this.list.indexOf(nb), 1);
     this.save();
     await nb.close();
+    requireExactRoot(nb.config.notesRoot!, false);
     this.log(`notebook "${id}" removed from the list (its files are untouched)`);
   }
 

@@ -48,7 +48,7 @@
             <span class="chevron" [class.down]="isOpen(node)" aria-hidden="true">›</span>{{ node.name }}
           </button>
         } @else {
-          <a class="name note" [href]="href(node.path)" [attr.aria-current]="node.path === openPath() ? 'page' : null" (click)="$event.preventDefault(); openNote(node.path)">{{ node.name }}</a>
+          <a class="name note" [href]="href(node.path)" [attr.aria-current]="node.path === openPath() ? 'page' : null" (click)="$event.preventDefault(); openNote(node.path, $event)" (auxclick)="openNote(node.path, $event)">{{ node.name }}</a>
         }
         <button type="button" class="more" [attr.aria-label]="'Actions for ' + node.name" aria-haspopup="menu" [attr.aria-expanded]="menu() === node.path" (click)="toggleMenu($event, node.path)">⋯</button>
         @if (menu() === node.path) {

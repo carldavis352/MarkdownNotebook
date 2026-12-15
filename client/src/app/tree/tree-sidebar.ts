@@ -4,6 +4,7 @@ import type { TreeFolder, TreeNode } from '../api/notebook-api';
 import { perNotebook } from '../api/notebooks';
 import { NotebookService } from '../notebook.service';
 import { noteHref } from '../note-link';
+import { wantsNewTab } from '../workspace/new-tab';
 import { DialogService } from '../shared/dialog';
 import {
   describeContents,
@@ -89,8 +90,11 @@ export class TreeSidebarComponent {
     localStorage.setItem(SORT_KEY, value);
   }
 
-  openNote(path: string): void {
-    this.notebook.open(path);
+  /** Open a note; with Ctrl or the middle button, in a new tab. */
+  openNote(path: string, ev?: MouseEvent): void {
+    if (ev?.type === 'auxclick' && ev.button !== 1) return;
+    ev?.preventDefault();
+    this.notebook.open(path, { newTab: !!ev && wantsNewTab(ev) });
   }
 
   toggleMenu(ev: Event, path: string): void {

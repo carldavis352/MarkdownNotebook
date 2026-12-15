@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { ApiError } from '../api/notebook-api';
 import { DailyNavComponent } from '../daily/daily-nav';
@@ -16,6 +16,7 @@ import { touches } from '../live/live-changes';
 import { localDrafts, pruneDrafts } from './drafts';
 import { NoteSession, type SaveState } from './note-session';
 import { linkTarget } from './links';
+import { wantsNewTab } from '../workspace/new-tab';
 
 export type ViewMode = 'preview' | 'live' | 'source';
 const MODE_KEY = 'markdown-notebook.view-mode';
@@ -34,7 +35,10 @@ const STATE_LABEL: Record<SaveState, string> = {
   gone: 'Not saved',
 };
 
-/** The open note: a header with its place and the mode buttons, then the note itself. */
+/**
+ * A note open in a pane: a header with its place and the mode buttons, then the note itself. Each
+ * pane has one, showing its tab in front.
+ */
 @Component({
   selector: 'app-note-view',
   imports: [NoteEditorComponent, PropertiesPanelComponent, DailyNavComponent, BacklinksComponent],
@@ -47,6 +51,11 @@ export class NoteViewComponent {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly attacher = inject(AttachService);
   private readonly editor = viewChild(NoteEditorComponent);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** The note to show: the pane's tab in front. */
+  readonly note = input<string | null>(null);
+  /** This pane is the one being worked in. */
+  readonly focused = input(true);
   readonly accepted = ACCEPTED;
   readonly uploading = computed(() => this.attacher.busy() > 0);
   /** Files are being dragged over the preview. */
@@ -82,12 +91,15 @@ export class NoteViewComponent {
   private loads = 0;
 
   constructor() {
-    this.notebook.flushOpen = () => this.session?.flush() ?? Promise.resolve();
+    const unregister = this.notebook.register({
+      flush: () => this.session?.flush() ?? Promise.resolve(),
+      restore: (text) => this.replaceText(text),
+      focused: () => untracked(this.focused),
+    });
     pruneDrafts();
-    this.notebook.restoreOpen = (text) => this.replaceText(text);
     effect(() => {
       // A file that is not a note opens in the file view instead.
-      const open = this.notebook.openPath();
+      const open = this.note();
       const path = open && isNotePath(open) ? open : null;
       untracked(() => void this.show(path));
     });
@@ -97,8 +109,16 @@ export class NoteViewComponent {
       untracked(() => {
         const session = this.session;
         // Not while it is being moved to the path another tab gave it.
-        if (!heard || !session || this.notebook.openPath() !== session.path) return;
+        if (!heard || !session || this.note() !== session.path) return;
         if (heard.kind === 'everything' || touches(heard.change, session.path)) void session.check();
+      });
+    });
+    // Saved from another pane showing the same note: show the new text, or say it conflicts.
+    effect(() => {
+      const wrote = this.notebook.wrote();
+      untracked(() => {
+        const session = this.session;
+        if (wrote && session && wrote.by !== this && wrote.path === session.path) void session.check();
       });
     });
     // Links in this note were changed on disk (another note was renamed): show the file's text.
@@ -111,11 +131,12 @@ export class NoteViewComponent {
     // Opened from [[Note#Heading]]: show that heading once the note is there.
     effect(() => {
       const want = this.notebook.pendingHeading();
-      const ready = !this.loading() && this.path() === want?.path;
+      const ready = !this.loading() && this.path() === want?.path && this.focused();
       this.mode();
       if (want && ready) untracked(() => setTimeout(() => this.showHeading(want.heading), 50));
     });
     inject(DestroyRef).onDestroy(() => {
+      unregister();
       void this.session?.flush();
       this.session?.dispose();
     });
@@ -145,9 +166,17 @@ export class NoteViewComponent {
       await this.notebook.settingsReady;
       if (load !== this.loads) return;
       const notebookId = this.notebook.settings().notebookId;
+      const api = this.notebook.api;
       this.session = new NoteSession(
         note,
-        this.notebook.api,
+        {
+          read: (p) => api.read(p),
+          save: async (...args: Parameters<typeof api.save>) => {
+            const saved = await api.save(...args);
+            this.notebook.noteWritten(saved.path, this);
+            return saved;
+          },
+        },
         {
           state: (state, message) => {
             this.state.set(state);
@@ -181,7 +210,7 @@ export class NoteViewComponent {
     this.notebook.pendingHeading.set(null);
     const want = heading.trim().toLowerCase();
     if (this.mode() === 'preview') {
-      const found = Array.from(document.querySelectorAll<HTMLElement>('[data-testid=preview] :is(h1, h2, h3, h4, h5, h6)')).find((h) => h.textContent?.trim().toLowerCase() === want);
+      const found = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>('[data-testid=preview] :is(h1, h2, h3, h4, h5, h6)')).find((h) => h.textContent?.trim().toLowerCase() === want);
       found?.scrollIntoView({ block: 'start' });
       return;
     }
@@ -268,9 +297,11 @@ export class NoteViewComponent {
     void this.attachFiles(files);
   }
 
-  /** Clicks in the preview: tick a task, copy a code block, follow a link. */
+  /** Clicks in the preview: tick a task, copy a code block, follow a link (Ctrl or the middle button: in a new tab). */
   previewClick(ev: MouseEvent): void {
     const target = ev.target as HTMLElement;
+    if (ev.type === 'auxclick' && (ev.button !== 1 || !target.closest('a'))) return;
+    const newTab = wantsNewTab(ev);
     if (copyCodeBlock(target)) return;
     if (target instanceof HTMLInputElement && target.dataset['task'] !== undefined) {
       // The box shows what the file says: the click changes the file, and the box follows.
@@ -287,7 +318,7 @@ export class NoteViewComponent {
     const file = link?.getAttribute('data-file');
     if (file) {
       ev.preventDefault();
-      this.notebook.open(file);
+      this.notebook.open(file, { newTab });
       return;
     }
     // A [[wikilink]]: its note (data-note), or one not made yet (data-new). Both are set after
@@ -296,24 +327,24 @@ export class NoteViewComponent {
     const created = link?.getAttribute('data-new');
     if (note || created) {
       ev.preventDefault();
-      void this.notebook.openLink(note ? { path: note, heading: link?.getAttribute('data-heading') ?? '' } : { create: created! });
+      void this.notebook.openLink(note ? { path: note, heading: link?.getAttribute('data-heading') ?? '' } : { create: created! }, newTab);
       return;
     }
     const href = link?.getAttribute('href');
     if (href && !/^(https?:|mailto:)/i.test(href)) {
       ev.preventDefault();
-      this.openLink(href);
+      this.openLink(href, newTab);
     }
   }
 
-  openLink(href: string): void {
+  openLink(href: string, newTab = false): void {
     const target = linkTarget(href, this.path() ?? '');
     if (target.kind === 'web') window.open(target.url, '_blank', 'noopener,noreferrer');
-    else if (target.kind === 'note') this.notebook.open(target.path);
+    else if (target.kind === 'note') this.notebook.open(target.path, { newTab });
     else {
       // A link to a picture or a PDF in the notebook opens it in the file view.
       const file = this.notebook.fileIndex().link(href, this.path() ?? '');
-      if (file && this.notebook.fileIndex().get(file)) this.notebook.open(file);
+      if (file && this.notebook.fileIndex().get(file)) this.notebook.open(file, { newTab });
     }
   }
 

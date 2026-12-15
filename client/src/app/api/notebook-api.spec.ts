@@ -26,4 +26,26 @@ describe('the notebook API client', () => {
     });
     await expect(api.tree()).rejects.toMatchObject({ code: 'OFFLINE' });
   });
+
+  it('changes Google Drive only by POST, and sends the pasted address in the body', async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const api = new NotebookApi(async (url, init) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ state: 'connected', detail: null, account: 'robin.vale@example.com', folderName: 'Markdown Notebook' }));
+    });
+    await api.driveStatus();
+    await api.driveConnect();
+    await api.driveFinish('http://127.0.0.1:50123/?state=s&code=c');
+    await api.driveCancel();
+    await api.driveDisconnect();
+    expect(calls.map((c) => `${c.init?.method} ${c.url}`)).toEqual([
+      'GET /api/drive',
+      'POST /api/drive/connect',
+      'POST /api/drive/finish',
+      'POST /api/drive/cancel',
+      'POST /api/drive/disconnect',
+    ]);
+    expect(calls[2]!.url).not.toContain('code');
+    expect(JSON.parse(String(calls[2]!.init?.body))).toEqual({ url: 'http://127.0.0.1:50123/?state=s&code=c' });
+  });
 });

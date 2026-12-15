@@ -39,13 +39,32 @@ export interface Config {
   historyGitDir: string | null;
   /** A backup of the history (one file), somewhere that is synced. */
   historyBackupPath: string | null;
+  /** Google Drive sync, through the Drive API with the user's own OAuth client. Off by default. */
+  drive: DriveConfig;
   /** Files bigger than this many megabytes are left out of the history. */
   historyMaxFileMB: number;
   /** The built web app to serve. Found beside the server when not set. */
   clientDir?: string;
 }
 
+export interface DriveConfig {
+  enabled: boolean;
+  /** The OAuth client (a Desktop app) downloaded from Google Cloud. Outside the notebook. */
+  secretsPath: string;
+  /** Where the refresh token is kept: the app's state folder, outside the notebook. */
+  tokenPath: string;
+  /** The folder the app makes in My Drive for the notebook. */
+  folderName: string;
+  /** How often to sync, in seconds. */
+  intervalSeconds: number;
+  /** Paths (globs, from the top of the notebook) that are never synced. */
+  exclude: string[];
+  /** Files larger than this many megabytes are not synced. */
+  maxFileMB: number;
+}
+
 export const DEFAULT_PORT = 8870;
+export const DEFAULT_DRIVE_FOLDER = 'Markdown Notebook';
 export const DEFAULT_MAX_UPLOAD_MB = 50;
 
 export class ConfigError extends Error {
@@ -114,11 +133,12 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
   const history = o.history ?? true;
   if (typeof history !== 'boolean') fail('"history" must be true or false');
 
+  const notesRoot = optionalPath(o, 'notesRoot', baseDir);
   const maxMB = o.historyMaxFileMB ?? 50;
   if (typeof maxMB !== 'number' || !(maxMB > 0) || maxMB > 2000) fail('"historyMaxFileMB" must be a number of megabytes, from 1 to 2000');
 
   const config: Config = {
-    notesRoot: optionalPath(o, 'notesRoot', baseDir),
+    notesRoot,
     port: port as number,
     bind: (bind as string[]).map((b) => b.trim()),
     allowedHosts: allowedHosts as string[],
@@ -129,6 +149,7 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
     history: history as boolean,
     historyGitDir: optionalPath(o, 'historyGitDir', baseDir),
     historyBackupPath: optionalPath(o, 'historyBackupPath', baseDir),
+    drive: driveConfig(o.drive, baseDir, notesRoot),
     historyMaxFileMB: maxMB as number,
   };
   const within = (inner: string | null, outer: string | null): boolean => {
@@ -145,6 +166,48 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
   return config;
 }
 
+/** Whether `path` is `dir` or inside it. */
+function within(dir: string, path: string): boolean {
+  const rel = relative(dir, path);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+/** The `drive` block. Its files must be outside the notebook, so they are never synced or shared. */
+function driveConfig(raw: unknown, baseDir: string, notesRoot: string | null): DriveConfig {
+  if (raw !== undefined && (typeof raw !== 'object' || raw === null || Array.isArray(raw))) fail('"drive" must be an object');
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const enabled = o.enabled ?? false;
+  if (typeof enabled !== 'boolean') fail('"drive.enabled" must be true or false');
+  const secretsPath = optionalPath(o, 'secretsPath', baseDir) ?? join(baseDir, 'secrets.json');
+  const tokenPath = optionalPath(o, 'tokenPath', baseDir) ?? join(stateDir(), 'drive-token.json');
+  for (const [key, path] of [['secretsPath', secretsPath], ['tokenPath', tokenPath]] as const) {
+    if (notesRoot && within(notesRoot, path)) fail(`"drive.${key}" must be outside the notes folder, so it is never synced or shared`);
+  }
+  const folderName = o.folderName ?? DEFAULT_DRIVE_FOLDER;
+  if (typeof folderName !== 'string' || nameProblem(folderName) !== null) fail('"drive.folderName" must be a folder name, such as "Markdown Notebook"');
+  const intervalSeconds = o.intervalSeconds ?? 60;
+  if (typeof intervalSeconds !== 'number' || !Number.isFinite(intervalSeconds) || intervalSeconds < 15 || intervalSeconds > 86_400) {
+    fail('"drive.intervalSeconds" must be a number of seconds from 15 to 86400');
+  }
+  const exclude = o.exclude ?? [];
+  if (!Array.isArray(exclude) || exclude.some((e) => typeof e !== 'string' || e.trim() === '' || e.length > 200)) {
+    fail('"drive.exclude" must be a list of paths or patterns, such as "Private/**"');
+  }
+  const maxFileMB = o.maxFileMB ?? 100;
+  if (typeof maxFileMB !== 'number' || !Number.isFinite(maxFileMB) || maxFileMB <= 0 || maxFileMB > 1024) {
+    fail('"drive.maxFileMB" must be a number of megabytes from 1 to 1024');
+  }
+  return {
+    enabled: enabled as boolean,
+    secretsPath,
+    tokenPath,
+    folderName: folderName as string,
+    intervalSeconds: intervalSeconds as number,
+    exclude: (exclude as string[]).map((e) => e.trim()),
+    maxFileMB: maxFileMB as number,
+  };
+}
+
 /** The user's own settings file (it may not exist yet). */
 export function userConfigPath(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
   if (platform === 'win32') return join(env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'Markdown Notebook', 'config.json');
@@ -152,8 +215,10 @@ export function userConfigPath(env: NodeJS.ProcessEnv = process.env, platform: N
 }
 
 /**
- * The app's own state folder (version history), outside the notes and the settings:
- * `%LOCALAPPDATA%\Markdown Notebook` on Windows, `~/.local/state/markdown-notebook` elsewhere.
+ * The app's own state folder (version history, the Google Drive token and sync state), outside
+ * the notes and the settings: `%LOCALAPPDATA%\Markdown Notebook` on Windows,
+ * `~/.local/state/markdown-notebook` elsewhere. The Linux service may write there; its settings
+ * folder is read-only to it.
  */
 export function stateDir(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
   if (platform === 'win32') return join(env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'Markdown Notebook');

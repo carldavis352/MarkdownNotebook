@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, effect, inject, input, output, untracked, viewChild } from '@angular/core';
+import { AttachService } from '../files/attach.service';
 import { newNotePath, splitLink } from '../links/wikilinks';
 import { copyCodeBlock } from '../markdown/clipboard';
 import { renderMarkdown } from '../markdown/markdown';
@@ -25,10 +26,11 @@ export class NoteEditorComponent {
   readonly textChange = output<string>();
   readonly save = output<void>();
   readonly openLink = output<string>();
-  /** The note's path, for finding the notes its links name. */
+  /** The note's path, for links to the files attached to it. */
   readonly path = input.required<string>();
 
   private readonly notebook = inject(NotebookService);
+  private readonly attacher = inject(AttachService);
 
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
   private editor: NoteEditor | null = null;
@@ -59,7 +61,9 @@ export class NoteEditorComponent {
           onChange: (text) => this.textChange.emit(text),
           onSave: () => this.save.emit(),
           onOpenLink: (href) => this.openLink.emit(href),
-          render: (markdown) => renderMarkdown(markdown, { note: untracked(this.path), notes: untracked(this.notebook.noteIndex) }),
+          render: (markdown) =>
+            renderMarkdown(markdown, { note: untracked(this.path), files: untracked(this.notebook.fileIndex), notes: untracked(this.notebook.noteIndex) }),
+          onFiles: (files) => void this.attach(files),
           notes: () => untracked(this.notebook.noteIndex),
           notePath: () => untracked(this.path),
           onOpenWikilink: (target) => this.followWikilink(target),
@@ -75,6 +79,23 @@ export class NoteEditorComponent {
       const text = this.text();
       untracked(() => this.editor?.setText(text));
     });
+
+    // An upload, or a file that appeared: look the pictures up again.
+    effect(() => {
+      this.notebook.fileIndex();
+      untracked(() => this.editor?.redraw());
+    });
+  }
+
+  /** Type `text` where the cursor is. */
+  insert(text: string): void {
+    this.editor?.insert(text);
+    this.editor?.focus();
+  }
+
+  private async attach(files: File[]): Promise<void> {
+    const markdown = await this.attacher.attach(files, untracked(this.path));
+    if (markdown) this.insert(markdown);
   }
 
   /** Put the cursor at `pos` and scroll there. */

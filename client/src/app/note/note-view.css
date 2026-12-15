@@ -5,6 +5,8 @@
 .place { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 0.35rem; white-space: nowrap; overflow: hidden; }
 .crumb, .sep { color: var(--text-secondary); font-size: 0.9rem; }
 h1 { margin: 0; font-size: 1.05rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.attach { font-size: 0.85rem; padding: 0.25rem 0.75rem; }
+.preview.dropping { outline: 2px dashed var(--accent); outline-offset: -0.5rem; border-radius: 8px; }
 .save-state { color: var(--text-secondary); font-size: 0.85rem; }
 .save-state.bad { color: var(--danger); font-weight: 600; }
 .modes { display: flex; border: 1px solid var(--border-control); border-radius: 6px; overflow: hidden; }

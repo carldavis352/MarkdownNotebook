@@ -22,6 +22,6 @@ const tsx = join(root, 'node_modules/tsx/dist/cli.mjs');
 const child = spawn(process.execPath, [tsx, 'watch', 'src/server.ts'], {
   cwd: join(root, 'server'),
   stdio: 'inherit',
-  env: { ...process.env, MARKDOWN_NOTEBOOK_PORT: '8871', MARKDOWN_NOTEBOOK_CONFIG: config },
+  env: { ...process.env, MARKDOWN_NOTEBOOK_PORT: '8871', MARKDOWN_NOTEBOOK_CONFIG: config, MARKDOWN_NOTEBOOK_STATE_DIR: join(dev, 'state') },
 });
 child.on('exit', (code) => (process.exitCode = code ?? 1));

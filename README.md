@@ -1,1 +1,28 @@
-# MarkdownNotebook
+# Markdown Notebook
+
+A note-taking app for plain Markdown files, on your own computer.
+
+- Your notes are ordinary `.md` files in a folder you choose. Open them in any editor, back them up however you like, and keep using them if you stop using this app.
+- Folders, search, daily notes, wikilinks and attachments, with a live-preview Markdown editor.
+- Optional version history, kept with git.
+- Sync between computers by putting your notes in a folder OneDrive, Dropbox or Google Drive for desktop already syncs, or with the built-in Google Drive sync.
+- Works offline. No account, no telemetry.
+
+> **Status:** early. The app is being built piece by piece; see the [roadmap](docs/roadmap.md).
+
+## Install
+
+Download the latest Windows installer from [Releases](../../releases). On Linux and macOS, use the `.tar.gz` there with Node.js 24. See [Installing](docs/install.md).
+
+## Syncing your notes
+
+- **Any cloud folder (simplest):** [Syncing with OneDrive, Dropbox and others](docs/cloud-folder-sync.md)
+- **Google Drive, built in:** [Setting up Google Drive sync](docs/google-drive-setup.md)
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Security problems: [SECURITY.md](SECURITY.md).
+
+## Licence
+
+[MIT](LICENSE)

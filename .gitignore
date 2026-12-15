@@ -155,3 +155,40 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# ---------------------------------------------------------------------------
+# Markdown Notebook: personal and local files (never commit)
+# ---------------------------------------------------------------------------
+# Private context and the personal-data denylist for scripts/check-private.ts
+CLAUDE.local.md
+AGENTS.local.md
+*.local.md
+
+# Your settings, Google credentials and tokens (examples end in .example.json)
+/config.json
+/notebooks.json
+secrets.json
+*-token.json
+*.token.json
+client_secret*.json
+drive-*.json
+!*.example.json
+
+# Your notes, history and runtime data
+/data/
+/notes/
+/vault/
+*.bundle
+*.git/
+
+# Build output and release files
+dist/
+installer/output/
+release-assets/
+
+# Local tooling
+.claude/settings.local.json
+.claude/worktrees/
+.playwright-mcp/
+test-results/
+playwright-report/

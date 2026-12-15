@@ -1,0 +1,23 @@
+{
+  "name": "markdown-notebook",
+  "version": "0.0.0-development",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "A note-taking app for plain Markdown files, on your own computer.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc -p scripts/tsconfig.json",
+    "test": "npm run test:scripts",
+    "test:scripts": "node --test \"test/*.test.ts\"",
+    "check:private": "node scripts/check-private.ts",
+    "docs:check": "node scripts/check-docs.ts",
+    "prepare": "node scripts/prepare.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~5.9.2"
+  }
+}

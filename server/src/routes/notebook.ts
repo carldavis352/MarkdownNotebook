@@ -9,7 +9,7 @@ import { readTreeWithMeta } from '../notes/note-meta.js';
 import { moveFolderKeepingLinks, moveNoteKeepingLinks } from '../notes/link-updates.js';
 import { createNote, deleteNote, freeNoteName, moveNote, readNote, saveBlock, saveNote } from '../notes/notes.js';
 import { deleteLayout, deleteLayoutFolder, moveLayout, moveLayoutFolder, readLayout, writeLayout } from '../notes/layouts.js';
-import { layoutFileOf, LAYOUT_DIR, locate, NotebookError } from '../notes/paths.js';
+import { layoutFileOf, LAYOUT_DIR, locate, NotebookError, spelledOnDisk } from '../notes/paths.js';
 import { privateDestination } from '../notes/private.js';
 import { fromTemplate } from '../notes/templates.js';
 
@@ -106,7 +106,8 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
   router.post(
     '/notes/move',
     withRoot((req, res, root) => {
-      const [from, to] = [text(req.body, 'from'), text(req.body, 'to')];
+      // As on disk, so the links found to it, and the tabs showing it, are the ones that move.
+      const [from, to] = [spelledOnDisk(root, text(req.body, 'from')), text(req.body, 'to')];
       if ((req.body as Record<string, unknown>)['updateLinks'] !== true) {
         const note = moveNote(root, from, to);
         moveLayout(root, from, note.path);
@@ -180,7 +181,8 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
   router.post(
     '/folders/move',
     withRoot((req, res, root) => {
-      const [from, to] = [text(req.body, 'from'), text(req.body, 'to')];
+      // As on disk, so the links found to it, and the tabs showing it, are the ones that move.
+      const [from, to] = [spelledOnDisk(root, text(req.body, 'from')), text(req.body, 'to')];
       if ((req.body as Record<string, unknown>)['updateLinks'] !== true) {
         moveFolder(root, from, to);
         moveLayoutFolder(root, from, to);
@@ -202,7 +204,7 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
     '/private',
     withRoot((req, res, root) => {
       const body = req.body as Record<string, unknown> | undefined;
-      const from = text(body, 'path');
+      const from = spelledOnDisk(root, text(body, 'path'));
       const kind = body?.['kind'];
       if (kind !== 'note' && kind !== 'folder') throw new NotebookError('BAD_REQUEST', '"kind" must be "note" or "folder".');
       const to = privateDestination(root, from, kind);

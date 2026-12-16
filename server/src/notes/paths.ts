@@ -1,5 +1,5 @@
-import { existsSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { existsSync, readdirSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 /**
  * Every path a request names goes through here before it touches the disk.
@@ -166,6 +166,35 @@ export function confirmOnDisk(root: string, path: string, names: string[], full:
       throw new NotebookError('BAD_PATH', `Can't use the path "${path}": it reaches a file or folder by another name.`);
     }
   });
+}
+
+/**
+ * A checked path spelled as the notebook's folders spell it, on a disk that finds a name in another
+ * case (Windows, macOS): `recipes/tomato soup.md` → `Recipes/Tomato soup.md`. So a move asked for
+ * by another spelling still finds the links to what moves, which name it as it is on disk. As
+ * given where the disk tells case apart, or a part of it does not exist (yet).
+ */
+export function spelledOnDisk(root: string, path: string): string {
+  const names = checkPath(path, 'file');
+  const out: string[] = [];
+  let dir = root;
+  for (const name of names) {
+    let spelled = name;
+    try {
+      const listing = readdirSync(dir);
+      if (!listing.includes(name)) {
+        const matches = listing.filter((n) => sameName(n, name));
+        // Two names that differ in case only (possible on a case-sensitive folder): keep the one asked for.
+        if (matches.length !== 1 || !existsSync(join(dir, name))) return path;
+        spelled = matches[0]!;
+      }
+    } catch {
+      return path;
+    }
+    out.push(spelled);
+    dir = join(dir, spelled);
+  }
+  return out.join('/');
 }
 
 /**

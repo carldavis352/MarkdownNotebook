@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import request from 'supertest';
@@ -9,6 +9,15 @@ import { moveNoteKeepingLinks } from '../src/notes/link-updates.js';
 import { codeMask, indexNotes, markdownLinks, resolveWikilink, wikilinks } from '../src/notes/links.js';
 import { NotebookError } from '../src/notes/paths.js';
 import { bestTime, timeLimit } from './timing.js';
+
+/** Whether the disk the tests run on finds a file by another case (Windows and macOS do). */
+const ignoresCase = (() => {
+  const dir = mkdtempSync(join(tmpdir(), 'notebook-case-'));
+  writeFileSync(join(dir, 'Case.txt'), '');
+  const found = existsSync(join(dir, 'case.txt'));
+  rmSync(dir, { recursive: true });
+  return found;
+})();
 
 describe('reading links', () => {
   it('finds wikilinks with their parts, and not in code', () => {
@@ -190,6 +199,15 @@ describe('keeping links right on a rename or move', () => {
     // A folder moved: its files move with it; links to files outside it change.
     await request(app()).post('/api/folders/move').set('Host', HOST).send({ from: 'Daily', to: 'Kitchen/Daily', updateLinks: true }).expect(200);
     expect(read('Kitchen/Daily/Old/Tomato soup.md')).toBe('![Seed tray](../../../attachments/Seed%20tray.png)\n[card](<../../../Recipes/attachments/card.pdf>) [web](https://example.com/a.png) [gone](../attachments/none.png)\n');
+  });
+
+  it.skipIf(!ignoresCase)('updates links when asked to move a note or folder by its name in another case', async () => {
+    const res = await request(app()).post('/api/notes/move').set('Host', HOST).send({ from: 'recipes/TOMATO SOUP.md', to: 'Recipes/Soup.md', updateLinks: true }).expect(200);
+    expect(res.body.updatedLinks.sort()).toEqual(['Daily/2026-03-14.md', 'Recipes/Basil pesto.md', 'Welcome.md']);
+    expect(read('Daily/2026-03-14.md')).toBe('Made [soup](../Recipes/Soup.md) for Robin Vale.\n');
+    const folder = await request(app()).post('/api/folders/move').set('Host', HOST).send({ from: 'RECIPES', to: 'Kitchen', updateLinks: true }).expect(200);
+    expect(folder.body.updatedLinks.sort()).toEqual(['Daily/2026-03-14.md', 'Welcome.md']);
+    expect(read('Daily/2026-03-14.md')).toBe('Made [soup](../Kitchen/Soup.md) for Robin Vale.\n');
   });
 
   it('writes a path when the name alone would find another note', async () => {

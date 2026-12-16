@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DriveStatus, DriveSync } from '../api/notebook-api';
-import { ago, driveLabel, lastSyncSummary, skippedLines } from './drive-text';
+import { ago, driveLabel, lastSyncSummary, scopeQuestion, skippedLines } from './drive-text';
 
 const sync = (over: Partial<DriveSync> = {}): DriveSync => ({
   state: 'idle',
@@ -39,5 +39,11 @@ describe('the Google Drive panel’s words', () => {
     const lines = skippedLines(sync({ skipped: { tooLarge: ['attachments/film.mp4'], badNames: ['a:b.md', 'con.md'], duplicates: [], native: 1, failed: [], clashes: [] } }));
     expect(lines.map((l) => l.text)).toEqual(['1 file is larger than the size limit', "2 files in Drive have names a notebook can't hold", '1 Google Doc or Sheet is left in Drive']);
     expect(skippedLines(sync())).toEqual([]);
+  });
+
+  it('warn before full access, and say when it disconnects', () => {
+    expect(scopeQuestion('full', true)).toMatchObject({ danger: true, message: expect.stringMatching(/delete every file in your Drive.*disconnects now/) });
+    expect(scopeQuestion('full', false).message).not.toMatch(/disconnects/);
+    expect(scopeQuestion('file', true).danger).toBeUndefined();
   });
 });

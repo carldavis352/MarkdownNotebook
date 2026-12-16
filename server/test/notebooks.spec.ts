@@ -139,7 +139,7 @@ describe('the notebook list', () => {
   it("lists config.json's notebook as default, and adds, renames and removes others", async () => {
     const app = server();
     let res = await request(app).get('/api/notebooks').expect(200);
-    expect(res.body.notebooks).toEqual([{ id: 'default', name: 'Notes', isDefault: true, root: `~${sep}Notes`, notes: 'ready', history: false }]);
+    expect(res.body.notebooks).toEqual([{ id: 'default', name: 'Notes', isDefault: true, root: `~${sep}Notes`, notes: 'ready', history: false, usage: expect.anything() }]);
     expect(res.body.canAdd).toBe(true);
 
     res = await post(app, '/api/notebooks/check', { name: 'Garden Journal', root: join(home, 'Garden Journal') }).expect(200);

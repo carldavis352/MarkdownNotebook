@@ -66,3 +66,20 @@ export function skippedLines(sync: DriveSync): { text: string; paths: string[] }
   if (k.native) lines.push({ text: `${n(k.native, 'Google Doc or Sheet is', 'Google Docs or Sheets are')} left in Drive`, paths: [] });
   return lines;
 }
+
+/** What the panel asks before changing what the app may reach in the Drive. */
+export function scopeQuestion(scope: 'file' | 'full', connected: boolean): { title: string; message: string; confirm: string; danger?: boolean } {
+  const again = connected ? ' The app disconnects now; connect again to allow the new access.' : '';
+  return scope === 'full'
+    ? {
+        title: 'Give the app full access to your Google Drive?',
+        message: `It could then see, change and delete every file in your Drive, not only the folders it makes, so a notebook can sync with a folder you already have. Google warns about this on its sign-in page.${again}`,
+        confirm: 'Turn on full access',
+        danger: true,
+      }
+    : {
+        title: 'Limit the app to the files it makes?',
+        message: `Notebooks synced with a folder you chose go back to the app's own folders.${again}`,
+        confirm: 'Limit access',
+      };
+}

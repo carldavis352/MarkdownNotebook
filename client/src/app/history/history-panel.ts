@@ -38,7 +38,12 @@ export class HistoryPanelComponent {
     return open && /\.md$/i.test(open) ? open : null;
   });
   readonly title = computed(() => noteTitle(this.path() ?? ''));
-  readonly working = computed(() => this.status()?.state === 'ready' || this.status()?.state === 'error');
+  /** This computer's own history is running (it can save versions). */
+  readonly own = computed(() => this.status()?.state === 'ready' || this.status()?.state === 'error');
+  /** Versions can be read: this computer's own history, or the one another computer shares. */
+  readonly working = computed(() => this.own() || this.status()?.shared?.available === true);
+  /** Versions come from another computer's shared history (read-only here). */
+  readonly fromShared = computed(() => !this.own() && this.status()?.shared?.available === true);
 
   constructor() {
     // Reload whenever the open note or the tab changes, or the notebook changed elsewhere.
@@ -55,6 +60,8 @@ export class HistoryPanelComponent {
     this.diff.set([]);
     try {
       this.status.set(await this.notebook.api.historyStatus());
+      // The shared history is being read for the first time, in the background: look again shortly.
+      if (this.status()?.shared?.reading && !this.status()?.shared?.available) setTimeout(() => void this.load(), 1500);
       if (!this.working()) return;
       this.loading.set(true);
       if (tab === 'deleted') {
@@ -133,14 +140,17 @@ export class HistoryPanelComponent {
   async restore(version: Version): Promise<void> {
     const ok = await this.dialog.confirm({
       title: 'Restore this version?',
-      message: `The note's text becomes the version from ${this.when(version.date)}. What it says now is saved as a version first, so you can come back to it.`,
+      message: this.own()
+        ? `The note's text becomes the version from ${this.when(version.date)}. What it says now is saved as a version first, so you can come back to it.`
+        : `The note's text becomes the version from ${this.when(version.date)}. The computer that keeps the history saves what it says now once the change reaches it.`,
       confirm: 'Restore',
     });
     if (!ok) return;
     this.busy.set(true);
     try {
       await this.notebook.flushOpen();
-      await this.notebook.api.saveVersion();
+      // What the note says now is kept as a version first, where this computer keeps the history.
+      if (this.own()) await this.notebook.api.saveVersion();
       const { content } = await this.notebook.api.version(version.id, version.path);
       this.notebook.restoreOpen(content);
       this.notebook.notice.set({ text: `Restored the version from ${this.when(version.date)}.`, tone: 'info' });

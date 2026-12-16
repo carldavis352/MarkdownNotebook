@@ -121,12 +121,13 @@ function startHistory(nb: Notebook): History | null {
     log('version history is off: its folder would be inside the notes folder. Set "historyGitDir" to a folder outside it.');
     return null;
   }
-  log(`version history${nb.isDefault ? '' : ` of notebook "${nb.id}"`} in ${gitDir}`);
+  log(`version history${nb.isDefault ? '' : ` of notebook "${nb.id}"`} in ${gitDir}${config.historyShare ? `, shared in ${config.historyShare}` : ''}`);
   return new History({
     gitDir,
     workTree: config.notesRoot,
     stateDir: dirname(gitDir),
     backupPath: config.historyBackupPath,
+    sharePath: config.historyShare,
     backupEveryMs: config.historyBackupMinutes * 60_000,
     maxFileBytes: config.historyMaxFileMB * 1024 * 1024,
   });

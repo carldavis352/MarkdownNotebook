@@ -6,7 +6,7 @@ h2 { margin: 0; font-size: 1rem; font-weight: 600; }
 .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 0.3rem 0.5rem; color: var(--text-muted); }
 .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
 .bar { padding: 0.6rem 0.9rem 0; }
-.off, .problem, .empty { margin: 0.75rem 0.9rem; color: var(--text-muted); font-size: 0.9rem; }
+.off, .problem, .empty, .shared { margin: 0.75rem 0.9rem; color: var(--text-muted); font-size: 0.9rem; }
 .problem { color: var(--danger); }
 .warning { margin: 0.75rem 0.9rem; padding: 0.4rem 0.6rem; border: 1px solid var(--warn); border-radius: 6px; background: var(--warn-bg); font-size: 0.85rem; overflow-wrap: anywhere; }
 .versions, .deleted { list-style: none; margin: 0.5rem 0; padding: 0 0.5rem; }

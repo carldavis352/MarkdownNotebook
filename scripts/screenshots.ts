@@ -181,7 +181,7 @@ if (only !== 'drive') {
     page = await fresh();
     await page.goto(`${demo.base}/?file=${encodeURIComponent('Garden Journal/Bed sizes.csv')}`);
     await page.getByTestId('file-text').waitFor();
-    await page.locator('[data-testid=tree-folder][data-path="attachments"] .label').click();
+    await page.locator('[data-testid=tree-folder][data-path="attachments"] .label').click({ position: { x: 10, y: 8 } });
     await page.locator('[data-testid=tree-file][data-path="attachments/Seed list.pdf"]').waitFor();
     await shot(page, 'files-in-tree');
 

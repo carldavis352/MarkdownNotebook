@@ -112,6 +112,7 @@
         @if (!node.virtual) {
         <button type="button" class="row-more" title="Actions" [attr.aria-label]="'Actions for ' + node.name" [attr.aria-expanded]="actionsFor() === node.path" data-testid="row-actions-toggle" (click)="toggleActions(node.path, $event)">⋯</button>
         <span class="row-actions">
+          <button type="button" class="row-btn" [title]="copiedPath() === node.path ? 'Copied' : 'Copy the full path on the server'" data-testid="copy-folder-path" (click)="copyPath(node.path, 'folder', $event)">{{ copiedPath() === node.path ? '✓' : '⧉' }}</button>
           <button type="button" class="row-btn" title="Rename this folder" data-testid="rename-folder" (click)="startRename(node, $event)">✎</button>
           <button type="button" class="row-btn" title="New folder inside this one" data-testid="new-folder" (click)="startCreate(node.path, 'folder', $event)">🗀</button>
           <button type="button" class="row-btn" title="New note in this folder" data-testid="new-note" (click)="startCreate(node.path, 'note', $event)">＋</button>
@@ -175,6 +176,7 @@
         <button type="button" class="row-more" title="Actions" [attr.aria-label]="'Actions for ' + label(node)" [attr.aria-expanded]="actionsFor() === node.path" data-testid="row-actions-toggle" (click)="toggleActions(node.path, $event)">⋯</button>
         <span class="row-actions">
           <button type="button" class="row-btn touch-only" title="Open in a new tab" data-testid="open-new-tab" (click)="openInNewTab(node.path, $event)">⊞</button>
+          <button type="button" class="row-btn" [title]="copiedPath() === node.path ? 'Copied' : 'Copy the full path on the server'" data-testid="copy-note-path" (click)="copyPath(node.path, 'note', $event)">{{ copiedPath() === node.path ? '✓' : '⧉' }}</button>
           <button type="button" class="row-btn" title="Rename this note's file" data-testid="rename-note" (click)="startRename(node, $event)">✎</button>
           <button type="button" class="row-btn" title="Move this note to another folder" data-testid="move-note" (click)="startMove(node, $event)">➦</button>
           @if (!isPrivate(node.path)) {
@@ -209,6 +211,10 @@
         <span class="label">{{ node.name }}</span>
         @if (node.onServer === false) {
           <span class="where">{{ node.device }}</span>
+        } @else {
+          <span class="row-actions">
+            <button type="button" class="row-btn" [title]="copiedPath() === node.path ? 'Copied' : 'Copy the full path on the server'" data-testid="copy-file-path" (click)="copyPath(node.path, 'file', $event)">{{ copiedPath() === node.path ? '✓' : '⧉' }}</button>
+          </span>
         }
       </div>
     }

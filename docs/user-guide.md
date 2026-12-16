@@ -453,6 +453,19 @@ Because that file comes in from outside, it is checked before it is read (`git b
 
 ![Keep version history on this computer, at the bottom of the History panel](images/history-switch.png)
 
+#### Versions from an older install
+
+The app Markdown Notebook replaces kept its version history in a `.git` folder inside the notebook. Markdown Notebook doesn't use that folder as its history (a git folder's own settings can make git run programs, and one inside a synced notebook can come from anywhere), but it can bring its versions in, once:
+
+- When the notebook has a `.git` folder whose versions aren't in the history yet, the History panel shows **Versions from an older install**. Click **Bring in the older versions**. The older versions are then listed with each note's own, after them (they are older), and can be compared and restored like any other.
+- The `.git` folder is only read, and left as it was. Only its stored versions are copied, as files: never its settings, hooks or anything else, and no program in it is run. They go into a new, empty repository of the app's own, where git checks every one, and from there into the history, kept apart from the app's own versions.
+- If the older install kept the history outside the notebook (its `historyGitDir`; the notebook then has a `.git` file instead of a folder), the panel says so. Bring it in from a terminal: `npm run history:import -- --from "C:\Users\you\old-history"`, with the folder that history is in. `--notebook <id>` does it for another notebook. Markdown Notebook's own history must have started for that notebook first (open it once with history on).
+- The older versions are in the backup (`historyBackupPath`) with the rest of the history. A computer that reads the shared history (`historyShare`) lists only the app's own versions.
+
+![The History panel offers an older install's versions](images/history-older.png)
+
+![The older versions, after the app's own](images/history-older-versions.png)
+
 ### Export for AI tools
 
 To ask an AI about your notes (a model you run yourself in [LM Studio](https://lmstudio.ai), say), the app can give them as one Markdown document: every note, oldest first by date, each under its title with its date, tags and path, and without its frontmatter. Notes in the [private folder](#private-notes) are never in it, nor are tool folders (names starting with a dot), the attachments folder, or files over 5 MB.

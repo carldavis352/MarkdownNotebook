@@ -65,6 +65,9 @@ export function notebookApi(nb: Notebook): Router {
   router.get('/health', (req, res) => {
     res.json(healthOf(nb, req));
   });
+  // Google Drive's routes (see routes/drive.ts) change nothing in the notebook themselves: what a
+  // sync changes it reports as changes from outside the app.
+  for (const extra of nb.routes) router.use(extra);
 
   // A change made here is in the next search at once, in the next version saved, and every other
   // open page of this notebook hears of it.

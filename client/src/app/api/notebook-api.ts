@@ -313,42 +313,45 @@ export class NotebookApi {
     return this.call('DELETE', `${this.base}/folders/${encodePath(path)}`);
   }
 
-  /** Google Drive is one connection for the app, not per notebook: always /api/drive. */
+  /**
+   * Google Drive: this notebook's sync, over the app's one connection (connecting or disconnecting
+   * here does it for every notebook).
+   */
   driveStatus(): Promise<DriveStatus> {
-    return this.call('GET', '/api/drive');
+    return this.call('GET', `${this.base}/drive`);
   }
 
   /** Begin connecting: the address of Google's consent page. */
   driveConnect(): Promise<{ authUrl: string }> {
-    return this.call('POST', '/api/drive/connect', {});
+    return this.call('POST', `${this.base}/drive/connect`, {});
   }
 
   /** Finish connecting with the address Google sent the browser to. */
   driveFinish(url: string): Promise<DriveStatus> {
-    return this.call('POST', '/api/drive/finish', { url });
+    return this.call('POST', `${this.base}/drive/finish`, { url });
   }
 
   driveCancel(): Promise<DriveStatus> {
-    return this.call('POST', '/api/drive/cancel', {});
+    return this.call('POST', `${this.base}/drive/cancel`, {});
   }
 
   driveDisconnect(): Promise<DriveStatus> {
-    return this.call('POST', '/api/drive/disconnect', {});
+    return this.call('POST', `${this.base}/drive/disconnect`, {});
   }
 
   /** Allow the deletes the sync held back, or keep the files. */
   driveDeletes(direction: 'local' | 'remote', allow: boolean): Promise<DriveStatus> {
-    return this.call('POST', '/api/drive/deletes', { direction, allow });
+    return this.call('POST', `${this.base}/drive/deletes`, { direction, allow });
   }
 
   /** Put a file the sync removed back in the notebook. */
   driveRestore(id: string): Promise<DriveStatus & { restored: string }> {
-    return this.call('POST', '/api/drive/restore', { id });
+    return this.call('POST', `${this.base}/drive/restore`, { id });
   }
 
   /** Sync now; answers when it is done. */
   driveSync(): Promise<DriveStatus> {
-    return this.call('POST', '/api/drive/sync', {});
+    return this.call('POST', `${this.base}/drive/sync`, {});
   }
 
   historyStatus(): Promise<HistoryStatus> {

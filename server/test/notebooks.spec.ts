@@ -119,6 +119,28 @@ describe('checking a folder to add as a notebook', () => {
     expect(checkNotebookRoot(join(home, 'Documents'), rules({ home, allowed: [home, join(home, 'Documents')] }))).toBe(join(home, 'Documents'));
   });
 
+  // macOS paths: checked as a Mac would, on Linux and macOS (Windows paths do not start with /).
+  it.skipIf(process.platform === 'win32')('on a Mac, takes a folder inside iCloud Drive, Dropbox, OneDrive or Google Drive, though they are in ~/Library', () => {
+    const library = join(home, 'Library');
+    const icloud = join(library, 'Mobile Documents', 'com~apple~CloudDocs');
+    const storage = join(library, 'CloudStorage');
+    const google = join(storage, 'GoogleDrive-robin@example.com', 'My Drive');
+    for (const dir of [join(icloud, 'Notes'), join(storage, 'Dropbox', 'Notes'), join(storage, 'OneDrive-Personal', 'Garden Journal'), join(google, 'Notes'), join(library, 'Preferences')]) mkdirSync(dir, { recursive: true });
+    const r = rules({ home });
+    for (const inside of [join(icloud, 'Notes'), join(storage, 'Dropbox', 'Notes'), join(storage, 'OneDrive-Personal', 'Garden Journal'), join(google, 'Notes')]) {
+      expect(checkNotebookRoot(inside, r, 'darwin')).toBe(inside);
+    }
+    for (const whole of [icloud, storage, join(storage, 'Dropbox'), google]) {
+      expect(() => checkNotebookRoot(whole, r, 'darwin'), whole).toThrow(/whole synced folder/);
+    }
+    expect(checkNotebookRoot(google, rules({ home, allowed: [home, google] }), 'darwin')).toBe(google);
+    for (const other of [library, join(library, 'Preferences'), join(library, 'Mobile Documents')]) {
+      expect(() => checkNotebookRoot(other, r, 'darwin'), other).toThrow(/Library/);
+    }
+    // Elsewhere, ~/Library is only a folder name.
+    expect(() => checkNotebookRoot(join(storage, 'Dropbox', 'Notes'), r, 'linux')).toThrow(/Library/);
+  });
+
   it('refuses system folders, the top of a drive, the home folder and dot-folders', () => {
     const top = parse(base).root;
     expect(() => checkNotebookRoot(top, rules({ allowed: [top], stateDir: null, notebooks: [] }))).toThrow(/top of a drive/);

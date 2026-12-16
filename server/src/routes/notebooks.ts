@@ -17,6 +17,9 @@ import type { Notebooks } from '../notebooks/runtime.js';
  *                                         full path, shown to the person before they confirm.
  *   POST   /api/notebooks                 { name, root? }: add it. Without root, a new folder is
  *                                         made for it (in `notebooksDir`). 201 { notebook }
+ *                                         { name, remote: { url, notebook } }: a new folder that is a
+ *                                         copy of a notebook on another server, kept in step with it
+ *                                         (peer sync, see notebooks/replica.ts)
  *   PATCH  /api/notebooks/<id>            { name }: rename. 200 { notebook }
  *   DELETE /api/notebooks/<id>            take it off the list. Its files are never deleted.
  *   GET    /api/notebooks/<id>/config     its settings: { settings, defaults, editable }, where
@@ -73,7 +76,7 @@ export function notebooksRouter(notebooks: Notebooks): Router {
     json,
     run((req, res) => {
       const b = body(req);
-      res.json(notebooks.plan({ name: b['name'], root: b['root'] }));
+      res.json(notebooks.plan({ name: b['name'], root: b['root'], remote: b['remote'] }));
     }),
   );
 
@@ -82,7 +85,7 @@ export function notebooksRouter(notebooks: Notebooks): Router {
     json,
     run((req, res) => {
       const b = body(req);
-      res.status(201).json({ notebook: notebooks.info(notebooks.add({ name: b['name'], root: b['root'] })) });
+      res.status(201).json({ notebook: notebooks.info(notebooks.add({ name: b['name'], root: b['root'], remote: b['remote'] })) });
     }),
   );
 

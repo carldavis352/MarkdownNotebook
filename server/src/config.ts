@@ -90,6 +90,15 @@ export interface SyncConfig {
   maxNotebookMB: number;
   /** Space that must stay free on the disk, in megabytes, after a device's file is written. */
   minFreeMB: number;
+  /** This computer's name, for a notebook here that is a copy of one on another server. Null: the computer's own. */
+  device: string | null;
+  /**
+   * Hosts (or host:port) besides Tailscale's that a copy of a notebook on another server may
+   * connect to (see remote/remote-guard.ts).
+   */
+  allowedRemotes: string[];
+  /** For such a copy: more deletes than this in one pass wait to be allowed. */
+  maxDeletesPerPass: number;
 }
 
 export interface DriveConfig {
@@ -327,6 +336,16 @@ function syncConfig(raw: unknown): SyncConfig {
   if (typeof maxFileMB !== 'number' || !Number.isFinite(maxFileMB) || maxFileMB <= 0 || maxFileMB > 4096) {
     fail('"sync.maxFileMB" must be a number of megabytes from 1 to 4096');
   }
+  const device = o.device ?? null;
+  if (device !== null && (typeof device !== 'string' || !/^[\p{L}\p{N}][\p{L}\p{N} ._'-]{0,63}$/u.test(device))) {
+    fail('"sync.device" must be a name of letters, digits, spaces, dots and dashes, at most 64');
+  }
+  const allowedRemotes = o.allowedRemotes ?? [];
+  if (!Array.isArray(allowedRemotes) || allowedRemotes.length > 50 || allowedRemotes.some((h) => typeof h !== 'string' || !/^[\w.:[\]-]{1,260}$/.test(h))) {
+    fail('"sync.allowedRemotes" must be a list of host names or addresses, such as "notes.example.com:8870"');
+  }
+  const maxDeletesPerPass = o.maxDeletesPerPass ?? 20;
+  if (typeof maxDeletesPerPass !== 'number' || !Number.isInteger(maxDeletesPerPass) || maxDeletesPerPass < 0) fail('"sync.maxDeletesPerPass" must be a whole number');
   const allowPluginFiles = o.allowPluginFiles ?? false;
   if (typeof allowPluginFiles !== 'boolean') fail('"sync.allowPluginFiles" must be true or false');
   const maxNotebookMB = o.maxNotebookMB ?? 20_480;
@@ -339,6 +358,9 @@ function syncConfig(raw: unknown): SyncConfig {
     allowPluginFiles: allowPluginFiles as boolean,
     maxNotebookMB: maxNotebookMB as number,
     minFreeMB: minFreeMB as number,
+    device: device as string | null,
+    allowedRemotes: allowedRemotes as string[],
+    maxDeletesPerPass: maxDeletesPerPass as number,
   };
 }
 

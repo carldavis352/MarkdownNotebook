@@ -91,6 +91,12 @@ function main(): void {
   // before: notes changed on another device come down even if it isn't opened here.
   notebooks.default.start();
   if (config.drive.enabled) for (const nb of notebooks.all()) if (!nb.isDefault && syncs.hasSynced(nb.id)) nb.start();
+  // Copies of notebooks on other servers keep in step in the background, opened or not.
+  for (const nb of notebooks.all()) {
+    if (!nb.remote) continue;
+    log(`notebook "${nb.id}" is a copy of "${nb.remote.notebook}" on ${nb.remote.url}`);
+    nb.start();
+  }
   for (const bind of config.bind) {
     const server = app.listen(config.port, bind, () => log(`open http://${bind.includes(':') ? `[${bind}]` : bind}:${config.port}`));
     server.on('error', (err: NodeJS.ErrnoException) => {

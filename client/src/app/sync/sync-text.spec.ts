@@ -28,6 +28,18 @@ describe('the sync dot', () => {
     expect(syncDot(status([{ device: 'Kit desktop', seenMinutesAgo: 60 }]), now)).toEqual({ state: 'off', text: 'No device connected (last: Kit desktop 1 h ago)' });
   });
 
+  it('says how a copy of a notebook on another server is doing', () => {
+    const copy = (state: 'idle' | 'syncing' | 'offline' | 'error', lastError: string | null = null): SyncStatus => ({
+      ...status([]),
+      remote: { url: 'http://100.64.0.10:8870', notebook: 'default' },
+      replica: { state, remote: 'http://100.64.0.10:8870/api', device: 'Robin laptop', lastSync: new Date(now - 120_000).toISOString(), lastContact: null, lastError, conflicts: [], skipped: [], waiting: [] },
+    });
+    expect(syncDot(copy('idle'), now)).toEqual({ state: 'ok', text: 'Synced 2 min ago' });
+    expect(syncDot(copy('syncing'), now)).toEqual({ state: 'busy', text: 'Syncing…' });
+    expect(syncDot(copy('offline'), now)).toEqual({ state: 'warn', text: 'Offline — changes will sync when http://100.64.0.10:8870 is reachable' });
+    expect(syncDot(copy('error', '2 files could not sync'), now)).toEqual({ state: 'warn', text: '2 files could not sync' });
+  });
+
   it('describes each computer', () => {
     const [laptop, desktop] = status([{ device: 'Robin laptop', seenMinutesAgo: 0, changedMinutesAgo: 3 }, { device: 'Kit desktop', seenMinutesAgo: 10 }]).hub.devices;
     expect(deviceLine(laptop!, now)).toBe('Robin laptop — connected, last change 3 min ago');

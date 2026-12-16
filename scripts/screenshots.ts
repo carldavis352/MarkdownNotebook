@@ -434,7 +434,7 @@ if (only !== 'drive') {
 
 // Peer sync: a laptop that synced a minute ago, and a note it changed in the same lines as the
 // server (both invented), with its conflict copy compared side by side.
-if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices')) {
+if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices') || wanted.has('notebook-copy')) {
   const demo = await startDemo();
   try {
     const note = 'Garden Journal/Spring planting.md';
@@ -465,6 +465,30 @@ if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices')) {
     await page.locator('app-notebook-switcher .current').click();
     await page.getByTestId('notebook-sync').waitFor();
     await shot(page, 'sync-devices');
+
+    // A copy of a notebook on another server: the address is shown, and confirmed, before anything connects.
+    await page.keyboard.press('Escape');
+    await page.locator('app-notebook-switcher .current').click();
+    await page.getByRole('menuitem', { name: 'New notebook…' }).click();
+    await page.locator('dialog input[name=name]').fill('Garden Journal on the server');
+    await page.getByText('Copy of a notebook on another server').click();
+    await page.locator('dialog input[name=remoteUrl]').fill('http://100.64.0.10:8870');
+    await page.locator('dialog input[name=remoteId]').fill('garden-journal');
+    // The folder the server would make, shown as on an invented computer: never this one's real path.
+    await page.route('**/api/notebooks/check', (route) =>
+      route.fulfill({
+        json: {
+          id: 'garden-journal-on-the-server',
+          name: 'Garden Journal on the server',
+          root: 'C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\notebooks\\Garden Journal on the server',
+          create: true,
+          remote: { url: 'http://100.64.0.10:8870', notebook: 'garden-journal' },
+        },
+      }),
+    );
+    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByTestId('remote-confirm').waitFor();
+    await shot(page, 'notebook-copy');
   } finally {
     await demo.stop();
   }

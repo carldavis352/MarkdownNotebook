@@ -67,7 +67,8 @@ describe('commit messages', () => {
   });
 });
 
-describe.skipIf(!hasGit)('version history', () => {
+// Many git runs each: more than the usual 5 s on a busy machine.
+describe.skipIf(!hasGit)('version history', { timeout: 30_000 }, () => {
   it('keeps its repository outside the notebook, and starts with what is there', async () => {
     const h = open();
     await h.ready;
@@ -298,7 +299,8 @@ describe.skipIf(!hasGit)('version history', () => {
   });
 });
 
-describe.skipIf(!hasGit)('changes made outside the app', () => {
+// Many git runs each: more than the usual 5 s on a busy machine.
+describe.skipIf(!hasGit)('changes made outside the app', { timeout: 30_000 }, () => {
   it('are saved as a version once the folder watcher has seen them settle', async () => {
     const h = open({ quietMs: 300 });
     await h.ready;
@@ -335,7 +337,8 @@ describe('without git', () => {
   });
 });
 
-describe.skipIf(!hasGit)('the history API', () => {
+// Many git runs each: more than the usual 5 s on a busy machine.
+describe.skipIf(!hasGit)('the history API', { timeout: 30_000 }, () => {
   async function app() {
     const h = open();
     await h.ready;

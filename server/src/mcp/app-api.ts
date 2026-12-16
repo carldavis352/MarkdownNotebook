@@ -14,8 +14,9 @@ import { proofOf, readLocalKey, sameProof } from '../platform/localKey.js';
  *
  * It is used only for config.json's own notebook (the one the app serves at `/api/`), and only
  * when what answers on the port proves it is this person's running app: it must answer a random
- * challenge with an HMAC under the key the app wrote to its state folder for this run (see
- * platform/localKey.ts). Another program that took the port can't, and is never sent a note. The
+ * challenge with an HMAC under the key the app wrote to its state folder for this run, naming the
+ * very address and port that was dialled (see platform/localKey.ts), so a relay on another
+ * address can't pass the app's answer on. Another program that took the port can't, and is never sent a note. The
  * key itself is never sent. What the app answers is never passed on to the AI app as it is: only
  * a fixed message for each kind of refusal.
  */
@@ -39,13 +40,18 @@ export class AppApi {
   private checkedAt = 0;
   private up = false;
 
+  private readonly base: string;
+
   constructor(
-    /** `http://127.0.0.1:8870` */
-    private readonly base: string,
+    /** The address dialled: one the app listens on (`bind`), `127.0.0.1` or `::1`. */
+    private readonly address: string,
+    private readonly port: number,
     /** The app's state folder, where it writes this run's key. */
     private readonly stateFolder: string,
     private readonly fetcher: FetchLike = (url, init) => fetch(url, init),
-  ) {}
+  ) {
+    this.base = `http://${address.includes(':') ? `[${address}]` : address}:${port}`;
+  }
 
   private url(path: string): string {
     return `${this.base}/api/notes/${path.split('/').map(encodeURIComponent).join('/')}`;
@@ -71,7 +77,7 @@ export class AppApi {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       const body = (await res.json().catch(() => ({}))) as { proof?: unknown };
-      return res.ok && typeof body.proof === 'string' && sameProof(body.proof, proofOf(key, nonce));
+      return res.ok && typeof body.proof === 'string' && sameProof(body.proof, proofOf(key, nonce, this.address, this.port));
     } catch {
       return false;
     }

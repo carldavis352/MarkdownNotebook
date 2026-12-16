@@ -6,8 +6,9 @@ import { DriveClient, escapeQuery, FOLDER, type DriveFile } from '../drive/clien
 import { GOOGLE, scopeFor, type FetchLike, type GoogleEndpoints } from '../drive/google.js';
 import { codeFromRedirect } from '../drive/redirect.js';
 import { loadClient, type OAuthClient } from '../drive/secrets.js';
-import { configPath, isLoopback, normalizeConfig, portFromEnv, readRawConfig, stateDir, type Config, type DriveScope } from '../config.js';
+import { configPath, normalizeConfig, portFromEnv, readRawConfig, stateDir, type Config, type DriveScope } from '../config.js';
 import { writeFileAtomic } from '../notes/atomicWrite.js';
+import { proofAddress } from '../platform/localKey.js';
 import { AppApi } from './app-api.js';
 import { LocalVault } from './vault-local.js';
 import { DriveVault } from './vault-drive.js';
@@ -158,8 +159,11 @@ export class VaultHost {
     // The app serves config.json's notebook at /api/: write through it when it is that one.
     const config = this.config;
     const sameAsApp = config?.notesRoot && resolve(config.notesRoot) === root;
-    if (sameAsApp && config.bind.some(isLoopback) && this.env.MCP_APP_API !== 'off') {
-      this.app = new AppApi(`http://127.0.0.1:${portFromEnv(this.env) ?? config.port}`, this.state_, this.fetcher);
+    // Only an exact loopback address the app listens on: 127.0.0.1 first, else ::1 (not a name like
+    // localhost, which could reach another address than the one the app is on).
+    const address = ['127.0.0.1', '::1'].find((a) => config?.bind.some((b) => proofAddress(b) === a));
+    if (sameAsApp && address && this.env.MCP_APP_API !== 'off') {
+      this.app = new AppApi(address, portFromEnv(this.env) ?? config.port, this.state_, this.fetcher);
     }
     this.vault = new LocalVault(root, this.rules, this.app, config && sameAsApp ? [config.attachmentsDir] : []);
     this.served = basename(root);

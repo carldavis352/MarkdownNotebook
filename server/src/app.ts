@@ -82,7 +82,7 @@ export function createApp(
         res.status(400).json({ error: 'Send { nonce }.' });
         return;
       }
-      res.json({ proof: proofOf(localKey, nonce) });
+      res.json({ proof: proofOf(localKey, nonce, req.socket.localAddress ?? '', req.socket.localPort ?? 0) });
     });
   }
   app.use('/api', notebooksRouter(served));

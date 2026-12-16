@@ -196,7 +196,7 @@ export class TokenStore {
 }
 
 /** Windows: take away inherited access, leaving only the person running the app. Best effort. */
-function restrictToOwner(path: string): void {
+export function restrictToOwner(path: string): void {
   try {
     execFileSync('icacls', [path, '/inheritance:r', '/grant:r', `${userInfo().username}:F`], { stdio: 'ignore', windowsHide: true, timeout: 10_000 });
   } catch {

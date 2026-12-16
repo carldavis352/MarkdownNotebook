@@ -136,7 +136,7 @@ export function createMcpServer(host: VaultHost, version = appVersion()): McpSer
     'drive_set_folder',
     {
       title: 'Choose the notebook folder',
-      description: 'Serve one Drive folder, by id from drive_list_folders. Every path afterwards is inside it, and nothing outside it can be reached. Drive mode only.',
+      description: 'Serve one Drive folder, by id from drive_list_folders, when none is chosen yet (a person changes a chosen one). Every path afterwards is inside it, and nothing outside it can be reached. Drive mode only.',
       inputSchema: { id: z.string().max(200).regex(/^[\w-]+$/).describe('A Drive folder id') },
       annotations: { readOnlyHint: false, idempotentHint: true },
     },

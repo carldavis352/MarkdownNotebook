@@ -159,7 +159,7 @@ export class VaultHost {
     const config = this.config;
     const sameAsApp = config?.notesRoot && resolve(config.notesRoot) === root;
     if (sameAsApp && config.bind.some(isLoopback) && this.env.MCP_APP_API !== 'off') {
-      this.app = new AppApi(`http://127.0.0.1:${portFromEnv(this.env) ?? config.port}`, this.fetcher);
+      this.app = new AppApi(`http://127.0.0.1:${portFromEnv(this.env) ?? config.port}`, this.state_, this.fetcher);
     }
     this.vault = new LocalVault(root, this.rules, this.app, config && sameAsApp ? [config.attachmentsDir] : []);
     this.served = basename(root);
@@ -316,9 +316,19 @@ export class VaultHost {
     return names.join('/') || 'Shared with me, or a computer backed up to Drive';
   }
 
-  /** Choose the folder served, by id. A hidden folder, or one inside a hidden folder, is refused. */
+  /**
+   * Choose the folder served, by id. Only when none is chosen yet (or `MCP_ALLOW_FOLDER_CHANGE=1`):
+   * once a person has chosen, an AI app talked into it must not quietly point this server somewhere
+   * else for good. A hidden folder, or one inside a hidden folder, is refused.
+   */
   async setFolder(id: string): Promise<HostState> {
     this.needDrive();
+    if (this.readFolder() && this.env.MCP_ALLOW_FOLDER_CHANGE !== '1') {
+      throw new VaultPathError(
+        `A notebook folder is already chosen ("${this.served ?? this.readFolder()?.name}"), and this server does not change it on its own. ` +
+          `To choose another, a person can delete ${FOLDER_FILE} in Markdown Notebook's state folder (or set MCP_ALLOW_FOLDER_CHANGE=1 in this AI app's MCP settings), then ask again.`,
+      );
+    }
     if (!ID.test(id)) throw new VaultPathError('That is not a Drive folder id.');
     const drive = this.signedIn();
     const file = await drive.fileWith(id, 'id,name,mimeType,parents');

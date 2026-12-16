@@ -10,6 +10,7 @@ import type { ChangeHub } from './live/events.js';
 import { Notebooks } from './notebooks/runtime.js';
 import { NotebookError } from './notes/paths.js';
 import { guard } from './platform/guard.js';
+import { NONCE, proofOf } from './platform/localKey.js';
 import { driveRouter } from './routes/drive.js';
 import { notebooksRouter } from './routes/notebooks.js';
 
@@ -36,6 +37,8 @@ export interface AppServices {
   drive?: DriveConnection;
   /** Google Drive sync (see drive/runner.ts), of config.json's notebook. */
   sync?: DriveSync;
+  /** This run's local key (platform/localKey.ts), for programs on this computer to check it is this app. */
+  localKey?: string;
 }
 
 /**
@@ -45,7 +48,7 @@ export interface AppServices {
 export function createApp(
   config: Config,
   version = appVersion(),
-  { history = null, hub, notebooks, drive = new DriveConnection(config.drive), sync = new DriveSync(config, drive) }: AppServices = {},
+  { history = null, hub, notebooks, drive = new DriveConnection(config.drive), sync = new DriveSync(config, drive), localKey }: AppServices = {},
 ): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -66,6 +69,17 @@ export function createApp(
   // What the app changes in config.json's notebook, Google Drive sync looks at soon after.
   served.default.onAppWrite((paths) => sync.hint(paths));
   // The list of notebooks, and /api/notebooks/<id>/… for each; then /api/… is config.json's.
+  // POST /api/local-proof { nonce }: { proof }, an HMAC of the challenge under this run's key.
+  if (localKey) {
+    app.post('/api/local-proof', (req: Request, res: Response) => {
+      const nonce = (req.body as { nonce?: unknown } | undefined)?.nonce;
+      if (!req.is('application/json') || typeof nonce !== 'string' || !NONCE.test(nonce)) {
+        res.status(400).json({ error: 'Send { nonce }.' });
+        return;
+      }
+      res.json({ proof: proofOf(localKey, nonce) });
+    });
+  }
   app.use('/api', driveRouter(drive, sync));
   app.use('/api', notebooksRouter(served));
   app.use('/api', (req, res, next) => served.default.router(req, res, next));

@@ -17,7 +17,7 @@ Set the mode with `MCP_MODE`. Without it, the server uses `local` when `MCP_NOTE
 
 The server reads the notebook in `MCP_NOTEBOOK` (a full path), or else the notes folder (`notesRoot`) in the app's `config.json`, found the way the app finds it (see [Installing](install.md)). It follows the app's own rules for paths: nothing outside the notebook, no folders whose names start with a dot (`.git`, `.obsidian`, the app's `.notebook`), no names Windows would read as something else. Only notes (`.md` files) are written; other text files (`.txt`, `.json`, `.csv` and the like) can be read.
 
-**When the app is running.** If the notebook is the app's own (from `config.json`, not another folder in `MCP_NOTEBOOK`) and the app answers on this computer (`http://127.0.0.1:<port>`), changes are made through the app. It then saves a version in the [history](user-guide.md#history) at once, shows the change in open pages straight away, and refuses to overwrite a note that changed since the server read it (the server reads it again and retries once). When the app is not running, the server writes the files itself, the same way the app does (a temporary file, then a rename, so a note is never half written); the app picks those changes up like any made in another editor. `MCP_APP_API=off` always writes the files directly.
+**When the app is running.** If the notebook is the app's own (from `config.json`, not another folder in `MCP_NOTEBOOK`) and the app answers on this computer (`http://127.0.0.1:<port>`) and proves it is the app, changes are made through the app. The proof: each time the app starts it writes a random key to `local-key` in its state folder, readable only by you; the server sends a random challenge, and only something holding that key can answer it. The key itself is never sent, so another program that took the port while the app was not running gets no notes and learns nothing; the server then writes the files itself. Whatever the app answers is never passed to the AI app as it is, only a fixed message for each kind of refusal. It then saves a version in the [history](user-guide.md#history) at once, shows the change in open pages straight away, and refuses to overwrite a note that changed since the server read it (the server reads it again and retries once). When the app is not running, the server writes the files itself, the same way the app does (a temporary file, then a rename, so a note is never half written); the app picks those changes up like any made in another editor. `MCP_APP_API=off` always writes the files directly.
 
 ### Drive mode
 
@@ -39,6 +39,10 @@ Within that, Google's own sharing permissions apply to every call: a note shared
 5. It lists the folders it can see (`drive_list_folders`) and you say which holds the notebook (`drive_set_folder`).
 
 The address holds a one-time code, tied by PKCE to the sign-in that asked for it, so an old one can't be used. A folder named `private`, or one inside it, can't be chosen.
+
+Once a folder is chosen, `drive_set_folder` refuses to change it, so an AI app misled by something it read can't point the server somewhere else for good. To choose another folder, delete `mcp-drive-folder.json` in the app's state folder (`%LOCALAPPDATA%\Markdown Notebook`, or `~/.local/state/markdown-notebook`), or set `MCP_ALLOW_FOLDER_CHANGE=1` in the AI app's MCP settings while you change it.
+
+Only notes (`.md` files) are written in Drive mode too; other text files can be read.
 
 ## Setting it up in an AI app
 
@@ -85,6 +89,7 @@ All are environment variables, set in the AI app's MCP settings.
 | `MCP_APP_API` | `off`: in local mode, never write through the running app. |
 | `MCP_DRIVE_SCOPE` | Drive mode: `file` or `full`, instead of `drive.scope` in `config.json`. |
 | `DRIVE_FOLDER_ID` | Drive mode: serve this folder, without choosing one. |
+| `MCP_ALLOW_FOLDER_CHANGE` | Drive mode: `1` lets `drive_set_folder` change a folder already chosen. |
 | `MARKDOWN_NOTEBOOK_CONFIG` | The app's `config.json`, when it is not in the usual place. |
 | `MARKDOWN_NOTEBOOK_STATE_DIR` | Where Drive mode keeps its sign-in and folder choice (default: the app's state folder). |
 | `MARKDOWN_NOTEBOOK_PORT` | The app's port, when it is not the one in `config.json`. |
@@ -99,7 +104,7 @@ Paths are relative to the notebook, with forward slashes: `Garden Journal/Spring
 | `drive_login_start` | Drive mode: the sign-in link for a person to open. |
 | `drive_login_finish` | Drive mode: finish signing in with the address the browser ended on. |
 | `drive_list_folders` | Drive mode: folders the account can reach; `query` searches by name. |
-| `drive_set_folder` | Drive mode: choose the folder that holds the notebook, by id. |
+| `drive_set_folder` | Drive mode: choose the folder that holds the notebook, by id (only when none is chosen yet). |
 | `list_notes` | What is directly in a folder, and whether each file may be written. |
 | `read_note` | The text of one note (up to 5 MB). |
 | `search_notes` | Notes whose name or text match (up to 50). |
@@ -122,7 +127,8 @@ Every refusal says what to do. Repeating the same call gets the same answer.
 | `is read-only for this account` | Drive mode: the note is shared read-only with the account. |
 | `folders are not made automatically` | The folder in the path is not there. |
 | `already exists` | `create_note` on a note that is there: use `append_note` or `write_note`. |
-| `is not a text file` / `is not a note` | Only text is read, and in local mode only notes are written. |
+| `is not a text file` / `is not a note` | Only text is read, and only notes are written. |
+| `already chosen` | Drive mode: a person changes the folder (above). |
 | `Not signed in to Google Drive yet` | Drive mode: sign in (above). |
 | `No Google OAuth client` | Drive mode: a person must add `secrets.json` first. |
 

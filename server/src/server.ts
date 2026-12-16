@@ -8,6 +8,7 @@ import { configPath, ConfigError, historyGitDir, loadConfig, notesState, portFro
 import { History } from './history/history.js';
 import { watchFolder } from './live/watcher.js';
 import { Notebooks, type Notebook } from './notebooks/runtime.js';
+import { writeLocalKey } from './platform/localKey.js';
 
 /** Markdown Notebook's entry point. Where its settings come from: see `config.ts`. */
 
@@ -75,7 +76,14 @@ function main(): void {
   });
   const others = notebooks.all().length - 1;
   if (others > 0) log(`${others} other notebook${others === 1 ? '' : 's'} (started when first opened)`);
-  const app = createApp(config, appVersion(), { notebooks, drive, sync });
+  // For the MCP server to know it is talking to this app (platform/localKey.ts).
+  let localKey: string | undefined;
+  try {
+    localKey = writeLocalKey(stateDir());
+  } catch (err) {
+    log(`the local key could not be written (${(err as Error).message}): the MCP server will write notes itself`);
+  }
+  const app = createApp(config, appVersion(), { notebooks, drive, sync, ...(localKey ? { localKey } : {}) });
   sync.start();
   for (const bind of config.bind) {
     const server = app.listen(config.port, bind, () => log(`open http://${bind.includes(':') ? `[${bind}]` : bind}:${config.port}`));

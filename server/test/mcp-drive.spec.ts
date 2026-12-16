@@ -138,11 +138,12 @@ describe('the MCP server, Google Drive mode', () => {
     expect((await call('list_notes', { path: '.layout/private' })).error).toBe(true);
     expect((await call('search_notes', { query: 'tomato' })).text).not.toContain('.layout');
     expect((await call('write_note', { path: '.layout/Welcome.md', content: 'x' })).error).toBe(true);
-    expect((await call('drive_set_folder', { id: drive.find('.layout')!.id })).error).toBe(true);
+    const allowed = await connect({ MCP_ALLOW_FOLDER_CHANGE: '1' });
+    expect((await allowed.call('drive_set_folder', { id: drive.find('.layout')!.id })).text).toContain('not available');
   });
 
   it('will not serve the private folder itself', async () => {
-    const { call } = await ready();
+    const { call } = await ready({ MCP_ALLOW_FOLDER_CHANGE: '1' });
     const priv = drive.find('private')!;
     expect((await call('drive_set_folder', { id: priv.id })).text).toContain('not available');
     const letters = drive.find('Private./Letters')!;
@@ -160,6 +161,27 @@ describe('the MCP server, Google Drive mode', () => {
     expect((await call('create_note', { path: 'Nowhere/New.md', content: 'x' })).text).toContain('folders are not made automatically');
     expect((await call('write_note', { path: 'private/Diary.md', content: 'x' })).error).toBe(true);
     expect(drive.remoteRead('private/Diary.md')).toBe('Secret tomato plans');
+  });
+
+  it('writes only notes', async () => {
+    const { call } = await ready();
+    for (const p of ['Recipes/data.json', 'settings.yml', 'page.html', 'feed.xml', 'notes.txt']) {
+      const res = await call('write_note', { path: p, content: 'x' });
+      expect(res.error, p).toBe(true);
+      expect(res.text).toMatch(/not a note|not a text file/);
+    }
+    expect((await call('list_notes', { path: '' })).text).toMatch(/photo\.png\s+\d+b\s+READ-ONLY/);
+  });
+
+  it('keeps the chosen folder unless a person allows a change', async () => {
+    const { call } = await ready();
+    const recipes = drive.find('Recipes')!;
+    const res = await call('drive_set_folder', { id: recipes.id });
+    expect(res.error).toBe(true);
+    expect(res.text).toContain('already chosen');
+    expect((await call('vault_status')).text).toContain('"Markdown Notebook"');
+    const allowed = await connect({ MCP_ALLOW_FOLDER_CHANGE: '1' });
+    expect((await allowed.call('drive_set_folder', { id: recipes.id })).text).toBe('Now serving "Recipes".');
   });
 
   it('limits writing to MCP_WRITE_PATHS', async () => {

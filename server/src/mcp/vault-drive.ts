@@ -1,4 +1,5 @@
 import { escapeQuery, FOLDER, type DriveClient, type DriveFile } from '../drive/client.js';
+import { isNotePath } from '../notes/paths.js';
 import {
   appended,
   checkWriteSize,
@@ -57,7 +58,7 @@ export class DriveVault implements Vault {
       path,
       isFolder,
       // Both rules at once. No capabilities said is read as writable: Drive decides on the write.
-      writable: !isFolder && file.capabilities?.canEdit !== false && this.rules.inWriteScope(path) && isTextPath(path),
+      writable: !isFolder && file.capabilities?.canEdit !== false && this.rules.inWriteScope(path) && isNotePath(path),
       size: file.size ? Number(file.size) : null,
     };
   }
@@ -129,6 +130,8 @@ export class DriveVault implements Vault {
     const joined = splitVaultPath(path).join('/');
     if (!joined) throw new VaultPathError('A file path is required.');
     this.rules.checkWrite(joined, path);
+    // Notes only, as in local mode: not settings, pages or data files another program reads.
+    if (!isNotePath(joined)) throw new VaultPathError(`"${path}" is not a note. Only notes (.md files) are written.`);
     checkWriteSize(text);
     const existing = await this.resolve(joined);
     if (!existing) return { joined, existing: null };

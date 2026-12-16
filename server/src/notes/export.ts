@@ -2,6 +2,7 @@ import { open, readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { readTree } from './folders.js';
 import { bodyOf, propertyText, readProperties, tagsOf } from './frontmatter.js';
+import { migratedMetaLookup, resolveMeta } from './migration-meta.js';
 import { checkPath, NotebookError } from './paths.js';
 import { isPrivate } from './private.js';
 
@@ -124,6 +125,7 @@ export interface Selection {
 export async function selectNotes(root: string, hidden: string[], filter: ExportFilter, maxNotes = MAX_EXPORT_NOTES): Promise<Selection> {
   const files: { path: string; full: string; size: number }[] = [];
   readTree(root, basename(root), hidden, (note, size, full) => files.push({ path: note.path, full, size }));
+  const migrated = migratedMetaLookup(root);
   const prefix = filter.folder ? `${filter.folder.toLowerCase()}/` : '';
   const tag = filter.tag?.toLowerCase();
   const found: Found[] = [];
@@ -146,14 +148,16 @@ export async function selectNotes(root: string, hidden: string[], filter: Export
       continue; // gone since the folder was read
     }
     const props = readProperties(text);
-    const tags = tagsOf(props);
+    // A property the note doesn't have can come from migration-meta.json (see migration-meta.ts).
+    const old = migrated(file.path);
+    const tags = old ? resolveMeta(props, old).tags : tagsOf(props);
     if (tag && !tags.some((t) => t.toLowerCase() === tag)) continue;
     const name = file.path.slice(file.path.lastIndexOf('/') + 1, -3);
-    const date = day(propertyText(props, 'date')) ?? day(name);
+    const date = day(propertyText(props, 'date')) ?? day(old?.date) ?? day(name);
     if ((filter.from || filter.to) && !date) continue;
     if (filter.from && date! < filter.from) continue;
     if (filter.to && date! > filter.to) continue;
-    const title = propertyText(props, 'title')?.trim() || name;
+    const title = propertyText(props, 'title')?.trim() || old?.title || name;
     found.push({ path: file.path, full: file.full, title, date, tags });
   }
   found.sort((a, b) => {

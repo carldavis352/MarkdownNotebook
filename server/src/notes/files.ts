@@ -1,5 +1,6 @@
 import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { MIGRATION_META_FILE } from './migration-meta.js';
 import { nameProblem } from './paths.js';
 
 /**
@@ -223,7 +224,8 @@ export interface NotebookFile {
 
 /**
  * Every file in `dir`, which is the notebook's `folder` (`''` for all of it), that is not a note, skipping
- * dot names (tools, temporary files) and names the app can't use, as the tree does.
+ * dot names (tools, temporary files), names the app can't use, as the tree does, and an older
+ * install's `migration-meta.json`.
  */
 export function listFiles(dir: string, folder: string): NotebookFile[] {
   const out: NotebookFile[] = [];
@@ -237,6 +239,8 @@ export function listFiles(dir: string, folder: string): NotebookFile[] {
     for (const entry of entries) {
       if (entry.name.startsWith('.') || nameProblem(entry.name)) continue;
       const child = path ? `${path}/${entry.name}` : entry.name;
+      // An older install's titles (see migration-meta.ts): its data, not a file of the notes, as it never showed it.
+      if (child === MIGRATION_META_FILE) continue;
       // Links are not followed, as in the tree.
       if (entry.isDirectory()) walk(join(at, entry.name), child);
       else if (entry.isFile() && !/\.md$/i.test(entry.name)) {

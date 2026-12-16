@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TreeFolder, TreeNode } from '../api/notebook-api';
-import { describeContents, findNode, folderContents, folderPaths, isPrivate, movedPath, nameProblem, nodeLabel, noteTitle, sortTree, TREE_SORTS, withFiles, type DisplayFolder, type TreeFile } from './tree-model';
+import { describeContents, devicePathOf, findNode, folderContents, folderPaths, isPrivate, movedPath, nameProblem, nodeLabel, noteTitle, sortTree, TREE_SORTS, withFiles, type DisplayFolder, type TreeFile } from './tree-model';
 
 const note = (path: string, modifiedMs = 0, createdMs = 0): TreeNode => ({ type: 'note', path, name: noteTitle(path), modifiedMs, createdMs });
 const folder = (path: string, children: TreeNode[], otherFiles = 0): TreeFolder => ({ type: 'folder', path, name: path.split('/').pop()!, children, otherFiles });
@@ -112,5 +112,14 @@ describe('files in the tree', () => {
     const shown = withFiles(tree, files, [away, again]);
     expect(shown.find((n) => n.path === 'Scans')).toMatchObject({ virtual: true, children: [{ path: 'Scans/receipt.pdf', onServer: false }] });
     expect(shown.filter((n) => n.path === 'notes.txt')).toEqual([expect.not.objectContaining({ onServer: false })]);
+  });
+});
+
+describe('devicePathOf', () => {
+  it("writes a path the way the other device's folder is written", () => {
+    expect(devicePathOf('C:\\Users\\you\\Notes\\', 'Scans/receipt.pdf')).toBe('C:\\Users\\you\\Notes\\Scans\\receipt.pdf');
+    expect(devicePathOf('/home/you/Notes/', 'Scans/receipt.pdf')).toBe('/home/you/Notes/Scans/receipt.pdf');
+    expect(devicePathOf('/', 'a.pdf')).toBe('/a.pdf');
+    expect(devicePathOf('', 'a.pdf')).toBe('');
   });
 });

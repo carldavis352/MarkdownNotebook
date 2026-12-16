@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { normalizeConfig } from '../src/config.js';
 import type { TreeFolder, TreeNode, TreeNote } from '../src/notes/folders.js';
+import { VaultRules } from '../src/mcp/vault.js';
+import { LocalVault } from '../src/mcp/vault-local.js';
 import { MIGRATION_META_FILE, MIGRATION_META_MAX_BYTES, migratedMeta } from '../src/notes/migration-meta.js';
 
 let base: string;
@@ -122,12 +124,35 @@ describe('migration-meta.json', () => {
     await request(server).post('/api/notes/move').send({ from: 'Plans/swap.md', to: 'swap.md', updateLinks: true }).expect(200);
     expect(stored()).toHaveProperty(['swap.md']);
 
-    const made = (await request(server).post('/api/private').send({ path: 'swap.md', kind: 'note' }).expect(200)).body as { to: string };
-    expect(Object.keys(stored())).toEqual([made.to, 'Unknown key']);
-
-    await request(server).delete(`/api/notes/${made.to.split('/').map(encodeURIComponent).join('/')}`).expect(204);
-    expect(Object.keys(stored())).toEqual([made.to, 'Unknown key']);
+    await request(server).post('/api/notes/move').send({ from: 'swap.md', to: 'Plans/swap.md' }).expect(200);
+    await request(server).delete('/api/notes/Plans/swap.md').expect(204);
+    expect(Object.keys(stored())).toEqual(['Plans/swap.md', 'Unknown key']);
     expect(stored()['Unknown key']).toBe('kept as it is');
+  });
+
+  it('never names a note or folder made private: its entries are dropped', async () => {
+    mkdirSync(join(root, 'Secret plans'));
+    writeFileSync(join(root, 'Secret plans', 'x.md'), 'x');
+    meta({ 'Plans/seed-swap.md': entry('Seed swap'), 'Secret plans/x.md': entry('Hidden title'), 'Welcome.md': entry('Hello') });
+    await request(server).post('/api/private').send({ path: 'Plans/seed-swap.md', kind: 'note' }).expect(200);
+    await request(server).post('/api/private').send({ path: 'Secret plans', kind: 'folder', updateLinks: true }).expect(200);
+    expect(Object.keys(stored())).toEqual(['Welcome.md']);
+    expect(readFileSync(join(root, MIGRATION_META_FILE), 'utf8')).not.toMatch(/Seed swap|Hidden title|private/i);
+  });
+
+  it('is not listed, read, found or written by the MCP server', async () => {
+    meta({ 'Plans/seed-swap.md': entry('Seed swap') });
+    const vault = new LocalVault(root, VaultRules.fromEnv({}), null, []);
+    expect((await vault.list('')).map((e) => e.path)).not.toContain(MIGRATION_META_FILE);
+    await expect(vault.read(MIGRATION_META_FILE)).rejects.toThrow(/not available/);
+    await expect(vault.write(MIGRATION_META_FILE, '{}')).rejects.toThrow(/not available/);
+    expect((await vault.search('Seed swap', 50)).map((e) => e.path)).not.toContain(MIGRATION_META_FILE);
+  });
+
+  it('is never shown to AI tools', () => {
+    const rules = VaultRules.fromEnv({});
+    for (const name of ['migration-meta.json', 'Migration-Meta.JSON', '/migration-meta.json', 'migration-meta.json. ']) expect(rules.isHidden(name)).toBe(true);
+    expect(rules.isHidden('Plans/migration-meta-notes.md')).toBe(false);
   });
 
   it('follows a folder that is renamed, matching whole names, and drops a deleted folder’s entries', async () => {

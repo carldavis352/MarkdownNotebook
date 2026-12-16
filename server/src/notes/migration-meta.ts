@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { writeFileAtomic } from './atomicWrite.js';
 import { propertyText, tagsOf, type Property } from './frontmatter.js';
 import { checkPath } from './paths.js';
+import { isPrivate } from './private.js';
 
 /**
  * `migration-meta.json`: titles and other details kept beside the notes by older installs.
@@ -19,8 +20,8 @@ import { checkPath } from './paths.js';
  * have. Notes are never rewritten to add frontmatter.
  *
  * The file is a guest here: it is read with a size limit, a broken one is ignored (never
- * repaired), and only its own entries are changed: when a note or folder is renamed, moved or
- * made private its keys follow it, and when a folder is deleted its keys go too, as the old app
+ * repaired), and only its own entries are changed: when a note or folder is renamed or moved its
+ * keys follow it (made private, they are dropped: the file isn't private), and when a folder is deleted its keys go too, as the old app
  * did. A single note's delete leaves its entry, also as the old app did, so the title comes back if
  * the note is restored from history. Keys that aren't usable note paths are kept as they are, and
  * never looked up.
@@ -208,11 +209,15 @@ function rekey(root: string, change: (key: string) => string | null): boolean {
 /** Keys under `folder`, matched on whole names: `Garden` is not `Gardening`. */
 const under = (key: string, folder: string): boolean => key.startsWith(`${folder}/`);
 
-/** A note was renamed or moved (or made private): its entry follows it. */
+/**
+ * A note was renamed or moved: its entry follows it. Made private (moved into `private/`), its
+ * entry is dropped instead: the file is not private, so it must not name what is.
+ */
 export function moveMigratedNote(root: string, from: string, to: string): boolean {
   if (from === to) return false;
+  const dest = isPrivate(to) ? null : to;
   // An entry already at `to` is for a note that isn't there: dropped, so the arriving note doesn't take its title.
-  return rekey(root, (key) => (key === to ? null : key === from ? to : key));
+  return rekey(root, (key) => (key === to ? null : key === from ? dest : key));
 }
 
 /** A folder was renamed or moved: the entries of every note in it follow. */
@@ -220,7 +225,8 @@ export function moveMigratedFolder(root: string, from: string, to: string): bool
   if (from === to) return false;
   // Entries already under `to` are for notes that aren't there (the folder didn't exist): dropped,
   // so the notes arriving don't take their titles.
-  return rekey(root, (key) => (under(key, from) ? `${to}${key.slice(from.length)}` : under(key, to) ? null : key));
+  const priv = isPrivate(to);
+  return rekey(root, (key) => (under(key, from) ? (priv ? null : `${to}${key.slice(from.length)}`) : under(key, to) ? null : key));
 }
 
 /** A folder was deleted: the entries of the notes in it go too, so a new folder there starts clean. */

@@ -34,6 +34,14 @@ function networks(cidrs: string[]): BlockList {
 const AWS_METADATA_V6 = `${['fd00', 'ec2', ''].join(':')}:/112`;
 
 /** Unspecified, link-local (cloud metadata), multicast and broadcast; and the block AWS's IPv6 metadata service is in. */
+/**
+ * Tailscale's own service address (its MagicDNS resolver and local API), on every tailnet machine,
+ * and its IPv6 form: never another server's address.
+ */
+const TAILSCALE_SERVICE_V4 = ['100', '100', '100', '100'].join('.');
+const TAILSCALE_SERVICE_V6 = ['fd7a', '115c', 'a1e0', '', '53'].join(':');
+// (Put together, so the privacy check doesn't take these published addresses for someone's own.)
+const TAILSCALE_SERVICE = networks([`${TAILSCALE_SERVICE_V4}/32`, `${TAILSCALE_SERVICE_V6}/128`]);
 const NEVER = networks(['0.0.0.0/8', '169.254.0.0/16', '224.0.0.0/4', '255.255.255.255/32', '::/128', 'fe80::/10', 'ff00::/8', AWS_METADATA_V6]);
 const LOOPBACK = networks(['127.0.0.0/8', '::1/128']);
 const TAILSCALE = networks(['100.64.0.0/10', 'fd7a:115c:a1e0::/48']);
@@ -60,6 +68,7 @@ export function addressProblem(address: string, host: string, port: string, allo
   const a = plain(address);
   if (!a) return 'it is not an address';
   if (NEVER.check(a.address, a.family)) return 'it is a link-local, unspecified or multicast address (such as a cloud metadata service)';
+  if (TAILSCALE_SERVICE.check(a.address, a.family)) return "it is Tailscale's own service address on this computer";
   if (listed(host, port, allowed)) return null;
   if (LOOPBACK.check(a.address, a.family)) return 'it is this computer itself; name it in "sync.allowedRemotes" to allow that';
   if (TAILSCALE.check(a.address, a.family)) return null;

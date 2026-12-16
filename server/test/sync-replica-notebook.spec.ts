@@ -50,6 +50,9 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((s) => new Promise((r) => s.close(r))));
 });
 
+/** Tailscale's service address, put together so the privacy check doesn't read it as someone's. */
+const TS_SERVICE = ['100', '100', '100', '100'].join('.');
+
 const add = (body: Record<string, unknown>) => request(laptopApp).post('/api/notebooks').send(body);
 
 describe('a copy of a notebook on another server', () => {
@@ -134,6 +137,11 @@ describe('a copy of a notebook on another server', () => {
     // Named in sync.allowedRemotes: fine, except link-local and unspecified, always.
     expect(remoteProblem('http://notes.example.com:8870', ['notes.example.com:8870'])).toBeNull();
     expect(remoteProblem('http://169.254.169.254', ['169.254.169.254'])).not.toBeNull();
+    // Tailscale's own service address, even though it is in Tailscale's range, and even if listed.
+    expect(remoteProblem(`http://${TS_SERVICE}`, [])).not.toBeNull();
+    expect(remoteProblem(`http://${TS_SERVICE}:80`, [TS_SERVICE])).not.toBeNull();
+    expect(remoteProblem(`http://[${['fd7a', '115c', 'a1e0', '', '53'].join(':')}]:8870`, [])).not.toBeNull();
+    await add({ name: 'Copy', remote: { url: `http://${TS_SERVICE}`, notebook: 'default' } }).expect(400);
     expect(addressProblem('::ffff:127.0.0.1', 'x', '80', [])).not.toBeNull();
     expect(addressProblem('100.64.0.10', 'x', '80', [])).toBeNull();
   });

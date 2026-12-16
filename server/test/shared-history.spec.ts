@@ -143,7 +143,8 @@ describe('handing the history over', () => {
   });
 });
 
-describe.skipIf(!hasGit)('shared history', () => {
+// Many git runs each: more than the usual 5 s on a busy machine.
+describe.skipIf(!hasGit)('shared history', { timeout: 30_000 }, () => {
   it('is written into the notebook by the computer that keeps it, and left out of the history itself', async () => {
     const h = await keeper();
     expect(existsSync(join(rootA, '.history', 'notebook.bundle'))).toBe(true);

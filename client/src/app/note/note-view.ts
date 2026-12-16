@@ -114,6 +114,7 @@ export class NoteViewComponent {
       restore: (text) => this.replaceText(text),
       focused: () => untracked(this.focused),
       unsaved: () => (this.session?.dirty && !this.autoSave() ? this.title() : null),
+      unsavedPath: () => (this.session?.dirty && !this.autoSave() ? this.session.path : null),
       holdLeave: (next, go) => {
         const session = this.session;
         if (!session || !session.dirty || this.autoSave()) return false;

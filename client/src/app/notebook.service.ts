@@ -8,6 +8,7 @@ import { NoteIndex, notePaths } from './links/wikilinks';
 import { noteHref, openFromSearch } from './note-link';
 import { DialogService } from './shared/dialog';
 import { join, nameOf, noteTitle, parentOf, PRIVATE_DIR } from './tree/tree-model';
+import { linkQuestion } from './links/link-question';
 import { PendingLink } from './links/pending-link';
 import type { Layout } from './workspace/layout';
 import { WorkspaceService } from './workspace/workspace.service';
@@ -25,6 +26,8 @@ export interface OpenNote {
   focused(): boolean;
   /** Its name, when it has typing that waits for Save (Auto-save off); else null. */
   unsaved?(): string | null;
+  /** Its path, when it has typing that waits for Save (Auto-save off); else null. */
+  unsavedPath?(): string | null;
   /** Hold back a change to the tabs that would stop showing it with unsaved text: true when held. */
   holdLeave?(next: Layout, go: () => void): boolean;
 }
@@ -322,18 +325,21 @@ export class NotebookService {
       return null;
     }
     if (!changes.length) return false;
-    const links = changes.reduce((n, c) => n + c.links, 0);
-    const notes = changes.length;
-    const listed = changes
-      .slice(0, 5)
-      .map((c) => noteTitle(c.path))
-      .join(', ');
-    const ok = await this.dialogs.confirm({
-      title: `Update ${links} link${links === 1 ? '' : 's'} in ${notes} note${notes === 1 ? '' : 's'}?`,
-      message: `${listed}${notes > 5 ? ` and ${notes - 5} more` : ''} ${notes === 1 ? 'links' : 'link'} to ${folder ? 'notes in it' : 'it'}. Their links are changed to match, so they keep working.`,
-      confirm: folder ? 'Move and update links' : 'Rename and update links',
-    });
-    return ok ? true : null;
+    // An open note with typing that waits for Save, whose links would change: asked about, and
+    // saved first on yes, so the change to its links is not undone by its next save.
+    const unsaved = [...this.views].map((v) => v.unsavedPath?.() ?? null).filter((p): p is string => !!p);
+    const question = linkQuestion(changes, folder, unsaved);
+    const ok = await this.dialogs.confirm({ title: question.title, message: question.message, confirm: question.confirm });
+    if (!ok) return null;
+    if (question.save.length) {
+      try {
+        await Promise.all([...this.views].filter((v) => question.save.includes(v.unsavedPath?.() ?? '')).map((v) => v.flush(true)));
+      } catch (err) {
+        this.fail(err);
+        return null;
+      }
+    }
+    return true;
   }
 
   /** After a move that changed links: notes the app rewrote. */

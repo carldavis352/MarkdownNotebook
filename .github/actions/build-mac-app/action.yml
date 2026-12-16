@@ -56,6 +56,13 @@ runs:
         home="$RUNNER_TEMP/home"
         mkdir -p "$home"
         HOME="$home" "$app/Contents/MacOS/MarkdownNotebook" --self-test
+        # The Intel half, with the Intel Node.js, under Rosetta when the runner has it.
+        if arch -x86_64 /usr/bin/true 2>/dev/null; then
+          HOME="$home" arch -x86_64 "$app/Contents/MacOS/MarkdownNotebook" --self-test | tee "$RUNNER_TEMP/intel.txt"
+          grep -q 'ok    the bundled Node.js for x86_64 is there' "$RUNNER_TEMP/intel.txt"
+        else
+          echo '::notice::Rosetta is not on this runner: the Intel program was built and checked, but not run.'
+        fi
         test "$(stat -f %Lp "$home/Library/Application Support/Markdown Notebook")" = 700
         test ! -e "$home/Library/LaunchAgents/io.github.markdown-notebook.plist"
         HOME="$home" "$app/Contents/MacOS/MarkdownNotebook" --launch-agent-plist > "$RUNNER_TEMP/agent.plist"

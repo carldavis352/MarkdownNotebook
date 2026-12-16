@@ -128,7 +128,7 @@ On a narrow screen such as a phone the panes are stacked one above the other, an
 The sidebar has the notebook's name at the top, then two tabs and a row of small buttons:
 
 - **Notes** shows **Today**, the calendar, the search box and the folder tree.
-- **Insights** has: chips that pick notes out, **★ Starred** (notes with `starred: true` in their properties) and one for each tag (the 100 most used, with **Show all** for the rest), which go back to **Notes** with the search box showing them (`is:starred`, or `tag:garden`); **Attachments**, where you can find and delete attachments no note uses (see [Unused attachments](#unused-attachments)); and **Recently edited**, the notes you changed last, each with its place in the notebook.
+- **Insights** has: chips that pick notes out, **★ Starred** (notes with `starred: true` in their properties) and one for each tag (the 100 most used, with **Show all** for the rest), which go back to **Notes** with the search box showing them (`is:starred`, or `tag:garden`); **Attachments**, where you can find and delete attachments no note uses (see [Unused attachments](#unused-attachments)); and **Recently edited**, the notes you changed last, each with its place in the notebook and, when it has a `theme` property (`theme: Planting out`), that theme in italics.
 - **«** hides the sidebar, so the notes have the whole window. A thin bar with **»** stays at the edge to bring it back; **Ctrl+\** does both.
 - **⇄** moves the sidebar to the other side of the window. The app remembers which.
 - **☾** or **☀** switches between dark and light (the same choice as **Theme** under [Appearance](#appearance)).
@@ -137,6 +137,8 @@ The sidebar has the notebook's name at the top, then two tabs and a row of small
 If version history stops working (the disk is full, say, or git can't be found), a red note at the top of the sidebar says so, in the server's own words, until it works again. It is checked every minute. Nothing shows while history works or is turned off.
 
 ![The sidebar's Insights tab](images/sidebar-insights.png)
+
+![Recently edited, with a daily note's theme](images/recent-theme.png)
 
 ### Appearance
 

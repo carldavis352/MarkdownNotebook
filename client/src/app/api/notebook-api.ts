@@ -12,6 +12,8 @@ export interface TreeNote {
   title?: string;
   /** `starred: true` in its properties: a ★ in the tree. */
   starred?: boolean;
+  /** The note's `theme` property, shown in Insights' recently edited list. */
+  theme?: string;
 }
 
 export interface TreeFolder {

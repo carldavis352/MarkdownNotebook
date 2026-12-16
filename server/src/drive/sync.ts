@@ -201,6 +201,9 @@ export class SyncEngine {
       if (!page.nextPageToken) break;
       token = page.nextPageToken;
     }
+    // A path left out since it was synced stays as it is on both sides, as in a full listing: only
+    // the record of what was agreed goes. Otherwise, missing from the walk here, it looks deleted.
+    for (const path of [...this.state.files.keys()]) if (this.o.exclusions.excluded(path)) this.state.files.delete(path);
     const filesById = new Map([...this.state.files].map(([path, b]) => [b.id, path]));
     const foldersById = new Map([...this.state.folders].map(([path, id]) => [id, path]));
     const cache = new Map<string, DriveFile | null>();

@@ -77,6 +77,11 @@ export function registerWrite(path: string, bytes: Buffer | string, ttlMs = WRIT
   add(path, 'write', contentHash(bytes), ttlMs);
 }
 
+/** The same, for bytes known by their SHA-256 (a file streamed in by peer sync). */
+export function registerWriteHash(path: string, hash: string, ttlMs = WRITE_TTL_MS): void {
+  add(path, 'write', hash, ttlMs);
+}
+
 /** The server is about to delete the file or folder at `path`, or move it away from there. */
 export function registerGone(path: string, ttlMs = WRITE_TTL_MS): void {
   add(path, 'gone', null, ttlMs);

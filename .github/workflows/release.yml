@@ -4,7 +4,8 @@ name: Release
 # makes the tag and the GitHub release with the built files. It commits nothing to master: the
 # version of a release is its tag. See docs/releasing.md.
 #
-#   test       typecheck and tests
+#   test       typecheck and tests, on Linux and Windows (GitHub's few Mac runners kept a release
+#              waiting; the whole suite runs on macOS for every pull request, in ci.yml)
 #   version    semantic-release as a dry run: is there a release, and which version
 #   installer  the Windows installer, installed and started once
 #   mac        the Mac app's disk image, opened and started once on a Mac
@@ -13,7 +14,9 @@ name: Release
 #
 # semantic-release is installed from the lockfile in .github/release-tools (npm ci, no install
 # scripts), so every package under it is pinned, and is not a dependency of the app.
-# To retry a release that failed, run this by hand on master.
+# To retry a release that failed, run this by hand on master. A job GitHub cancelled or never
+# started (a Mac runner that wasn't found, say) is retried with "Re-run failed jobs":
+# gh run rerun <run id> --failed. That re-runs the jobs that need it too.
 on:
   push:
     branches: [master]
@@ -36,13 +39,14 @@ env:
 
 jobs:
   # Node.js 24 (the oldest supported, engines.node) keeps the check names "test (<os>)";
-  # Node.js 26 (Active LTS) runs as "test node 26 (<os>)". macos-latest runs the whole suite on a Mac.
+  # Node.js 26 (Active LTS) runs as "test node 26 (<os>)". Not on macOS here: ci.yml runs the suite there on
+  # every pull request, and the mac job below builds the disk image and starts the app on a Mac.
   test:
     name: ${{ matrix.node == 24 && format('test ({0})', matrix.os) || format('test node {0} ({1})', matrix.node, matrix.os) }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         node: [24, 26]
     runs-on: ${{ matrix.os }}
     steps:
@@ -116,6 +120,8 @@ jobs:
     needs: version
     if: needs.version.outputs.version != ''
     runs-on: macos-latest
+    # Once it has a Mac, a build takes a few minutes; one that hangs fails, and can be re-run.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

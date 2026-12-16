@@ -21,7 +21,9 @@ The version of a release is its tag. `package.json` stays at `0.0.0-development`
 - `markdown-notebook-sync-client-vX.Y.Z.zip`: the [sync client](peer-sync.md) for laptops (one JavaScript file, its Windows installer, an example settings file)
 - `SHA256SUMS`, and a build provenance attestation for each file
 
-The workflow's jobs are **test** (on Linux, Windows and macOS), **version** (a dry run that finds the next version), **installer**, **mac** and **archive** (the files), and **release**.
+The workflow's jobs are **test** (on Linux and Windows), **version** (a dry run that finds the next version), **installer**, **mac** and **archive** (the files), and **release**. The tests don't run on macOS in a release: GitHub has few Mac machines, and waiting for one held releases up. They run on macOS for every pull request instead (`ci.yml`), and the **mac** job still builds the disk image and starts the app on a Mac.
+
+If GitHub cancels a job or never starts it (no Mac machine was found in time, say), re-run it with **Re-run failed jobs** on the run's page, or `gh run rerun <run id> --failed`: the jobs that wait for it run after it. A **mac** job that has a machine but takes more than 30 minutes is stopped, and can be re-run the same way.
 
 semantic-release and its plugins are not dependencies of the app. They are installed by the **version** and **release** jobs from `.github/release-tools/package-lock.json` with `npm ci --ignore-scripts`, so every package, including the ones they depend on, is the exact version and hash in the lockfile and no install script runs in a job that can write to the repository. Dependabot opens a pull request only if one of them has a published security problem. To change a version, change it in `.github/release-tools/package.json` and run `npm install --package-lock-only` there.
 

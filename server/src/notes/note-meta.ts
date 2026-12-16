@@ -4,7 +4,8 @@ import { propertyText, readProperties } from './frontmatter.js';
 
 /**
  * What the tree shows of a note besides its name: the `title` property (shown instead of the file
- * name) and `starred: true` (a ★ beside it). Only the top of each note is read, and what was read
+ * name), `starred: true` (a ★ beside it) and the `theme` property (shown in Insights' recently
+ * edited list). Only the top of each note is read, and what was read
  * is kept while the file's time and size stay the same, so drawing the tree again costs a look at
  * each file's time and size.
  */
@@ -12,7 +13,11 @@ import { propertyText, readProperties } from './frontmatter.js';
 export interface NoteMeta {
   title: string | null;
   starred: boolean;
+  theme: string | null;
 }
+
+/** A theme longer than this is cut short for the tree: it is a line, not a paragraph. */
+export const THEME_CHARS = 200;
 
 /** Frontmatter longer than this is not read for the tree (the note still opens). */
 export const META_BYTES = 64 * 1024;
@@ -57,13 +62,14 @@ function head(full: string, size: number): string {
   }
 }
 
-/** A note's title and star, from its frontmatter text. */
+/** A note's title, star and theme, from its frontmatter text. */
 export function metaOf(text: string): NoteMeta {
-  if (!text.startsWith('---')) return { title: null, starred: false };
+  if (!text.startsWith('---')) return { title: null, starred: false, theme: null };
   const properties = readProperties(text);
   const title = propertyText(properties, 'title')?.trim() || null;
   const starred = (propertyText(properties, 'starred') ?? '').trim().toLowerCase() === 'true';
-  return { title, starred };
+  const theme = [...(propertyText(properties, 'theme')?.trim() ?? '')].slice(0, THEME_CHARS).join('') || null;
+  return { title, starred, theme };
 }
 
 /**
@@ -81,6 +87,7 @@ export function readTreeWithMeta(root: string, name: string, hidden: string[] = 
     seen.set(note.path, meta);
     if (meta.title) note.title = meta.title;
     if (meta.starred) note.starred = true;
+    if (meta.theme) note.theme = meta.theme;
   });
   // Rebuilt each time, so deleted notes are let go.
   cache.set(root, seen);

@@ -128,7 +128,7 @@ On a narrow screen such as a phone the panes are stacked one above the other, an
 The sidebar has the notebook's name at the top, then two tabs and a row of small buttons:
 
 - **Notes** shows **Today**, the calendar, the search box and the folder tree.
-- **Insights** has: your daily-note streak and **This day last year** (see [Streak and this day last year](#streak-and-this-day-last-year)); chips that pick notes out, **★ Starred** (notes with `starred: true` in their properties) and one for each tag (the 100 most used, with **Show all** for the rest), which go back to **Notes** with the search box showing them (`is:starred`, or `tag:garden`); **Attachments**, where you can find and delete attachments no note uses (see [Unused attachments](#unused-attachments)); and **Recently edited**, the notes you changed last, each with its place in the notebook.
+- **Insights** has: your daily-note streak and **This day last year** (see [Streak and this day last year](#streak-and-this-day-last-year)); chips that pick notes out, **★ Starred** (notes with `starred: true` in their properties) and one for each tag (the 100 most used, with **Show all** for the rest), which go back to **Notes** with the search box showing them (`is:starred`, or `tag:garden`); **Attachments**, where you can find and delete attachments no note uses (see [Unused attachments](#unused-attachments)); and **Recently edited**, the notes you changed last, each with its place in the notebook and, when it has a `theme` property (`theme: Planting out`), that theme in italics.
 - **«** hides the sidebar, so the notes have the whole window. A thin bar with **»** stays at the edge to bring it back; **Ctrl+\** does both.
 - **⇄** moves the sidebar to the other side of the window. The app remembers which.
 - **☾** or **☀** switches between dark and light (the same choice as **Theme** under [Appearance](#appearance)).
@@ -137,6 +137,8 @@ The sidebar has the notebook's name at the top, then two tabs and a row of small
 If version history stops working (the disk is full, say, or git can't be found), a red note at the top of the sidebar says so, in the server's own words, until it works again. It is checked every minute. Nothing shows while history works or is turned off.
 
 ![The sidebar's Insights tab](images/sidebar-insights.png)
+
+![Recently edited, with a daily note's theme](images/recent-theme.png)
 
 ### Appearance
 
@@ -535,6 +537,7 @@ A *notebook* is one folder of notes. The one in `config.json` (`notesRoot`) is y
 - **Switch:** click the notebook's name at the top left and choose another. The page loads again with that notebook, after saving what you were writing. The address says which notebook is open (`?notebook=acme-co`), so a bookmark or a second tab can keep one open; opening the app without one brings back the notebook you used last.
 - **Add one:** **New notebook…** in the same menu. Give it a name. Leave the folder empty and the app makes a new, empty folder for it, in its own folder (`%LOCALAPPDATA%\Markdown Notebook\notebooks` on Windows, `~/.local/state/markdown-notebook/notebooks` elsewhere). Or type the full path of a folder of notes you already have, on the computer that runs Markdown Notebook. Before anything is added, the app shows the folder's full path and asks you to confirm: the notebook can read and change every file in it.
 - **Settings:** **Settings for …** sets, for the notebook that is open: whether this computer keeps its [version history](#history) (the same switch as **Keep version history on this computer** in the History panel; turning it off keeps the history saved so far), the folders for Today's notes, templates and attachments (folders inside the notebook, such as `Journal/Daily`; notes already made stay where they are), and what is **not synced**: paths or patterns, one a line (`Private/**`, `*.tmp`), never sent to Google Drive or your other computers. The app checks each one as it checks `config.json` at start, and keeps them in `notebooks.json` in its own folder (the history switch in `history-enabled.json`, per computer); they apply at once. Each notebook starts with the settings in `config.json`, including `config.json`'s own notebook.
+- **A copy of a notebook on another server:** in **New notebook…**, open **Copy of a notebook on another server** and give that server's address and the notebook's id there. The app shows the address and asks before it adds anything, then keeps a full copy in a new folder in step with it, offline too. See [Peer sync](peer-sync.md#a-copy-in-the-app-on-a-laptop).
 - **Rename:** **Rename…** changes only the name the app shows; the folder keeps its name.
 - **Remove from the list:** **Remove … from the list…** forgets the notebook. Its folder, every note in it and its version history stay where they are, and you can add the folder again later. The notebook in `config.json` can't be removed; change `notesRoot` instead.
 
@@ -562,7 +565,7 @@ The app keeps checking: if a notebook's folder is later replaced by a link, or m
 
 Your laptops can keep a full copy of a notebook in step with your server over Tailscale, with no cloud in between, and keep working while they are offline: see [Peer sync](peer-sync.md) to set it up. In the app:
 
-- **The dot** beside the notebook's name shows that other computers sync this notebook: green while one of them is connected, grey when none has been heard from for a couple of minutes. Open the notebook menu (the notebook's name) to see, under **This notebook**, which computers sync it, whether each is connected now, and when each last sent a change.
+- **The dot** beside the notebook's name shows that other computers sync this notebook: green while one of them is connected, grey when none has been heard from for a couple of minutes. Open the notebook menu (the notebook's name) to see, under **This notebook**, which computers sync it, whether each is connected now, and when each last sent a change. On a laptop whose app holds a [copy of a notebook on the server](peer-sync.md#a-copy-in-the-app-on-a-laptop), the dot is that copy's sync instead: green in sync, blue syncing, orange while the server can't be reached; the menu says which server it syncs with, and when it last synced.
   ![The computers that sync this notebook](images/sync-devices.png)
 - **Files only on another computer** (kinds the server lists but doesn't keep, such as CAD drawings) show dimmed in the folder tree, with the computer that has them.
 - **⚠ and a number** beside it appear when notes were changed on two computers before they synced, in the same lines, so they could not be merged. Both versions are kept: the note itself, and a *conflict copy* beside it, `Note (conflict 2026-03-14 0930 Robin laptop).md`. (Copies from [Google Drive sync](#google-drive-sync) are listed here too.)

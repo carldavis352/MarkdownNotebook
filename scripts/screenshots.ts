@@ -3,7 +3,7 @@
 // show the dark theme. The demo runs on port 8871, or DEMO_PORT. SCREENSHOTS_ONLY=drive takes only
 // the Google Drive pictures; SCREENSHOTS_ONLY=blocks,blocks-freeform (picture names) takes only those
 // (sync-conflicts,sync-devices: only peer sync's).
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Page } from 'playwright-core';
@@ -300,6 +300,16 @@ if (only !== 'drive') {
     await page.getByTestId('tag-chip').first().waitFor();
     await shot(page, 'sidebar-insights');
 
+    // Recently edited, with a daily note's theme: the note just changed, as another program would.
+    // (A page of its own: with the clock stopped, the page above hears no changes.)
+    page = await openNote(demo.base, 'Welcome.md', 'Preview');
+    await page.getByTestId('tab-insights').click();
+    await page.getByTestId('recent').locator('li').first().waitFor();
+    utimesSync(join(demo.notes, 'Daily', '2026-03-13.md'), new Date(), new Date());
+    await page.getByTestId('recent-theme').first().waitFor();
+    await page.getByTestId('recent').scrollIntoViewIfNeeded();
+    await shot(page, 'recent-theme');
+
     // The Appearance panel: theme, text size, note width and the sidebar.
     page = await openNote(demo.base, 'Garden Journal/Spring planting.md', 'Preview');
     await page.getByTestId('appearance').click();
@@ -439,7 +449,7 @@ if (only !== 'drive') {
 
 // Peer sync: a laptop that synced a minute ago, and a note it changed in the same lines as the
 // server (both invented), with its conflict copy compared side by side.
-if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices')) {
+if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices') || wanted.has('notebook-copy')) {
   const demo = await startDemo();
   try {
     const note = 'Garden Journal/Spring planting.md';
@@ -470,6 +480,30 @@ if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices')) {
     await page.locator('app-notebook-switcher .current').click();
     await page.getByTestId('notebook-sync').waitFor();
     await shot(page, 'sync-devices');
+
+    // A copy of a notebook on another server: the address is shown, and confirmed, before anything connects.
+    await page.keyboard.press('Escape');
+    await page.locator('app-notebook-switcher .current').click();
+    await page.getByRole('menuitem', { name: 'New notebook…' }).click();
+    await page.locator('dialog input[name=name]').fill('Garden Journal on the server');
+    await page.getByText('Copy of a notebook on another server').click();
+    await page.locator('dialog input[name=remoteUrl]').fill('http://100.64.0.10:8870');
+    await page.locator('dialog input[name=remoteId]').fill('garden-journal');
+    // The folder the server would make, shown as on an invented computer: never this one's real path.
+    await page.route('**/api/notebooks/check', (route) =>
+      route.fulfill({
+        json: {
+          id: 'garden-journal-on-the-server',
+          name: 'Garden Journal on the server',
+          root: 'C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\notebooks\\Garden Journal on the server',
+          create: true,
+          remote: { url: 'http://100.64.0.10:8870', notebook: 'garden-journal' },
+        },
+      }),
+    );
+    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByTestId('remote-confirm').waitFor();
+    await shot(page, 'notebook-copy');
   } finally {
     await demo.stop();
   }

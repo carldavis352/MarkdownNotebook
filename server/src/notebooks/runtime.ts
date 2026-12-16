@@ -9,6 +9,8 @@ import { ChangeHub, type ChangeEvent } from '../live/events.js';
 import { NotebookError, requireExactRoot } from '../notes/paths.js';
 import { notesChanged } from '../notes/search.js';
 import { SyncHub } from '../remote/hub.js';
+import type { ReplicaSync } from '../remote/replica.js';
+import { startReplica } from './replica.js';
 import type { SyncRules } from '../remote/manifest.js';
 import { notebookApi } from './api.js';
 import { UsageMeter, type NotebookUsage } from './usage.js';
@@ -22,12 +24,16 @@ import {
   nameIssue,
   NOTEBOOK_STATE_DIR,
   readEntries,
+  remoteIssue,
   slugify,
   validId,
   writeEntries,
   type FolderSetting,
   type NotebookEntry,
+  type RemoteSpec,
 } from './registry.js';
+import { checkServerUrl } from '../remote/hub-client.js';
+import { remoteProblem } from '../remote/remote-guard.js';
 import { checkNotebookRoot, checkRootByName, displayPath, notebooksDirProblem, rootsOverlap, stillRealFolder, verifyRoot, type RootRules } from './roots.js';
 
 /**
@@ -67,6 +73,8 @@ export interface NotebookInfo {
   history: boolean;
   /** How much room it takes on this computer, as last measured (null until the first is done). */
   usage: NotebookUsage | null;
+  /** A copy of a notebook on another server (peer sync): only then. */
+  remote?: RemoteSpec;
 }
 
 interface Closable {
@@ -94,6 +102,10 @@ export class Notebook {
   private readonly extraRoutes: Router[] = [];
   private readonly listeners = new Set<(event: ChangeEvent) => void>();
   private syncHubRef: SyncHub | null = null;
+  /** A copy of a notebook on another server: it keeps itself in step with that one (see replica.ts). */
+  remote: RemoteSpec | null = null;
+  /** That sync, while the notebook runs. */
+  replica: ReplicaSync | null = null;
   /** Whether this computer keeps its history, as chosen in the app (see history/switch.ts); null: the settings decide. */
   private historyChoice: boolean | null;
   /** One switch of history at a time. */
@@ -222,6 +234,7 @@ export class Notebook {
     const watcher = this.plug.watch?.(this, (paths) => this.changedOutside(paths));
     if (watcher) this.services.push(watcher);
     this.plug.attach?.(this);
+    if (this.remote && this.stateDir) this.services.push(startReplica(this, this.remote, this.log));
     if (this.verify) {
       this.watchdog = setInterval(() => this.rootProblem(), VERIFY_EVERY_MS);
       this.watchdog.unref?.();
@@ -355,7 +368,7 @@ export class Notebook {
 
   info(home?: string): NotebookInfo {
     const root = this.config.notesRoot ? displayPath(this.config.notesRoot, home) : null;
-    return { id: this.id, name: this.name, isDefault: this.isDefault, root, notes: this.notesState(), history: this.historyEnabled, usage: this.usage.latest() };
+    return { id: this.id, name: this.name, isDefault: this.isDefault, root, notes: this.notesState(), history: this.historyEnabled, usage: this.usage.latest(), ...(this.remote ? { remote: this.remote } : {}) };
   }
 
   /** Stop everything it runs; versions not saved yet are saved first. */
@@ -418,6 +431,8 @@ export interface NotebookPlan {
   root: string;
   /** No folder was chosen: this new one will be made for it. */
   create: boolean;
+  /** A copy of a notebook on another server, kept in step with it. */
+  remote?: RemoteSpec;
 }
 
 export class Notebooks {
@@ -473,7 +488,9 @@ export class Notebooks {
     };
     const root = entry.root;
     requireExactRoot(root);
-    return new Notebook(entry.id, entry.name, config, stateDir, this.opts.services ?? {}, undefined, () => verifyRoot(root, this.rules(entry.id)), this.log);
+    const nb = new Notebook(entry.id, entry.name, config, stateDir, this.opts.services ?? {}, undefined, () => verifyRoot(root, this.rules(entry.id)), this.log);
+    nb.remote = entry.remote ?? null;
+    return nb;
   }
 
   /** What the list shows of a notebook. */
@@ -502,7 +519,7 @@ export class Notebooks {
     for (const nb of this.list) {
       if (nb.isDefault) continue;
       const old = this.entries.find((e) => e.id === nb.id);
-      entries.push({ ...old, id: nb.id, name: nb.name, root: nb.config.notesRoot! });
+      entries.push({ ...old, id: nb.id, name: nb.name, root: nb.config.notesRoot!, ...(nb.remote ? { remote: nb.remote } : {}) });
     }
     writeEntries(this.opts.stateDir!, entries);
     this.entries = entries;
@@ -542,7 +559,7 @@ export class Notebooks {
   }
 
   /** Check a request to add a notebook, without changing anything: what would be made, and where. */
-  plan(input: { name?: unknown; root?: unknown }): NotebookPlan {
+  plan(input: { name?: unknown; root?: unknown; remote?: unknown }): NotebookPlan {
     if (!this.enabled) throw new NotebookError('BAD_REQUEST', 'Other notebooks need the app’s state folder, which this app does not have.');
     if (this.list.length >= MAX_NOTEBOOKS) throw new NotebookError('BAD_REQUEST', `There can be at most ${MAX_NOTEBOOKS} notebooks.`);
     const name = this.checkName(input.name);
@@ -551,6 +568,17 @@ export class Notebooks {
     for (let n = 2; taken(id); n++) id = `${slugify(name)}-${n}`;
 
     const chosen = typeof input.root === 'string' && input.root.trim() !== '';
+    let remote: RemoteSpec | undefined;
+    if (input.remote !== undefined && input.remote !== null) {
+      const issue = remoteIssue(input.remote);
+      if (issue) throw new NotebookError('BAD_REQUEST', issue);
+      // A copy starts in a new, empty folder, filled from the other server.
+      if (chosen) throw new NotebookError('BAD_REQUEST', 'A copy of a notebook on another server gets a new folder of its own: leave the folder empty.');
+      const r = input.remote as RemoteSpec;
+      remote = { url: checkServerUrl(r.url), notebook: r.notebook };
+      const unsafe = remoteProblem(remote.url, this.base.sync.allowedRemotes);
+      if (unsafe) throw new NotebookError('BAD_REQUEST', `This server won't connect to ${remote.url}: ${unsafe}.`);
+    }
     if (chosen) {
       // Reached from other computers, the app hands out only folders the settings name themselves.
       if (listensBeyondThisComputer(this.base) && !this.base.notebookRootsSet) {
@@ -574,14 +602,14 @@ export class Notebooks {
     const clash = this.list.find((nb) => nb.config.notesRoot && rootsOverlap(nb.config.notesRoot, root));
     if (clash) throw new NotebookError('EXISTS', `New notebooks' folder (${dir}) overlaps the notebook "${clash.name}". Set "notebooksDir" in config.json to somewhere else.`);
     checkRootByName(root, this.rules());
-    return { id, name, root, create: true };
+    return { id, name, root, create: true, ...(remote ? { remote } : {}) };
   }
 
   /** Add a notebook: an existing folder (checked by roots.ts), or a new one made for it. */
-  add(input: { name?: unknown; root?: unknown }): Notebook {
+  add(input: { name?: unknown; root?: unknown; remote?: unknown }): Notebook {
     const plan = this.plan(input);
     if (plan.create) mkdirSync(plan.root, { recursive: true });
-    const nb = this.build({ id: plan.id, name: plan.name, root: plan.root });
+    const nb = this.build({ id: plan.id, name: plan.name, root: plan.root, ...(plan.remote ? { remote: plan.remote } : {}) });
     this.list.push(nb);
     try {
       this.save();
@@ -590,6 +618,8 @@ export class Notebooks {
       throw err;
     }
     this.log(`notebook "${nb.id}" added`);
+    // A copy of a notebook on another server starts filling at once, not when first opened.
+    if (nb.remote) nb.start();
     return nb;
   }
 

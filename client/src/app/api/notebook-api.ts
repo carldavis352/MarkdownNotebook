@@ -12,6 +12,8 @@ export interface TreeNote {
   title?: string;
   /** `starred: true` in its properties: a ★ in the tree. */
   starred?: boolean;
+  /** The note's `theme` property, shown in Insights' recently edited list. */
+  theme?: string;
 }
 
 export interface TreeFolder {
@@ -107,10 +109,25 @@ export interface SyncDevice {
   address: string | null;
 }
 
-/** Peer sync, for this notebook: the devices that sync with it. */
+/** A notebook here that is a copy of one on another server: how its sync is doing. */
+export interface ReplicaStatus {
+  state: 'starting' | 'idle' | 'syncing' | 'offline' | 'error';
+  remote: string;
+  device: string;
+  lastSync: string | null;
+  lastContact: string | null;
+  lastError: string | null;
+  conflicts: string[];
+  skipped: { path: string; reason: string }[];
+  waiting: { direction: 'local' | 'remote'; count: number; paths: string[] }[];
+}
+
+/** Peer sync, for this notebook: the devices that sync with it, and, for a copy, its own sync. */
 export interface SyncStatus {
   notebook: string;
   hub: { epoch: string; generation: number; devices: SyncDevice[] };
+  remote?: { url: string; notebook: string } | null;
+  replica?: ReplicaStatus | null;
 }
 
 /** What one computer keeps that the server only lists (CAD drawings, archives…): never stored there. */
@@ -420,6 +437,10 @@ export class NotebookApi {
 
   syncStatus(): Promise<SyncStatus> {
     return this.call('GET', `${this.base}/sync/status`);
+  }
+
+  replicaDeletes(direction: 'local' | 'remote', allow: boolean): Promise<unknown> {
+    return this.call('POST', `${this.base}/sync/replica/deletes`, { direction, allow });
   }
 
   syncListing(): Promise<DeviceListing[]> {

@@ -40,6 +40,16 @@ describe('which notebook a page shows', () => {
     await api.tree();
     expect(urls).toEqual(['/api/notebooks/acme-co/tree']);
   });
+
+  it('keeps a note’s board layout, "Make private" and the history switch in that notebook', async () => {
+    const urls: string[] = [];
+    const api = new NotebookApi(async (url) => (urls.push(url), new Response('{}')), '/api/notebooks/acme-co');
+    await api.layout('Plans.md');
+    await api.saveLayout('Plans.md', { view: 'freeform', blocks: [] } as never);
+    await api.makePrivate('Plans.md', 'note');
+    await api.setHistoryEnabled(true);
+    expect(urls).toEqual(['/api/notebooks/acme-co/layout/Plans.md', '/api/notebooks/acme-co/layout/Plans.md', '/api/notebooks/acme-co/private', '/api/notebooks/acme-co/history']);
+  });
 });
 
 describe('the notebook list calls', () => {

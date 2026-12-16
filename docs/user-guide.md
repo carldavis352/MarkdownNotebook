@@ -54,7 +54,7 @@ The header above a note says what it is and holds the note's tools:
 
 - **The first line:** the note's name, its place in the notebook, **⧉ Copy path**, and the note's `title` property when it has one. On a daily note, **‹** and **›** step to the daily notes before and after it. A `theme` property (`theme: Planting out`) is shown at the right, in italics.
 - **⧉ Copy path** copies where the note's file is on the computer running the app, such as `C:\Users\you\Notes\Garden Journal\Spring planting.md`, ready to paste into another program or an AI tool that reads the file itself. On a server it is the path on the server.
-- **The frontmatter,** exactly as the file has it, `---` lines and all, under a line down its left side. A long one shows its first eight lines with **Show all N lines** to see the rest. Clicking it opens **Source**, where it can be changed as written; **Edit properties** opens the panel that changes one property at a time (see [Properties and tags](#properties-and-tags)). It is not shown in Source, which has the file itself.
+- **The frontmatter,** exactly as the file has it, `---` lines and all, under a line down its left side. A long one shows its first eight lines with **Show all N lines** to see the rest. Clicking it opens **Source**, where it can be changed as written; **Edit properties** opens the panel that changes one property at a time (see [Properties and tags](#properties-and-tags)). It is shown in Blocks and Preview; Live shows the frontmatter in the note's text itself, and Source has the file as it is.
 - **Linked from:** the notes that link to this one, one chip each. Click one to open it (with Ctrl, in a new tab). The full list, with the line each link is on, is below the note (see [Links and backlinks](#links-and-backlinks)).
 - **The tools:** **⠿ Freeform** (in Blocks), the four views, and **＋ Add block** in Blocks or **📎 Attach** in the other views.
 - **▾** folds the header to its first line, leaving more room for the note; **▸** opens it again. Folded, **＋ Add block** stays. The app remembers it, for every note; on a phone the header starts folded.
@@ -187,19 +187,19 @@ Where the cards are is kept beside the note, never in it: in a `.layout` folder 
 
 With **Auto-save** off (as it starts), what you type waits for **Save**:
 
-- **Leaving a note with unsaved changes** (opening another note in its tab, switching tabs) asks first: **Save** saves and goes on, **Discard** drops the changes and goes on, **Keep editing** stays.
-- **Closing its tab** asks the same: **Save**, **Close without saving** or **Keep editing**.
+- **Opening another note** while the one in front has unsaved changes opens it in a new tab, so nothing is lost: the note with the changes keeps its tab, and its typing is still there, unsaved, when you go back to it. The same goes for switching to another tab.
+- **Closing its tab** asks first: **Keep editing**, or **Close without saving**. Closing a tab behind another that holds unsaved typing shows that note first, and asks.
 - **Closing or reloading the page** has the browser ask whether to leave. Either way, what you typed is kept in this browser and offered again when you open the note (see [Changes from other programs](#changes-from-other-programs)).
 - Renaming or moving the note, restoring a version, or switching notebooks saves it first, as before.
 
-![Leaving a note with unsaved changes asks first](images/unsaved-prompt.png)
+![Closing a tab with unsaved changes asks first](images/tab-close.png)
 
 ### Changes from other programs
 
 The app watches the notebook folder. When a note or folder changes outside the app (you edit a note in another editor, a script writes one, or OneDrive, Dropbox or Google Drive for desktop brings in a change from your other computer), the folder tree updates by itself within a second or two. Browser tabs open on the same notebook stay in step the same way: a note saved in one tab shows its new text in the others. However many tabs are open, the browser keeps a single connection to the app for this.
 
 - **The open note, with nothing unsaved,** simply shows the new text. You don't have to do anything.
-- **The open note, while you have unsaved edits,** stops saving and says so, so neither version is lost. Choose **Show the file and drop my edits** to see the note as it is now, or **Keep my version** to save yours over it.
+- **The open note, while you have unsaved edits,** stops saving and says so, so neither version is lost. **Show what you wrote** shows your text, to read or copy. Choose **Show the file and drop my edits** to see the note as it is now, or **Keep my version** to save yours over it.
 - **A note deleted or moved by another program** while it is open says so; anything you typed is still on the screen to copy. A note renamed or moved in another tab of the app stays open under its new name.
 - **Unsaved edits survive a reload.** Until a note is saved, what you typed is also kept in the browser. If the page is closed or reloaded, or the server was not running, opening the note again brings your edits back, unsaved, and you choose: **Keep my version** saves them, **Show the file and drop my edits** discards them. Unsaved edits are kept in this browser only, for 30 days at most.
 
@@ -229,7 +229,7 @@ The note's header shows them exactly as written (see [The note header](#the-note
 - **+ Add property** adds one by name; the **×** at the end of a row removes it.
 - Anything more complicated (a nested list of settings, several lines of text) is shown as written; change it in **Source** view. So are lines in the frontmatter that aren't a property the panel can show (a comment, a property written twice, a very long line), marked **(as written)**, so nothing in the frontmatter is out of sight.
 
-A change rewrites only that property's own lines and saves at once, like typing does, including the check that the note hasn't changed somewhere else meanwhile. Everything else in the file stays exactly as it was: other properties and their order, comments, quoting, Windows line endings, and the note below. In **Live** view the frontmatter itself is hidden from the text, since the header shows it; **Source** view shows the file as it is.
+A change rewrites only that property's own lines and saves at once, like typing does, including the check that the note hasn't changed somewhere else meanwhile. Everything else in the file stays exactly as it was: other properties and their order, comments, quoting, Windows line endings, and the note below. **Live** view shows the frontmatter at the top of the text, as written, in a fixed-width font beside a line, where it can be edited like the rest; **Source** view shows the file as it is.
 
 Tags can be searched: `tag:garden` in the search box finds every note tagged `garden` (see [Search](#search)).
 
@@ -319,7 +319,9 @@ Notes can link to each other the way Obsidian's do, with the note's name in doub
 | `[[Tomato soup#Method]]` | its *Method* heading |
 
 - **Finding the note:** capital letters don't matter. When two notes have the same name, the one nearest the top of the notebook wins; write more of the path to pick the other.
-- **In the note:** links show as links in Preview and in Live (the line the cursor is on shows the brackets). Click one to open its note; a link with a heading opens the note at that heading. A link to a note that doesn't exist yet is shown dashed: clicking it offers to make the note, beside the note you are in (or at the path written, when it has a folder).
+- **In the note:** links show as links in Preview and in Live (the line the cursor is on shows the brackets). Click one to open its note; a link with a heading opens the note at that heading. A link to a note that doesn't exist yet is shown dashed. Clicking it asks under the note's header, *No note called Pea trellis yet. Create it at Pea trellis?*, naming the exact place: beside the note you are in, or the path written, when it has a folder. **Create note** makes it and opens it; **Cancel** leaves things as they are.
+
+![Clicking a link to a note that doesn't exist yet asks first](images/link-create.png)
 - **Typing `[[`** lists the notebook's notes, closest names first. Keep typing to narrow the list, and press **Enter** to put the link in. If another note has the same name, the path is written instead, so the link finds the right one.
 - **Linked from:** below each note, the notes that link to it, each with the line its link is on (the note's header lists them too, as chips). It counts `[[links]]` and Markdown links to the note's file. Click one to go there.
 

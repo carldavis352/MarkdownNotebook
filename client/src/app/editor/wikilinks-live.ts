@@ -3,7 +3,7 @@ import { syntaxTree } from '@codemirror/language';
 import type { EditorState, Extension, Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { findWikilinks, markdownLinkTo, NOT_IN_WIKILINK, typedLink, type NoteIndex } from '../links/wikilinks';
-import { frontmatterEnd } from './hidden-frontmatter';
+import { frontmatterEnd } from './frontmatter';
 
 /**
  * `[[Wikilinks]]` in the editor. In Live mode a link reads as a link (its brackets, and the target

@@ -74,7 +74,7 @@ export class NotebookService {
 
   constructor() {
     // A note with unsaved text (Auto-save off) asks before its tab shows something else or closes.
-    this.workspace.leaveGuard = (next, go) => ![...this.views].some((v) => v.holdLeave?.(next, go));
+    this.workspace.leaveGuard = (next, go) => !([...this.views].some((v) => v.holdLeave?.(next, go)) || this.askBeforeClosingHeld(next, go));
     if (typeof window === 'undefined') return;
     const fromUrl = () => openFromSearch(window.location.search);
     const first = fromUrl();
@@ -97,6 +97,48 @@ export class NotebookService {
     const url = path ? noteHref(path) : notebookHome();
     if (replace) window.history.replaceState(null, '', url);
     else window.history.pushState(null, '', url);
+  }
+
+  /** Unsaved text of notes whose tab is behind another (Auto-save off), until they are shown again. */
+  private readonly held = new Map<string, { text: string; baseHash: string }>();
+
+  holdDraft(path: string, text: string, baseHash: string): void {
+    this.held.set(path, { text, baseHash });
+  }
+
+  takeDraft(path: string): { text: string; baseHash: string } | undefined {
+    const held = this.held.get(path);
+    this.held.delete(path);
+    return held;
+  }
+
+  /** A [[link]] to a note not made yet, clicked: "Create it at …?" waits for an answer. */
+  readonly pendingLink = signal<{ name: string; path: string; where: string } | null>(null);
+
+  async createPending(): Promise<void> {
+    const link = this.pendingLink();
+    this.pendingLink.set(null);
+    if (link) await this.createAt(link.path);
+  }
+
+  /** A tab whose unsaved text is held is closing: it is shown, and asks (see NoteViewComponent). */
+  readonly closeAsk = signal<{ path: string; go: () => void } | null>(null);
+
+  /** True when a change would close the tab of a note with held text; that tab is shown first. */
+  private askBeforeClosingHeld(next: Layout, go: () => void): boolean {
+    for (const path of [...this.held.keys()]) {
+      if (next.panes.some((p) => p.tabs.includes(path))) continue;
+      const now = this.workspace.layout();
+      const pane = now.panes.findIndex((p) => p.tabs.includes(path));
+      if (pane < 0) {
+        this.held.delete(path);
+        continue;
+      }
+      this.closeAsk.set({ path, go });
+      this.workspace.activate(pane, now.panes[pane]!.tabs.indexOf(path));
+      return true;
+    }
+    return false;
   }
 
   /** A note view in a pane comes and goes. */
@@ -329,14 +371,12 @@ export class NotebookService {
   /** Follow a `[[wikilink]]`: open its note (at its heading); for a note not made yet, offer to make it. */
   async openLink(link: { path: string; heading?: string } | { create: string }, newTab = false): Promise<void> {
     if ('create' in link) {
-      const ok = await this.dialogs.confirm({
-        title: `Make "${noteTitle(link.create)}"?`,
-        message: `There is no note called that yet. It will be made at ${link.create}.`,
-        confirm: 'Make note',
-      });
-      if (ok) await this.createAt(link.create);
+      // Asked under the note's header (the file is written on the answer, not on the click), naming
+      // the exact place, so the folder it goes in is seen before it is made.
+      this.pendingLink.set({ name: noteTitle(link.create), path: link.create, where: link.create.replace(/\.md$/i, '') });
       return;
     }
+    this.pendingLink.set(null);
     if (link.heading) this.pendingHeading.set({ path: link.path, heading: link.heading });
     this.open(link.path, { newTab });
   }

@@ -39,7 +39,7 @@
   </div>
 
   @if (!folded()) {
-    @if (mode() !== 'source' && frontmatter()) {
+    @if ((mode() === 'blocks' || mode() === 'preview') && frontmatter()) {
       <div class="props" data-testid="property-strip">
         <button type="button" class="props-view" [class.clipped]="propsClipped()" title="Edit this in Source mode" (click)="openSource()" data-testid="property-text">
           <span class="props-text">{{ frontmatter() }}</span>

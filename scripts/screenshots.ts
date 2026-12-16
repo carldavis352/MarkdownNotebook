@@ -78,14 +78,20 @@ if (only !== 'drive') {
     await page.getByTestId('header-fold').click();
     await shot(page, 'note-header-folded');
 
-    // Leaving a note with unsaved changes (Auto-save off) asks first.
+    // Closing a tab with unsaved changes (Auto-save off) asks first.
     page = await openNote(demo.base, 'Tasks.md', 'Live');
     await page.locator('.cm-line', { hasText: 'Fix the gate latch' }).click();
     await page.keyboard.press('End');
     await page.keyboard.type(' and oil the hinge');
-    await page.getByText('Welcome', { exact: true }).first().click();
-    await page.getByTestId('unsaved-prompt').waitFor();
-    await shot(page, 'unsaved-prompt');
+    await page.keyboard.press('Control+w');
+    await page.getByTestId('tab-close-warning').waitFor();
+    await shot(page, 'tab-close');
+
+    // A link to a note not made yet asks before making it.
+    page = await openNote(demo.base, 'Tasks.md', 'Blocks');
+    await page.getByText('Pea trellis').first().click();
+    await page.getByTestId('wikilink-create-prompt').waitFor();
+    await shot(page, 'link-create');
 
     // Blocks: a note as cards, one being edited.
     page = await openNote(demo.base, 'Garden Journal/Bed board.md', 'Blocks');

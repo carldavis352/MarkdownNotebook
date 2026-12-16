@@ -274,3 +274,19 @@ describe('replacing the text with a saved version', () => {
     expect(t.disk.content).toBe('# Soup\nchanged in another program\n');
   });
 });
+
+describe('carrying on with held typing', () => {
+  it('shows it unsaved again, over the file it was typed over, and keeps it as a draft', async () => {
+    const drafts = memoryDrafts();
+    const t = open('# Soup\n', drafts, () => false);
+    expect(t.session.baseHash).toBe(hash('# Soup\n'));
+    t.session.resume('# Soup\nServes 4');
+    expect(t.session.state).toBe('unsaved');
+    expect(t.replaced.at(-1)).toBe('# Soup\nServes 4');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(t.saves).toHaveLength(0);
+    expect(drafts.get('Recipes/Soup.md')?.text).toBe('# Soup\nServes 4');
+    await t.session.saveNow();
+    expect(t.disk.content).toBe('# Soup\nServes 4');
+  });
+});

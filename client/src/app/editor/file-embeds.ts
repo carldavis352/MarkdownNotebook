@@ -1,7 +1,7 @@
 import { syntaxTree } from '@codemirror/language';
 import { StateEffect, type EditorState, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
-import { frontmatterEnd } from './hidden-frontmatter';
+import { frontmatterEnd } from './frontmatter';
 
 /**
  * Files in Live mode: a picture link (`![](…)`) or an embed (`![[photo.png]]`) is drawn as the

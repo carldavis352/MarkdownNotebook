@@ -1,5 +1,7 @@
 import { Component, computed, DestroyRef, ElementRef, inject, output, signal, viewChild } from '@angular/core';
-import type { SearchResult } from '../api/notebook-api';
+import type { NotebookFile, SearchResult } from '../api/notebook-api';
+import { fileName, KIND_ICON } from '../files/files';
+import { fileHits } from './file-hits';
 import { NotebookService } from '../notebook.service';
 import { parentOf } from '../tree/tree-model';
 import { markTerms, queryTerms, type Part } from './marks';
@@ -7,7 +9,6 @@ import { noteHref } from '../note-link';
 import { wantsNewTab } from '../workspace/new-tab';
 
 const LIMIT = 50;
-
 /**
  * The search box at the top of the sidebar. Typing searches every note's name, title, tags and
  * text (see server/src/notes/search.ts); while there is a search, its results take the folder
@@ -32,6 +33,12 @@ export class SearchPanelComponent {
   /** The link to a note (used when it is opened in a new tab). */
   readonly href = noteHref;
   readonly terms = computed(() => queryTerms(this.query()));
+  /** The files found too, listed under the notes. */
+  readonly files = computed(() => fileHits(this.notebook.files(), this.query()));
+  readonly fileName = fileName;
+  icon(file: NotebookFile): string {
+    return KIND_ICON[file.kind];
+  }
 
   private timer: ReturnType<typeof setTimeout> | null = null;
   private inFlight: AbortController | null = null;
@@ -95,8 +102,8 @@ export class SearchPanelComponent {
       ev.preventDefault();
       this.clear();
     } else if (ev.key === 'Enter') {
-      const first = this.result()?.hits[0];
-      if (first) this.notebook.open(first.path);
+      const first = this.result()?.hits[0] ?? this.files()[0];
+      if (first) this.notebook.open(first.path, { newTab: ev.ctrlKey || ev.metaKey });
     }
   }
 

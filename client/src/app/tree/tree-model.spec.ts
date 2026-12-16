@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TreeFolder, TreeNode } from '../api/notebook-api';
-import { describeContents, findNode, folderContents, folderPaths, isPrivate, movedPath, nameProblem, noteTitle, sortTree } from './tree-model';
+import { describeContents, findNode, folderContents, folderPaths, isPrivate, movedPath, nameProblem, nodeLabel, noteTitle, sortTree, TREE_SORTS } from './tree-model';
 
 const note = (path: string, modifiedMs = 0, createdMs = 0): TreeNode => ({ type: 'note', path, name: noteTitle(path), modifiedMs, createdMs });
 const folder = (path: string, children: TreeNode[], otherFiles = 0): TreeFolder => ({ type: 'folder', path, name: path.split('/').pop()!, children, otherFiles });
@@ -13,11 +13,31 @@ const tree = folder('', [
 const names = (nodes: TreeNode[]): string[] => nodes.map((n) => n.name);
 
 describe('sorting the tree', () => {
-  it('keeps folders first, by name, and puts dated notes newest first', () => {
-    const sorted = sortTree(tree.children, 'name-asc');
+  it('has the original seven orders, journal first by default', () => {
+    expect(TREE_SORTS.map((s) => s.label)).toEqual([
+      'Journal first, then name',
+      'File name (A to Z)',
+      'File name (Z to A)',
+      'Modified time (new to old)',
+      'Modified time (old to new)',
+      'Created time (new to old)',
+      'Created time (old to new)',
+    ]);
+  });
+
+  it('keeps folders first, by name, and by default puts dated notes first, newest first', () => {
+    const mixed = [note('Zinnia.md'), note('2026-03-02.md'), note('Apple.md'), note('2026-03-14.md'), folder('Daily', [])];
+    expect(names(sortTree(mixed, 'default'))).toEqual(['Daily', '2026-03-14', '2026-03-02', 'Apple', 'Zinnia']);
+    expect(names(sortTree(mixed, 'name-asc'))).toEqual(['Daily', '2026-03-02', '2026-03-14', 'Apple', 'Zinnia']);
+    const sorted = sortTree(tree.children, 'default');
     expect(names(sorted)).toEqual(['Daily', 'Recipes', 'Welcome']);
     expect(names((sorted[0] as TreeFolder).children)).toEqual(['2026-03-14', '2026-03-02']);
     expect(names((sorted[1] as TreeFolder).children)).toEqual(['Apple cake', 'Tomato soup']);
+  });
+
+  it('shows a note by its title when it has one', () => {
+    expect(nodeLabel({ ...(note('Soup.md') as object), title: 'Tomato soup' } as TreeNode)).toBe('Tomato soup');
+    expect(nodeLabel(note('Soup.md'))).toBe('Soup');
   });
 
   it('sorts by name backwards, and by modified or created time', () => {

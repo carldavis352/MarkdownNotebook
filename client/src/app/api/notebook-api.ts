@@ -8,6 +8,10 @@ export interface TreeNote {
   name: string;
   modifiedMs: number;
   createdMs: number;
+  /** The note's `title` property, shown in the tree instead of the file name. */
+  title?: string;
+  /** `starred: true` in its properties: a ★ in the tree. */
+  starred?: boolean;
 }
 
 export interface TreeFolder {
@@ -272,6 +276,11 @@ export class NotebookApi {
   /** The notes whose links a rename or move would change (asked before making it). */
   linkChanges(from: string, to: string, folder = false): Promise<{ path: string; links: number }[]> {
     return this.call('GET', `${this.base}/link-changes?${new URLSearchParams({ from, to, ...(folder ? { folder: '1' } : {}) }).toString()}`);
+  }
+
+  /** Where a note, folder or file is on the server's disk (for Copy path). */
+  fullPath(path: string, kind: 'note' | 'folder' | 'file'): Promise<{ path: string }> {
+    return this.call('GET', `${this.base}/full-path?${new URLSearchParams({ path, kind }).toString()}`);
   }
 
   /** The notes that link to a note. */

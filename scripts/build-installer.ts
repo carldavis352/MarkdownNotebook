@@ -50,6 +50,9 @@ export function readWinswPin(text: string): WinswPin {
 /** Windows' file details want four numbers: 1.2.3 is 1.2.3.0. */
 export const versionInfo = (version: string): string => `${/^\d+\.\d+\.\d+/.exec(version)![0]}.0`;
 
+/** Starts the MCP server with the bundled Node.js. `%~dp0` is the folder the file is in. */
+export const MCP_CMD = '@"%~dp0node\\node.exe" "%~dp0app\\server\\dist\\mcp\\server.js" %*\r\n';
+
 
 const sha256Of = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
@@ -105,6 +108,8 @@ async function build(version: string): Promise<void> {
   for (const file of ['node.exe', 'LICENSE']) await cp(join(unzipped, `node-v${pin.version}-win-x64`, file), join(stage, 'node', file));
   await rm(unzipped, { recursive: true, force: true });
 
+  // The MCP server for AI apps (docs/mcp-server.md), with the bundled Node.js.
+  writeFileSync(join(stage, 'markdown-notebook-mcp.cmd'), MCP_CMD);
   // WinSW for the optional Windows service, named after its XML (both written by the service step).
   const winsw = readWinswPin(readFileSync(join(root, 'installer/winsw.json'), 'utf8'));
   const winswExe = await pinned('WinSW', winsw, join(out, 'cache', `WinSW-x64-${winsw.version}.exe`));

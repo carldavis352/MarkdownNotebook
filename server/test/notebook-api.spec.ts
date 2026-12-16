@@ -39,6 +39,21 @@ describe('the tree', () => {
     expect(JSON.stringify(tree)).not.toContain(tmpdir());
   });
 
+  it('gives each note its title and star from its properties, and sees them change', async () => {
+    writeFileSync(join(root, 'Starred.md'), '---\ntitle: "A starred note"\nstarred: true\n---\nText\n');
+    let tree = (await request(server).get('/api/tree').expect(200)).body as TreeFolder;
+    const plans = tree.children[0] as TreeFolder;
+    expect(plans.children[0]).toMatchObject({ title: 'Spring planting' });
+    expect(plans.children[0]).not.toHaveProperty('starred');
+    expect(tree.children.find((n) => n.path === 'Starred.md')).toMatchObject({ title: 'A starred note', starred: true });
+    expect(tree.children.find((n) => n.path === 'Welcome.md')).not.toHaveProperty('title');
+    writeFileSync(join(root, 'Starred.md'), '---\nstarred: false\n---\nShorter now\n');
+    tree = (await request(server).get('/api/tree').expect(200)).body as TreeFolder;
+    const note = tree.children.find((n) => n.path === 'Starred.md');
+    expect(note).not.toHaveProperty('title');
+    expect(note).not.toHaveProperty('starred');
+  });
+
   it('answers 503 when the notes folder is missing', async () => {
     const lost = createApp(normalizeConfig({ notesRoot: join(root, 'gone') }, root));
     expect((await request(lost).get('/api/tree').expect(503)).body.code).toBe('NO_NOTEBOOK');
@@ -145,5 +160,32 @@ describe('folders', () => {
     await request(server).delete('/api/folders/').expect(404);
     await request(server).delete('/api/folders/..').expect(400);
     expect(existsSync(root)).toBe(true);
+  });
+});
+
+describe('the full path, for Copy path', () => {
+  const full = (path: string, kind: string) => request(server).get(`/api/full-path?${new URLSearchParams({ path, kind }).toString()}`);
+
+  it('gives where a note, a folder, a file and the notebook are on disk', async () => {
+    expect((await full('Plans/Spring planting.md', 'note').expect(200)).body.path).toBe(join(root, 'Plans', 'Spring planting.md'));
+    expect((await full('Plans', 'folder').expect(200)).body.path).toBe(join(root, 'Plans'));
+    expect((await full('', 'folder').expect(200)).body.path).toBe(root);
+    expect((await full('Plans/seed-tray.svg', 'file').expect(200)).body.path).toBe(join(root, 'Plans', 'seed-tray.svg'));
+  });
+
+  it('refuses paths outside the notebook, tool folders, the wrong kind and what is not there', async () => {
+    await full('../outside.md', 'note').expect(400);
+    await full('.obsidian/app.md', 'note').expect(400);
+    await full('C:/Windows', 'folder').expect(400);
+    await full('Plans', 'note').expect(400);
+    await full('Plans', 'file').expect(404);
+    await full('Plans/Missing.md', 'note').expect(404);
+    await full('Welcome.md', 'everything').expect(400);
+    await full('', 'note').expect(400);
+  });
+
+  it('answers only the app itself, never another website', async () => {
+    await full('Welcome.md', 'note').set('Host', '127.0.0.1:8870').set('Sec-Fetch-Site', 'cross-site').expect(403);
+    await full('Welcome.md', 'note').set('Host', '127.0.0.1:8870').set('Origin', 'https://example.com').expect(403);
   });
 });

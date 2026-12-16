@@ -4,10 +4,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
-import { readPin, readWinswPin, versionInfo } from '../scripts/build-installer.ts';
+import { MCP_CMD, readPin, readWinswPin, versionInfo } from '../scripts/build-installer.ts';
 import { problems, slug } from '../scripts/check-docs.ts';
+import { conflictLines } from '../scripts/check-conflicts.ts';
 import { decode, fileId, findHits, isNoreply, parseDenylist, scanFiles } from '../scripts/check-private.ts';
-import { licenceText, packagesIn, SERVER_SCRIPTS, START } from '../scripts/package.ts';
+import { licenceText, MCP, packagesIn, SERVER_SCRIPTS, START } from '../scripts/package.ts';
 import { cleanVersion, stampVersion } from '../scripts/stamp-version.ts';
 
 const root = resolve(import.meta.dirname, '..');
@@ -240,11 +241,23 @@ describe('what a release is made of', () => {
     assert.match(START, /-lt 24/);
     assert.match(START, /exec node server\/dist\/server\.js/);
   });
+
+  it('starts the MCP server from markdown-notebook-mcp, printing nothing on stdout', () => {
+    assert.match(MCP, /^#!\/bin\/sh\n/);
+    assert.match(MCP, /exec node "\$\(dirname "\$0"\)\/server\/dist\/mcp\/server\.js" "\$@"/);
+    for (const line of MCP.split('\n').filter((l) => /\becho\b/.test(l))) assert.match(line, />&2$/);
+    assert.ok(existsSync(join(root, 'server/src/mcp/server.ts')));
+  });
 });
 
 describe('the Windows installer', () => {
   const iss = read('installer/markdown-notebook.iss');
   const section = (name: string) => iss.slice(iss.indexOf(`[${name}]`), iss.indexOf('\n[', iss.indexOf(`[${name}]`) + 1));
+
+  it('carries the MCP server, run with the bundled Node.js', () => {
+    assert.equal(MCP_CMD, '@"%~dp0node\\node.exe" "%~dp0app\\server\\dist\\mcp\\server.js" %*\r\n');
+    assert.match(section('Files'), /^Source: "\{#StageDir\}\\markdown-notebook-mcp\.cmd"; DestDir: "\{app\}"/m);
+  });
 
   it('installs for this user only, and needs no administrator', () => {
     assert.match(iss, /^AppName=Markdown Notebook$/m);
@@ -318,5 +331,13 @@ describe('the documentation check', () => {
     writeFileSync(join(dir, 'c.md'), '![Shot](images/missing.png)\n');
     assert.deepEqual(problems(dir, ['c.md']), ['c.md: images/missing.png does not exist']);
     assert.equal(slug('"Why?" and `code`'), 'why-and-code');
+  });
+});
+
+describe('the conflict-marker check', () => {
+  it('finds leftover markers and nothing else', () => {
+    const m = (c: string) => c.repeat(7);
+    assert.deepEqual(conflictLines(['a', `${m('<')} HEAD`, 'b', m('='), 'c', `${m('>')} origin/master`, 'd'].join('\n')), [2, 4, 6]);
+    assert.deepEqual(conflictLines(['# Title', '=====', '========', '| a | b |', '<<< not one'].join('\n')), []);
   });
 });

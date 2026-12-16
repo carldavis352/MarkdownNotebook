@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Router } from 'express';
 import type { Config } from '../config.js';
+import { journalStats, localDay } from '../notes/journal-stats.js';
 import { createNote, readNote, type Note } from '../notes/notes.js';
 import { checkPath, nameOf, NotebookError, parentOf } from '../notes/paths.js';
 import { dailyPath, DAILY_TEMPLATE, fromTemplate, isDay, listTemplates, readTemplate } from '../notes/templates.js';
@@ -20,6 +21,10 @@ import { changed, rootHandler, text } from './notebook.js';
  *   POST /api/daily                       { date: 'YYYY-MM-DD' }: that day's note, made if it isn't
  *                                         there yet (from the Daily template, when there is one).
  *                                         { note, created }
+ *   GET  /api/daily/stats?today=YYYY-MM-DD  { today, totalDays, streak: { current, longest },
+ *                                         thisDayLastYear: { date, exists, path } }, from the
+ *                                         daily notes' names. `today` is the browser's (this
+ *                                         computer's when left out): a server may be in another time zone.
  */
 /**
  * A stable id for the notebook, for keys in the browser (unsaved drafts): a hash of the folder's
@@ -55,6 +60,17 @@ export function journalRouter(config: Config, now: () => Date = () => new Date()
     '/templates',
     withRoot((_req, res, root) => {
       res.json(listTemplates(root, config.templatesFolder));
+    }),
+  );
+
+  router.get(
+    '/daily/stats',
+    withRoot((req, res, root) => {
+      const asked: unknown = req.query['today'];
+      // Once, as text: `?today=a&today=b` is a list, and refused.
+      if (asked !== undefined && (typeof asked !== 'string' || !isDay(asked))) throw new NotebookError('BAD_REQUEST', '"today" is not a date written YYYY-MM-DD.');
+      const today: string = typeof asked === 'string' ? asked : localDay(now());
+      res.json(journalStats(root, config.dailyFolder, today));
     }),
   );
 

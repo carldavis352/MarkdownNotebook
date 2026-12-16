@@ -61,6 +61,8 @@ Type: filesandordirs; Name: "{app}\node"
 Source: "{#StageDir}\node\*"; DestDir: "{app}\node"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#StageDir}\app\*"; DestDir: "{app}\app"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#StageDir}\MarkdownNotebook.exe"; DestDir: "{app}"; Flags: ignoreversion
+; The MCP server for AI apps (docs/mcp-server.md): an AI app starts it, with the bundled Node.js.
+Source: "{#StageDir}\markdown-notebook-mcp.cmd"; DestDir: "{app}"; Flags: ignoreversion
 ; WinSW, for the Windows service option (docs/install.md): never installed in the app's folder. The
 ; service step copies it from the installer's temporary folder into an administrators-only folder.
 Source: "{#StageDir}\service\MarkdownNotebookService.exe"; Flags: dontcopy

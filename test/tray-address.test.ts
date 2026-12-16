@@ -63,7 +63,8 @@ describe('the address the desktop programs open', () => {
       const main = join(dir, 'main.swift');
       writeFileSync(main, 'print(Paths().address)\n');
       const exe = join(dir, 'check');
-      const build = spawnSync(swiftc.stdout.trim(), ['-o', exe, join(root, 'installer/mac/Paths.swift'), main], { encoding: 'utf8' });
+      // Through xcrun, as scripts/build-mac-app.ts builds it, so the compiler finds the SDK.
+      const build = spawnSync('xcrun', ['swiftc', '-swift-version', '5', '-o', exe, join(root, 'installer/mac/Paths.swift'), main], { encoding: 'utf8' });
       assert.equal(build.status, 0, build.stderr);
       assert.deepEqual(addresses([exe], dir), CASES.map(([, address]) => address));
     } finally {

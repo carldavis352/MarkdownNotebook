@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bestTime, timeLimit } from '../../testing/timing';
+import { BlockEdits } from './block-edits';
 import { appendBlock, blockChange, blockCount, rebaseBlock, forEditing, lineBreakOf, parseNote, withLineBreaksOf, removeBlock, renumberMarkers, replaceBlock, serializeNote } from './blocks';
 
 const contents = (text: string): string[] => parseNote(text).blocks.map((b) => b.content);
@@ -156,5 +157,32 @@ describe('one block edited', () => {
       const mine = `${text}x`;
       expect(bestTime(() => rebaseBlock(text, mine, `y${text}`))).toBeLessThan(timeLimit());
     }
+  });
+});
+
+describe('filling an empty block next to a marker', () => {
+  it('adds the line breaks it needs instead of running into the marker', () => {
+    const tight = 'One\n\n<!-- block 2 -->\n<!-- block 3 -->\n\nThree';
+    const filled = replaceBlock(tight, 1, 'X');
+    expect(filled).toBe('One\n\n<!-- block 2 -->\nX\n\n<!-- block 3 -->\n\nThree');
+    expect(contents(filled)).toEqual(['One', 'X', 'Three']);
+    expect(replaceBlock('One\r\n\r\n<!-- block 2 -->', 1, 'Two')).toBe('One\r\n\r\n<!-- block 2 -->\r\n\r\nTwo');
+    expect(replaceBlock('---\ntitle: T\n---', 0, 'Body')).toBe('---\ntitle: T\n---\nBody');
+    expect(replaceBlock(tight, 1, '')).toBe(tight);
+  });
+
+  it('keeps doing so keystroke by keystroke, and takes it back when the block is emptied', () => {
+    const tight = 'One\n\n<!-- block 2 -->\n<!-- block 3 -->\n\nThree';
+    const edits = new BlockEdits();
+    edits.start(tight, 1);
+    const x = edits.apply(tight, 1, 'X')!;
+    const xy = edits.apply(x, 1, 'XY')!;
+    expect(contents(xy)).toEqual(['One', 'XY', 'Three']);
+    expect(edits.apply(xy, 1, '')).toBe(tight);
+  });
+
+  it('is one block changed, for a block save', () => {
+    const tight = 'One\n\n<!-- block 2 -->\n<!-- block 3 -->\n\nThree';
+    expect(blockChange(tight, replaceBlock(tight, 1, 'X'))).toEqual({ index: 1, base: '', content: 'X' });
   });
 });

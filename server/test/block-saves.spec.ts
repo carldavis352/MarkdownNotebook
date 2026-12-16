@@ -108,3 +108,33 @@ describe('saving one block', () => {
     expect(onDisk()).toBe(BOARD);
   });
 });
+
+describe('a block save changes only its block', () => {
+  it('refuses text that would add a marker, or reach past its block', async () => {
+    const evil = await save(0, '# Beds\n\n<!-- block 9 -->\n\nEVIL\n```', '# Bed board').expect(400);
+    expect(evil.body.code).toBe('BAD_REQUEST');
+    await save(1, '## North\n\n<!-- block 3 -->\n\nmore', '## North').expect(400);
+    expect(onDisk()).toBe(BOARD);
+  });
+
+  it('refuses block 1 text that would make frontmatter', async () => {
+    writeFileSync(join(root, 'Plans', 'Bed board.md'), 'Top\n\n<!-- block 2 -->\n\nTwo\n');
+    await save(0, '---\ntitle: Sneaky\n---\nTop', 'Top').expect(400);
+    expect(onDisk()).toBe('Top\n\n<!-- block 2 -->\n\nTwo\n');
+  });
+
+  it('puts text in an empty block next to a marker without running into it', async () => {
+    writeFileSync(join(root, 'Plans', 'Bed board.md'), 'One\n\n<!-- block 2 -->\n<!-- block 3 -->\n\nThree');
+    await save(1, 'X', '').expect(200);
+    expect(parseBlocks(onDisk()).map((b) => b.content)).toEqual(['One', 'X', 'Three']);
+    expect(onDisk()).toBe('One\n\n<!-- block 2 -->\nX\n\n<!-- block 3 -->\n\nThree');
+    // A note ending in a marker.
+    writeFileSync(join(root, 'Plans', 'Bed board.md'), 'One\r\n\r\n<!-- block 2 -->');
+    await save(1, 'Two', '').expect(200);
+    expect(onDisk()).toBe('One\r\n\r\n<!-- block 2 -->\r\n\r\nTwo');
+    // Frontmatter with nothing after it.
+    writeFileSync(join(root, 'Plans', 'Bed board.md'), '---\ntitle: T\n---');
+    await save(0, 'Body', '').expect(200);
+    expect(onDisk()).toBe('---\ntitle: T\n---\nBody');
+  });
+});

@@ -169,10 +169,30 @@ function blockAt(text: string, index: number): { blocks: Block[]; block: Block }
   return { blocks, block };
 }
 
+/**
+ * `text` with `content` in place of the block at [start, end). An empty block can sit right against
+ * a marker (a hand-edited note with too few blank lines, or a note ending in a marker); text put
+ * there gets the line breaks it needs, so it never runs into the marker and stays one block.
+ */
+export function spliceBlock(text: string, block: { start: number; end: number }, content: string): string {
+  const at = block.start;
+  if (block.end !== at || content === '') return text.slice(0, at) + content + text.slice(block.end);
+  const nl = lineBreakOf(text);
+  let before = '';
+  if (at > 0 && text[at - 1] !== '\n') {
+    // The end of a line with no break after it: a marker (then a blank line, as the format has) or the frontmatter.
+    const line = text.slice(text.lastIndexOf('\n', at - 1) + 1, at);
+    before = isMarker(line) ? nl + nl : nl;
+  }
+  // The start of a line that is not blank: the next block's marker.
+  const after = at < text.length && text[at] !== '\n' && text[at] !== '\r' ? nl + nl : '';
+  return text.slice(0, at) + before + content + after + text.slice(at);
+}
+
 /** Put new text in one block. Every other character of the note stays exactly as it was. */
 export function replaceBlock(text: string, index: number, content: string): string {
   const { block } = blockAt(text, index);
-  return text.slice(0, block.start) + content + text.slice(block.end);
+  return spliceBlock(text, block, content);
 }
 
 /**
@@ -224,9 +244,8 @@ export function blockChange(base: string, mine: string): BlockChange | null {
   if (i !== j || i >= was.length) return null;
   const b = was[i]!;
   const content = now[i]!.content;
-  // Everything around it, byte for byte (not only the other blocks' text).
-  if (mine.length !== base.length - (b.end - b.start) + content.length) return null;
-  if (!mine.startsWith(base.slice(0, b.start)) || !mine.endsWith(base.slice(b.end))) return null;
+  // Everything around it, byte for byte (not only the other blocks' text): as the server will splice it.
+  if (spliceBlock(base, b, content) !== mine) return null;
   return { index: i, base: b.content, content };
 }
 
@@ -242,5 +261,5 @@ export function rebaseBlock(base: string, mine: string, theirs: string): string 
   if (!change) return null;
   const there = parseNote(theirs).blocks[change.index];
   if (!there || there.content !== change.base) return null;
-  return theirs.slice(0, there.start) + change.content + theirs.slice(there.end);
+  return spliceBlock(theirs, there, change.content);
 }

@@ -100,3 +100,31 @@ export function parseBlocks(text: string): BlockSpan[] {
 }
 
 export const blockCount = (text: string): number => parseBlocks(text).length;
+
+const isMarker = (line: string): boolean => line.startsWith('<!-- block ') && MARKER.test(line);
+
+/**
+ * `text` with `content` in place of `block`. An empty block can sit right against a marker (a
+ * hand-edited note with too few blank lines, or a note ending in a marker); text put there gets the
+ * line breaks it needs, so it never runs into the marker. The same as the Blocks view's own splice.
+ */
+export function spliceBlock(text: string, block: { start: number; end: number }, content: string): string {
+  const at = block.start;
+  if (block.end !== at || content === '') return text.slice(0, at) + content + text.slice(block.end);
+  const nl = text.includes('\r\n') ? '\r\n' : '\n';
+  let before = '';
+  if (at > 0 && text[at - 1] !== '\n') {
+    const line = text.slice(text.lastIndexOf('\n', at - 1) + 1, at);
+    before = isMarker(line) ? nl + nl : nl;
+  }
+  const after = at < text.length && text[at] !== '\n' && text[at] !== '\r' ? nl + nl : '';
+  return text.slice(0, at) + before + content + after + text.slice(at);
+}
+
+/** The frontmatter as written (everything before block 1), and the blocks' texts. */
+export function noteShape(text: string): { frontmatter: string; blocks: string[] } {
+  const blocks = parseBlocks(text);
+  // Without the line break after it, which a note that was only frontmatter gains when block 1 is filled.
+  const frontmatter = text.slice(0, frontmatterLength(lines(text), text)).replace(/\r?\n$/, '');
+  return { frontmatter, blocks: blocks.map((b) => b.content) };
+}

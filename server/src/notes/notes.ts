@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } fro
 import { dirname } from 'node:path';
 import { registerArrival, registerGone } from '../live/writeRegistry.js';
 import { writeFileAtomic } from './atomicWrite.js';
-import { parseBlocks } from './blocks.js';
+import { noteShape, parseBlocks, spliceBlock } from './blocks.js';
 import { isSameEntry, locate, NotebookError, parentOf, recheck } from './paths.js';
 
 /**
@@ -97,8 +97,13 @@ export function saveNote(root: string, path: string, content: string, baseHash: 
  * CONFLICT, with the file's hash for "keep mine".
  *
  * The file is read, the block spliced in and the result written in one synchronous step, so no
- * other save in this server can come between the read and the write and be lost: each request
- * splices into what the one before it wrote. A save that changes nothing succeeds whatever `base`.
+ * other synchronous save in this server (a note or block save, an AI app's write) can come between
+ * the read and the write and be lost: each splices into what the one before it wrote. A save that
+ * changes nothing succeeds whatever `base`.
+ *
+ * The result is read back before it is written: the new text must stay that one block, so text
+ * with a marker of its own, or `---` lines that would turn block 1 into frontmatter, is refused
+ * (BAD_REQUEST) rather than changing the rest of the note.
  */
 export function saveBlock(root: string, path: string, index: number, content: string, base: string): Note {
   const full = existingNote(root, path);
@@ -108,7 +113,15 @@ export function saveBlock(root: string, path: string, index: number, content: st
   if (!block || block.content !== base) {
     throw new NotebookError('CONFLICT', `This part of "${path}" changed since it was opened.`, { hash: hashOf(current) });
   }
-  writeFileAtomic(full, current.slice(0, block.start) + content + current.slice(block.end));
+  const next = spliceBlock(current, block, content);
+  // The text must stay one block, in place: no markers of its own (that is a split, saved as a
+  // whole note), no frontmatter made from block 1, nothing else of the note changed.
+  const was = noteShape(current);
+  const now = noteShape(next);
+  if (now.frontmatter !== was.frontmatter || now.blocks.length !== was.blocks.length || now.blocks.some((text, i) => text !== (i === index ? content : was.blocks[i]))) {
+    throw new NotebookError('BAD_REQUEST', 'That text would change more of the note than its own block. Save the whole note instead.');
+  }
+  writeFileAtomic(full, next);
   return noteAt(path, full);
 }
 

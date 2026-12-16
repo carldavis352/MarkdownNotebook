@@ -52,7 +52,7 @@ What the app does to the file:
 
 | Action | Change to the file |
 | --- | --- |
-| Edit a block | Only that block's text is replaced; every other character stays as it was. The save is checked against that block's text alone, so a change made elsewhere to another block is kept. |
+| Edit a block | Only that block's text is replaced; every other character stays as it was. The save is checked against that block's text alone, so a change made elsewhere to another block is kept. Text put into an empty block that sits right against a marker gets the blank lines the format needs, so it never runs into the marker. A block's text can't add a marker or frontmatter of its own; that is saved as a change to the whole note. |
 | Add a block | `\n\n<!-- block N -->\n\n` and the new text are added at the end. An empty note is filled instead, with no marker. |
 | Delete a block | The block and its marker go, and the markers left are renumbered. Deleting the first block takes the second block's marker with it, so the second block becomes the first. |
 

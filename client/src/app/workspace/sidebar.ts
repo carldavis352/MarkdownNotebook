@@ -111,6 +111,11 @@ import { TreeSidebarComponent } from '../tree/tree-sidebar';
     .drive { display: contents; }
     .drive ::ng-deep > .open { display: none; }
     [hidden] { display: none !important; }
+    /* On a phone the sidebar is a drawer: hiding it and choosing its side mean nothing there. */
+    @media (max-width: 720px) {
+      [data-testid='sidebar-hide'], [data-testid='sidebar-side-toggle'] { display: none; }
+      .icon-btn { min-width: 44px; min-height: 44px; }
+    }
   `,
 })
 export class SidebarComponent {

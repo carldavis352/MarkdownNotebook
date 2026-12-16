@@ -48,6 +48,9 @@ describe('the Windows service step', () => {
     assert.match(script, /Run \$exe 'install \/p'/);
     // Checked after the copy, where only administrators can change it.
     assert.ok(script.indexOf('[IO.File]::Copy($winswFrom, $exe') < script.indexOf('ComputeHash([IO.File]::ReadAllBytes($exe))'));
+    // Children run without the person's .NET settings, and WinSW unpacks into the admin-only folder.
+    assert.match(script, /'\^\(DOTNET_\|COMPLUS_\|CORECLR_\|COR_\)'/);
+    assert.match(script, /EnvironmentVariables\['DOTNET_BUNDLE_EXTRACT_BASE_DIR'\] = \$dir/);
     // Only a person's own account; the path to the service quoted.
     assert.match(script, /\^S-1-5-21-/);
     assert.match(script, /\$image = '"' \+ \$exe \+ '"'/);

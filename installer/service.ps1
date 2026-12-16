@@ -32,8 +32,16 @@ function SidOf([string]$name) {
   if ($name.StartsWith('.\')) { $name = [Environment]::MachineName + $name.Substring(1) }
   try { return ([Security.Principal.NTAccount]::new($name)).Translate([Security.Principal.SecurityIdentifier]).Value } catch { return $null }
 }
+# WinSW and sc.exe run without the .NET settings a person can set in their environment (which the
+# elevated process inherits), and WinSW unpacks its runtime into the administrators-only folder,
+# not the person's temporary folder.
 function Run([string]$file, [string]$arguments) {
-  $p = [Diagnostics.Process]::Start([Diagnostics.ProcessStartInfo]@{ FileName = $file; Arguments = $arguments; UseShellExecute = $false })
+  $info = [Diagnostics.ProcessStartInfo]@{ FileName = $file; Arguments = $arguments; UseShellExecute = $false }
+  foreach ($name in @($info.EnvironmentVariables.Keys)) {
+    if ($name -match '^(DOTNET_|COMPLUS_|CORECLR_|COR_)') { $info.EnvironmentVariables.Remove($name) }
+  }
+  $info.EnvironmentVariables['DOTNET_BUNDLE_EXTRACT_BASE_DIR'] = $dir
+  $p = [Diagnostics.Process]::Start($info)
   $p.WaitForExit(); return $p.ExitCode
 }
 

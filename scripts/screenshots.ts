@@ -1,7 +1,8 @@
 // Takes the pictures in docs/images (npm run docs:screenshots) from the invented demo notebook.
 // Needs a build, and Edge or Chrome (SCREENSHOT_BROWSER=chrome); no browser is downloaded. The pictures
 // show the dark theme. The demo runs on port 8871, or DEMO_PORT. SCREENSHOTS_ONLY=drive takes only
-// the Google Drive pictures; SCREENSHOTS_ONLY=blocks,blocks-freeform (picture names) takes only those.
+// the Google Drive pictures; SCREENSHOTS_ONLY=blocks,blocks-freeform (picture names) takes only those
+// (sync-conflicts,sync-devices: only peer sync's).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -426,6 +427,44 @@ if (only !== 'drive') {
     await page.getByTestId('settings-exclude').fill('Private/**');
     await shot(page, 'notebook-settings');
     await page.keyboard.press('Escape');
+  } finally {
+    await demo.stop();
+  }
+}
+
+// Peer sync: a laptop that synced a minute ago, and a note it changed in the same lines as the
+// server (both invented), with its conflict copy compared side by side.
+if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices')) {
+  const demo = await startDemo();
+  try {
+    const note = 'Garden Journal/Spring planting.md';
+    const copy = 'Garden Journal/Spring planting (conflict 2026-03-14 0930 Robin laptop).md';
+    const text = ((await (await fetch(`${demo.base}/api/notes/${note.split('/').map(encodeURIComponent).join('/')}`)).json()) as { content: string }).content;
+    const theirs = text
+      .replace('| South | Tomatoes | Plant out after the last frost |', '| South | Tomatoes, basil | Plant out after the last frost, basil between |')
+      .replace('Kit is bringing.', 'Kit is bringing, and one for beans.');
+    const made = await fetch(`${demo.base}/api/notes`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: copy, content: theirs }) });
+    if (!made.ok) throw new Error(`could not make the conflict copy (${made.status})`);
+    for (const device of ['Robin laptop', 'Kit desktop']) {
+      await fetch(`${demo.base}/api/sync/state`, { headers: { 'X-Sync-Device': device, 'X-Sync-Protocol': '2' } });
+    }
+    // A drawing only the laptop keeps (the server only lists that kind): dimmed in the tree.
+    await fetch(`${demo.base}/api/sync/listing`, {
+      method: 'PUT',
+      headers: { 'X-Sync-Device': 'Robin laptop', 'X-Sync-Protocol': '2', 'Content-Type': 'application/octet-stream' },
+      body: JSON.stringify({ root: 'C:\\Users\\you\\Notes', files: [{ path: 'Garden Journal/Shed plan.dwg', size: 2_400_000, mtimeMs: 1, hash: 'a'.repeat(64) }] }),
+    });
+    let page = await openNote(demo.base, note, 'Preview');
+    await page.getByTestId('conflicts-toggle').click();
+    await page.getByTestId('conflict-item').first().click();
+    await page.getByTestId('conflict-compare').waitFor();
+    await shot(page, 'sync-conflicts');
+
+    page = await openNote(demo.base, note, 'Preview');
+    await page.getByTestId('sync-dot').waitFor();
+    await page.locator('app-notebook-switcher .current').click();
+    await page.getByTestId('notebook-sync').waitFor();
+    await shot(page, 'sync-devices');
   } finally {
     await demo.stop();
   }

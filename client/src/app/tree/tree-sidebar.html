@@ -211,11 +211,16 @@
         <span class="label">{{ node.name }}</span>
         @if (node.onServer === false) {
           <span class="where">{{ node.device }}</span>
-        } @else {
-          <span class="row-actions">
-            <button type="button" class="row-btn" [title]="copiedPath() === node.path ? 'Copied' : 'Copy the full path on the server'" data-testid="copy-file-path" (click)="copyPath(node.path, 'file', $event)">{{ copiedPath() === node.path ? '✓' : '⧉' }}</button>
-          </span>
         }
+        <span class="row-actions">
+          <button
+            type="button"
+            class="row-btn"
+            [title]="copiedPath() === node.path ? 'Copied' : node.onServer === false ? 'Copy its full path on ' + node.device : 'Copy the full path on the server'"
+            data-testid="copy-file-path"
+            (click)="copyFilePath(node, $event)"
+          >{{ copiedPath() === node.path ? '✓' : '⧉' }}</button>
+        </span>
       </div>
     }
   }

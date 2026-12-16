@@ -5,7 +5,8 @@ import { KIND_ICON } from '../files/files';
 import { allFiles, allNotes, createPath, rank, score, type Findable } from './finder';
 import { markTerms, type Part } from './marks';
 
-const LIMIT = 12;
+/** As many as the original listed. */
+const LIMIT = 30;
 
 /**
  * Find or create a note by name (Ctrl+O or Ctrl+P). Type part of a name: the best matches are
@@ -42,7 +43,7 @@ const LIMIT = 12;
           </li>
         }
         @if (target(); as t) {
-          <li [id]="'finder-' + results().length" role="option" class="create" [attr.aria-selected]="active() === results().length" [class.on]="active() === results().length" (mousemove)="active.set(results().length)" (click)="create()">
+          <li [id]="'finder-' + results().length" role="option" class="create" [attr.aria-selected]="active() === results().length" [class.on]="active() === results().length" (mousemove)="active.set(results().length)" (click)="create($event.ctrlKey || $event.metaKey)">
             <span class="icon" aria-hidden="true">＋</span>
             <span class="name">Create “{{ label(t) }}”</span>
             <span class="where">{{ folder(t) || 'Top of the notebook' }}</span>
@@ -105,9 +106,11 @@ export class QuickOpenComponent {
     if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
       ev.preventDefault();
       if (count) this.active.set((this.active() + (ev.key === 'ArrowDown' ? 1 : count - 1)) % count);
-    } else if (ev.key === 'Enter') {
+      // The list scrolls to keep the choice in sight.
+      setTimeout(() => document.getElementById(`finder-${this.active()}`)?.scrollIntoView?.({ block: 'nearest' }));
+    } else if (ev.key === 'Enter' && !ev.isComposing) {
       ev.preventDefault();
-      if (ev.shiftKey) void this.create();
+      if (ev.shiftKey) void this.create(ev.ctrlKey || ev.metaKey);
       else this.choose(this.active(), ev.ctrlKey || ev.metaKey);
     }
   }
@@ -117,14 +120,15 @@ export class QuickOpenComponent {
     if (note) {
       this.notebook.open(note.path, { newTab });
       this.close();
-    } else if (i === this.results().length) void this.create();
+    } else if (i === this.results().length) void this.create(newTab);
   }
 
-  async create(): Promise<void> {
+  /** Make the note typed: in front, or (Ctrl) in a new tab. */
+  async create(newTab = false): Promise<void> {
     const path = this.target();
     if (!path) return;
     this.close();
-    await this.notebook.createAt(path);
+    await this.notebook.createAt(path, '', { newTab });
   }
 
   /** Closed and emptied at once, so nothing typed into the next search is lost. */

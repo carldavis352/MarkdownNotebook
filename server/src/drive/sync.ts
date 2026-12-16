@@ -356,10 +356,12 @@ export class SyncEngine {
 
   /** Make one path agree on both sides. */
   private async settle(path: string, remote: Remote, mine: local.LocalFile | null): Promise<void> {
-    // Kept here only (Drive's version of a read-only file): never uploaded. Once it is gone here, or a
-    // file of that name turns up in Drive, it is an ordinary file again.
-    if (this.state.localOnly.has(path)) {
-      if (mine && !remote) return;
+    // Kept here only (Drive's version of a read-only file): never uploaded while it is that file, as
+    // it was written. Gone, changed, replaced by another file of that name, or a file of that name in
+    // Drive: an ordinary file again.
+    const kept = this.state.localOnly.get(path);
+    if (kept !== undefined) {
+      if (mine && !remote && (await local.hashFile(this.o.root, path)) === kept) return;
       this.state.localOnly.delete(path);
     }
     if (!this.state.files.has(path) && !remote && !mine) return;
@@ -467,7 +469,7 @@ export class SyncEngine {
     const here = existsIn((p) => local.fileAt(this.o.root, p));
     const copy = await conflictPathFree(path, this.now(), async (p) => here(p) || this.state.files.has(p));
     local.writeLocal(this.o.root, copy, bytes);
-    this.state.localOnly.add(copy);
+    this.state.localOnly.set(copy, local.md5Of(bytes));
     this.result.changedLocal.push(copy);
     // Agreed: Drive's version as it is now, this computer's as it is now. Only new changes count next time.
     this.state.files.set(path, { id: remote.id, md5: remote.md5Checksum ?? md5, size: mine.size, mtimeMs: mine.mtimeMs });

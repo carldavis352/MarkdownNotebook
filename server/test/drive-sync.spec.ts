@@ -395,6 +395,13 @@ describe('limits and trouble', () => {
     await pc.sync(true);
     expect(drive.remotePaths()).toEqual(['Mine.md', 'Shared plan.md']);
     expect(pc.read(copy!)).toBe('v2');
+    // Deleted, and another file made with its name: that one syncs, after a quick sync or a full one.
+    pc.remove(copy!);
+    await pc.sync();
+    pc.write(copy!, 'a new note of my own');
+    await pc.sync();
+    await pc.sync(true);
+    expect(drive.remoteRead(copy!)).toBe('a new note of my own');
     // Deleted here: Drive won't let it go, so it comes back.
     pc.remove('Shared plan.md');
     await pc.sync(true);

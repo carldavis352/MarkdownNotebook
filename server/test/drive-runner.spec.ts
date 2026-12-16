@@ -158,6 +158,30 @@ describe('signing in again', () => {
     expect((await request(app).get('/api/drive').expect(200)).body).toMatchObject({ state: 'connected', refused: false });
   });
 
+  it('refuses to sign in again when the saved sign-in names no account, pointing to Disconnect and Connect', async () => {
+    const { app, sync } = await connected();
+    await sync.syncNow();
+    const file = join(folder, 'state', 'drive-token.json');
+    const saved = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    writeFileSync(file, JSON.stringify({ ...saved, account: null }));
+    drive.refreshTokens.clear();
+    drive.accessTokens.clear();
+    await sync.syncNow();
+    for (const who of ['kit.harlow@example.com', 'robin.vale@example.com']) {
+      drive.account = who;
+      const { body } = await request(app).post('/api/drive/connect').send({ again: true }).expect(200);
+      const res = await request(app).post('/api/drive/finish').send({ url: drive.consent(body.authUrl) }).expect(409);
+      expect(res.body.error).toMatch(/Disconnect, then Connect/);
+    }
+    expect((JSON.parse(readFileSync(file, 'utf8')) as { refreshToken: string }).refreshToken).toBe(saved['refreshToken']);
+    // Disconnect, then Connect, still works, as anyone.
+    drive.account = 'kit.harlow@example.com';
+    await request(app).post('/api/drive/disconnect').expect(200);
+    const fresh = await request(app).post('/api/drive/connect').send({}).expect(200);
+    await request(app).post('/api/drive/finish').send({ url: drive.consent(fresh.body.authUrl) }).expect(200);
+    expect((await request(app).get('/api/drive').expect(200)).body).toMatchObject({ state: 'connected', account: 'kit.harlow@example.com' });
+  });
+
   it('can be cancelled, leaving the refused sign-in as it was', async () => {
     const { app, sync } = await connected();
     await sync.syncNow();

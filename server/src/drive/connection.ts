@@ -46,8 +46,8 @@ export interface DriveStatus {
 
 interface Pending {
   scope: DriveScope;
-  /** Signing in again: the account the saved sign-in is for, which the new one must be too. */
-  againAs: string | null | undefined;
+  /** Signing in again: the new sign-in must be for the saved sign-in's account (null: not known). */
+  again: { account: string | null } | null;
   client: OAuthClient;
   pkce: Pkce;
   state: string;
@@ -229,15 +229,15 @@ export class DriveConnection {
     const redirectUri = listener?.redirectUri ?? `http://127.0.0.1:${49152 + Math.floor(Math.random() * 16000)}/`;
     const expires = setTimeout(() => this.cancel(), SIGN_IN_MS);
     expires.unref();
-    let againAs: string | null | undefined;
+    let againAs: { account: string | null } | null = null;
     if (again) {
       try {
-        againAs = this.store.load()?.account;
+        againAs = { account: this.store.load()?.account ?? null };
       } catch {
-        againAs = undefined; // damaged: nothing to compare with
+        againAs = { account: null }; // damaged: nothing to compare with
       }
     }
-    this.pending = { scope, againAs, client, pkce, state, redirectUri, listener, expires };
+    this.pending = { scope, again: againAs, client, pkce, state, redirectUri, listener, expires };
     this.log(`waiting for Google sign-in${scope === 'full' ? ' (full access to the Drive)' : ''}`);
     return { authUrl: authUrl(client, redirectUri, pkce, state, this.endpoints, scopeFor(scope)) };
   }
@@ -254,16 +254,18 @@ export class DriveConnection {
     access.prime(granted.accessToken, granted.expiresIn);
     const account = await this.accountOf(access);
     // Signing in again as someone else would quietly sync this notebook with another person's Drive.
-    if (pending.againAs && account?.toLowerCase() !== pending.againAs.toLowerCase()) {
+    // Only when both accounts are known and the same: otherwise Disconnect, then Connect.
+    const before = pending.again?.account ?? null;
+    if (pending.again && (!before || !account || account.toLowerCase() !== before.toLowerCase())) {
       try {
         await revokeToken(this.fetcher, granted.token.refreshToken, this.endpoints);
       } catch {
         // Not saved anywhere, so it is unused either way.
       }
       throw new DriveProblem(
-        account
-          ? `You signed in as ${account}, but the app syncs with the Google Drive of ${pending.againAs}. Sign in again as ${pending.againAs}, or Disconnect first to use another account.`
-          : `Google didn't say which account you signed in as, so it can't be checked that it is ${pending.againAs}. Try Sign in again.`,
+        before && account
+          ? `You signed in as ${account}, but the app syncs with the Google Drive of ${before}. Sign in again as ${before}, or choose Disconnect, then Connect, to use another account.`
+          : 'It can’t be checked that this is the same Google account as before. Choose Disconnect, then Connect.',
         409,
       );
     }

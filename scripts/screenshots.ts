@@ -319,6 +319,8 @@ if (only !== 'drive') {
     await page.getByTestId('preview').waitFor();
     await page.locator('app-notebook-switcher button.current').click();
     await page.getByRole('menuitemradio', { name: 'Garden Journal' }).waitFor();
+    // Each notebook's size, measured in the background, is in the menu.
+    await page.getByTestId('notebook-size').nth(2).waitFor();
     await shot(page, 'notebooks');
   } finally {
     await demo.stop();

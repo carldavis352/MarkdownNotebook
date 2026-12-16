@@ -480,7 +480,7 @@ if (only !== 'drive') {
 
 // Peer sync: a laptop that synced a minute ago, and a note it changed in the same lines as the
 // server (both invented), with its conflict copy compared side by side.
-if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices') || wanted.has('notebook-copy')) {
+if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices') || wanted.has('sync-file-away') || wanted.has('notebook-copy')) {
   const demo = await startDemo();
   try {
     const note = 'Garden Journal/Spring planting.md';
@@ -511,6 +511,12 @@ if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices') || wan
     await page.locator('app-notebook-switcher .current').click();
     await page.getByTestId('notebook-sync').waitFor();
     await shot(page, 'sync-devices');
+
+    // The laptop's drawing, opened from the tree: where it is, and its path there.
+    page = await openNote(demo.base, note, 'Preview');
+    await page.locator('[data-testid=tree-file][data-path="Garden Journal/Shed plan.dwg"]').click();
+    await page.getByTestId('file-away').waitFor();
+    await shot(page, 'sync-file-away');
 
     // A copy of a notebook on another server: the address is shown, and confirmed, before anything connects.
     await page.keyboard.press('Escape');
@@ -563,7 +569,8 @@ try {
 
   // Connected, with a note that changed on both sides. The account and the sync are invented;
   // the conflict copy is a real note in the demo, so its link opens it.
-  const copy = 'Recipes/Tomato soup (conflict from Drive 2026-03-14 09-30).md';
+  // As in the original, Drive's version kept the name and this computer's is the copy.
+  const copy = 'Recipes/Tomato soup (conflict 2026-03-14 09-30).md';
   const made = await fetch(`${driveDemo.base}/api/notes`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -587,7 +594,7 @@ try {
           lastSync: '2026-03-14T09:30:00Z',
           lastError: null,
           last: { full: false, uploaded: 2, downloaded: 3, deletedLocal: 0, trashedRemote: 0, moved: 1 },
-          conflicts: [{ path: 'Recipes/Tomato soup.md', copy, at: '2026-03-14T09:30:00Z' }],
+          conflicts: [{ path: 'Recipes/Tomato soup.md', copy, at: '2026-03-14T09:30:00Z', kept: 'drive' }],
           skipped: { tooLarge: [], badNames: [], duplicates: [], native: 1, failed: [], clashes: [] },
           waiting: waitingNow,
           removed: [{ id: '2026-03-13T18-02-11-000Z/Garden Journal/Old seed list.md', path: 'Garden Journal/Old seed list.md', removedAt: '2026-03-13T18:02:11Z' }],

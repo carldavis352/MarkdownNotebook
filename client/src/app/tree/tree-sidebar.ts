@@ -54,6 +54,7 @@ export class FocusOnShowDirective {
  * property when it has one, and a ★ when it is starred. Notes and folders can be dragged onto a
  * folder. The order is chosen under ⇅ Sort.
  */
+import { SyncService } from '../sync/sync.service';
 @Component({
   selector: 'app-tree-sidebar',
   imports: [NgTemplateOutlet, FocusOnShowDirective],
@@ -64,6 +65,8 @@ export class FocusOnShowDirective {
 export class TreeSidebarComponent {
   readonly notebook = inject(NotebookService);
   private readonly history = inject(HistoryHealthService);
+  /** Files only another computer keeps (peer sync's listings), shown dimmed. */
+  private readonly sync = inject(SyncService);
 
   readonly sorts = TREE_SORTS;
   readonly sort = signal<TreeSort>(readSort());
@@ -77,7 +80,7 @@ export class TreeSidebarComponent {
   /** The tree as drawn: the notes and folders, with the other files placed in them, in order. */
   readonly root = computed(() => {
     const tree = this.notebook.tree();
-    return tree ? { children: sortTree(withFiles(tree, this.notebook.files()), this.sort()) } : null;
+    return tree ? { children: sortTree(withFiles(tree, this.notebook.files(), this.sync.elsewhereFiles()), this.sort()) } : null;
   });
   /** Every folder, for the move picker. */
   readonly folders = computed(() => {

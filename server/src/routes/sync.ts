@@ -12,6 +12,7 @@ import { HASH_RE, hashFile, isSyncExcluded, LAYOUT_FILE_MAX_BYTES, layoutFileRef
 import { RateLimit } from '../remote/rate.js';
 import { DEFAULT_STORAGE_POLICY, isStoredOnHub } from '../remote/storage.js';
 import { renameRetrying } from '../notes/atomicWrite.js';
+import { conflictsRouter } from './sync-conflicts.js';
 
 /**
  * `/api/sync/…` (and `/api/notebooks/<id>/sync/…`): peer sync, file by file, between this notebook
@@ -29,6 +30,7 @@ import { renameRetrying } from '../notes/atomicWrite.js';
  *   PUT    sync/listing               { root, files }: what the device keeps that this app only lists
  *   GET    sync/listing               every device's listing
  *   GET    sync/status                { notebook, hub: { epoch, generation, devices } }
+ *   …      sync/conflicts…            the conflicts screen (see sync-conflicts.ts)
  *
  * **Every write names the version it replaces**, and is refused (409) if the file here is anything
  * else. That one rule makes it safe with several writers: a device can never overwrite a change it
@@ -432,6 +434,8 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
       res.json({ notebook: nb.id, hub: hub.status() });
     }),
   );
+
+  router.use(conflictsRouter(ready, excluded));
 
   router.use((_req, res) => {
     res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });

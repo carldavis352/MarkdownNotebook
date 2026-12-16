@@ -117,15 +117,34 @@ begin
   Result := Exec(ExpandConstant('{sys}\sc.exe'), 'query ' + ServiceId, '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
 end;
 
+{ Text as service.ps1 writes it into the service definition ([Security.SecurityElement]::Escape):
+  a folder named O'Brien is written there as O&apos;Brien. }
+function XmlEscape(S: String): String;
+begin
+  Result := S;
+  StringChangeEx(Result, '&', '&amp;', True);
+  StringChangeEx(Result, '<', '&lt;', True);
+  StringChangeEx(Result, '>', '&gt;', True);
+  StringChangeEx(Result, '"', '&quot;', True);
+  StringChangeEx(Result, '''', '&apos;', True);
+end;
+
 { Whether the service is this install's: it runs the node.exe in this app folder. (Another person's
   install on this computer may have one; it is left alone. The elevated step checks the account too.) }
 function ServiceIsOurs: Boolean;
 var
-  Xml: AnsiString;
+  Lines: TArrayOfString;
+  Wanted: String;
+  I: Integer;
 begin
-  Result := ServiceInstalled and
-    LoadStringFromFile(ExpandConstant('{commonpf}\Markdown Notebook Service\MarkdownNotebookService.xml'), Xml) and
-    (Pos('<executable>' + RemoveBackslashUnlessRoot(ExpandConstant('{app}')) + '\node\node.exe</executable>', String(Xml)) > 0);
+  Result := False;
+  { The definition is UTF-8, which LoadStringsFromFile reads as such (LoadStringFromFile gives bytes). }
+  if not ServiceInstalled or not LoadStringsFromFile(ExpandConstant('{commonpf}\Markdown Notebook Service\MarkdownNotebookService.xml'), Lines) then
+    exit;
+  Wanted := '<executable>' + XmlEscape(RemoveBackslashUnlessRoot(ExpandConstant('{app}'))) + '\node\node.exe</executable>';
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    if Pos(Wanted, Lines[I]) > 0 then
+      Result := True;
 end;
 
 { Each UTF-16 unit as four hex digits, so no character in a path can mean anything on the command line. }

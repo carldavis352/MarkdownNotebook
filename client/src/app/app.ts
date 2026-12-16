@@ -1,5 +1,6 @@
-import { Component, computed, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, OnInit, signal, untracked, viewChild } from '@angular/core';
 import { API, CURRENT_NOTEBOOK, DEFAULT_NOTEBOOK, notebookHome, rememberNotebook } from './api/notebooks';
+import { fileName, isNotePath } from './files/files';
 import { describe, versionLabel, type Health } from './health';
 import { HistoryPanelComponent } from './history/history-panel';
 import { NotebookService } from './notebook.service';
@@ -8,8 +9,13 @@ import { DialogComponent } from './shared/dialog';
 import { SettingsMenuComponent } from './settings/settings-menu';
 import { SidebarEdgeComponent } from './settings/sidebar-edge';
 import { UiPrefsService } from './settings/ui-prefs.service';
+import { noteTitle } from './tree/tree-model';
 import { SidebarComponent } from './workspace/sidebar';
 import { WorkspaceComponent } from './workspace/workspace';
+
+/** How far in from the left edge a swipe must start to open the drawer (a phone), and how far it must go. */
+const EDGE_SWIPE_ZONE = 24;
+const SWIPE_THRESHOLD = 40;
 
 /**
  * The app shell. With a notes folder ready: the folder tree beside the open notes. Without one:
@@ -20,19 +26,30 @@ import { WorkspaceComponent } from './workspace/workspace';
   imports: [SidebarComponent, WorkspaceComponent, DialogComponent, QuickOpenComponent, HistoryPanelComponent, SettingsMenuComponent, SidebarEdgeComponent],
   template: `
     @if (ready()) {
-      <div class="shell" [class.side-right]="prefs.sidebarSide() === 'right'" [style.grid-template-columns]="columns()">
+      <div
+        class="shell"
+        [class.side-right]="prefs.sidebarSide() === 'right'"
+        [class.drawer-open]="drawerOpen()"
+        [style.grid-template-columns]="columns()"
+        (touchstart)="touchStart($event)"
+        (touchmove)="touchMove($event)"
+      >
         @if (prefs.sidebarHidden()) {
           <!-- What is left of the sidebar while it is hidden: the way back. -->
           <button type="button" class="rail" title="Show the menu (Ctrl+\\)" aria-label="Show the menu" data-testid="sidebar-show" (click)="prefs.setSidebarHidden(false)">
             {{ prefs.sidebarSide() === 'left' ? '»' : '«' }}
           </button>
         }
-        <app-sidebar #sidebar class="sidebar" [notebookName]="health()?.notebook ?? ''" [hidden]="prefs.sidebarHidden()" />
+        <app-sidebar #sidebar class="sidebar" data-testid="sidebar" [class.collapsed]="prefs.sidebarHidden()" [notebookName]="health()?.notebook ?? ''" />
         @if (!prefs.sidebarHidden()) {
           <app-sidebar-edge class="edge" />
         }
         <div class="main">
           <header class="top">
+            <!-- On a phone: the tree is a drawer, opened here (or by a swipe from the left edge). -->
+            <button type="button" class="phone drawer-btn" aria-label="Show the notes" [attr.aria-expanded]="drawerOpen()" data-testid="drawer-toggle" (click)="drawerOpen.set(!drawerOpen())">☰</button>
+            <span class="phone title">{{ title() }}</span>
+            <button type="button" class="phone drawer-btn" aria-label="Find or create a note" data-testid="find-note" (click)="notebook.finderOpen.set(true)">⌕</button>
             <button type="button" class="find" title="Find a note by name, or make one (Ctrl+O or Ctrl+P)" (click)="notebook.finderOpen.set(true)">
               <span>Find or create a note</span> <kbd>Ctrl O</kbd>
             </button>
@@ -59,6 +76,7 @@ import { WorkspaceComponent } from './workspace/workspace';
         @if (notebook.historyOpen()) {
           <app-history-panel class="history-panel" />
         }
+        <div class="backdrop" data-testid="drawer-backdrop" (click)="drawerOpen.set(false)"></div>
       </div>
       <app-quick-open />
     } @else {
@@ -108,6 +126,38 @@ import { WorkspaceComponent } from './workspace/workspace';
     [hidden] { display: none !important; }
     .history-panel { border-left: 1px solid var(--border); min-width: 0; min-height: 0; }
     .sidebar { background: var(--bg-sidebar); min-height: 0; }
+    .sidebar.collapsed { display: none; }
+    .phone, .backdrop { display: none; }
+
+    /* ---- A phone: the tree is a drawer over the note, from the left edge whatever side it has on a
+       computer; the bar on top has ☰ for it, the note's name, and ⌕ to find or make a note. ---- */
+    @media (max-width: 720px) {
+      .shell { display: flex; flex-direction: column; }
+      .main { flex: 1; min-height: 0; padding-bottom: env(safe-area-inset-bottom); box-sizing: border-box; }
+      .rail, .edge, .find { display: none; }
+      .phone { display: block; }
+      .top {
+        gap: 6px; padding: 6px 10px; background: var(--bg-sidebar);
+        /* Installed, the app runs under the status bar and round a notch. */
+        padding-top: calc(6px + env(safe-area-inset-top));
+        padding-left: calc(10px + env(safe-area-inset-left));
+        padding-right: calc(10px + env(safe-area-inset-right));
+      }
+      .drawer-btn {
+        min-width: 44px; min-height: 44px; padding: 0; font-size: 18px; line-height: 1; border-radius: 8px;
+        border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+      }
+      .title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .sidebar, .sidebar.collapsed {
+        display: block; position: fixed; top: 0; bottom: 0; left: 0; z-index: 20; width: min(85vw, 320px); box-sizing: border-box;
+        padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); padding-left: env(safe-area-inset-left);
+        border-right: 1px solid var(--border); box-shadow: 2px 0 12px var(--shadow);
+        transform: translateX(-100%); visibility: hidden; transition: transform 0.18s ease, visibility 0.18s ease;
+      }
+      .drawer-open .sidebar { transform: translateX(0); visibility: visible; }
+      .drawer-open .backdrop { display: block; position: fixed; inset: 0; z-index: 10; background: var(--backdrop); }
+      .history-panel { position: fixed; inset: 0; z-index: 15; background: var(--bg); padding-top: env(safe-area-inset-top); }
+    }
     .start { max-width: 40rem; margin: 3rem auto; padding: 0 1.5rem; }
     .start-tools { display: flex; justify-content: flex-end; margin-bottom: 1rem; }
     .status {
@@ -136,6 +186,14 @@ export class App implements OnInit {
     return parts.filter(Boolean).join(' ');
   });
   readonly version = computed(() => versionLabel(this.health()?.version ?? ''));
+  /** On a phone: the tree's drawer is out. */
+  readonly drawerOpen = signal(false);
+  /** The phone bar's title: the note or file in front. */
+  readonly title = computed(() => {
+    const path = this.notebook.openPath();
+    return path ? (isNotePath(path) ? noteTitle(path) : fileName(path)) : 'Notes';
+  });
+  private swipeFrom: number | null = null;
   private readonly sidebar = viewChild<SidebarComponent>('sidebar');
 
   constructor() {
@@ -143,6 +201,30 @@ export class App implements OnInit {
     const onKey = (ev: KeyboardEvent) => this.shortcut(ev);
     window.addEventListener('keydown', onKey, true);
     inject(DestroyRef).onDestroy(() => window.removeEventListener('keydown', onKey, true));
+    // Picking a note (or a file, or Today) closes the drawer: the note is what you came for.
+    // Finding one does too. Making a folder or opening one leaves it out.
+    effect(() => {
+      this.notebook.openPath();
+      this.notebook.finderOpen();
+      untracked(() => this.drawerOpen.set(false));
+    });
+  }
+
+  /** A swipe from the left edge opens the drawer; one to the left, anywhere, closes it. */
+  touchStart(ev: TouchEvent): void {
+    const x = ev.touches[0]?.clientX;
+    if (x === undefined) return;
+    this.swipeFrom = this.drawerOpen() || x <= EDGE_SWIPE_ZONE ? x : null;
+  }
+
+  touchMove(ev: TouchEvent): void {
+    const x = ev.touches[0]?.clientX;
+    if (this.swipeFrom === null || x === undefined) return;
+    const dx = x - this.swipeFrom;
+    if (!this.drawerOpen() && dx > SWIPE_THRESHOLD) this.drawerOpen.set(true);
+    else if (this.drawerOpen() && dx < -SWIPE_THRESHOLD) this.drawerOpen.set(false);
+    else return;
+    this.swipeFrom = null;
   }
 
   /** Ctrl+O or Ctrl+P: find or create a note. Ctrl+Shift+F: the search box. Ctrl+\: show or hide the sidebar. (Cmd on a Mac.) */

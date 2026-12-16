@@ -3,7 +3,7 @@ import { createReadStream, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { TEMP_MARK, writeFileAtomic } from '../notes/atomicWrite.js';
-import { syncPathProblem } from '../notes/paths.js';
+import { LAYOUT_DIR, LAYOUT_FILE_MAX_BYTES, syncPathProblem } from '../notes/paths.js';
 
 /**
  * What a notebook holds, file by file: the shared language of the hub (the app that other copies
@@ -72,12 +72,10 @@ export function isPluginFile(path: string): boolean {
 }
 
 /**
- * The canvas's layout folder: the same rule as Google Drive sync and the history keep for it. Only
- * `.json` files directly or in folders without dot names, each at most 2 MB. (The same values as
- * LAYOUT_DIR and LAYOUT_FILE_MAX_BYTES in notes/paths.ts once the canvas is in.)
+ * The canvas's layout folder (notes/paths.ts): the same rule as Google Drive sync and the history
+ * keep for it. Only `.json` files, in folders without dot names, each at most 2 MB.
  */
-const LAYOUT_DIR = '.layout';
-export const LAYOUT_FILE_MAX_BYTES = 2 * 1024 * 1024;
+export { LAYOUT_FILE_MAX_BYTES };
 
 /** Whether a path in the layout folder has a dot name inside it (a file or a folder). */
 function layoutDotName(names: string[]): boolean {

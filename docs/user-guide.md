@@ -142,7 +142,7 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 **Blocks** shows a note as a column of cards, one card per block. A block is a part of the note: everything up to the first `<!-- block 2 -->` line is the first block, and each `<!-- block N -->` line starts the next. The lines are ordinary Markdown comments, so the note is still one plain `.md` file that reads top to bottom in any editor, Obsidian included, which hides them. A note without such lines is one block, and its file is not changed by looking at it here. [Note format](note-format.md#blocks) has the details.
 
 - **Edit a block:** double-click it, or press **✎ Edit** on its card. The card becomes a text editor with buttons for bold (**B**), underline (**U**), highlight (**H**, written `==like this==`), larger (**A+**) and smaller (**A−**) selected text, a link, a heading, bullet, numbered and checkbox lists, and **📎** to attach a file where the cursor is. Typing `[[` offers the notes it could link to (↑ ↓ to choose, Enter or Tab to take one, Esc to close the list).
-- **Saving is automatic,** a moment after you stop typing, as everywhere in the app. **Done**, **Esc** or **Ctrl+Enter** closes the editor; Ctrl+Z inside it undoes typing.
+- **Saving is automatic,** a moment after you stop typing, as everywhere in the app. **Done**, **Esc** or **Ctrl+Enter** closes the editor; Ctrl+Z inside it undoes typing. A note with Windows line endings keeps them.
 - **Add a block:** **＋ Add block** at the top adds an empty one at the end of the note; double-click it to write in it. In an empty note it fills the first block instead.
 - **Delete a block:** **✕** on its card. The `<!-- block N -->` lines that are left are numbered 2, 3, 4… again. Version history keeps the old note, if you change your mind.
 - **Split or join blocks:** type a `<!-- block N -->` line (on its own, with a blank line before and after) in a block, or in Source mode, to split it; delete one in Source mode to join two blocks. The number in the line doesn't matter: blocks go in the order of the file, and the app numbers them again the next time it adds or removes one. Such a line inside a fenced code block is just code.
@@ -153,6 +153,20 @@ Properties are not part of any block: the properties panel above the cards shows
 ![A note in Blocks view: one card per block](images/blocks.png)
 
 ![Editing one block, with its formatting buttons](images/blocks-edit.png)
+
+#### Freeform board
+
+**⠿ Freeform** (beside **＋ Add block**, in Blocks view) turns the note into a board: each block is a card you can put anywhere. **☰ Column** turns it back. Each note remembers which it is.
+
+- **Move a card:** drag the **⠿** handle at the top of it.
+- **Size a card:** drag its bottom-right corner. Text that doesn't fit scrolls inside the card.
+- **Text size:** **A−** and **A+** on a card make all its text smaller or larger, on the board only (the selected-text **A+** and **A−** while editing change the note itself).
+- **Add a block here:** right-click an empty part of the board. **＋ Add block** at the top adds one below the others.
+- Everything else works as in the column: double-click to edit, **✕** to delete (the cards below keep their places).
+
+Where the cards are is kept beside the note, never in it: in a `.layout` folder at the top of the notebook, which other editors don't show (see [Note format](note-format.md#layouts)). The note itself still reads top to bottom, in the column's order, in any editor. The layout goes with the note when you rename, move or delete it (or its folder) in the app, version history keeps it, and Google Drive sync copies it to your other computers. A block added in another editor appears below the arranged cards; deleting the `.layout` folder only puts every board back to a column.
+
+![A note as a freeform board](images/blocks-freeform.png)
 
 ### Changes from other programs
 
@@ -325,9 +339,13 @@ The app keeps earlier versions of your notes, so a change you regret, or a note 
 
 **Where it is kept.** The history is a git repository in the app's own folder, `history.git`, never in your notes folder: the notes folder holds only your notes, and a sync program never sees git's files (it can corrupt a repository it syncs). Set `historyGitDir` in `config.json` to keep it elsewhere, but always outside the notes folder; the app refuses a place inside it. Left out of the history: folders and files whose names start with a dot (such as `.obsidian`), other programs' temporary files, files bigger than 50 MB (`historyMaxFileMB` in `config.json` changes that), anything a `.gitignore` file in your notebook lists, and folders that are git repositories of their own (a code project kept in the notebook, say). The History panel and a notice at the top say when something is left out, and why. A `.gitattributes` file in the notebook has no effect on the history, and git never runs a program for it. Versions name only the notes' paths in the notebook, and are saved as *Markdown Notebook*, never under your name.
 
-**A backup in the cloud.** Set `historyBackupPath` to a file in a folder that is synced, such as `C:\Users\you\OneDrive\Notes-history.bundle`, and the app writes the whole history there as one file (a *git bundle*), at most once an hour after a change. It writes the file beside its place, checks it, and only then swaps it in, so a sync program never copies half of one. To look inside a backup: `git clone Notes-history.bundle restored-notes`.
+**A backup in the cloud.** Set `historyBackupPath` to a file in a folder that is synced, such as `C:\Users\you\OneDrive\Notes-history.bundle`, and the app writes the whole history there as one file (a *git bundle*), at most once an hour after a change (`historyBackupMinutes` in `config.json` changes how often; a notebook that doesn't change writes none). It writes the file beside its place, checks it, and only then swaps it in, so a sync program never copies half of one. To look inside a backup: `git clone Notes-history.bundle restored-notes`.
 
-**Turning it off:** set `"history": false` in `config.json`. History is kept separately on each computer; sharing one history between computers is planned with [sync between your own computers](roadmap.md).
+**Turning it off on this computer.** At the bottom of the History panel, **Keep version history on this computer** turns it off or on again. The choice is remembered for this notebook on this computer (in `history-enabled.json`, in the app's own folder) and wins over `"history"` in `config.json`, which only says what a computer that was never asked does. Turning it off keeps the history saved so far: nothing is deleted, and turning it on again carries on from it. Notes still save and sync as before.
+
+When the same notebook is open on two computers (a synced folder on a laptop and a desktop, say), each would keep a history of its own: two partial histories, both full of changes the other made. Keep it on one computer and turn it off on the others. Sharing that one history with the others is planned with [sync between your own computers](roadmap.md).
+
+![Keep version history on this computer, at the bottom of the History panel](images/history-switch.png)
 
 ### Export for AI tools
 
@@ -362,12 +380,15 @@ The installed app keeps a copy of itself (its page, scripts and icons) so it ope
 
 ### Google Drive sync
 
-The app can keep a copy of the notebook in your Google Drive, in a folder it makes there (`Markdown Notebook`). It is off until you turn it on, and uses an OAuth client you make in your own Google account, so your notes go straight from your computer to your Drive. The app asks only for access to the files it makes itself (`drive.file`), never the rest of your Drive. [Setting up Google Drive sync](google-drive-setup.md) has the ten-minute setup.
+The app can keep a copy of each notebook in your Google Drive, each in its own folder that it makes there: `Markdown Notebook` for the notebook in `config.json`, and `Markdown Notebook - <name>` for each other one (`Markdown Notebook - Acme Co`). It is off until you turn it on, and uses an OAuth client you make in your own Google account, so your notes go straight from your computer to your Drive. The app asks only for access to the files it makes itself (`drive.file`), never the rest of your Drive. [Setting up Google Drive sync](google-drive-setup.md) has the ten-minute setup.
 
 - **Connect:** with `"drive": { "enabled": true }` in `config.json`, **◈** appears in the sidebar's tab row (pointing at it says how sync is going). Choose it, then **Connect…**. Google's sign-in page opens in a new tab: choose your account and allow access.
 - **On this computer** Google then sends the browser back to the app, which finishes connecting by itself.
 - **On a server** the browser ends on a page that can't be reached, at an address starting `http://127.0.0.1:`. Copy the whole address from the address bar, paste it into the box in the panel, and choose **Finish connecting**. The app accepts only that kind of address, from the sign-in it started.
 - **Disconnect…** forgets the app's access to your Drive, here and at Google. Your notes stay on the computer and in Drive.
+- **Every notebook:** you connect once, for the whole app. Then every notebook syncs with its own Drive folder, and the panel shows the notebook that is open: its folder, its last sync, its conflicts, and the deletes it is waiting to ask about. Nothing in one notebook's folder ever reaches another's. A notebook keeps the Drive folder it first synced with when you rename it. Notebooks that have synced before keep syncing while the app runs, even when they aren't open; a new notebook starts syncing when it is first opened.
+
+![The Google Drive panel of a second notebook, Acme Co, syncing with its own folder](images/drive-notebooks.png)
 
 ![The Google Drive panel, waiting for the address to be pasted back](images/drive-paste.png)
 
@@ -416,7 +437,7 @@ A *notebook* is one folder of notes. The one in `config.json` (`notesRoot`) is y
 
 The app keeps checking: if a notebook's folder is later replaced by a link, or moved, the notebook shows as missing and nothing in it is read or changed until the folder is back. The list shows where each notebook is as `~/…` (or just the folder's name); the full path is shown only while adding one.
 
-**Where the list is kept.** In `notebooks.json` in the app's own folder (beside `history.git`), never in `config.json` or a notes folder. Each notebook's version history is in `notebook-state/<id>/history.git` there. Up to 20 notebooks; each one starts watching its folder only when it is first opened. [Google Drive sync](#google-drive-sync) syncs the notebook in `config.json`; the others are not synced with Drive yet. On a Linux server, see [More than one notebook](server-setup.md#more-than-one-notebook).
+**Where the list is kept.** In `notebooks.json` in the app's own folder (beside `history.git`), never in `config.json` or a notes folder. Each notebook's version history is in `notebook-state/<id>/history.git` there. Up to 20 notebooks; each one starts watching its folder only when it is first opened. With [Google Drive sync](#google-drive-sync) on, each notebook syncs with its own Drive folder, and keeps its records in `notebook-state/<id>/drive`. On a Linux server, see [More than one notebook](server-setup.md#more-than-one-notebook).
 
 ### Peer sync
 

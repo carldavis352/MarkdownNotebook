@@ -12,6 +12,8 @@
  *   time the app adds or removes a block.
  * - A marker must start at the beginning of its line. One inside a fenced code block (``` or ~~~)
  *   is part of the code, not a split, so a note can show the format itself.
+ * - Lines may end in `\n` or `\r\n` (Windows): markers are found either way, and the app writes
+ *   a note's own kind of line break.
  *
  * Plain string functions, no regular expressions that can backtrack: each line is looked at once,
  * so a note of any size parses in linear time.
@@ -38,8 +40,11 @@ export interface ParsedNote {
 }
 
 interface Line {
+  /** The line without its line break (`\n` or `\r\n`). */
   text: string;
   start: number;
+  /** It ended in `\r\n` (Windows line endings). */
+  cr: boolean;
 }
 
 function lines(text: string, offset = 0): Line[] {
@@ -48,13 +53,23 @@ function lines(text: string, offset = 0): Line[] {
   for (;;) {
     const nl = text.indexOf('\n', at);
     if (nl < 0) {
-      out.push({ text: text.slice(at), start: offset + at });
+      out.push({ text: text.slice(at), start: offset + at, cr: false });
       return out;
     }
-    out.push({ text: text.slice(at, nl), start: offset + at });
+    const cr = nl > at && text.charCodeAt(nl - 1) === 13;
+    out.push({ text: text.slice(at, cr ? nl - 1 : nl), start: offset + at, cr });
     at = nl + 1;
   }
 }
+
+/** The line break a note uses: `\r\n` when it has any (as Windows editors write), else `\n`. */
+export const lineBreakOf = (text: string): string => (text.includes('\r\n') ? '\r\n' : '\n');
+
+/** A block's text as a card edits it, with `\n` line breaks (a text box has no others). */
+export const forEditing = (content: string): string => content.replace(/\r\n/g, '\n');
+
+/** Edited text, with the line breaks of the note `text` it goes back into. */
+export const withLineBreaksOf = (text: string, content: string): string => (lineBreakOf(text) === '\r\n' ? content.replace(/\r?\n/g, '\r\n') : content);
 
 /** A fence line: up to three spaces, then three or more ` or ~. Its character, length and the rest. */
 function fence(line: string): { char: string; length: number; rest: string } | null {
@@ -144,7 +159,7 @@ export function renumberMarkers(text: string): string {
   const markers = new Set(markerLines(all));
   if (!markers.size) return text;
   let n = 1;
-  return all.map((line, i) => (markers.has(i) ? `<!-- block ${++n} -->` : line.text)).join('\n');
+  return all.map((line, i) => (markers.has(i) ? `<!-- block ${++n} -->` : line.text) + (line.cr ? '\r' : '')).join('\n');
 }
 
 function blockAt(text: string, index: number): { blocks: Block[]; block: Block } {
@@ -169,7 +184,8 @@ export function appendBlock(text: string, content = ''): { text: string; index: 
   if (blocks.length === 1 && blocks[0]!.content === '') {
     return { text: (frontmatter ?? '') + content + text.slice(blocks[0]!.end), index: 0 };
   }
-  return { text: `${text}\n\n<!-- block ${blocks.length + 1} -->\n\n${content}`, index: blocks.length };
+  const nl = lineBreakOf(text);
+  return { text: `${text}${nl}${nl}<!-- block ${blocks.length + 1} -->${nl}${nl}${content}`, index: blocks.length };
 }
 
 /**

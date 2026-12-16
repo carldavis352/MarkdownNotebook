@@ -109,7 +109,7 @@ import { ago, driveLabel, lastSyncSummary, skippedLines } from './drive-text';
             </form>
           }
           @case ('not-connected') {
-            <p>Keep a copy of this notebook in your Google Drive, and sync changes both ways. The app makes a folder named <strong>{{ s.folderName }}</strong> there, and can see only what it makes.</p>
+            <p>Keep a copy of this notebook in your Google Drive, and sync changes both ways. The app makes a folder named <strong>{{ s.folderName }}</strong> there, and can see only what it makes. You connect once for the app; each notebook syncs with its own folder.</p>
           }
           @default {
             <p class="problem">{{ s.detail }}</p>

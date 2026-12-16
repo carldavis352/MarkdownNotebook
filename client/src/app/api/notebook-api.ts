@@ -20,6 +20,20 @@ export interface TreeFolder {
 
 export type TreeNode = TreeFolder | TreeNote;
 
+/** One block's box on a note's freeform board, keyed by the block's place ("0" is the first). */
+export interface BlockBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  fontSize: number;
+}
+
+export interface NoteLayout {
+  view: 'column' | 'freeform';
+  blocks: Record<string, BlockBox>;
+}
+
 export interface Note {
   path: string;
   content: string;
@@ -153,6 +167,10 @@ export interface HistoryStatus {
   backupError: string | null;
   /** What the history leaves out and why, or null. */
   warning: string | null;
+  /** Whether this computer keeps the history (turned on or off in the app, else the settings). */
+  enabled?: boolean;
+  /** Whether that can be changed from the app here. */
+  switchable?: boolean;
 }
 
 /** One saved version of a note (see server/src/history/versions.ts). */
@@ -236,6 +254,16 @@ export class NotebookApi {
 
   tree(): Promise<TreeFolder> {
     return this.call('GET', `${this.base}/tree`);
+  }
+
+  /** Where a note's blocks sit on its freeform board (see blocks/layout.ts). */
+  layout(path: string): Promise<NoteLayout> {
+    return this.call('GET', `/api/layout/${encodePath(path)}`);
+  }
+
+  /** Save that; the answer is what was kept (boxes only for blocks the note has). */
+  saveLayout(path: string, layout: NoteLayout, keepalive = false): Promise<NoteLayout> {
+    return this.call('PUT', `/api/layout/${encodePath(path)}`, layout, keepalive);
   }
 
   read(path: string): Promise<Note> {
@@ -334,14 +362,17 @@ export class NotebookApi {
     return this.call('DELETE', `${this.base}/folders/${encodePath(path)}`);
   }
 
-  /** Google Drive is one connection for the app, not per notebook: always /api/drive. */
+  /**
+   * Google Drive: this notebook's sync, over the app's one connection (connecting or disconnecting
+   * here does it for every notebook).
+   */
   driveStatus(): Promise<DriveStatus> {
-    return this.call('GET', '/api/drive');
+    return this.call('GET', `${this.base}/drive`);
   }
 
   /** Begin connecting: the address of Google's consent page. */
   driveConnect(): Promise<{ authUrl: string }> {
-    return this.call('POST', '/api/drive/connect', {});
+    return this.call('POST', `${this.base}/drive/connect`, {});
   }
 
   syncStatus(): Promise<SyncStatus> {
@@ -367,34 +398,39 @@ export class NotebookApi {
 
   /** Finish connecting with the address Google sent the browser to. */
   driveFinish(url: string): Promise<DriveStatus> {
-    return this.call('POST', '/api/drive/finish', { url });
+    return this.call('POST', `${this.base}/drive/finish`, { url });
   }
 
   driveCancel(): Promise<DriveStatus> {
-    return this.call('POST', '/api/drive/cancel', {});
+    return this.call('POST', `${this.base}/drive/cancel`, {});
   }
 
   driveDisconnect(): Promise<DriveStatus> {
-    return this.call('POST', '/api/drive/disconnect', {});
+    return this.call('POST', `${this.base}/drive/disconnect`, {});
   }
 
   /** Allow the deletes the sync held back, or keep the files. */
   driveDeletes(direction: 'local' | 'remote', allow: boolean): Promise<DriveStatus> {
-    return this.call('POST', '/api/drive/deletes', { direction, allow });
+    return this.call('POST', `${this.base}/drive/deletes`, { direction, allow });
   }
 
   /** Put a file the sync removed back in the notebook. */
   driveRestore(id: string): Promise<DriveStatus & { restored: string }> {
-    return this.call('POST', '/api/drive/restore', { id });
+    return this.call('POST', `${this.base}/drive/restore`, { id });
   }
 
   /** Sync now; answers when it is done. */
   driveSync(): Promise<DriveStatus> {
-    return this.call('POST', '/api/drive/sync', {});
+    return this.call('POST', `${this.base}/drive/sync`, {});
   }
 
   historyStatus(): Promise<HistoryStatus> {
     return this.call('GET', `${this.base}/history`);
+  }
+
+  /** Turn version history on or off on this computer. Off keeps the history saved so far. */
+  setHistoryEnabled(enabled: boolean): Promise<HistoryStatus> {
+    return this.call('PUT', '/api/history', { enabled });
   }
 
   versions(path: string): Promise<{ versions: Version[] }> {

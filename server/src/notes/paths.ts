@@ -10,7 +10,8 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
  * outside) and whatever Windows, macOS or a sync client would treat differently from what was
  * asked for (reserved device names, trailing dots and spaces, characters Windows forbids). Folders
  * whose names start with a dot belong to tools (`.git`, `.obsidian`, the app's own `.notebook`),
- * so they are never part of the notes.
+ * so they are never part of the notes. The one the app reads and writes itself, `.layout` (where the
+ * cards of a note's freeform board are), is reached only through `locateLayout`.
  *
  * A name can reach a file under another name, and those other names are refused too:
  *   - Windows short (8.3) names such as `GIT-LI~1` for `.git-like`. Any name with `~` and digits
@@ -196,6 +197,44 @@ export const parentOf = (path: string): string => path.slice(0, Math.max(0, path
 
 /** The last name in a path. */
 export const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
+
+/** The folder, at the top of the notebook, that holds where the blocks of each note sit on its board. */
+export const LAYOUT_DIR = '.layout';
+/** The most a layout file may hold; a bigger one is not read, versioned or synced. */
+export const LAYOUT_FILE_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Where something in the `.layout` folder is: `rel` is a path inside it, checked by the same rules
+ * as a note's path (so it has no dot names and stays inside), and the `.layout` folder must be a
+ * real folder in the notebook, not a link to somewhere else.
+ */
+export function locateLayout(root: string, rel: string, kind: 'folder' | 'file', options: { allowRoot?: boolean } = {}): string {
+  const names = checkPath(rel, kind, options);
+  const shown = rel ? `${LAYOUT_DIR}/${rel}` : LAYOUT_DIR;
+  const full = resolve(root, LAYOUT_DIR, ...names);
+  if (!inside(resolve(root, LAYOUT_DIR), full)) outside(shown);
+  const realRoot = realpathSync.native(root);
+  const real = realExisting(full);
+  if (!inside(realRoot, real)) outside(shown);
+  const rel2 = relative(realRoot, real);
+  const parts = rel2 === '' ? [] : rel2.split(sep);
+  const wanted = [LAYOUT_DIR, ...names];
+  parts.forEach((part, i) => {
+    if (i >= wanted.length || (part !== wanted[i] && (i === 0 || part.startsWith('.') || !sameName(part, wanted[i]!)))) {
+      throw new NotebookError('BAD_PATH', `Can't use the path "${shown}": it reaches a file or folder by another name.`);
+    }
+  });
+  return full;
+}
+
+/**
+ * The layout file of a note, inside `.layout`: the note's path with `.json` for `.md`
+ * (`Garden Journal/Bed board.md` has `Garden Journal/Bed board.json`).
+ */
+export function layoutFileOf(notePath: string): string {
+  checkPath(notePath, 'note');
+  return `${notePath.slice(0, -3)}.json`;
+}
 
 /**
  * Peer sync (remote/) copies a notebook folder as it is, tool folders such as `.obsidian` included,

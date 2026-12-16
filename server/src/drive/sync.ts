@@ -605,8 +605,20 @@ export class SyncEngine {
       }
       if (direction === 'local') {
         const stamp = stampOf(this.now());
-        for (const { path } of go) {
+        for (const { path, md5 } of go) {
           await this.guard(path, async () => {
+            // Looked at again: a long sync may have taken minutes since it was found unchanged, and
+            // an edit made here meanwhile wins over the delete, as it does when seen at the start.
+            const mine = local.localStat(this.o.root, path);
+            if (!mine) {
+              this.state.files.delete(path);
+              return;
+            }
+            if ((await local.hashFile(this.o.root, path)) !== md5) {
+              this.log(`kept: ${path} changed here after it was deleted in Google Drive`);
+              await this.upload(path, mine, null);
+              return;
+            }
             this.o.trash.put(this.o.root, path, stamp);
             this.state.files.delete(path);
             this.result.deletedLocal++;

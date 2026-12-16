@@ -244,6 +244,34 @@ describe('changes after that', () => {
     expect([...drive.items.values()].find((i) => i.name === 'a.md')?.trashed).toBe(true); // in the trash, not gone
   });
 
+  it('keeps a note edited here during a sync that found it trashed in Drive', async () => {
+    const real = drive.fetch;
+    let editDuringPass: (() => void) | null = null;
+    // Downloading another file takes a while: the note is edited here meanwhile.
+    Object.defineProperty(drive, 'fetch', {
+      value: async (input: string, init?: RequestInit) => {
+        if (editDuringPass && input.includes('alt=media')) {
+          editDuringPass();
+          editDuringPass = null;
+        }
+        return real(input, init);
+      },
+    });
+    const pc = computer('pc');
+    pc.write('a.md', 'a');
+    pc.write('b.md', 'b');
+    await pc.sync();
+    drive.remoteTrash('a.md');
+    drive.remoteWrite('b.md', 'b edited in Drive');
+    editDuringPass = () => pc.write('a.md', 'a edited here');
+    const result = await pc.sync();
+    expect(editDuringPass).toBeNull();
+    expect(result).toMatchObject({ deletedLocal: 0, uploaded: 1 });
+    expect(pc.read('a.md')).toBe('a edited here');
+    expect(pc.read('b.md')).toBe('b edited in Drive');
+    expect(drive.remoteRead('a.md')).toBe('a edited here'); // sent back to Drive
+  });
+
   it('takes a file replaced in Drive (a new one made, then the old one trashed) as an edit, not a delete', async () => {
     const pc = computer('pc');
     pc.write('Seeds.md', 'old list');

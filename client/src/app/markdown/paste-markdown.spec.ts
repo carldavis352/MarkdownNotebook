@@ -49,6 +49,15 @@ describe('smart paste', () => {
     expect(pasteAsMarkdown('', '1. Dig')).toBeNull();
   });
 
+  it("keeps a Word list's bullets and numbers when its items have bold or links", () => {
+    // As Word puts a list on the clipboard: paragraphs, each with its bullet in a span Word marks to skip.
+    const item = (level: number, mark: string, body: string) =>
+      `<p class=MsoListParagraphCxSpMiddle style='margin-left:${level * 0.5}in;text-indent:-.25in;mso-list:l0 level${level} lfo1'><!--[if !supportLists]--><span style='font-family:Symbol'><span style='mso-list:Ignore'>${mark}<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; </span></span></span><!--[endif]-->${body}<o:p></o:p></p>`;
+    const html = `<html><body><p class=MsoNormal>Jobs for <b>May</b></p>${item(1, '·', '<b>Tomatoes</b> in the sun')}${item(2, 'o', 'Water <a href="https://example.com/">daily</a>')}${item(1, '·', 'Beans')}<p class=MsoNormal>Then:</p>${item(1, '1.', '<i>Dig</i>')}${item(1, '2.', 'Sow')}</body></html>`;
+    const text = 'Jobs for May\n·       Tomatoes in the sun\no   Water daily\n·       Beans\nThen:\n1.      Dig\n2.      Sow';
+    expect(pasteAsMarkdown(html, text)).toBe('Jobs for **May**\n\n- **Tomatoes** in the sun\n  - Water [daily](https://example.com/)\n- Beans\n\nThen:\n\n1. *Dig*\n2. Sow');
+  });
+
   it('starts a pasted list, heading or several lines on a line of its own', () => {
     expect(onItsOwnLine('- One\n- Two', 'Plan:')).toBe('\n- One\n- Two');
     expect(onItsOwnLine('## Plan', 'text ')).toBe('\n## Plan');
@@ -68,5 +77,13 @@ describe('smart paste', () => {
   it('tidies long, hostile plain text quickly', () => {
     const lines = ['•' + ' '.repeat(100_000) + '\rx', ' '.repeat(100_000) + '1.' + ' '.repeat(100_000) + '\r', 'o\t'.repeat(50_000)];
     for (const line of lines) expect(bestTime(() => tidyPlainText(line))).toBeLessThan(timeLimit());
+  });
+
+  it('reads long, hostile Word list styles quickly', () => {
+    const styles = [`mso-list:${' '.repeat(100_000)}l1`, `mso-list:l${'1'.repeat(100_000)} levelx`, 'mso-list: '.repeat(10_000)];
+    for (const style of styles) {
+      const html = `<p style="${style}"><span style="${style}">·</span><b>Peas</b></p>`;
+      expect(bestTime(() => htmlToMarkdown(html))).toBeLessThan(timeLimit());
+    }
   });
 });

@@ -125,20 +125,51 @@ function block(el: Element): string {
   }
 }
 
+/**
+ * Word puts a list on the clipboard as paragraphs, not `<ul>`/`<ol>`: each is styled
+ * `mso-list:l0 level2 …`, and its bullet or number is text in a span styled `mso-list:Ignore`.
+ * Such a paragraph's level, or null for any other element.
+ */
+function wordListLevel(el: Element): number | null {
+  if (el.tagName !== 'P') return null;
+  const level = /mso-list:\s*l\d+ level(\d+)/i.exec(el.getAttribute('style') ?? '');
+  return level ? Math.min(Number(level[1]), 9) : null;
+}
+
+/** A paragraph of a Word list as a Markdown list item: its bullet or number becomes `- ` or `1. `. */
+function wordListItem(el: Element, level: number): string {
+  const item = el.cloneNode(true) as Element;
+  let mark = '';
+  for (const span of Array.from(item.querySelectorAll('span'))) {
+    if (!item.contains(span) || !/mso-list:\s*ignore/i.test(span.getAttribute('style') ?? '')) continue;
+    mark ||= (span.textContent ?? '').trim();
+    span.remove();
+  }
+  const number = /^(\d+)[.)]$/.exec(mark);
+  return `${'  '.repeat(level - 1)}${number ? `${number[1]}.` : '-'} ${inlineText(item)}`;
+}
+
 /** Block elements become paragraphs of their own; loose inline text between them is grouped. */
 function container(el: Node): string {
   const out: string[] = [];
   let run = '';
+  let inWordList = false;
   const flush = (): void => {
     const t = squash(run).trim();
     if (t) out.push(t);
+    if (t) inWordList = false;
     run = '';
   };
   for (const node of Array.from(el.childNodes)) {
     if (node.nodeType === Node.ELEMENT_NODE && BLOCKS.has((node as Element).tagName)) {
       flush();
-      const b = block(node as Element);
-      if (b.trim()) out.push(b);
+      const level = wordListLevel(node as Element);
+      const b = level === null ? block(node as Element) : wordListItem(node as Element, level);
+      if (!b.trim()) continue;
+      // The items of one Word list stay together, one to a line.
+      if (level !== null && inWordList) out[out.length - 1] += `\n${b}`;
+      else out.push(b);
+      inWordList = level !== null;
     } else run += inline(node);
   }
   flush();

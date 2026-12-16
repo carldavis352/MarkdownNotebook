@@ -105,7 +105,26 @@ export interface NotebookPlan {
   name: string;
   root: string;
   create: boolean;
+  /** The folder is new or has nothing in it, so the recommended layout can be offered. */
+  empty: boolean;
   remote?: RemoteSpec;
+}
+
+/** What AI apps (the MCP server) may read, and read and change, in a notebook. */
+export interface AiRules {
+  read: string[];
+  write: string[];
+}
+
+/** The rules the recommended layout comes with. */
+export const RECOMMENDED_AI: AiRules = { read: ['Atlas', 'Calendar', 'Efforts', 'AIOS'], write: ['AIOS'] };
+
+/** What the recommended layout would add to a notebook. */
+export interface LayoutState {
+  /** Nothing in it yet. */
+  empty: boolean;
+  /** Folders (ending in /) and starter templates it lacks, from the top. */
+  missing: string[];
 }
 
 /** A notebook's own settings (the notebook settings dialog). */
@@ -116,6 +135,8 @@ export interface NotebookSettings {
   attachmentsDir: string;
   /** Paths or patterns never synced to other places. */
   syncExclude: string[];
+  /** What AI apps may reach; null: no limits of its own. */
+  ai: AiRules | null;
 }
 
 export interface NotebookConfig {
@@ -167,8 +188,19 @@ export class NotebooksApi {
     return this.call('POST', '/api/notebooks/check', remote ? { name, remote } : root ? { name, root } : { name });
   }
 
-  async add(name: string, root: string, remote?: RemoteSpec): Promise<NotebookInfo> {
-    return (await this.call<{ notebook: NotebookInfo }>('POST', '/api/notebooks', remote ? { name, remote } : root ? { name, root } : { name })).notebook;
+  async add(name: string, root: string, remote?: RemoteSpec, layout = false): Promise<NotebookInfo> {
+    const body = remote ? { name, remote } : { name, ...(root ? { root } : {}), ...(layout ? { layout: true } : {}) };
+    return (await this.call<{ notebook: NotebookInfo }>('POST', '/api/notebooks', body)).notebook;
+  }
+
+  /** What the recommended layout would add to a notebook. */
+  layout(id: string): Promise<LayoutState> {
+    return this.call('GET', `/api/notebooks/${encodeURIComponent(id)}/layout`);
+  }
+
+  /** Add the recommended folders it lacks; `settings` (an empty notebook only) also takes the layout's settings. */
+  applyLayout(id: string, settings: boolean): Promise<LayoutState & { made: string[]; settings: boolean }> {
+    return this.call('POST', `/api/notebooks/${encodeURIComponent(id)}/layout`, settings ? { settings: true } : {});
   }
 
   async rename(id: string, name: string): Promise<NotebookInfo> {

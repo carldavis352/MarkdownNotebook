@@ -15,7 +15,8 @@ mkdirSync(dev, { recursive: true });
 if (!existsSync(notebook)) cpSync(join(root, 'scripts/demo/notebook'), notebook, { recursive: true });
 if (!existsSync(config)) {
   // Paths relative to this file: data/dev/notebook and data/dev/history.git.
-  writeFileSync(config, `${JSON.stringify({ notesRoot: 'notebook', historyGitDir: 'history.git' }, null, 2)}\n`);
+  // The demo notebook uses the recommended layout: daily notes in Calendar.
+  writeFileSync(config, `${JSON.stringify({ notesRoot: 'notebook', historyGitDir: 'history.git', dailyFolder: 'Calendar' }, null, 2)}\n`);
 }
 
 const tsx = join(root, 'node_modules/tsx/dist/cli.mjs');

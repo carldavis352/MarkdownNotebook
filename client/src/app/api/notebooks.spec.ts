@@ -75,3 +75,38 @@ describe('the notebook list calls', () => {
     await expect(api.check('Nope', 'C:\\Users\\you\\Nope')).rejects.toThrow(/no folder/);
   });
 });
+
+describe('the recommended layout, asked of the server', () => {
+  const recorder = () => {
+    const calls: { method: string; url: string; body: unknown }[] = [];
+    const api = new NotebooksApi(async (url, init) => {
+      calls.push({ method: init?.method ?? 'GET', url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      return new Response(url.endsWith('/layout') ? '{"empty":true,"missing":[],"made":[],"settings":false}' : '{"notebook":{"id":"garden-journal"}}');
+    });
+    return { calls, api };
+  };
+
+  it('is asked for only for a new notebook in a folder of its own', async () => {
+    const { calls, api } = recorder();
+    await api.add('Garden Journal', '', undefined, true);
+    await api.add('Acme Co', 'C:\\Users\\you\\Acme Co');
+    await api.add('Copy', '', { url: 'http://100.64.0.10:8870', notebook: 'default' }, true);
+    expect(calls.map((c) => c.body)).toEqual([
+      { name: 'Garden Journal', layout: true },
+      { name: 'Acme Co', root: 'C:\\Users\\you\\Acme Co' },
+      { name: 'Copy', remote: { url: 'http://100.64.0.10:8870', notebook: 'default' } },
+    ]);
+  });
+
+  it('adds missing folders, and the settings only when asked', async () => {
+    const { calls, api } = recorder();
+    await api.layout('acme-co');
+    await api.applyLayout('acme-co', false);
+    await api.applyLayout('default', true);
+    expect(calls).toEqual([
+      { method: 'GET', url: '/api/notebooks/acme-co/layout', body: undefined },
+      { method: 'POST', url: '/api/notebooks/acme-co/layout', body: {} },
+      { method: 'POST', url: '/api/notebooks/default/layout', body: { settings: true } },
+    ]);
+  });
+});

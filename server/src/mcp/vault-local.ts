@@ -41,11 +41,12 @@ export class LocalVault implements Vault {
     private readonly appFolders: string[] = [],
   ) {}
 
-  /** A path the tools named, checked: notebook-relative, inside, not hidden. */
-  private checked(path: string, kind: 'note' | 'folder' | 'file'): string {
+  /** A path the tools named, checked: notebook-relative, inside, not hidden, and readable (or, to write, writable). */
+  private checked(path: string, kind: 'note' | 'folder' | 'file', purpose: 'read' | 'write' = 'read'): string {
     const joined = splitVaultPath(path).join('/');
     if (joined === '' && kind !== 'folder') throw new VaultPathError('A file path is required.');
-    this.rules.checkVisible(joined, path);
+    if (purpose === 'write') this.rules.checkWrite(joined, path);
+    else this.rules.checkReadable(joined, kind === 'folder', path);
     try {
       checkPath(joined, kind, { allowRoot: true });
     } catch (err) {
@@ -77,7 +78,7 @@ export class LocalVault implements Vault {
       // are not followed: one could lead out of the notebook.
       if (entry.name.startsWith('.') || entry.name.includes(TEMP_MARK) || nameProblem(entry.name)) continue;
       const child = folder ? `${folder}/${entry.name}` : entry.name;
-      if (this.rules.isHidden(child)) continue;
+      if (this.rules.isHidden(child) || !this.rules.canRead(child, entry.isDirectory())) continue;
       if (entry.isDirectory()) out.push(this.toEntry(child, true, null));
       else if (entry.isFile()) out.push(this.toEntry(child, false, statSync(`${full}/${entry.name}`, { throwIfNoEntry: false })?.size ?? null));
       if (out.length >= MAX_LIST) break;
@@ -117,22 +118,21 @@ export class LocalVault implements Vault {
     let top: string[] = [];
     try {
       top = readdirSync(this.root, { withFileTypes: true })
-        .filter((e) => e.isDirectory() && (isPrivate(e.name) || this.rules.isHidden(e.name)))
+        .filter((e) => e.isDirectory() && (isPrivate(e.name) || this.rules.isHidden(e.name) || !this.rules.canRead(e.name, true)))
         .map((e) => e.name);
     } catch {
       throw new VaultPathError('The notebook folder is not available.');
     }
     const { hits } = searchNotes(this.root, query, { hidden: [...this.appFolders, ...top], limit: Math.min(limit * 4, 200) });
     return hits
-      .filter((h) => !this.rules.isHidden(h.path))
+      .filter((h) => !this.rules.isHidden(h.path) && this.rules.canRead(h.path, false))
       .slice(0, limit)
       .map((h) => this.toEntry(h.path, false, null));
   }
 
   /** Everything a write must pass, and the note's checked path. Only notes are written. */
   private writable(path: string, text: string): string {
-    const note = this.checked(path, 'file');
-    this.rules.checkWrite(note, path);
+    const note = this.checked(path, 'file', 'write');
     if (!isNotePath(note)) throw new VaultPathError(`"${path}" is not a note. In this notebook only notes (.md files) are written.`);
     try {
       checkPath(note, 'note');

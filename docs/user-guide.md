@@ -282,7 +282,7 @@ Tags can be searched: `tag:garden` in the search box finds every note tagged `ga
 
 ### Daily notes and templates
 
-A daily note is a note for one day, named by its date: `Daily/2026-03-14.md`. They are ordinary notes in an ordinary folder (`Daily`, unless `dailyFolder` in `config.json` names another), so they sort, search and sync like the rest.
+A daily note is a note for one day, named by its date: `Calendar/2026-03-14.md`. They are ordinary notes in an ordinary folder (`Daily`, unless `dailyFolder` in `config.json` or the notebook's settings names another; a notebook started with the [recommended layout](#the-recommended-layout) uses `Calendar`), so they sort, search and sync like the rest.
 
 - **Today**, above the folder tree, opens today's note, and makes it first if there isn't one yet.
 - **The calendar** button beside it shows a month. Days that have a note are bold, with a dot; today is outlined; the day open now is filled in. Click any day to open its note, or make it. **‹** and **›** change the month.
@@ -303,7 +303,7 @@ A note counts for the day in its `date` property (`date: 2026-03-14`), or else, 
 
 #### Templates
 
-A template is an ordinary note in the `Templates` folder (or the folder `templatesFolder` in `config.json` names; a notebook from an [older install](install.md#moving-from-an-older-install) keeps a `templates` folder inside a top-level folder, as older installs used). A new note can start as a copy of one, with these filled in:
+A template is an ordinary note in the `Templates` folder (or the folder `templatesFolder` in `config.json` or the notebook's settings names). A notebook with an `AIOS/templates` folder and no `Templates` folder uses `AIOS/templates`, as in the [recommended layout](#the-recommended-layout); a notebook from an [older install](install.md#moving-from-an-older-install) keeps a `templates` folder inside a top-level folder, as older installs used. A new note can start as a copy of one, with these filled in:
 
 | Placeholder | Becomes |
 | --- | --- |
@@ -316,7 +316,7 @@ In the template's properties (its frontmatter), a placeholder is written as YAML
 - **A new daily note** starts from the template called `Daily`, when there is one. Without it, a daily note starts empty.
 - **A new note** (a folder's **＋**) can start from any template: once the `Templates` folder holds one, a **From** list under the name box offers a blank note or a template. Pick one and press **Enter** or click **Create**.
 
-The demo notebook's `Templates/Daily.md`, for example:
+The demo notebook's `AIOS/templates/Daily.md`, for example:
 
 ```markdown
 ---
@@ -584,7 +584,7 @@ A *notebook* is one folder of notes. The one in `config.json` (`notesRoot`) is y
 - **Sizes:** under each notebook's name the menu shows how much room it takes on this computer: its files, and its version history apart (kept outside the notebook). They are measured in the background, at most once a minute, so a large notebook never slows the app; a count that stopped at 200,000 files and folders says "over".
 - **Switch:** click the notebook's name at the top left and choose another. The page loads again with that notebook, after saving what you were writing. The address says which notebook is open (`?notebook=acme-co`), so a bookmark or a second tab can keep one open; opening the app without one brings back the notebook you used last.
 - **Add one:** **New notebook…** in the same menu. Give it a name. Leave the folder empty and the app makes a new, empty folder for it, in its own folder (`%LOCALAPPDATA%\Markdown Notebook\notebooks` on Windows, `~/.local/state/markdown-notebook/notebooks` elsewhere). Or type the full path of a folder of notes you already have, on the computer that runs Markdown Notebook. Before anything is added, the app shows the folder's full path and asks you to confirm: the notebook can read and change every file in it.
-- **Settings:** **Settings for …** sets, for the notebook that is open: whether this computer keeps its [version history](#history) (the same switch as **Keep version history on this computer** in the History panel; turning it off keeps the history saved so far), the folders for Today's notes, templates and attachments (folders inside the notebook, such as `Journal/Daily`; notes already made stay where they are), and what is **not synced**: paths or patterns, one a line (`Private/**`, `*.tmp`), never sent to Google Drive or your other computers. The app checks each one as it checks `config.json` at start, and keeps them in `notebooks.json` in its own folder (the history switch in `history-enabled.json`, per computer); they apply at once. Each notebook starts with the settings in `config.json`, including `config.json`'s own notebook.
+- **Settings:** **Settings for …** sets, for the notebook that is open: whether this computer keeps its [version history](#history) (the same switch as **Keep version history on this computer** in the History panel; turning it off keeps the history saved so far), the folders for Today's notes, templates and attachments (folders inside the notebook, such as `Journal/Daily`; notes already made stay where they are), what is **not synced**: paths or patterns, one a line (`Private/**`, `*.tmp`), never sent to Google Drive or your other computers, and [AI access](#ai-access): what AI apps may read and change. The app checks each one as it checks `config.json` at start, and keeps them in `notebooks.json` in its own folder (the history switch in `history-enabled.json`, per computer); they apply at once. Each notebook starts with the settings in `config.json`, including `config.json`'s own notebook.
 - **A copy of a notebook on another server:** in **New notebook…**, open **Copy of a notebook on another server** and give that server's address and the notebook's id there. The app shows the address and asks before it adds anything, then keeps a full copy in a new folder in step with it, offline too. See [Peer sync](peer-sync.md#a-copy-in-the-app-on-a-laptop).
 - **Rename:** **Rename…** changes only the name the app shows; the folder keeps its name.
 - **Remove from the list:** **Remove … from the list…** forgets the notebook. Its folder, every note in it and its version history stay where they are, and you can add the folder again later. The notebook in `config.json` can't be removed; change `notesRoot` instead.
@@ -609,6 +609,44 @@ The app keeps checking: if a notebook's folder is later replaced by a link, or m
 
 **Where the list is kept.** In `notebooks.json` in the app's own folder (beside `history.git`), never in `config.json` or a notes folder. Each notebook's version history is in `notebook-state/<id>/history.git` there. Up to 20 notebooks; each one starts watching its folder only when it is first opened. With [Google Drive sync](#google-drive-sync) on, each notebook syncs with its own Drive folder, and keeps its records in `notebook-state/<id>/drive`. On a Linux server, see [More than one notebook](server-setup.md#more-than-one-notebook).
 
+### The recommended layout
+
+A notebook can be any folders you like. If you don't know where to start, the app suggests five, each for one kind of note. It is only a suggestion: nothing in the app needs it, and any folder works as before.
+
+| Folder | What goes in it | AI apps |
+| --- | --- | --- |
+| `Atlas` | Knowledge: what you know and want to keep, such as `Atlas/Garden Journal/Spring planting.md` or `Atlas/Recipes/Tomato soup.md` | read |
+| `Calendar` | Time: daily notes (`Calendar/2026-03-14.md`), and what was done when | read |
+| `Efforts` | Things to do: projects and tasks, such as `Efforts/Acme Co kickoff.md` | read |
+| `AIOS` | For AI: instructions an AI app follows (`AIOS/Daily brief.md`, say), skills it can use, what it writes for you, and `AIOS/templates`, the note templates | read and change |
+| `private` | Yours alone | never |
+
+**Why:** knowledge, time and plans are kept apart, so each stays easy to find, and an AI app can read your notes to help without being able to change them. It writes only in `AIOS`, where you can see everything it made, and never sees `private`. Notes at the top of the notebook (a `Welcome.md`, say) can be read by AI apps but not changed.
+
+- **A new notebook:** when **New notebook…** makes a new folder (or uses an empty one), the last step has **Use the recommended layout**, ticked. Leave it ticked and the notebook starts with the five folders, two starter templates in `AIOS/templates` (`Daily`, for daily notes, and `Effort`, for a project), daily notes in `Calendar`, and the AI access rules above. Untick it for an empty notebook.
+- **The first time a notebook is empty** (the one the installer made, say), the app offers the same once: **Use the recommended layout**, then **Continue**. **Not now** doesn't ask again in this browser.
+- **A notebook you already have:** **Add the recommended folders…** in the notebook menu lists the folders (and starter templates) it lacks, and adds them when you click **Add folders**. Nothing already there is moved, renamed or changed, a folder that is there in another letter case (`atlas`) counts, and the starter templates are added only when `AIOS/templates` is missing or empty. Its daily notes folder and AI access stay as they are: change them in its settings if you like. Templates come from `AIOS/templates` once it exists, unless the notebook has a `Templates` folder or a setting says otherwise.
+
+![A new, empty notebook is offered the layout](images/layout-first-run.png)
+
+![The folders and starter templates it makes](images/layout-tree.png)
+
+![Adding the folders a notebook lacks](images/layout-add.png)
+
+#### AI access
+
+Each notebook's settings have **AI access**: what AI apps (the [MCP server](mcp-server.md)) may reach in it. Tick **Limit what AI apps can reach in this notebook** and list, one a line, the folders they **may read**, and the folders they **may read and change**. **Use the recommended rules** fills in the layout's: read `Atlas`, `Calendar`, `Efforts` and `AIOS`; change only `AIOS`. Then:
+
+- Only those folders are listed, read or searched; anything else is as if it weren't there. Notes at the top of the notebook can be read, never changed.
+- Only notes in the folders to change can be written; anything else is refused with a message saying so.
+- Folders are matched by their whole names (`AIOS` is not `AIOS-old`), in any letter case on Windows and macOS (and in Google Drive), and a name with look-alike letters is another folder.
+- The `private` folder is never reachable, whatever is set, and can't be listed.
+- Unticked (the default for a notebook not started with the layout), AI apps reach the notebook as the MCP server's own settings allow, as before.
+
+![A notebook's AI access, with the recommended rules](images/notebook-ai-access.png)
+
+The rules are kept with the notebook's other settings, in `notebooks.json` in the app's own folder, never in the notebook, so an AI app can't change them. They apply at once, in both of the MCP server's modes: for its notes on this computer, and for the Google Drive folder this app syncs the notebook with.
+
 ### Peer sync
 
 Your laptops can keep a full copy of a notebook in step with your server over Tailscale, with no cloud in between, and keep working while they are offline: see [Peer sync](peer-sync.md) to set it up. In the app:
@@ -631,7 +669,7 @@ Markdown Notebook replaces an earlier app that kept its notes the same way, as M
 
 ### AI apps (MCP server)
 
-AI apps such as Claude Desktop and Claude Code can list, read, search and add to your notes through Markdown Notebook's MCP server, a separate program the AI app starts (`markdown-notebook-mcp`, installed with the app). It reads the notebook folder on this computer, or a folder in Google Drive. It never shows an AI app the [private folder](#private-notes), and writing can be limited to a few folders. There is nothing to see in the app itself: [Using your notes from AI apps](mcp-server.md) says how to set it up.
+AI apps such as Claude Desktop and Claude Code can list, read, search and add to your notes through Markdown Notebook's MCP server, a separate program the AI app starts (`markdown-notebook-mcp`, installed with the app). It reads the notebook folder on this computer, or a folder in Google Drive. It never shows an AI app the [private folder](#private-notes), and each notebook's [AI access](#ai-access) settings limit what it may read and change (with the [recommended layout](#the-recommended-layout): read Atlas, Calendar, Efforts and AIOS, change only AIOS). There is nothing to see in the app itself: [Using your notes from AI apps](mcp-server.md) says how to set it up.
 
 ### Read-only API for scripts
 

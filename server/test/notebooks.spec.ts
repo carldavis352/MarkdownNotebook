@@ -143,7 +143,7 @@ describe('the notebook list', () => {
     expect(res.body.canAdd).toBe(true);
 
     res = await post(app, '/api/notebooks/check', { name: 'Garden Journal', root: join(home, 'Garden Journal') }).expect(200);
-    expect(res.body).toEqual({ id: 'garden-journal', name: 'Garden Journal', root: join(home, 'Garden Journal'), create: false });
+    expect(res.body).toEqual({ id: 'garden-journal', name: 'Garden Journal', root: join(home, 'Garden Journal'), create: false, empty: false });
     expect(readEntries(state)).toEqual([]); // checking changes nothing
 
     res = await post(app, '/api/notebooks', { name: 'Garden Journal', root: join(home, 'Garden Journal') }).expect(201);
@@ -168,7 +168,7 @@ describe('the notebook list', () => {
   it('makes a new folder for a notebook without one, in the folder for new notebooks', async () => {
     const app = server();
     let res = await post(app, '/api/notebooks/check', { name: 'Acme: Co?' }).expect(200);
-    expect(res.body).toEqual({ id: 'acme-co', name: 'Acme: Co?', root: join(state, 'notebooks', 'Acme Co'), create: true });
+    expect(res.body).toEqual({ id: 'acme-co', name: 'Acme: Co?', root: join(state, 'notebooks', 'Acme Co'), create: true, empty: true });
     res = await post(app, '/api/notebooks', { name: 'Acme: Co?' }).expect(201);
     expect(existsSync(join(state, 'notebooks', 'Acme Co'))).toBe(true);
     await post(app, '/api/notebooks/acme-co/notes', { path: 'Kickoff.md', content: '# Kickoff\n' }).expect(201);

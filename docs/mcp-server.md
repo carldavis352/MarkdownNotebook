@@ -4,6 +4,22 @@ Markdown Notebook comes with an [MCP](https://modelcontextprotocol.io) server: a
 
 It never shows an AI app your [private notes](user-guide.md#private-notes): the `private` folder at the top of the notebook (in any letter case) is never listed, read, searched or written, whatever path is asked for. Nor is anything whose name starts with a dot (`.layout`, `.notebook`, `.git`): those hold the app's and other tools' own state, which can name private notes.
 
+## What it may read and change in a notebook
+
+Each notebook's settings in the app have [AI access](user-guide.md#ai-access): the folders AI apps may read, and the folders they may read and change. A notebook started with the [recommended layout](user-guide.md#the-recommended-layout) has these:
+
+| Folder | The MCP server |
+| --- | --- |
+| `Atlas`, `Calendar`, `Efforts` | lists, reads and searches them |
+| `AIOS` | lists, reads, searches and writes there |
+| Notes at the top of the notebook | reads them, never writes them |
+| Any other folder | as if it weren't there: not listed, read or searched |
+| `private` | never, whatever the settings say |
+
+With rules set, `list_notes` shows only what can be read, `search_notes` finds nothing elsewhere, `read_note` refuses with `is outside the folders AI apps may read`, and a write elsewhere is refused with `is outside where this server may write`. `vault_status` says what the limits are. Folders match by whole names (`AIOS/` is not `AIOS-old/`; `AIOS/../Atlas` is refused before anything is looked up), in any letter case on Windows and macOS and in Google Drive, never by look-alike letters.
+
+The rules are read from the app's list of notebooks (`notebooks.json` in its state folder), never from the notebook, so nothing an AI app writes can change them; a change in the app applies within a second. In local mode they are the rules of the app's notebook in the folder served. In Drive mode they are the rules of the notebook the app on this computer syncs with the Drive folder served. A notebook with no rules, or a server with no app beside it, keeps the server's own settings below; on such a computer `MCP_READ_PATHS` and `MCP_WRITE_PATHS` set the same limits, such as `MCP_READ_PATHS=Atlas,Calendar,Efforts` with `MCP_WRITE_PATHS=AIOS`. Both kinds of limits apply together. Rules that can't be read let it reach nothing until they are fixed.
+
 ## Two ways to reach the notes
 
 | Mode | What it reads | Use it when |
@@ -86,6 +102,7 @@ All are environment variables, set in the AI app's MCP settings.
 | `MCP_NOTEBOOK` | Local mode: the notebook folder, a full path. Default: `notesRoot` from `config.json`. |
 | `MCP_HIDDEN` | More folder names to keep from the AI app, anywhere in the notebook, separated by commas: `drafts,Journal`. `private` is always hidden. Any letter case. |
 | `MCP_WRITE_PATHS` | Folders writing is limited to, separated by commas: `Inbox,AI notes`. Everything else can still be read. Unset: writing is allowed anywhere (that the notebook, or Google, allows). |
+| `MCP_READ_PATHS` | Folders reading is limited to, separated by commas: `Atlas,Calendar,Efforts`. The folders in `MCP_WRITE_PATHS` can be read too, and notes at the top of the notebook; nothing else is listed, read or searched. Unset: no limit of its own. For a notebook whose [AI access](user-guide.md#ai-access) can't be read on this computer. |
 | `MCP_APP_API` | `off`: in local mode, never write through the running app. |
 | `MCP_DRIVE_SCOPE` | Drive mode: `file` or `full`, instead of `drive.scope` in `config.json`. |
 | `DRIVE_FOLDER_ID` | Drive mode: serve this folder, without choosing one. |
@@ -124,9 +141,10 @@ Every refusal says what to do. Repeating the same call gets the same answer.
 | Message has | Why |
 | --- | --- |
 | `is not available to this server` | The private folder, or a folder in `MCP_HIDDEN`. |
+| `is outside the folders AI apps may read` | The notebook's AI access, or `MCP_READ_PATHS`, leaves that folder out. |
 | `tries to leave the notebook` | `..` in the path. |
 | `looks like a Windows path` / `is a full path` | Use a path relative to the notebook, with `/`. |
-| `outside where this server may write` | `MCP_WRITE_PATHS` limits writing. Reading still works. |
+| `outside where this server may write` | The notebook's AI access, or `MCP_WRITE_PATHS`, limits writing. Reading still works. |
 | `is read-only for this account` | Drive mode: the note is shared read-only with the account. |
 | `folders are not made automatically` | The folder in the path is not there. |
 | `already exists` | `create_note` on a note that is there: use `append_note` or `write_note`. |

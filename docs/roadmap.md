@@ -25,6 +25,7 @@ The app is built one piece at a time. Each piece is one pull request, or several
 | 18 | Freeform board | Blocks as cards to drag and size on a 2D board, kept beside the note in `.layout/` and following it through renames, moves, history and Drive sync ([format](note-format.md#layouts)) | ✅ |
 | 19 | Export for AI tools | All notes (never the private folder) as one document: `npm run export`, optionally sent to LM Studio on this computer, and `GET /api/export` | ✅ |
 | 20 | Peer sync | Sync between your own computers over Tailscale, without a cloud ([peer sync](peer-sync.md)): the hub's sync routes ✅; three-way merge and conflict copies ✅; the sync client ✅; the conflicts screen ✅; copies of a notebook held by another app ✅ | ✅ |
+| 21 | Recommended layout | The [recommended notebook layout](user-guide.md#the-recommended-layout) (`Atlas`, `Calendar`, `Efforts`, `AIOS`, `private`), offered for a new or empty notebook and added on request; per-notebook [AI access](user-guide.md#ai-access) rules kept by the MCP server in both modes; the demo notebook in that layout | ✅ |
 
 ## Storage format
 

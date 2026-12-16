@@ -1,5 +1,5 @@
 import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
-import { NotebooksApi, type NotebookSettings } from '../api/notebooks';
+import { NotebooksApi, RECOMMENDED_AI, type AiRules, type NotebookSettings } from '../api/notebooks';
 import { NotebookService } from '../notebook.service';
 
 /** Each line a path or pattern; blank lines dropped. */
@@ -12,7 +12,7 @@ export function excludeLines(text: string): string[] {
 
 /**
  * The notebook settings dialog, from the notebook menu: version history on or off, the folders for
- * daily notes, templates and attachments, and what is never synced. The server checks every value
+ * daily notes, templates and attachments, what is never synced, and what AI apps may reach. The server checks every value
  * as it checks config.json's, and saves them for this notebook (notebooks.json, in the app's own
  * folder); they apply at once.
  */
@@ -53,6 +53,28 @@ export function excludeLines(text: string): string[] {
             </label>
             <p class="hint">Never sent to Google Drive or your other computers. * is any part of a name, ** any folders.</p>
           </fieldset>
+          <fieldset data-testid="settings-ai">
+            <legend>AI access</legend>
+            <label class="check">
+              <input type="checkbox" name="aiLimited" [checked]="aiOn()" (change)="aiOn.set(checked($event))" data-testid="settings-ai-on" />
+              Limit what AI apps can reach in this notebook
+            </label>
+            @if (aiOn()) {
+              <label>AI apps may read
+                <textarea name="aiRead" rows="4" spellcheck="false" [value]="aiRead()" (input)="aiRead.set(value($event))" placeholder="Atlas" data-testid="settings-ai-read"></textarea>
+              </label>
+              <label>AI apps may read and change
+                <textarea name="aiWrite" rows="1" spellcheck="false" [value]="aiWrite()" (input)="aiWrite.set(value($event))" placeholder="AIOS" data-testid="settings-ai-write"></textarea>
+              </label>
+              <p class="hint">
+                One folder a line. Notes at the top of the notebook can be read, not changed; nothing else is listed, read or searched.
+                <button type="button" class="link" (click)="recommended()">Use the recommended rules</button>
+              </p>
+            } @else {
+              <p class="hint">AI apps (the MCP server) may read and change every note, as its own settings allow.</p>
+            }
+            <p class="hint">The private folder is never reachable by AI apps, whatever is set here.</p>
+          </fieldset>
           @if (!editable()) {
             <p class="problem">These settings can only be changed when the app has its own state folder.</p>
           }
@@ -86,6 +108,7 @@ export function excludeLines(text: string): string[] {
     textarea { resize: vertical; font-family: var(--mono, monospace); font-size: 0.85rem; }
     .hint { margin: 0; color: var(--text-secondary); font-size: 0.85rem; }
     .warn { color: var(--text); }
+    .link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
     .problem { color: var(--danger); margin: 0.6rem 0 0; font-size: 0.9rem; }
     .buttons { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
   `,
@@ -97,6 +120,9 @@ export class NotebookSettingsComponent {
   readonly name = signal('');
   readonly form = signal<NotebookSettings | null>(null);
   readonly excludes = signal('');
+  readonly aiOn = signal(false);
+  readonly aiRead = signal('');
+  readonly aiWrite = signal('');
   readonly editable = signal(true);
   readonly wasOn = signal(false);
   readonly problem = signal<string | null>(null);
@@ -113,11 +139,23 @@ export class NotebookSettingsComponent {
       const config = await this.api.config(id);
       this.form.set({ ...config.settings });
       this.excludes.set(config.settings.syncExclude.join('\n'));
+      this.showAi(config.settings.ai);
       this.editable.set(config.editable);
       this.wasOn.set(config.settings.history);
     } catch (err) {
       this.problem.set(err instanceof Error ? err.message : String(err));
     }
+  }
+
+  private showAi(ai: AiRules | null): void {
+    this.aiOn.set(ai !== null);
+    this.aiRead.set(ai?.read.join('\n') ?? '');
+    this.aiWrite.set(ai?.write.join('\n') ?? '');
+  }
+
+  /** The layout's rules: read Atlas, Calendar, Efforts and AIOS; change AIOS. */
+  recommended(): void {
+    this.showAi(RECOMMENDED_AI);
   }
 
   close(ev?: Event): void {
@@ -145,7 +183,8 @@ export class NotebookSettingsComponent {
     this.problem.set(null);
     try {
       await this.notebook.flushOpen();
-      await this.api.saveConfig(this.id, { ...f, syncExclude: excludeLines(this.excludes()) });
+      const ai = this.aiOn() ? { read: excludeLines(this.aiRead()), write: excludeLines(this.aiWrite()) } : null;
+      await this.api.saveConfig(this.id, { ...f, syncExclude: excludeLines(this.excludes()), ai });
       // This page's own copy of the folders (Today, templates, attachments) follows at once.
       this.notebook.settings.set(await this.notebook.api.settings());
       await this.notebook.refresh();

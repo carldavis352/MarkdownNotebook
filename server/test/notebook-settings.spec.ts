@@ -64,8 +64,8 @@ describe('notebook settings', () => {
     const { app } = setup(config({ dailyFolder: 'Journal' }));
     const res = await request(app).get('/api/notebooks/garden-journal/config').expect(200);
     expect(res.body).toEqual({
-      settings: { history: false, dailyFolder: 'Journal', templatesFolder: 'Templates', attachmentsDir: 'attachments', syncExclude: [] },
-      defaults: { history: false, dailyFolder: 'Journal', templatesFolder: 'Templates', attachmentsDir: 'attachments', syncExclude: [] },
+      settings: { history: false, dailyFolder: 'Journal', templatesFolder: 'Templates', attachmentsDir: 'attachments', syncExclude: [], ai: null },
+      defaults: { history: false, dailyFolder: 'Journal', templatesFolder: 'Templates', attachmentsDir: 'attachments', syncExclude: [], ai: null },
       editable: true,
     });
     await request(app).get('/api/notebooks/nope/config').expect(404);

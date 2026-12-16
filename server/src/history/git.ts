@@ -129,11 +129,13 @@ export interface RunOptions {
   maxBuffer?: number;
   /** Without `--work-tree` (bundle, init). */
   bare?: boolean;
+  /** More `-c` settings for this one command, after the usual ones. */
+  config?: string[];
 }
 
 /** Run one git command for the history. Resolves with its standard output. */
-export function git(place: GitPlace, args: string[], { maxBuffer = 32 * 1024 * 1024, bare = false }: RunOptions = {}): Promise<string> {
-  const full = [...settings(place), `--git-dir=${place.gitDir}`, ...(bare ? [] : [`--work-tree=${place.workTree}`]), ...args];
+export function git(place: GitPlace, args: string[], { maxBuffer = 32 * 1024 * 1024, bare = false, config = [] }: RunOptions = {}): Promise<string> {
+  const full = [...settings(place), ...config.flatMap((c) => ['-c', c]), `--git-dir=${place.gitDir}`, ...(bare ? [] : [`--work-tree=${place.workTree}`]), ...args];
   return new Promise((resolve, reject) => {
     execFile(
       'git',

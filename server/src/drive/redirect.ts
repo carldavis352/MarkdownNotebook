@@ -54,7 +54,7 @@ export function codeFromRedirect(input: unknown, expected: Expected): string {
     throw new DriveProblem(
       error === 'access_denied'
         ? 'Access was not allowed. If the app is still "Testing" in Google Cloud, add your account as a test user, or publish it.'
-        : `Google did not allow access (${error.slice(0, 60)}).`,
+        : `Google did not allow access (${error.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '').slice(0, 60)}).`,
     );
   }
   const code = params.get('code');

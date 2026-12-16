@@ -221,6 +221,19 @@ describe('connecting through the API', () => {
     await request(app).post('/api/drive/finish').send({ url: 'http://127.0.0.1:1/?code=a&state=b' }).expect(409);
   });
 
+  it('shows no control characters from Google’s error in the message', () => {
+    const expected = { redirectUri: 'http://127.0.0.1:53682/', state: 'abc' };
+    const err = (() => {
+      try {
+        codeFromRedirect('http://127.0.0.1:53682/?state=abc&error=bad%1B%5B31mred%07%E2%80%AE', expected);
+      } catch (e) {
+        return (e as Error).message;
+      }
+      return '';
+    })();
+    expect(err).toBe('Google did not allow access (bad[31mred).');
+  });
+
   it('says when access was refused, or the Drive box was unticked', async () => {
     let { app } = setup();
     let { body } = await request(app).post('/api/drive/connect').expect(200);

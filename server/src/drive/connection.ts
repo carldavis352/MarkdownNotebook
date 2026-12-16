@@ -46,6 +46,8 @@ export interface DriveStatus {
 
 interface Pending {
   scope: DriveScope;
+  /** Signing in again: the account the saved sign-in is for, which the new one must be too. */
+  againAs: string | null | undefined;
   client: OAuthClient;
   pkce: Pkce;
   state: string;
@@ -227,7 +229,15 @@ export class DriveConnection {
     const redirectUri = listener?.redirectUri ?? `http://127.0.0.1:${49152 + Math.floor(Math.random() * 16000)}/`;
     const expires = setTimeout(() => this.cancel(), SIGN_IN_MS);
     expires.unref();
-    this.pending = { scope, client, pkce, state, redirectUri, listener, expires };
+    let againAs: string | null | undefined;
+    if (again) {
+      try {
+        againAs = this.store.load()?.account;
+      } catch {
+        againAs = undefined; // damaged: nothing to compare with
+      }
+    }
+    this.pending = { scope, againAs, client, pkce, state, redirectUri, listener, expires };
     this.log(`waiting for Google sign-in${scope === 'full' ? ' (full access to the Drive)' : ''}`);
     return { authUrl: authUrl(client, redirectUri, pkce, state, this.endpoints, scopeFor(scope)) };
   }
@@ -243,6 +253,20 @@ export class DriveConnection {
     const access = new AccessTokens(this.fetcher, pending.client, granted.token.refreshToken, this.endpoints, this.rotate);
     access.prime(granted.accessToken, granted.expiresIn);
     const account = await this.accountOf(access);
+    // Signing in again as someone else would quietly sync this notebook with another person's Drive.
+    if (pending.againAs && account?.toLowerCase() !== pending.againAs.toLowerCase()) {
+      try {
+        await revokeToken(this.fetcher, granted.token.refreshToken, this.endpoints);
+      } catch {
+        // Not saved anywhere, so it is unused either way.
+      }
+      throw new DriveProblem(
+        account
+          ? `You signed in as ${account}, but the app syncs with the Google Drive of ${pending.againAs}. Sign in again as ${pending.againAs}, or Disconnect first to use another account.`
+          : `Google didn't say which account you signed in as, so it can't be checked that it is ${pending.againAs}. Try Sign in again.`,
+        409,
+      );
+    }
     this.store.save({ ...granted.token, account });
     this.access = access;
     this.problem = null;

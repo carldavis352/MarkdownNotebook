@@ -137,6 +137,27 @@ describe('signing in again', () => {
     expect(drive.leaks(logged.join('\n'))).toEqual([]);
   });
 
+  it('refuses to sign in again as another account, keeping the refused sign-in and revoking the new one', async () => {
+    const { app, sync } = await connected();
+    await sync.syncNow();
+    const before = readFileSync(join(folder, 'state', 'drive-token.json'), 'utf8');
+    drive.refreshTokens.clear();
+    drive.accessTokens.clear();
+    await sync.syncNow();
+    const { body } = await request(app).post('/api/drive/connect').send({ again: true }).expect(200);
+    drive.account = 'kit.harlow@example.com';
+    const res = await request(app).post('/api/drive/finish').send({ url: drive.consent(body.authUrl) }).expect(409);
+    expect(res.body.error).toMatch(/You signed in as kit\.harlow@example\.com, but the app syncs with the Google Drive of robin\.vale@example\.com/);
+    expect(readFileSync(join(folder, 'state', 'drive-token.json'), 'utf8')).toBe(before);
+    expect(drive.revoked).toHaveLength(1);
+    expect((await request(app).get('/api/drive').expect(200)).body).toMatchObject({ state: 'error', refused: true, account: 'robin.vale@example.com' });
+    // The right account is taken.
+    drive.account = 'robin.vale@example.com';
+    const again = await request(app).post('/api/drive/connect').send({ again: true }).expect(200);
+    await request(app).post('/api/drive/finish').send({ url: drive.consent(again.body.authUrl) }).expect(200);
+    expect((await request(app).get('/api/drive').expect(200)).body).toMatchObject({ state: 'connected', refused: false });
+  });
+
   it('can be cancelled, leaving the refused sign-in as it was', async () => {
     const { app, sync } = await connected();
     await sync.syncNow();

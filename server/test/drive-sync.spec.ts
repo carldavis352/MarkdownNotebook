@@ -389,6 +389,12 @@ describe('limits and trouble', () => {
     const copy = readdirSync(pc.root).find((n) => n.startsWith('Shared plan (conflict'));
     expect(copy && pc.read(copy)).toBe('v2');
     expect(drive.remoteRead('Shared plan.md')).toBe('v2');
+    // Drive's version stays here only: never uploaded, in later syncs or after a restart.
+    await pc.sync(true);
+    pc.restart();
+    await pc.sync(true);
+    expect(drive.remotePaths()).toEqual(['Mine.md', 'Shared plan.md']);
+    expect(pc.read(copy!)).toBe('v2');
     // Deleted here: Drive won't let it go, so it comes back.
     pc.remove('Shared plan.md');
     await pc.sync(true);

@@ -500,7 +500,7 @@ The app can keep a copy of each notebook in your Google Drive, each in its own f
 - **Connect:** with `"drive": { "enabled": true }` in `config.json`, **◈** appears in the sidebar's tab row (pointing at it says how sync is going). Choose it, then **Connect…**. Google's sign-in page opens in a new tab: choose your account and allow access.
 - **On this computer** Google then sends the browser back to the app, which finishes connecting by itself.
 - **On a server** the browser ends on a page that can't be reached, at an address starting `http://127.0.0.1:`. Copy the whole address from the address bar, paste it into the box in the panel, and choose **Finish connecting**. The app accepts only that kind of address, from the sign-in it started.
-- **Sign in again:** if Google stops accepting the app's sign-in (it was withdrawn, or the OAuth client is still in *Testing*, where sign-ins last seven days), the panel says *Google is refusing this connection* and offers **Sign in again**. It connects the same way as **Connect…** (on a server, paste the address back), for the same access as before, without disconnecting first: each notebook keeps its Drive folder and what it had synced, and syncing carries on from where it stopped.
+- **Sign in again:** if Google stops accepting the app's sign-in (it was withdrawn, or the OAuth client is still in *Testing*, where sign-ins last seven days), the panel says *Google is refusing this connection* and offers **Sign in again**. It connects the same way as **Connect…** (on a server, paste the address back), for the same access and the same Google account as before (signing in as another account is refused: to change accounts, choose **Disconnect…** first), without disconnecting first: each notebook keeps its Drive folder and what it had synced, and syncing carries on from where it stopped.
 
   ![The Google Drive panel when Google refuses the sign-in, with Sign in again](images/drive-reauth.png)
 
@@ -523,7 +523,7 @@ Untick it to go back to access to only what the app makes; each notebook then sy
 
 ![The Google Drive panel, waiting for the address to be pasted back](images/drive-paste.png)
 
-**Read-only files:** a file someone shared with you to view only (with full access, in a folder you chose) still downloads, and Drive's changes keep coming down. Changes you make to it here stay on this computer; the panel names these files under **Read-only in Drive**, instead of trying to send them every time. If it changed on both sides, Drive's version is saved beside yours, as with any conflict. Deleting one here brings it back, since Drive won't let it go.
+**Read-only files:** a file someone shared with you to view only (with full access, in a folder you chose) still downloads, and Drive's changes keep coming down. Changes you make to it here stay on this computer; the panel names these files under **Read-only in Drive**, instead of trying to send them every time. If it changed on both sides, Drive's version is saved beside yours, on this computer only (it is never sent to Drive). Deleting one here brings it back, since Drive won't let it go. Renaming or moving one here is a new file to the sync: with your changes in it, it is uploaded under the new name (where you may add files), while the read-only original comes back under its old name.
 
 ![The Google Drive panel naming two files that are read-only in Drive](images/drive-read-only.png)
 

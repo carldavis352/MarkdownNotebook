@@ -47,7 +47,7 @@ export const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 export class FakeGoogle {
-  readonly account = 'robin.vale@example.com';
+  account = 'robin.vale@example.com';
   /** Every request, in order (bodies as text, for checking nothing leaks where it shouldn't). */
   readonly seen: Seen[] = [];
   /** Every value that must never be logged or reach the browser. */

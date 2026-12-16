@@ -291,6 +291,22 @@ describe('changes after that', () => {
     expect(drive.remotePaths()).toEqual(['.obsidian/workspace.json', 'Private/plans.md']);
   });
 
+  it('leaves a path excluded after it was synced where it is on both sides, deleting nothing', async () => {
+    const before = computer('pc');
+    before.write('Private/diary.md', 'secret');
+    before.write('Welcome.md', 'hi');
+    await before.sync();
+    expect(await before.sync()).toMatchObject({ full: false });
+    // The notebook's settings now leave Private out.
+    const pc = computer('pc', { exclude: ['Private'] });
+    const result = await pc.sync();
+    expect(result).toMatchObject({ full: false, trashedRemote: 0, deletedLocal: 0 });
+    expect(drive.remotePaths()).toEqual(['Private/diary.md', 'Welcome.md']);
+    await pc.sync(true);
+    expect(drive.remotePaths()).toEqual(['Private/diary.md', 'Welcome.md']);
+    expect(pc.files()).toEqual(['Private/diary.md', 'Welcome.md']);
+  });
+
   it('syncs .layout, where boards keep their cards, both ways, unlike other dot-folders', async () => {
     const pc = computer('pc');
     pc.write('Bed board.md', 'a\n\n<!-- block 2 -->\n\nb');

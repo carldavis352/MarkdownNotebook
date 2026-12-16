@@ -230,6 +230,11 @@ export class NoteViewComponent {
             this.notebook.noteWritten(saved.path, this);
             return saved;
           },
+          saveBlock: async (...args: Parameters<typeof api.saveBlock>) => {
+            const saved = await api.saveBlock(...args);
+            this.notebook.noteWritten(saved.path, this);
+            return saved;
+          },
         },
         {
           state: (state, message) => {
@@ -244,10 +249,18 @@ export class NoteViewComponent {
             this.editorText.set(text);
             this.editorRevision.update((n) => n + 1);
           },
+          // Other blocks changed elsewhere (Blocks view): the cards show it, an open editor stays.
+          merged: (text) => {
+            // At once, so typing before the next redraw goes into the merged text, not the old one.
+            this.blocksView()?.merged(text);
+            this.text.set(text);
+            this.editorText.set(text);
+          },
         },
         undefined,
         notebookId ? localDrafts(notebookId) : undefined,
         () => this.autoSave(),
+        () => this.mode() === 'blocks',
       );
       const layout = new LayoutSession(path, api);
       this.layout.set(layout);

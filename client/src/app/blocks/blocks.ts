@@ -169,10 +169,30 @@ function blockAt(text: string, index: number): { blocks: Block[]; block: Block }
   return { blocks, block };
 }
 
+/**
+ * `text` with `content` in place of the block at [start, end). An empty block can sit right against
+ * a marker (a hand-edited note with too few blank lines, or a note ending in a marker); text put
+ * there gets the line breaks it needs, so it never runs into the marker and stays one block.
+ */
+export function spliceBlock(text: string, block: { start: number; end: number }, content: string): string {
+  const at = block.start;
+  if (block.end !== at || content === '') return text.slice(0, at) + content + text.slice(block.end);
+  const nl = lineBreakOf(text);
+  let before = '';
+  if (at > 0 && text[at - 1] !== '\n') {
+    // The end of a line with no break after it: a marker (then a blank line, as the format has) or the frontmatter.
+    const line = text.slice(text.lastIndexOf('\n', at - 1) + 1, at);
+    before = isMarker(line) ? nl + nl : nl;
+  }
+  // The start of a line that is not blank: the next block's marker.
+  const after = at < text.length && text[at] !== '\n' && text[at] !== '\r' ? nl + nl : '';
+  return text.slice(0, at) + before + content + after + text.slice(at);
+}
+
 /** Put new text in one block. Every other character of the note stays exactly as it was. */
 export function replaceBlock(text: string, index: number, content: string): string {
   const { block } = blockAt(text, index);
-  return text.slice(0, block.start) + content + text.slice(block.end);
+  return spliceBlock(text, block, content);
 }
 
 /**
@@ -197,4 +217,49 @@ export function removeBlock(text: string, index: number): string {
   if (blocks.length === 1) return text.slice(0, block.start) + text.slice(block.end);
   const [from, to] = index === 0 ? [block.start, blocks[1]!.start] : [blocks[index - 1]!.end, block.end];
   return renumberMarkers(text.slice(0, from) + text.slice(to));
+}
+
+/** One block edited, and nothing else: which block, its text before (`base`) and after (`content`). */
+export interface BlockChange {
+  index: number;
+  base: string;
+  content: string;
+}
+
+/**
+ * How `mine` differs from `base`, when that is one block's text and nothing else: the same
+ * frontmatter, the same blocks, the same markers and blank lines. Null when more changed (two
+ * blocks, a block added or taken out), or nothing did.
+ */
+export function blockChange(base: string, mine: string): BlockChange | null {
+  if (base === mine) return null;
+  const was = parseNote(base).blocks;
+  const now = parseNote(mine).blocks;
+  if (was.length !== now.length) return null;
+  // The first and last blocks that differ must be the same one.
+  let i = 0;
+  while (i < was.length && was[i]!.content === now[i]!.content) i++;
+  let j = was.length - 1;
+  while (j > i && was[j]!.content === now[j]!.content) j--;
+  if (i !== j || i >= was.length) return null;
+  const b = was[i]!;
+  const content = now[i]!.content;
+  // Everything around it, byte for byte (not only the other blocks' text): as the server will splice it.
+  if (spliceBlock(base, b, content) !== mine) return null;
+  return { index: i, base: b.content, content };
+}
+
+/**
+ * Put the one block edited in `mine` (from `base`) into `theirs`, a newer text of the same note that
+ * changed elsewhere: another block, the frontmatter. Null when that cannot be done without losing
+ * something: more than one block was edited here, or the same block changed there too (or is
+ * gone). With nothing edited here, `theirs` as it is.
+ */
+export function rebaseBlock(base: string, mine: string, theirs: string): string | null {
+  if (base === mine) return theirs;
+  const change = blockChange(base, mine);
+  if (!change) return null;
+  const there = parseNote(theirs).blocks[change.index];
+  if (!there || there.content !== change.base) return null;
+  return spliceBlock(theirs, there, change.content);
 }

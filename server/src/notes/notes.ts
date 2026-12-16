@@ -3,12 +3,13 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } fro
 import { dirname } from 'node:path';
 import { registerArrival, registerGone } from '../live/writeRegistry.js';
 import { writeFileAtomic } from './atomicWrite.js';
+import { noteShape, parseBlocks, spliceBlock } from './blocks.js';
 import { isSameEntry, locate, NotebookError, parentOf, recheck } from './paths.js';
 
 /**
- * Notes: `.md` files in the notebook, read and written as they are. The server never parses or
- * rewrites a note's text, so frontmatter, line endings and anything else in the file survive
- * every save byte for byte.
+ * Notes: `.md` files in the notebook, read and written as they are. The server never rewrites a
+ * note's text beyond what was sent (a whole note, or one block put back in place), so frontmatter,
+ * line endings and anything else in the file survive every save byte for byte.
  *
  * Saving is conditional. A note is read with a `hash` of its text, and a save must send that hash
  * back: if the file changed in the meantime (another editor, another browser tab, a sync client),
@@ -85,6 +86,42 @@ export function saveNote(root: string, path: string, content: string, baseHash: 
     throw new NotebookError('CONFLICT', `"${path}" changed since it was opened.`, { hash: hashOf(current) });
   }
   writeFileAtomic(full, content);
+  return noteAt(path, full);
+}
+
+/**
+ * Replace one block of a note (see blocks.ts), if that block is still the text the caller started
+ * from (`base`). Only that block is compared: a change made elsewhere meanwhile to another block, or
+ * to the frontmatter (another editor, an AI assistant adding to the note, a sync), is kept, and the
+ * answer is the whole note as now saved, with it. A block that is gone or reads otherwise is a
+ * CONFLICT, with the file's hash for "keep mine".
+ *
+ * The file is read, the block spliced in and the result written in one synchronous step, so no
+ * other synchronous save in this server (a note or block save, an AI app's write) can come between
+ * the read and the write and be lost: each splices into what the one before it wrote. A save that
+ * changes nothing succeeds whatever `base`.
+ *
+ * The result is read back before it is written: the new text must stay that one block, so text
+ * with a marker of its own, or `---` lines that would turn block 1 into frontmatter, is refused
+ * (BAD_REQUEST) rather than changing the rest of the note.
+ */
+export function saveBlock(root: string, path: string, index: number, content: string, base: string): Note {
+  const full = existingNote(root, path);
+  const current = readFileSync(full, 'utf8');
+  const block = Number.isSafeInteger(index) && index >= 0 ? parseBlocks(current)[index] : undefined;
+  if (block?.content === content) return noteAt(path, full);
+  if (!block || block.content !== base) {
+    throw new NotebookError('CONFLICT', `This part of "${path}" changed since it was opened.`, { hash: hashOf(current) });
+  }
+  const next = spliceBlock(current, block, content);
+  // The text must stay one block, in place: no markers of its own (that is a split, saved as a
+  // whole note), no frontmatter made from block 1, nothing else of the note changed.
+  const was = noteShape(current);
+  const now = noteShape(next);
+  if (now.frontmatter !== was.frontmatter || now.blocks.length !== was.blocks.length || now.blocks.some((text, i) => text !== (i === index ? content : was.blocks[i]))) {
+    throw new NotebookError('BAD_REQUEST', 'That text would change more of the note than its own block. Save the whole note instead.');
+  }
+  writeFileAtomic(full, next);
   return noteAt(path, full);
 }
 

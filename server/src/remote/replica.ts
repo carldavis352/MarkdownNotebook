@@ -331,14 +331,18 @@ export class ReplicaSync {
     // sync (a kind it only lists, a plugin, a file too large) is left alone, whatever the hub says.
     const remote = new Map<string, FileEntry>();
     const held = new Set<string>();
+    // Which entries are the hub's stored files (the rest are only listed there). A set, not a
+    // search of the list for each entry: a notebook of many thousands of files would make every
+    // pass slow in proportion to the square of its size.
+    const stored = new Set<unknown>(manifest.files);
     for (const f of [...manifest.files, ...(Array.isArray(manifest.held) ? manifest.held : [])]) {
       if (!validEntry(f)) continue;
       // The canvas's layout folder: only small .json files (see manifest.ts), whatever the hub lists.
       if (layoutFileRefused(f.path) || layoutTooLarge(f.path, f.size)) continue;
-      if (manifest.files.includes(f) && isStoredOnHub(f.path, f.size, DEFAULT_STORAGE_POLICY) && f.size <= this.maxFileBytes) remote.set(f.path, f);
+      if (stored.has(f) && isStoredOnHub(f.path, f.size, DEFAULT_STORAGE_POLICY) && f.size <= this.maxFileBytes) remote.set(f.path, f);
       else {
         held.add(f.path);
-        if (manifest.files.includes(f) && f.size > this.maxFileBytes) skipped.push({ path: f.path, reason: 'larger than this client takes (maxFileMB)' });
+        if (stored.has(f) && f.size > this.maxFileBytes) skipped.push({ path: f.path, reason: 'larger than this client takes (maxFileMB)' });
       }
     }
     // What the hub leaves out is missing from its list without being deleted there: left alone here too.

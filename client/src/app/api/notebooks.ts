@@ -99,6 +99,24 @@ export interface NotebookPlan {
   create: boolean;
 }
 
+/** A notebook's own settings (the notebook settings dialog). */
+export interface NotebookSettings {
+  history: boolean;
+  dailyFolder: string;
+  templatesFolder: string;
+  attachmentsDir: string;
+  /** Paths or patterns never synced to other places. */
+  syncExclude: string[];
+}
+
+export interface NotebookConfig {
+  settings: NotebookSettings;
+  /** What it would have without settings of its own: config.json's. */
+  defaults: NotebookSettings;
+  /** Whether they can be changed here (the app has its state folder). */
+  editable: boolean;
+}
+
 export class NotebooksError extends Error {
   constructor(
     message: string,
@@ -146,6 +164,14 @@ export class NotebooksApi {
 
   async rename(id: string, name: string): Promise<NotebookInfo> {
     return (await this.call<{ notebook: NotebookInfo }>('PATCH', `/api/notebooks/${encodeURIComponent(id)}`, { name })).notebook;
+  }
+
+  config(id: string): Promise<NotebookConfig> {
+    return this.call('GET', `/api/notebooks/${encodeURIComponent(id)}/config`);
+  }
+
+  saveConfig(id: string, settings: Partial<NotebookSettings>): Promise<NotebookConfig> {
+    return this.call('POST', `/api/notebooks/${encodeURIComponent(id)}/config`, settings);
   }
 
   remove(id: string): Promise<void> {

@@ -430,6 +430,7 @@ A *notebook* is one folder of notes. The one in `config.json` (`notesRoot`) is y
 - **Sizes:** under each notebook's name the menu shows how much room it takes on this computer: its files, and its version history apart (kept outside the notebook). They are measured in the background, at most once a minute, so a large notebook never slows the app; a count that stopped at 200,000 files and folders says "over".
 - **Switch:** click the notebook's name at the top left and choose another. The page loads again with that notebook, after saving what you were writing. The address says which notebook is open (`?notebook=acme-co`), so a bookmark or a second tab can keep one open; opening the app without one brings back the notebook you used last.
 - **Add one:** **New notebook…** in the same menu. Give it a name. Leave the folder empty and the app makes a new, empty folder for it, in its own folder (`%LOCALAPPDATA%\Markdown Notebook\notebooks` on Windows, `~/.local/state/markdown-notebook/notebooks` elsewhere). Or type the full path of a folder of notes you already have, on the computer that runs Markdown Notebook. Before anything is added, the app shows the folder's full path and asks you to confirm: the notebook can read and change every file in it.
+- **Settings:** **Settings for …** sets, for the notebook that is open: whether this computer keeps its [version history](#history) (the same switch as **Keep version history on this computer** in the History panel; turning it off keeps the history saved so far), the folders for Today's notes, templates and attachments (folders inside the notebook, such as `Journal/Daily`; notes already made stay where they are), and what is **not synced**: paths or patterns, one a line (`Private/**`, `*.tmp`), never sent to Google Drive or your other computers. The app checks each one as it checks `config.json` at start, and keeps them in `notebooks.json` in its own folder (the history switch in `history-enabled.json`, per computer); they apply at once. Each notebook starts with the settings in `config.json`, including `config.json`'s own notebook.
 - **Rename:** **Rename…** changes only the name the app shows; the folder keeps its name.
 - **Remove from the list:** **Remove … from the list…** forgets the notebook. Its folder, every note in it and its version history stay where they are, and you can add the folder again later. The notebook in `config.json` can't be removed; change `notesRoot` instead.
 
@@ -438,6 +439,8 @@ A *notebook* is one folder of notes. The one in `config.json` (`notesRoot`) is y
 ![Adding a notebook from a folder you already have](images/notebook-new.png)
 
 ![The full path is shown before it is added](images/notebook-confirm.png)
+
+![A notebook's settings](images/notebook-settings.png)
 
 **Which folders can be added.** Adding a folder gives anyone who can open the app that folder, so the app is careful about which ones:
 

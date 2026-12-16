@@ -47,7 +47,7 @@ describe('the Mac app', () => {
   });
 
   it('has a menu bar program that matches the Windows one', () => {
-    for (const word of ['"--background"', '"--quit"', '"--self-test"', 'Start the server', 'Stop the server', 'Open Markdown Notebook', 'Open notes folder', 'Show log', 'Start at login', 'MARKDOWN_NOTEBOOK_PARENT', '"stdin"', '8870', 'http://127.0.0.1:', 'NSStatusBar', 'LOCK_EX | LOCK_NB']) {
+    for (const word of ['"--background"', '"--quit"', '"--self-test"', 'Start the server', 'Stop the server', 'Open Markdown Notebook', 'Open notes folder', 'Show log', 'Start at login', 'MARKDOWN_NOTEBOOK_PARENT', '"stdin"', '8870', '"127.0.0.1"', 'NSStatusBar', 'LOCK_EX | LOCK_NB']) {
       assert.ok(swift.includes(word), word);
     }
     assert.ok(swift.includes(`"${BUNDLE_ID}"`), 'the same bundle id as Info.plist');

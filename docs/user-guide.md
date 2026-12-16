@@ -285,10 +285,10 @@ A daily note is a note for one day, named by its date: `Daily/2026-03-14.md`. Th
 
 The sidebar's **Insights** tab keeps count of your journal:
 
-- **The streak** is how many days in a row have a daily note, up to today. It stays alive until today ends: until you write today's note, it counts the run up to yesterday. Below it, **longest** is the longest run there has been, and **entries** how many daily notes there are.
-- **This day last year** appears when there is a daily note for the same day a year ago (28 February, for 29 February). Click it to open that note.
+- **The streak** is how many days in a row have a note, up to today. It stays alive until today ends: until you write today's note, it counts the run up to yesterday. Below it, **longest** is the longest run there has been, and **entries** how many notes count.
+- **This day last year** appears when there is a note for the same day a year ago (28 February, for 29 February). Click it to open that note: the daily note, when there is one.
 
-Both are worked out from the names of the notes in the daily folder (`2026-03-14.md`), not from what is in them, so a note counts as soon as it exists. Notes in the daily folder's subfolders, and notes named any other way, don't count. The day is your browser's, so a server in another time zone counts the same days you do.
+A note counts for the day in its `date` property (`date: 2026-03-14`), or else, when it is named as a day (`2026-03-14.md`), for that day, wherever it is in the notebook. A daily note counts as soon as it exists. The day is your browser's, so a server in another time zone counts the same days you do.
 
 ![The streak and this day last year, in the Insights tab](images/sidebar-insights.png)
 

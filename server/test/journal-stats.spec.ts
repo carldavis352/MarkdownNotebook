@@ -1,11 +1,12 @@
-import { mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { normalizeConfig } from '../src/config.js';
-import { dailyDays, journalStats, localDay, streakOf, yearBefore } from '../src/notes/journal-stats.js';
+import { journalStats, localDay, streakOf, yearBefore } from '../src/notes/journal-stats.js';
+import { datedNotes } from '../src/notes/note-meta.js';
 import { bestTime, timeLimit } from './timing.js';
 
 const HOST = '127.0.0.1:8870';
@@ -60,31 +61,48 @@ describe('this day last year', () => {
   });
 });
 
-describe('daily notes on disk', () => {
-  it('reads the daily folder’s notes by name only, not its subfolders or other files', () => {
+describe('notes with a day, on disk', () => {
+  it('counts a date property or a name written as a day, anywhere in the notebook, as the original did', () => {
     for (const name of ['2026-03-13.md', '2026-03-14.MD', '2026-02-30.md', '2026-3-1.md', 'Plans.md', '2026-03-12.txt']) day(name);
     mkdirSync(join(root, 'Daily', '2025-03-14.md'));
     mkdirSync(join(root, 'Daily', 'Old'));
     day('2026-03-11.md', 'Daily/Old');
-    expect(dailyDays(root, 'Daily')).toEqual(['2026-03-13', '2026-03-14']);
-    expect(dailyDays(root, 'Nowhere')).toEqual([]);
-    expect(() => dailyDays(root, '../x')).toThrow();
+    writeFileSync(join(root, 'Seed swap.md'), '---\ndate: 2026-03-10\ntags: [garden]\n---\n# Swap\n');
+    writeFileSync(join(root, 'Quoted.md'), '---\ndate: "2026-03-09"\n---\n');
+    writeFileSync(join(root, 'Not a day.md'), '---\ndate: next week\n---\n');
+    writeFileSync(join(root, 'Late.md'), '---\ndate: 2026-03-14T09:00\n---\n');
+    // The property wins over the name.
+    writeFileSync(join(root, '2020-01-01.md'), '---\ndate: 2026-03-08\n---\n');
+    const days = datedNotes(root)
+      .map((n) => `${n.day} ${n.path}`)
+      .sort();
+    expect(days).toEqual([
+      '2026-03-08 2020-01-01.md',
+      '2026-03-09 Quoted.md',
+      '2026-03-10 Seed swap.md',
+      '2026-03-11 Daily/Old/2026-03-11.md',
+      '2026-03-13 Daily/2026-03-13.md',
+      '2026-03-14 Daily/2026-03-14.MD',
+    ]);
+    expect(journalStats(root, 'Daily', '2026-03-14').streak).toEqual({ current: 2, longest: 4 });
   });
 
-  it('keeps what it read until the folder changes', () => {
-    day('2026-03-13.md');
-    expect(dailyDays(root, 'Daily')).toEqual(['2026-03-13']);
-    const first = dailyDays(root, 'Daily');
-    expect(dailyDays(root, 'Daily')).toBe(first);
-    day('2026-03-14.md');
-    // Some file systems keep times to the second: make sure the folder's time moved.
-    utimesSync(join(root, 'Daily'), new Date(), new Date(Date.now() + 5000));
-    expect(dailyDays(root, 'Daily')).toEqual(['2026-03-13', '2026-03-14']);
-    renameSync(join(root, 'Daily', '2026-03-13.md'), join(root, 'Daily', 'Kept.md'));
-    utimesSync(join(root, 'Daily'), new Date(), new Date(Date.now() + 10_000));
-    expect(dailyDays(root, 'Daily')).toEqual(['2026-03-14']);
-    rmSync(join(root, 'Daily'), { recursive: true });
-    expect(dailyDays(root, 'Daily')).toEqual([]);
+  it('opens this day last year at the daily note first, else another note from that day', () => {
+    writeFileSync(join(root, 'Trip.md'), '---\ndate: 2025-03-14\n---\n');
+    expect(journalStats(root, 'Daily', '2026-03-14').thisDayLastYear).toEqual({ date: '2025-03-14', exists: true, path: 'Trip.md' });
+    day('2025-03-14.md');
+    expect(journalStats(root, 'Daily', '2026-03-14').thisDayLastYear).toEqual({ date: '2025-03-14', exists: true, path: 'Daily/2025-03-14.md' });
+  });
+
+  it('sees a date added to a note, and reads only the top of a large one', () => {
+    writeFileSync(join(root, 'Plans.md'), '# Plans\n');
+    expect(datedNotes(root)).toEqual([]);
+    writeFileSync(join(root, 'Plans.md'), '---\ndate: 2026-03-14\n---\n# Plans, longer now\n');
+    expect(datedNotes(root)).toEqual([{ path: 'Plans.md', day: '2026-03-14' }]);
+    // Frontmatter that never closes is read no further than 64 KB, and gives no day.
+    writeFileSync(join(root, 'Huge.md'), `---\n${'x: y\n'.repeat(400_000)}date: 2026-03-13\n`);
+    expect(bestTime(() => datedNotes(root))).toBeLessThan(timeLimit());
+    expect(datedNotes(root).map((n) => n.path)).toEqual(['Plans.md']);
   });
 
   it('works with daily notes at the top of the notebook', () => {

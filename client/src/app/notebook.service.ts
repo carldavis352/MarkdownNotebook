@@ -19,6 +19,8 @@ export interface OpenNote {
   restore(text: string): void;
   /** In the focused pane. */
   focused(): boolean;
+  /** Its name, when it has typing that waits for Save (Auto-save off); else null. */
+  unsaved?(): string | null;
   /** Hold back a change to the tabs that would stop showing it with unsaved text: true when held. */
   holdLeave?(next: Layout, go: () => void): boolean;
 }
@@ -150,6 +152,31 @@ export class NotebookService {
   /** Save whatever is pending in every open note, before a change could affect them. */
   async flushOpen(): Promise<void> {
     await Promise.all([...this.views].map((v) => v.flush()));
+  }
+
+  /** The page is about to be left on purpose (another notebook): the browser need not ask again. */
+  leaving = false;
+
+  /**
+   * Before the page goes to another notebook: save what is open, as before, except typing that
+   * waits for Save (Auto-save off), which is asked about first and never saved unasked. False: stay.
+   * The typing is kept in the browser as a draft either way.
+   */
+  async readyToLeave(): Promise<boolean> {
+    const names = [...this.views].map((v) => v.unsaved?.() ?? null).filter((n): n is string => !!n);
+    if (names.length) {
+      const ok = await this.dialogs.confirm({
+        title: 'Leave without saving?',
+        message: `“${names.join('”, “')}” ${names.length === 1 ? 'has' : 'have'} text that isn’t saved. It stays in this browser and is offered again when you open the note.`,
+        confirm: 'Leave without saving',
+        danger: true,
+      });
+      if (!ok) return false;
+    } else {
+      await this.flushOpen();
+    }
+    this.leaving = true;
+    return true;
   }
 
   /** Replace the text of the note in front and save it (restoring a version). */

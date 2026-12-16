@@ -90,12 +90,28 @@ function parseRecord(record: string): [string, string, string[], string] {
   return [id, date, fields.filter((f) => f !== ''), parents.split(' ')[0] ?? ''];
 }
 
+/** The most of one version that is read (a shared history comes from elsewhere: it is not trusted to be small). */
+export const MAX_VERSION_BYTES = 16 * 1024 * 1024;
+
+/** A version's size in bytes, or null if that version doesn't have it. Refused when too big to read. */
+async function blobSize(place: GitPlace, id: string, path: string): Promise<number | null> {
+  let size: number;
+  try {
+    size = Number((await git(place, ['cat-file', '-s', `${id}:${path}`], { bare: true })).trim());
+  } catch {
+    return null;
+  }
+  if (!Number.isFinite(size) || size > MAX_VERSION_BYTES) throw new NotebookError('TOO_LARGE', 'That version is too big to show here.');
+  return size;
+}
+
 /** A note's text in a version, or null if that version doesn't have it. */
 export async function readVersion(place: GitPlace, id: string, path: string): Promise<string | null> {
   checkId(id);
   checkNotePath(path);
+  if ((await blobSize(place, id, path)) === null) return null;
   try {
-    return await git(place, ['show', `${id}:${path}`], { bare: true });
+    return await git(place, ['cat-file', 'blob', `${id}:${path}`], { bare: true, maxBuffer: MAX_VERSION_BYTES + 1024 });
   } catch {
     return null;
   }
@@ -112,7 +128,9 @@ export async function diffVersion(place: GitPlace, id: string, path: string, bef
   if (before) {
     checkId(before.id);
     checkNotePath(before.path);
-    out = await git(place, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--unified=3', `${before.id}:${before.path}`, `${id}:${path}`], { bare: true });
+    await blobSize(place, before.id, before.path);
+    await blobSize(place, id, path);
+    out = await git(place, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--unified=3', `${before.id}:${before.path}`, `${id}:${path}`], { bare: true, maxBuffer: 3 * MAX_VERSION_BYTES });
   } else {
     const text = (await readVersion(place, id, path)) ?? '';
     out = text

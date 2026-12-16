@@ -4,8 +4,8 @@ import { attachmentMarkdown, formatSize, pastedName } from './files';
 
 /**
  * Attaching files to a note: each is uploaded to the attachments folder, and the Markdown that
- * shows it comes back, ready to go where the cursor is. A file that can't be attached (too big, a
- * kind the app doesn't take) is named in a notice; the others still go in.
+ * shows it comes back, ready to go where the cursor is. Any kind of file can be attached; one that
+ * can't be (too big, a note) is named in a notice, and the others still go in.
  */
 @Injectable({ providedIn: 'root' })
 export class AttachService {
@@ -26,7 +26,7 @@ export class AttachService {
         }
         try {
           const saved = await this.notebook.api.upload(file, pastedName(file, new Date()));
-          links.push(attachmentMarkdown(note, saved.path));
+          links.push(attachmentMarkdown(note, saved.path, saved.size));
         } catch (err) {
           problems.push(`${file.name || 'The file'}: ${err instanceof Error ? err.message : String(err)}`);
         }

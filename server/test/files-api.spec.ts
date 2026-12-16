@@ -52,13 +52,32 @@ describe('uploading attachments', () => {
     expect(uploadName(' ..png')).toBe('file.png');
     expect(uploadName('photo\u202egnp.exe.png')).toBe('photognp.exe.png');
     expect(uploadName('a\u200bb\u2066c\u061cd.png')).toBe('abcd.png');
-    expect(uploadName('page.html')).toBeNull();
-    expect(uploadName('noextension')).toBeNull();
+    expect(uploadName('page.html')).toBe('page.html');
+    expect(uploadName('Plan.DOCX')).toBe('Plan.docx');
+    expect(uploadName('LICENSE')).toBe('LICENSE');
+    expect(uploadName('setup.exe. . ')).toBe('setup.exe');
+    expect(uploadName('notes.txt:hidden')).toBe('notes.txt-hidden');
+    expect(uploadName('Acme report.final draft')).toBe('Acme report.final draft');
+    expect(uploadName('.bashrc')).toBeNull();
+    expect(uploadName('Seed list.md')).toBeNull();
+    expect(uploadName('Seed list.MD')).toBeNull();
   });
 
-  it('refuses types that are not allowed, and files that are not what their name says', async () => {
+  it('takes any kind of file, as the original did', async () => {
     const server = app();
-    expect((await upload(server, Buffer.from('<html><script>alert(1)</script></html>'), 'page.html').expect(415)).body.code).toBe('BAD_TYPE');
+    const docx = await upload(server, Buffer.from('PK\x03\x04 Acme Co'), 'Acme plan.docx').expect(201);
+    expect(docx.body).toEqual({ path: 'attachments/Acme plan.docx', size: 12, kind: 'other' });
+    expect((await upload(server, Buffer.from('a,b\n1,2\n'), 'harvest.csv').expect(201)).body.kind).toBe('text');
+    await upload(server, Buffer.from('PK\x03\x04'), 'photos.zip').expect(201);
+    await upload(server, Buffer.from('MZ\x90\x00'), 'setup.exe').expect(201);
+    await upload(server, Buffer.from('MZ'), 'README').expect(201);
+    await upload(server, Buffer.from('MZ'), 'README').expect(201);
+    expect(attachments().sort()).toEqual(['Acme plan.docx', 'README', 'README 2', 'harvest.csv', 'photos.zip', 'setup.exe']);
+  });
+
+  it('refuses notes, and files that are not what their name says', async () => {
+    const server = app();
+    expect((await upload(server, Buffer.from('# Hi'), 'Seed list.md').expect(415)).body.code).toBe('BAD_TYPE');
     expect((await upload(server, Buffer.from('<html><script>alert(1)</script></html>'), 'photo.png').expect(415)).body.code).toBe('BAD_TYPE');
     await upload(server, PNG, 'photo.mp3').expect(415);
     await upload(server, Buffer.from('%PDF-1.7\n'), 'Seed list.pdf').expect(201);
@@ -147,6 +166,52 @@ describe('serving files', () => {
     const down = await request(app()).get('/api/files/attachments/a.png?download=1').set('Host', HOST).expect(200);
     expect(down.headers['content-disposition']).toMatch(/^attachment; filename="?a.png"?$/);
     expect(down.headers['content-type']).toBe('image/png');
+  });
+
+  it('serves each kind of file with the headers for its class', async () => {
+    const files: Record<string, string | Buffer> = {
+      'a.png': PNG,
+      'Seed list.pdf': '%PDF-1.7\n',
+      'harvest.csv': 'a,b\n',
+      'Acme plan.docx': 'PK',
+      'photos.zip': 'PK',
+      'setup.exe': 'MZ',
+      'tool.dll': 'MZ',
+      'run.bat': '@echo off',
+      'run.cmd': '@echo off',
+      'script.ps1': 'Write-Host hi',
+      'script.vbs': 'MsgBox 1',
+      'script.js': 'alert(1)',
+      'install.msi': 'x',
+      'Shortcut.lnk': 'L',
+      'Site.url': '[InternetShortcut]\nURL=https://example.com',
+      'saver.scr': 'MZ',
+      'old.com': 'MZ',
+      'app.hta': '<script>alert(1)</script>',
+      'app.jar': 'PK',
+      'build.sh': 'echo hi',
+      'SETUP.EXE': 'MZ',
+    };
+    for (const [name, data] of Object.entries(files)) writeFileSync(join(root, 'attachments', name), data);
+    const get = (name: string, query = '') => request(app()).get(`/api/files/attachments/${encodeURIComponent(name)}${query}`).set('Host', HOST).expect(200);
+    // Shown in the page: the allow-listed types only.
+    for (const [name, type] of [['a.png', 'image/png'], ['Seed list.pdf', 'application/pdf'], ['harvest.csv', 'text/plain; charset=utf-8']] as const) {
+      const res = await get(name);
+      expect(res.headers['content-type']).toBe(type);
+      expect(res.headers['content-disposition']).toBeUndefined();
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+    }
+    // Everything else, and above all programs, scripts and shortcuts: plain bytes, to download, sandboxed.
+    const downloads = Object.keys(files).filter((n) => !['a.png', 'Seed list.pdf', 'harvest.csv'].includes(n));
+    for (const name of downloads) {
+      for (const query of ['', '?download=1']) {
+        const res = await get(name, query);
+        expect(res.headers['content-type'], name).toBe('application/octet-stream');
+        expect(res.headers['content-disposition'], name).toMatch(/^attachment; filename=/);
+        expect(res.headers['x-content-type-options'], name).toBe('nosniff');
+        expect(res.headers['content-security-policy'], name).toBe("default-src 'none'; style-src 'unsafe-inline'; sandbox");
+      }
+    }
   });
 
   it('answers range requests, for audio and video', async () => {

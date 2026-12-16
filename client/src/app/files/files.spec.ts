@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NotebookFile } from '../api/notebook-api';
-import { attachmentMarkdown, FileIndex, fileUrl, kindOf, pastedName, relativeLink } from './files';
+import { attachmentMarkdown, FileIndex, fileUrl, isRunnable, kindOf, pastedName, relativeLink } from './files';
 
 const file = (path: string): NotebookFile => ({ path, size: 1, kind: kindOf(path) });
 const index = new FileIndex(['attachments/seed-tray.svg', 'attachments/Seed list.pdf', 'Recipes/soup.png', 'Recipes/img/soup.png', 'soup.png', 'b/deep/x.mp3'].map(file));
@@ -32,11 +32,18 @@ describe('finding the files a note names', () => {
     expect(relativeLink('Garden Journal/Spring planting.md', 'attachments/Seed tray (1).png')).toBe('../attachments/Seed%20tray%20%281%29.png');
     expect(relativeLink('Welcome.md', 'attachments/a.png')).toBe('attachments/a.png');
     expect(relativeLink('attachments/x/Note.md', 'attachments/a.png')).toBe('../a.png');
-    expect(attachmentMarkdown('Recipes/Soup.md', 'attachments/Soup pot.jpg')).toBe('![Soup pot](../attachments/Soup%20pot.jpg)');
-    expect(attachmentMarkdown('Recipes/Soup.md', 'attachments/Robin.m4a')).toBe('![Robin](../attachments/Robin.m4a)');
-    expect(attachmentMarkdown('Soup.md', 'attachments/Seed list.pdf')).toBe('[Seed list.pdf](attachments/Seed%20list.pdf)');
+    expect(attachmentMarkdown('Recipes/Soup.md', 'attachments/Soup pot.jpg', 5000)).toBe('![Soup pot](../attachments/Soup%20pot.jpg)');
+    expect(attachmentMarkdown('Recipes/Soup.md', 'attachments/Robin.m4a', 5000)).toBe('![Robin](../attachments/Robin.m4a)');
+    expect(attachmentMarkdown('Soup.md', 'attachments/Seed list.pdf', 12_288)).toBe('[📎 Seed list.pdf (12 KB)](attachments/Seed%20list.pdf)');
+    expect(attachmentMarkdown('Soup.md', 'attachments/Acme plan.docx', 900)).toBe('[📎 Acme plan.docx (900 bytes)](attachments/Acme%20plan.docx)');
+    expect(attachmentMarkdown('Soup.md', 'attachments/setup.exe', 2048)).toBe('[📎 setup.exe (2.0 KB)](attachments/setup.exe)');
     expect(fileUrl('attachments/Seed list.pdf')).toBe('/api/files/attachments/Seed%20list.pdf');
     expect(fileUrl('a/#b.png', true)).toBe('/api/files/a/%23b.png?download=1');
+  });
+
+  it('knows programs, scripts and shortcuts, which only ever download', () => {
+    for (const name of ['setup.exe', 'a/run.BAT', 'x.ps1', 'x.lnk', 'x.url', 'x.js', 'x.sh', 'x.jar', 'x.msi']) expect(isRunnable(name), name).toBe(true);
+    for (const name of ['a.png', 'Plan.docx', 'harvest.csv', 'LICENSE', 'x.pdf']) expect(isRunnable(name), name).toBe(false);
   });
 
   it('knows text files by name, as the server does', () => {

@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { NotebookService } from '../notebook.service';
-import { fileName, fileUrl, formatSize, kindOf } from './files';
+import { fileName, fileUrl, formatSize, isRunnable, kindOf } from './files';
 
 /** Text bigger than this is offered as a download, not drawn in the page. */
 export const TEXT_PREVIEW_MAX = 2 * 1024 * 1024;
@@ -25,7 +25,7 @@ const KIND_LABEL = { image: 'Picture', audio: 'Recording', video: 'Video', pdf: 
           <h1>{{ name() }}</h1>
         </div>
         <span class="meta">{{ meta() }}</span>
-        @if (kind() !== 'other') {
+        @if (kind() !== 'other' && !runnable()) {
           <a class="button" [href]="url()" target="_blank" rel="noopener">Open in a new tab</a>
         }
         <a class="button" [href]="download()" download>Download</a>
@@ -92,6 +92,8 @@ export class FileViewComponent {
   readonly name = computed(() => fileName(this.path() ?? ''));
   readonly folders = computed(() => (this.path() ?? '').split('/').slice(0, -1));
   readonly kind = computed(() => kindOf(this.path() ?? ''));
+  /** A program, script or shortcut: the server only sends it as a download. */
+  readonly runnable = computed(() => isRunnable(this.path() ?? ''));
   readonly url = computed(() => fileUrl(this.info()?.path ?? this.path() ?? ''));
   readonly download = computed(() => fileUrl(this.info()?.path ?? this.path() ?? '', true));
   /** A text file's text, once read; until then (or instead) what to say. */

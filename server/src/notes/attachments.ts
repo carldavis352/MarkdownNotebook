@@ -23,27 +23,44 @@ export function attachmentsFolder(root: string, folder: string): string {
   return locate(root, folder, 'folder');
 }
 
+/** An extension the app keeps as one: letters and digits, not too long. Anything else is part of the name. */
+const PLAIN_EXTENSION = /^[\p{L}\p{N}]{1,16}$/u;
+
+/** Characters that can't be in a name: control and invisible ones, and those Windows or links trip over. */
+function cleanPart(text: string): string {
+  return (
+    text
+      // Control characters, and invisible ones that reorder or hide text (bidi controls, zero widths).
+      .replace(/[\p{Cc}\p{Cf}\p{Bidi_Control}\u2028\u2029]/gu, '')
+      .replace(/[\\/:*?"<>|#^[\]%]/g, '-')
+      .replace(/~(?=\d)/g, '-')
+      .replace(/\s+/g, ' ')
+  );
+}
+
 /**
  * A safe name for an upload, from whatever name the browser sent: no folders, no characters
  * Windows or a link would trip over (`#`, `|`, `[`, `]`, `%`, `^` break links), the extension in
- * lower case. Null when the extension is not one the app takes.
+ * lower case. Any kind of file may be attached, as in the original; a note (`.md`) may not, since
+ * it would turn up as a note in the attachments folder. Null when the name is only an extension.
  */
 export function uploadName(original: string): string | null {
-  const base = (original.split(/[\\/]/).pop() ?? '').normalize('NFC');
-  const ext = extensionOf(base);
-  if (!fileType(base)) return null;
-  let stem = base
-    .slice(0, base.length - ext.length - 1)
-    // Control characters, and invisible ones that reorder or hide text (bidi controls, zero widths).
-    .replace(/[\p{Cc}\p{Cf}\p{Bidi_Control}\u2028\u2029]/gu, '')
-    .replace(/[\\/:*?"<>|#^[\]%]/g, '-')
-    .replace(/~(?=\d)/g, '-')
-    .replace(/\s+/g, ' ')
-    .slice(0, 100);
+  // Windows drops dots and spaces at the end of a name: `report.exe.` is `report.exe`.
+  const base = (original.split(/[\\/]/).pop() ?? '').normalize('NFC').replace(/[\s.]+$/, '');
+  if (/^\.[^.]*$/.test(base.trim())) return null;
+  const dot = base.lastIndexOf('.');
+  const rawExt = dot > 0 ? base.slice(dot + 1) : '';
+  const ext = PLAIN_EXTENSION.test(rawExt) ? rawExt.toLowerCase() : '';
+  if (ext === 'md') return null;
+  let stem = cleanPart(ext ? base.slice(0, dot) : base).slice(0, 100);
   stem = stem.replace(/^[\s.]+/, '').replace(/[\s.]+$/, '');
-  if (!stem || nameProblem(`${stem}.${ext}`)) stem = 'file';
-  return `${stem}.${ext}`;
+  const named = (s: string): string => (ext ? `${s}.${ext}` : s);
+  if (!stem || nameProblem(named(stem))) stem = 'file';
+  return named(stem);
 }
+
+/** Why an upload has no name the app can give it. */
+export const NOT_ATTACHABLE = 'That file can’t be attached: a note (.md) is added as a note, and a file needs a name.';
 
 function readHead(path: string): Buffer {
   const fd = openSync(path, 'r');
@@ -61,12 +78,13 @@ function readHead(path: string): Buffer {
  */
 export function keepUpload(root: string, folder: string, temp: string, original: string): NotebookFile {
   const name = uploadName(original);
-  if (!name) throw new NotebookError('BAD_TYPE', 'That kind of file can’t be attached. Pictures, sound, video and PDFs can.');
-  if (!sniffed(extensionOf(name), readHead(temp))) {
+  if (!name) throw new NotebookError('BAD_TYPE', NOT_ATTACHABLE);
+  // A file named as a picture, a recording, a film or a PDF is shown in the page, so it has to be one.
+  if (fileType(name) && !sniffed(extensionOf(name), readHead(temp))) {
     throw new NotebookError('BAD_TYPE', `"${name}" is not the kind of file its name says (.${extensionOf(name)}).`);
   }
   const dir = attachmentsFolder(root, folder);
-  const dot = name.lastIndexOf('.');
+  const dot = extensionOf(name) ? name.lastIndexOf('.') : name.length;
   for (let i = 1; i < 10_000; i++) {
     const candidate = i === 1 ? name : `${name.slice(0, dot)} ${i}${name.slice(dot)}`;
     const path = `${folder}/${candidate}`;

@@ -1,6 +1,5 @@
 import { afterNextRender, Component, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, untracked, viewChild } from '@angular/core';
 import { AttachService } from '../files/attach.service';
-import { ACCEPTED } from '../files/files';
 import { typedLink, type Suggestion } from '../links/wikilinks';
 import { renderMarkdown } from '../markdown/markdown';
 import { pasteAsMarkdown } from '../markdown/paste-markdown';
@@ -52,7 +51,6 @@ export class BlockCardComponent {
   /** A click in the drawn block that is not for the card itself (a link, a code block's Copy). */
   readonly follow = output<MouseEvent>();
 
-  readonly accepted = ACCEPTED;
   readonly editing = signal(false);
   readonly dragOver = signal(false);
   readonly uploading = signal(false);

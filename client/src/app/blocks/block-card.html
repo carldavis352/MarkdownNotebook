@@ -38,7 +38,7 @@
       <button type="button" class="danger" title="Delete block" (click)="remove.emit()" data-testid="block-delete">✕</button>
     }
   </div>
-  <input #picker type="file" multiple hidden [accept]="accepted" (change)="chosen(picker)" />
+  <input #picker type="file" multiple hidden (change)="chosen(picker)" />
 
   @if (editing()) {
     <textarea

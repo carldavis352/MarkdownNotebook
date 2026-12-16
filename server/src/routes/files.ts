@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import busboy from 'busboy';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { notesState, type Config } from '../config.js';
-import { attachmentsFolder, deleteUnused, keepUpload, unusedAttachments, uploadName } from '../notes/attachments.js';
+import { attachmentsFolder, deleteUnused, keepUpload, NOT_ATTACHABLE, unusedAttachments, uploadName } from '../notes/attachments.js';
 import { TEMP_MARK } from '../notes/atomicWrite.js';
 import { listFiles, serving, type NotebookFile } from '../notes/files.js';
 import { isNotePath, locate, nameOf, NotebookError } from '../notes/paths.js';
@@ -59,7 +59,7 @@ function receive(req: Request, temp: string, maxBytes: number): Promise<string> 
       }
       name = info.filename ?? '';
       if (!uploadName(name)) {
-        fail(new NotebookError('BAD_TYPE', 'That kind of file can’t be attached. Pictures, sound, video and PDFs can.'));
+        fail(new NotebookError('BAD_TYPE', NOT_ATTACHABLE));
         stream.resume();
         return;
       }

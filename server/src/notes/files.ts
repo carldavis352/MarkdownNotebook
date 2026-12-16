@@ -3,13 +3,13 @@ import { join } from 'node:path';
 import { nameProblem } from './paths.js';
 
 /**
- * Files in the notebook that are not notes: pictures, recordings, PDFs. Notes show them (an image
- * link, `![[photo.png]]`), and the app serves them back read-only.
+ * Files in the notebook that are not notes: pictures, recordings, PDFs, and any other file. Notes
+ * show them (an image link, `![[photo.png]]`) or link to them, and the app serves them back read-only.
  *
- * What a file is comes from its extension. Uploads are limited to the types below, and their first
- * bytes must say the same thing as their extension, so a web page renamed `photo.png` is refused.
- * Files already in the notebook (copied in by hand, or by another app) are served too, but only
- * these types are shown in the page; anything else is offered as a download.
+ * What a file is comes from its extension. Any kind of file can be uploaded, but one named as one of
+ * the types below must start with the bytes of that type, so a web page renamed `photo.png` is
+ * refused. Only these types are shown in the page (text, as plain text only); anything else is
+ * offered as a download.
  */
 
 export type FileKind = 'image' | 'audio' | 'video' | 'pdf' | 'text' | 'other';
@@ -19,7 +19,7 @@ interface FileType {
   mime: string;
 }
 
-/** The types an upload may have, by lower-case extension. */
+/** The types shown in the page, by lower-case extension. */
 export const FILE_TYPES: Readonly<Record<string, FileType>> = {
   png: { kind: 'image', mime: 'image/png' },
   jpg: { kind: 'image', mime: 'image/jpeg' },
@@ -128,6 +128,28 @@ export function sniffed(ext: string, head: Buffer): boolean {
   }
 }
 
+/**
+ * Programs, scripts, installers and shortcuts: files that do something when opened. Any of them may
+ * be attached, but they are only ever served as a download of plain bytes (never as text to read in
+ * a tab, which a browser might be talked into running), so opening one is always the person's own
+ * choice, made outside the app.
+ */
+export const RUNNABLE_EXTENSIONS: ReadonlySet<string> = new Set([
+  // Windows programs, libraries, installers and system files
+  'exe', 'dll', 'com', 'scr', 'pif', 'cpl', 'msi', 'msp', 'mst', 'msc', 'sys', 'drv', 'ocx', 'appx', 'msix', 'appxbundle', 'msixbundle',
+  // Windows scripts and their hosts
+  'bat', 'cmd', 'ps1', 'psm1', 'psd1', 'ps1xml', 'psc1', 'vbs', 'vbe', 'js', 'jse', 'mjs', 'cjs', 'wsf', 'wsh', 'wsc', 'sct', 'hta', 'reg', 'inf', 'scf',
+  // Shortcuts and links that point somewhere else
+  'lnk', 'url', 'website', 'appref-ms', 'application', 'gadget', 'library-ms', 'searchconnector-ms', 'settingcontent-ms', 'desktop', 'webloc', 'inetloc',
+  // Java, macOS and Linux programs, scripts and packages
+  'jar', 'jnlp', 'class', 'sh', 'bash', 'zsh', 'csh', 'ksh', 'fish', 'command', 'tool', 'app', 'pkg', 'dmg', 'deb', 'rpm', 'apk', 'run', 'bin', 'elf', 'appimage',
+  // Other script languages a computer may run on a double click
+  'py', 'pyw', 'pyc', 'rb', 'pl', 'php', 'lua', 'tcl', 'applescript', 'scpt', 'workflow',
+]);
+
+/** Whether a file is a program, script, installer or shortcut (see {@link RUNNABLE_EXTENSIONS}). */
+export const isRunnable = (name: string): boolean => RUNNABLE_EXTENSIONS.has(extensionOf(name));
+
 /** Response headers for serving a file: its type, and whether it may show in the page. */
 export interface Serving {
   contentType: string;
@@ -140,11 +162,13 @@ export interface Serving {
 /**
  * Pictures, sound and film show in the page; a PDF opens in the browser's own viewer. An SVG is a
  * document that could hold script, so it gets a policy that runs none and loads nothing, and
- * opened on its own it is sandboxed away from the app. Anything else downloads, sandboxed too.
+ * opened on its own it is sandboxed away from the app. Anything else downloads, sandboxed too, and a
+ * program, script or shortcut always downloads as plain bytes, even when it is text.
  */
 export function serving(name: string, download = false): Serving {
   const type = fileType(name);
   const sandboxed = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+  if (isRunnable(name)) return { contentType: 'application/octet-stream', inline: false, policy: sandboxed };
   // Text is only ever text: a page of HTML in the notebook shows as its source, and runs nothing.
   if (!type && kindOf(name) === 'text') return { contentType: 'text/plain; charset=utf-8', inline: !download, policy: sandboxed };
   if (!type) return { contentType: 'application/octet-stream', inline: false, policy: sandboxed };

@@ -237,6 +237,14 @@ if (only !== 'drive') {
     await page.locator('[data-testid=tree-file][data-path="attachments/Seed list.pdf"]').waitFor();
     await shot(page, 'files-in-tree');
 
+    // A PDF, shown in the page by the browser's own viewer.
+    await page.locator('[data-testid=tree-file][data-path="attachments/Seed list.pdf"]').click();
+    await page.getByTestId('file-pdf').waitFor();
+    await page.frameLocator('[data-testid=file-pdf]').locator('body').waitFor({ state: 'attached' });
+    // The viewer draws the page a moment after the frame loads.
+    await page.waitForTimeout(2500);
+    await shot(page, 'file-pdf');
+
     // Attachments no note uses, one picked to delete.
     await page.getByTestId('tab-insights').click();
     await page.getByRole('button', { name: 'Find unused attachments…' }).click();
@@ -299,14 +307,23 @@ if (only !== 'drive') {
     await page.waitForTimeout(300);
     await shot(page, 'phone-drawer');
 
-    // The sidebar's Insights tab: the filter chips, attachments and recently edited notes.
-    page = await openNote(demo.base, 'Welcome.md', 'Preview');
+    // The sidebar's Insights tab: the daily-note streak, this day last year, the filter chips,
+    // attachments and recently edited notes. The browser's clock says 14 March 2026.
+    page = await fresh();
+    await page.clock.setFixedTime(new Date(2026, 2, 14, 9, 0));
+    await page.goto(`${demo.base}/?note=${encodeURIComponent('Welcome.md')}`);
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
     await page.getByTestId('tab-insights').click();
+    await page.getByTestId('recall').waitFor();
     await page.getByTestId('recent').locator('li').first().waitFor();
     await page.getByTestId('tag-chip').first().waitFor();
     await shot(page, 'sidebar-insights');
 
     // Recently edited, with a daily note's theme: the note just changed, as another program would.
+    // (A page of its own: with the clock stopped, the page above hears no changes.)
+    page = await openNote(demo.base, 'Welcome.md', 'Preview');
+    await page.getByTestId('tab-insights').click();
+    await page.getByTestId('recent').locator('li').first().waitFor();
     utimesSync(join(demo.notes, 'Daily', '2026-03-13.md'), new Date(), new Date());
     await page.getByTestId('recent-theme').first().waitFor();
     await page.getByTestId('recent').scrollIntoViewIfNeeded();

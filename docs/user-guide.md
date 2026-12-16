@@ -343,7 +343,13 @@ The app keeps earlier versions of your notes, so a change you regret, or a note 
 
 **Turning it off on this computer.** At the bottom of the History panel, **Keep version history on this computer** turns it off or on again. The choice is remembered for this notebook on this computer (in `history-enabled.json`, in the app's own folder) and wins over `"history"` in `config.json`, which only says what a computer that was never asked does. Turning it off keeps the history saved so far: nothing is deleted, and turning it on again carries on from it. Notes still save and sync as before.
 
-When the same notebook is open on two computers (a synced folder on a laptop and a desktop, say), each would keep a history of its own: two partial histories, both full of changes the other made. Keep it on one computer and turn it off on the others. Sharing that one history with the others is planned with [sync between your own computers](roadmap.md).
+When the same notebook is open on two computers (a synced folder on a laptop and a desktop, say), each would keep a history of its own: two partial histories, both full of changes the other made. Keep it on one computer and turn it off on the others.
+
+**Shared history.** The other computers can still see and restore versions, from the one history: set `historyShare` in `config.json` on every computer to a file inside the notebook, such as `".history/notebook.bundle"` (a path from the top of the notebook; a folder starting with a dot keeps it out of the tree). The computer that keeps the history writes the whole history there as one file (a *git bundle*), on the same schedule as the backup (`historyBackupMinutes`) and when its history is turned off, and whatever syncs the notes (OneDrive, Google Drive for desktop) carries it to the others. The app's own [Google Drive sync](#google-drive-sync) leaves out names starting with a dot, so with it use a folder without one, such as `"History/notebook.bundle"`. A computer with history turned off reads versions from it: the History panel says so, lists the versions and what changed, and restores them; it can't save versions itself. It copies the file into a private repository in its own folder (`history-shared.git`, never in the notebook) and reads that. It does that in the background, so the app never waits for it (the first time, the panel says it is reading and looks again a moment later), and now and then it clears out what older copies left in that repository. A file that arrives broken or half-synced is not used: the last good copy is, and the broken file is tried again only when it changes.
+
+Because that file comes in from outside, it is checked before it is read (`git bundle verify`, and every object in it), it must be a plain file, not a link, and is copied with a size limit (2 GB) checked as it is read, and git reads it with none of your own git settings, no hooks, no filters and no other programs, and checks nothing out. Nothing in it can run a program or write anywhere but that private repository.
+
+![With history off here, versions come from the history another computer shares](images/history-shared.png)
 
 ![Keep version history on this computer, at the bottom of the History panel](images/history-switch.png)
 
@@ -470,7 +476,7 @@ Your laptops can keep a full copy of a notebook in step with your server over Ta
 
 ### Windows installer
 
-The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).
+The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in, or, as an option for an administrator, run it as a [Windows service](install.md#as-a-windows-service) from start-up; the tray icon then shows whether the service is running. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).
 
 ### Linux server
 

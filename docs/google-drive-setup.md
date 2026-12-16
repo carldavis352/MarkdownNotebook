@@ -76,6 +76,16 @@ The app checks the pasted address before using it: it must be a `http://127.0.0.
 
 The app then keeps a refresh token in `drive-token.json`, in its state folder (see the table above), readable only by you. The token never leaves the server: it is not shown in the app, sent to the browser or written to the log.
 
+### Or connect from a terminal
+
+On the computer or server the app runs on, in the app's folder, as the user the app runs as:
+
+```sh
+npm run drive:connect          # or: node server/dist/drive/connect-cli.js
+```
+
+It uses the same `config.json` and state folder as the app, and connects the same way: it prints the address of Google's sign-in page. With the browser on the same computer, Google sends it back to a one-shot listener on `127.0.0.1` and a random port, and it finishes by itself. With the browser on another device, it ends on a page that can't be reached: copy the whole address from the address bar, paste it into the terminal and press Enter. The address is checked as the panel checks it, and the token is saved where the app keeps it, readable only by you; it is never printed. It then makes one request to Google Drive, about the folder the notebook in `config.json` syncs with, to show that Google accepts the sign-in and whether the folder is there. Already connected, it only does that check. Restart the app afterwards, so it starts syncing with the new sign-in.
+
 ## Using it on a second computer
 
 Install the app on the other computer and copy your `secrets.json` to it. It must be the **same OAuth client**: `drive.file` lets an app see the files made by *its own* client, so a second client can't see the first one's folder. (With [full access](#full-access-optional) any client can, but use the same one anyway.) Then connect with the same Google account. The app finds its notebook folder in your Drive and downloads it.

@@ -77,6 +77,11 @@ export function formatSize(bytes: number): string {
   return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
 }
 
+/** A file's size and when it last changed, as the file view shows them: "12 KB · modified 14/03/2026, 09:30:00". */
+export function fileMeta(file: { size: number; modifiedMs?: number }): string {
+  return file.modifiedMs ? `${formatSize(file.size)} · modified ${new Date(file.modifiedMs).toLocaleString()}` : formatSize(file.size);
+}
+
 function decoded(text: string): string {
   try {
     return decodeURIComponent(text);

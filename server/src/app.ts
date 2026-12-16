@@ -91,6 +91,10 @@ export function createApp(
   // The built web app, from the same process and port. Its own routes all lead to index.html.
   if (config.clientDir && existsSync(join(config.clientDir, 'index.html'))) {
     const clientDir = config.clientDir;
+    // The page, read once: the app's other addresses are answered from memory. (Sent as a file by
+    // its full path, a dot-named folder anywhere above it, such as ~/.local, hid it: the file
+    // sender refuses any path with a dot name in it.)
+    const page = readFileSync(join(clientDir, 'index.html'));
     app.use(express.static(clientDir, { index: 'index.html' }));
     app.use((req: Request, res: Response, next: NextFunction) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return next();
@@ -100,9 +104,7 @@ export function createApp(
         res.status(404).type('text/plain').send('Not found');
         return;
       }
-      // From `root`: only the part below it is checked for dot names, so a dot in the app's own
-      // folder path (a hidden folder such as ~/.local, say) doesn't hide the page.
-      res.sendFile('index.html', { root: clientDir });
+      res.type('html').set('Cache-Control', 'no-cache').send(page);
     });
   }
 

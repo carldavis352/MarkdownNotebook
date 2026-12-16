@@ -36,10 +36,10 @@ export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
  * every file in their Drive, so a notebook can sync with a folder that is already there. Google
  * calls it a restricted scope.
  */
-export const DRIVE_FULL_SCOPE = 'https://www.googleapis.com/auth/drive';
+export const FULL_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 
 /** The OAuth scope for the app's setting. */
-export const scopeUrl = (scope: 'file' | 'full'): string => (scope === 'full' ? DRIVE_FULL_SCOPE : DRIVE_SCOPE);
+export const scopeFor = (scope: 'file' | 'full'): string => (scope === 'full' ? FULL_DRIVE_SCOPE : DRIVE_SCOPE);
 
 /**
  * Something about Google Drive went wrong, in words the person can act on. The message never holds

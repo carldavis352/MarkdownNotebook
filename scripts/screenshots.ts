@@ -1,7 +1,7 @@
 // Takes the pictures in docs/images (npm run docs:screenshots) from the invented demo notebook.
 // Needs a build, and Edge or Chrome (SCREENSHOT_BROWSER=chrome); no browser is downloaded. The pictures
 // show the dark theme. The demo runs on port 8871, or DEMO_PORT. SCREENSHOTS_ONLY=drive takes only
-// the Google Drive pictures; SCREENSHOTS_ONLY=blocks,blocks-edit (picture names) takes only those.
+// the Google Drive pictures; SCREENSHOTS_ONLY=blocks,blocks-freeform (picture names) takes only those.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,6 +78,21 @@ if (only !== 'drive') {
     await page.locator('.block-editor').press('End');
     await page.keyboard.type(' Thin them to ==5 cm apart==.');
     await shot(page, 'blocks-edit');
+
+    // The same note as a freeform board: two cards dragged beside the first.
+    page = await openNote(demo.base, 'Garden Journal/Bed board.md', 'Blocks');
+    await page.getByTestId('view-toggle').click();
+    await page.getByTestId('board').waitFor();
+    for (const [i, dx, dy] of [[1, 460, -216], [2, 0, -216], [3, 460, -432]] as const) {
+      await page.getByTestId('drag-handle').nth(i).scrollIntoViewIfNeeded();
+      const box = (await page.getByTestId('drag-handle').nth(i).boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy, { steps: 8 });
+      await page.mouse.up();
+    }
+    await page.locator('.page').evaluate((el) => el.scrollTo(0, 0));
+    await shot(page, 'blocks-freeform');
 
     page = await openNote(demo.base, 'Snippets/Rename photos.md', 'Preview');
     await page.locator('.hljs-keyword').first().waitFor();
@@ -259,6 +274,13 @@ if (only !== 'drive') {
     await page.getByRole('tab', { name: 'Deleted notes' }).click();
     await page.getByTestId('deleted').locator('li').first().waitFor();
     await shot(page, 'history-deleted');
+
+    // Turning history off on this computer: it says the history is kept.
+    await page.getByRole('tab', { name: 'This note' }).click();
+    await page.getByTestId('history-toggle').click();
+    await page.getByRole('button', { name: 'Turn off', exact: true }).click();
+    await page.getByTestId('history-off').waitFor();
+    await shot(page, 'history-switch');
 
     // Notebooks: adding one, with the folder on the server shown before it is added. The folder in
     // the picture is an invented one (the check's answer is replaced), never the demo's real path.

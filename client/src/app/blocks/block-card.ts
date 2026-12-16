@@ -44,6 +44,8 @@ export class BlockCardComponent {
   readonly commit = output<void>();
   readonly started = output<void>();
   readonly remove = output<void>();
+  /** On the board: A− (-1) or A+ (1) for the whole block's text, which the layout keeps. */
+  readonly font = output<-1 | 1>();
   /** A click in the drawn block that is not for the card itself (a link, a code block's Copy). */
   readonly follow = output<MouseEvent>();
 

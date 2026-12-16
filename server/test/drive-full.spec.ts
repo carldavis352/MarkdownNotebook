@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { normalizeConfig, type Config } from '../src/config.js';
 import { DriveConnection } from '../src/drive/connection.js';
-import { DRIVE_FULL_SCOPE, DRIVE_SCOPE } from '../src/drive/google.js';
+import { FULL_DRIVE_SCOPE, DRIVE_SCOPE } from '../src/drive/google.js';
 import { DriveHub } from '../src/drive/hub.js';
 import { Notebooks } from '../src/notebooks/runtime.js';
 import { FakeDrive } from './fake-drive.js';
@@ -100,8 +100,8 @@ describe('what the app may reach in Google Drive', () => {
   it('asks for the full drive scope with drive.scope "full" in config.json', async () => {
     const { app } = setup('full');
     expect((await request(app).get('/api/drive')).body.scope).toBe('full');
-    expect(await connect(app)).toBe(DRIVE_FULL_SCOPE);
-    expect(JSON.parse(readFileSync(join(state, 'drive-token.json'), 'utf8')).scope).toBe(DRIVE_FULL_SCOPE);
+    expect(await connect(app)).toBe(FULL_DRIVE_SCOPE);
+    expect(JSON.parse(readFileSync(join(state, 'drive-token.json'), 'utf8')).scope).toBe(FULL_DRIVE_SCOPE);
   });
 
   it('switching access disconnects and revokes the old sign-in, and the next sign-in asks for the new access', async () => {
@@ -112,7 +112,7 @@ describe('what the app may reach in Google Drive', () => {
     expect(res.body).toMatchObject({ state: 'not-connected', scope: 'full' });
     expect(drive.revoked).toEqual(before);
     expect(existsSync(join(state, 'drive-token.json'))).toBe(false);
-    expect(await connect(app)).toBe(DRIVE_FULL_SCOPE);
+    expect(await connect(app)).toBe(FULL_DRIVE_SCOPE);
     expect(connection.fullAccess()).toBe(true);
     // The choice is the app's, kept beside the token; setting the same access again changes nothing.
     await request(app).post('/api/drive/scope').send({ scope: 'full' }).expect(200);

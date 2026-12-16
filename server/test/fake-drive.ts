@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { DRIVE_FULL_SCOPE } from '../src/drive/google.js';
+import { FULL_DRIVE_SCOPE } from '../src/drive/google.js';
 import { FAKE, FakeGoogle, json } from './fake-google.js';
 
 /**
@@ -249,7 +249,7 @@ export class FakeDrive extends FakeGoogle {
     // Whole scopes compared, never a part of one (`drive.file` is not `drive`).
     this.full = this.scopeOf(req)
       .split(' ')
-      .some((scope) => scope === DRIVE_FULL_SCOPE);
+      .some((scope) => scope === FULL_DRIVE_SCOPE);
     const path = url.href.startsWith(FAKE.upload) ? `upload:${url.pathname.slice(new URL(FAKE.upload).pathname.length)}` : url.pathname.slice(new URL(FAKE.api).pathname.length);
     const p = url.searchParams;
     if (path === '/changes/startPageToken') return json(200, { startPageToken: String(this.log.length) });

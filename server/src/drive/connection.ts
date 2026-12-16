@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import type { DriveConfig, DriveScope } from '../config.js';
 import { writeFileAtomic } from '../notes/atomicWrite.js';
 import { AccessTokens, authUrl, createPkce, exchangeCode, newState, revokeToken, TokenStore, type Pkce, type StoredToken } from './auth.js';
-import { defaultLog, DRIVE_FULL_SCOPE, DriveProblem, GOOGLE, scopeUrl, type FetchLike, type GoogleEndpoints, type Log } from './google.js';
+import { defaultLog, FULL_DRIVE_SCOPE, DriveProblem, GOOGLE, scopeFor, type FetchLike, type GoogleEndpoints, type Log } from './google.js';
 import { listenOnce, type Loopback } from './loopback.js';
 import { codeFromRedirect } from './redirect.js';
 import { loadClient, type OAuthClient } from './secrets.js';
@@ -102,7 +102,7 @@ export class DriveConnection {
   grantedScope(): DriveScope | null {
     try {
       const token = this.config.enabled ? this.store.load() : null;
-      return token ? (token.scope.split(' ').includes(DRIVE_FULL_SCOPE) ? 'full' : 'file') : null;
+      return token ? (token.scope.split(' ').includes(FULL_DRIVE_SCOPE) ? 'full' : 'file') : null;
     } catch {
       return null;
     }
@@ -217,7 +217,7 @@ export class DriveConnection {
     expires.unref();
     this.pending = { scope, client, pkce, state, redirectUri, listener, expires };
     this.log(`waiting for Google sign-in${scope === 'full' ? ' (full access to the Drive)' : ''}`);
-    return { authUrl: authUrl(client, redirectUri, pkce, state, this.endpoints, scopeUrl(scope)) };
+    return { authUrl: authUrl(client, redirectUri, pkce, state, this.endpoints, scopeFor(scope)) };
   }
 
   /** Finish a sign-in with the address Google sent the browser to. */
@@ -227,7 +227,7 @@ export class DriveConnection {
     const code = codeFromRedirect(redirectUrl, pending);
     // A code works once: whatever happens next, this sign-in is used up.
     this.cancel();
-    const granted = await exchangeCode(this.fetcher, pending.client, code, pending.redirectUri, pending.pkce, this.endpoints, scopeUrl(pending.scope));
+    const granted = await exchangeCode(this.fetcher, pending.client, code, pending.redirectUri, pending.pkce, this.endpoints, scopeFor(pending.scope));
     const access = new AccessTokens(this.fetcher, pending.client, granted.token.refreshToken, this.endpoints, this.rotate);
     access.prime(granted.accessToken, granted.expiresIn);
     const account = await this.accountOf(access);

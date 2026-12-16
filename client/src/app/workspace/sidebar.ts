@@ -85,7 +85,10 @@ import { TreeSidebarComponent } from '../tree/tree-sidebar';
       padding: 8px 14px; border-bottom: 1px solid var(--border); font-weight: 700; font-size: 17px;
     }
     .nb-icon { color: var(--accent); font-size: 15px; }
-    .nb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* Not overflow: hidden here: the notebook menu opens below the name, outside this row. */
+    .nb-name { min-width: 0; white-space: nowrap; }
+    .nb-name ::ng-deep .current { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    .nb-name ::ng-deep .menu { font-weight: 400; }
     /* The original's tab row: two tabs that share the width, then the icon buttons. */
     .tabs { display: flex; flex: none; border-bottom: 1px solid var(--border); }
     .tab {

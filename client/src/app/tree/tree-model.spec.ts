@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TreeFolder, TreeNode } from '../api/notebook-api';
-import { describeContents, findNode, folderContents, folderPaths, isPrivate, movedPath, nameProblem, nodeLabel, noteTitle, sortTree, TREE_SORTS } from './tree-model';
+import { describeContents, findNode, folderContents, folderPaths, isPrivate, movedPath, nameProblem, nodeLabel, noteTitle, sortTree, TREE_SORTS, withFiles, type DisplayFolder, type TreeFile } from './tree-model';
 
 const note = (path: string, modifiedMs = 0, createdMs = 0): TreeNode => ({ type: 'note', path, name: noteTitle(path), modifiedMs, createdMs });
 const folder = (path: string, children: TreeNode[], otherFiles = 0): TreeFolder => ({ type: 'folder', path, name: path.split('/').pop()!, children, otherFiles });
@@ -82,5 +82,35 @@ describe('the private folder', () => {
     expect(isPrivate('Private')).toBe(true);
     expect(isPrivate('Recipes/private/x.md')).toBe(false);
     expect(isPrivate('private.md')).toBe(false);
+  });
+});
+
+describe('files in the tree', () => {
+  const files = [
+    { path: 'Recipes/soup.png', size: 1, kind: 'image' as const, modifiedMs: 40, createdMs: 40 },
+    { path: 'attachments/Seed list.pdf', size: 1, kind: 'pdf' as const, modifiedMs: 5, createdMs: 5 },
+    { path: 'notes.txt', size: 1, kind: 'text' as const, modifiedMs: 1, createdMs: 1 },
+  ];
+
+  it('places each file in its folder, after its notes, by default', () => {
+    const shown = sortTree(withFiles(tree, files), 'default');
+    expect(shown.map((n) => n.name)).toEqual(['attachments', 'Daily', 'Recipes', 'Welcome', 'notes.txt']);
+    const recipes = shown[2] as DisplayFolder;
+    expect(recipes.children.map((n) => `${n.type}:${n.name}`)).toEqual(['note:Apple cake', 'note:Tomato soup', 'file:soup.png']);
+    // A folder the tree doesn't have, holding only files, is brought along (marked: only elsewhere).
+    expect(shown[0]).toMatchObject({ type: 'folder', path: 'attachments', virtual: true });
+  });
+
+  it('mixes notes and files in every other order', () => {
+    const recipes = sortTree(withFiles(tree, files), 'modified-new')[2] as DisplayFolder;
+    expect(recipes.children.map((n) => n.name)).toEqual(['soup.png', 'Tomato soup', 'Apple cake']);
+  });
+
+  it('lists files another device has, dimmed, unless this computer has them too', () => {
+    const away: TreeFile = { type: 'file', path: 'Scans/receipt.pdf', name: 'receipt.pdf', size: 9, kind: 'pdf', onServer: false, device: 'Laptop' };
+    const again: TreeFile = { ...away, path: 'notes.txt', name: 'notes.txt' };
+    const shown = withFiles(tree, files, [away, again]);
+    expect(shown.find((n) => n.path === 'Scans')).toMatchObject({ virtual: true, children: [{ path: 'Scans/receipt.pdf', onServer: false }] });
+    expect(shown.filter((n) => n.path === 'notes.txt')).toEqual([expect.not.objectContaining({ onServer: false })]);
   });
 });

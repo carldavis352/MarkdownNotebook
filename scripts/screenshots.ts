@@ -171,8 +171,11 @@ if (only !== 'drive') {
 
     // Search: results in place of the tree, with the words found marked.
     page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
-    await page.getByLabel('Search notes').fill('tomato');
+    await page.getByLabel('Search notes').fill('seed');
     await page.getByTestId('search-results').locator('mark').first().waitFor();
+    // Scrolled down to the files found, below the notes.
+    await page.getByTestId('search-file').first().waitFor();
+    await page.getByTestId('search-results').evaluate((el) => el.scrollTo(0, el.scrollHeight));
     await shot(page, 'search');
 
     // Find or create: part of a name, the closest notes, and the offer to make a new one.
@@ -192,6 +195,14 @@ if (only !== 'drive') {
     // A YouTube link, drawn as a player that loads nothing until it is clicked.
     await page.locator('[data-yt-play]').scrollIntoViewIfNeeded();
     await shot(page, 'youtube');
+
+    // Files that are not notes, in the tree beside the notes: a CSV open as text.
+    page = await fresh();
+    await page.goto(`${demo.base}/?file=${encodeURIComponent('Garden Journal/Bed sizes.csv')}`);
+    await page.getByTestId('file-text').waitFor();
+    await page.locator('[data-testid=tree-folder][data-path="attachments"] .label').click({ position: { x: 10, y: 8 } });
+    await page.locator('[data-testid=tree-file][data-path="attachments/Seed list.pdf"]').waitFor();
+    await shot(page, 'files-in-tree');
 
     // Attachments no note uses, one picked to delete.
     await page.getByTestId('tab-insights').click();

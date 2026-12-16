@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bestTime, timeLimit } from '../../testing/timing';
-import { appendBlock, blockCount, parseNote, removeBlock, renumberMarkers, replaceBlock, serializeNote } from './blocks';
+import { appendBlock, blockCount, forEditing, lineBreakOf, parseNote, withLineBreaksOf, removeBlock, renumberMarkers, replaceBlock, serializeNote } from './blocks';
 
 const contents = (text: string): string[] => parseNote(text).blocks.map((b) => b.content);
 
@@ -45,6 +45,32 @@ describe('reading blocks', () => {
     expect(parseNote('---\ntitle: x\n\n<!-- block 2 -->\n\nb').frontmatter).toBeNull();
     expect(parseNote('---\n---').frontmatter).toBe('---\n---');
     expect(contents('---\n---')).toEqual(['']);
+  });
+});
+
+describe('notes with Windows line endings', () => {
+  const CRLF = BOARD.replace(/\n/g, '\r\n');
+
+  it('are split the same way, with no \\r left at the ends of blocks', () => {
+    expect(parseNote(CRLF).frontmatter).toBe('---\r\ntitle: Bed board\r\n---\r\n');
+    expect(contents(CRLF)).toEqual(['# Bed board', '## North bed\r\n\r\n- [ ] Sow peas', '## South bed']);
+    expect(blockCount('a\r\n\r\n<!-- block 2 -->  \r\n\r\nb')).toBe(2);
+    expect(lineBreakOf(CRLF)).toBe('\r\n');
+    expect(lineBreakOf(BOARD)).toBe('\n');
+  });
+
+  it('keep their line endings, byte for byte, through every change', () => {
+    expect(replaceBlock(CRLF, 2, '## South')).toBe(CRLF.replace('## South bed', '## South'));
+    expect(appendBlock(CRLF, 'New').text).toBe(`${CRLF}\r\n\r\n<!-- block 4 -->\r\n\r\nNew`);
+    expect(removeBlock(CRLF, 1)).toBe(removeBlock(BOARD, 1).replace(/\n/g, '\r\n'));
+    expect(removeBlock(CRLF, 0)).toBe(removeBlock(BOARD, 0).replace(/\n/g, '\r\n'));
+    // A card edits with \n; what it writes back has the note's \r\n.
+    const card = forEditing(parseNote(CRLF).blocks[1]!.content);
+    expect(card).toBe('## North bed\n\n- [ ] Sow peas');
+    expect(replaceBlock(CRLF, 1, withLineBreaksOf(CRLF, card.replace('[ ]', '[x]')))).toBe(CRLF.replace('[ ]', '[x]'));
+    expect(withLineBreaksOf(BOARD, 'a\nb')).toBe('a\nb');
+    const odd = 'a\r\n\r\n<!-- block 7 -->\r\n\r\nb\r\n';
+    expect(renumberMarkers(odd)).toBe(odd.replace('7', '2'));
   });
 });
 

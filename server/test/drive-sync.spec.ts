@@ -287,6 +287,34 @@ describe('changes after that', () => {
     expect(drive.remotePaths()).toEqual(['.obsidian/workspace.json', 'Private/plans.md']);
   });
 
+  it('syncs .layout, where boards keep their cards, both ways, unlike other dot-folders', async () => {
+    const pc = computer('pc');
+    pc.write('Bed board.md', 'a\n\n<!-- block 2 -->\n\nb');
+    pc.write('.layout/Bed board.json', '{"view":"freeform","blocks":{}}\n');
+    pc.write('Plans/.layout/x.json', 'not the layout folder');
+    pc.write('.layouts/x.json', 'nor this');
+    // Only layouts: .json files no bigger than the app reads.
+    pc.write('.layout/film.mp4', 'not a layout');
+    pc.write('.layout/big.json', Buffer.alloc(2 * 1024 * 1024 + 1, 32));
+    await pc.sync();
+    expect(drive.remotePaths()).toEqual(['.layout/Bed board.json', 'Bed board.md']);
+    expect([...pc.engine.skipped.tooLarge]).toEqual(['.layout/big.json']);
+    const laptop = computer('laptop');
+    await laptop.sync();
+    expect(laptop.read('.layout/Bed board.json')).toBe('{"view":"freeform","blocks":{}}\n');
+    drive.remoteWrite('.layout/Plans/Seeds.json', '{}');
+    drive.remoteWrite('.layout/../escape.json', '{}');
+    drive.remoteWrite('.layout/tool.exe', 'MZ');
+    drive.remoteWrite('.layout/huge.json', 'x'.repeat(2 * 1024 * 1024 + 1));
+    drive.remoteTrash('.layout/Bed board.json');
+    await laptop.sync();
+    expect(laptop.files()).toEqual(['.layout/Plans/Seeds.json', 'Bed board.md']);
+    expect([...laptop.engine.skipped.badNames]).toContain('.layout/tool.exe');
+    expect([...laptop.engine.skipped.tooLarge]).toContain('.layout/huge.json');
+    // A layout removed because of Drive is not kept in the trash of removed notes.
+    expect(laptop.trash.list()).toEqual([]);
+  });
+
   it('starts afresh when the Drive folder is trashed, deleting nothing here', async () => {
     const pc = computer('pc');
     pc.write('Welcome.md', 'hi');

@@ -5,12 +5,11 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import type { Config } from './config.js';
 import type { History } from './history/history.js';
 import { DriveConnection } from './drive/connection.js';
-import { DriveSync } from './drive/runner.js';
+import { DriveHub } from './drive/hub.js';
 import type { ChangeHub } from './live/events.js';
 import { Notebooks } from './notebooks/runtime.js';
 import { NotebookError } from './notes/paths.js';
 import { guard } from './platform/guard.js';
-import { driveRouter } from './routes/drive.js';
 import { notebooksRouter } from './routes/notebooks.js';
 
 /** The release's version (its tag), or the development placeholder. */
@@ -34,8 +33,11 @@ export interface AppServices {
   notebooks?: Notebooks;
   /** The link to Google Drive (see drive/connection.ts): one for the app, not per notebook. */
   drive?: DriveConnection;
-  /** Google Drive sync (see drive/runner.ts), of config.json's notebook. */
-  sync?: DriveSync;
+  /**
+   * Google Drive sync of each notebook (see drive/hub.ts), when there are no `notebooks`. With
+   * `notebooks`, their services attach it.
+   */
+  driveHub?: DriveHub;
 }
 
 /**
@@ -45,7 +47,7 @@ export interface AppServices {
 export function createApp(
   config: Config,
   version = appVersion(),
-  { history = null, hub, notebooks, drive = new DriveConnection(config.drive), sync = new DriveSync(config, drive) }: AppServices = {},
+  { history = null, hub, notebooks, drive = new DriveConnection(config.drive), driveHub }: AppServices = {},
 ): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -59,14 +61,16 @@ export function createApp(
   // Notes can be long; 10 MB of text is far more than any note should need.
   app.use(express.json({ limit: '10mb' }));
 
+  const syncs = notebooks ? null : (driveHub ?? new DriveHub(drive, { stateDir: null }));
   const served =
     notebooks ??
-    new Notebooks(config, { stateDir: null, services: { history: (nb) => (nb.isDefault ? history : null) }, ...(hub ? { defaultHub: hub } : {}) });
+    new Notebooks(config, {
+      stateDir: null,
+      services: { history: (nb) => (nb.isDefault ? history : null), attach: (nb) => void syncs!.attach(nb) },
+      ...(hub ? { defaultHub: hub } : {}),
+    });
   served.default.start();
-  // What the app changes in config.json's notebook, Google Drive sync looks at soon after.
-  served.default.onAppWrite((paths) => sync.hint(paths));
   // The list of notebooks, and /api/notebooks/<id>/… for each; then /api/… is config.json's.
-  app.use('/api', driveRouter(drive, sync));
   app.use('/api', notebooksRouter(served));
   app.use('/api', (req, res, next) => served.default.router(req, res, next));
 

@@ -43,14 +43,15 @@
 .row.folder.virtual .label { font-style: italic; }
 .row .file-icon { flex: 0 0 auto; margin-right: 4px; font-size: 11px; }
 .row .where { flex: 0 0 auto; margin-left: 6px; font-size: 10px; color: var(--text-faint); }
-.row-btn { border: none; background: transparent; cursor: pointer; color: var(--text-muted); font-size: 13px; line-height: normal; padding: 2px 4px; opacity: 0; }
+.row-btn { border: none; background: transparent; cursor: pointer; color: var(--text-muted); font-size: 13px; line-height: normal; padding: 2px 4px; display: none; }
 .row-btn:hover { background: transparent; color: var(--accent); }
 .row-actions { display: contents; }
 /* A mouse has Ctrl+click for a new tab, and the row has no width to spare. */
 .touch-only { display: none; }
 /* ⋯ is for touch screens; a mouse gets the buttons on hover instead. */
 .row-more { display: none; }
-.row:hover .row-btn, .row:focus-visible .row-btn, .row:has(:focus-visible) .row-btn, .row-btn.danger { opacity: 1; }
+/* Shown only on the row pointed at, so the names have the whole width the rest of the time. */
+.row:hover .row-btn:not(.touch-only), .row:focus-visible .row-btn:not(.touch-only), .row:has(:focus-visible) .row-btn:not(.touch-only), .row-btn.danger { display: inline-block; }
 .row-btn.danger { color: var(--danger); }
 
 .new-name {
@@ -99,7 +100,7 @@
 /* Touch: bigger targets, and the row's buttons behind ⋯ since there is no hover. */
 @media (max-width: 720px), (pointer: coarse) {
   .row { min-height: 44px; font-size: 14px; }
-  .row-btn { opacity: 1; padding: 8px 10px; }
+  .row-btn, .row:hover .row-btn { display: inline-block; padding: 8px 10px; }
   .row-actions { display: none; }
   .touch-only { display: revert; }
   .row.actions-open .row-actions { display: contents; }

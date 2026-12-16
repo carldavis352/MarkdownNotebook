@@ -224,7 +224,6 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
   return config;
 }
 
-<<<<<<< HEAD
 /**
  * `historyShare`: a file in the notebook, given from its top with `/` (`.history/notebook.bundle`).
  * Each name in it is checked; it can't leave the notebook or be the notebook itself.
@@ -242,12 +241,12 @@ function shareFile(raw: unknown, notesRoot: string | null): string | null {
   const full = resolve(notesRoot, ...names);
   if (!within(notesRoot, full) || full === resolve(notesRoot)) bad();
   return full;
-=======
+}
+
 function excludeList(raw: unknown): string[] {
   if (raw === undefined || raw === null) return [];
   const { list, problem } = checkExcludes(raw);
   return list ?? fail(`"syncExclude" can't be used: ${problem}`);
->>>>>>> origin/master
 }
 
 /** Whether `path` is `dir` or inside it. */

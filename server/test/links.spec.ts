@@ -202,6 +202,10 @@ describe('keeping links right on a rename or move', () => {
   });
 
   it.skipIf(!ignoresCase)('updates links when asked to move a note or folder by its name in another case', async () => {
+    const preview = await request(app()).get('/api/link-changes').query({ from: 'recipes/TOMATO SOUP.md', to: 'Recipes/Soup.md' }).set('Host', HOST).expect(200);
+    expect(preview.body.map((c: { path: string }) => c.path).sort()).toEqual(['Daily/2026-03-14.md', 'Recipes/Basil pesto.md', 'Welcome.md']);
+    const folderPreview = await request(app()).get('/api/link-changes').query({ from: 'RECIPES', to: 'Kitchen', folder: '1' }).set('Host', HOST).expect(200);
+    expect(folderPreview.body.map((c: { path: string }) => c.path).sort()).toEqual(['Daily/2026-03-14.md', 'Welcome.md']);
     const res = await request(app()).post('/api/notes/move').set('Host', HOST).send({ from: 'recipes/TOMATO SOUP.md', to: 'Recipes/Soup.md', updateLinks: true }).expect(200);
     expect(res.body.updatedLinks.sort()).toEqual(['Daily/2026-03-14.md', 'Recipes/Basil pesto.md', 'Welcome.md']);
     expect(read('Daily/2026-03-14.md')).toBe('Made [soup](../Recipes/Soup.md) for Robin Vale.\n');

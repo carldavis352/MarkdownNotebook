@@ -18,6 +18,7 @@
   "syncExclude": [],
   "drive": {
     "enabled": false,
+    "scope": "file",
     "secretsPath": "C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\secrets.json",
     "tokenPath": "C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\drive-token.json",
     "folderName": "Markdown Notebook",

@@ -18,12 +18,13 @@ The app is built one piece at a time. Each piece is one pull request, or several
 | 11 | History | Version history with git, kept outside the notes folder; restore; backup bundle; turn it on or off on each computer | ✅ |
 | 12 | Workspace | Tabs, split panes, a light/dark theme switch (the dark theme itself already follows the system setting), install as an app (PWA) | ✅ |
 | 13 | Notebooks | More than one notebook, and switching between them | ✅ |
-| 14 | Google Drive | Two-way sync through the Drive API with your own OAuth client (`drive.file`), conflict copies; connecting works headless on a server (paste the redirect URL back) | ✅ |
+| 14 | Google Drive | Two-way sync through the Drive API with your own OAuth client (`drive.file`), conflict copies; connecting works headless on a server (paste the redirect URL back); every notebook with its own Drive folder; optional full access with a folder chooser | ✅ |
 | 15 | Linux server | systemd unit, [server guide](server-setup.md) for Oracle Cloud and Tailscale, an update script, CI check that the tarball runs under the unit's hardening | ✅ |
 | 16 | Later | An MCP server so AI apps can read and write notes; sync between your own computers without a cloud | |
 | 17 | Blocks | A note as cards split at `<!-- block N -->` lines: edit, add and delete blocks, the note staying plain Markdown ([format](note-format.md#blocks)) | ✅ |
-| 18 | Export for AI tools | All notes (never the private folder) as one document: `npm run export`, optionally sent to LM Studio on this computer, and `GET /api/export` | ✅ |
+| 18 | Freeform board | Blocks as cards to drag and size on a 2D board, kept beside the note in `.layout/` and following it through renames, moves, history and Drive sync ([format](note-format.md#layouts)) | ✅ |
+| 19 | Export for AI tools | All notes (never the private folder) as one document: `npm run export`, optionally sent to LM Studio on this computer, and `GET /api/export` | ✅ |
 
 ## Storage format
 
-Notes are `.md` files at real paths in the notebook folder, with optional YAML frontmatter. Attachments are in `attachments/`. App state lives in dot-folders (`.notebook/`) that other editors ignore. A notebook should open in other Markdown editors, such as Obsidian, without changes. [Note format](note-format.md) describes the format exactly.
+Notes are `.md` files at real paths in the notebook folder, with optional YAML frontmatter. Attachments are in `attachments/`. App state lives in dot-folders (`.notebook/`, and `.layout/` for the cards of freeform boards) that other editors ignore. A notebook should open in other Markdown editors, such as Obsidian, without changes. [Note format](note-format.md) describes the format exactly.

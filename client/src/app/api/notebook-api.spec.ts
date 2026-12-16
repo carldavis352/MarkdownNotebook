@@ -46,6 +46,27 @@ describe('the notebook API client', () => {
       'POST /api/drive/cancel',
       'POST /api/drive/disconnect',
     ]);
+    // Another notebook's page asks about that notebook's sync.
+    const other = new NotebookApi(async (url, init) => {
+      calls.push({ url, init });
+      return new Response('{}');
+    }, '/api/notebooks/acme-co');
+    await other.driveSync();
+    expect(calls.at(-1)!.url).toBe('/api/notebooks/acme-co/drive/sync');
+    // The folder chooser: reading by GET, choosing and the access by POST, with ids in the body.
+    await other.driveFolders();
+    await other.driveFolders({ parent: 'f0001ab' });
+    await other.driveFolders({ q: "Kit's notes & more" });
+    await other.driveChooseFolder('f0001ab');
+    await other.driveScope('full');
+    expect(calls.slice(-5).map((c) => `${c.init?.method} ${c.url}`)).toEqual([
+      'GET /api/notebooks/acme-co/drive/folders',
+      'GET /api/notebooks/acme-co/drive/folders?parent=f0001ab',
+      "GET /api/notebooks/acme-co/drive/folders?q=Kit%27s+notes+%26+more",
+      'POST /api/notebooks/acme-co/drive/folder',
+      'POST /api/notebooks/acme-co/drive/scope',
+    ]);
+    expect(JSON.parse(String(calls.at(-2)!.init?.body))).toEqual({ id: 'f0001ab' });
     expect(calls[2]!.url).not.toContain('code');
     expect(JSON.parse(String(calls[2]!.init?.body))).toEqual({ url: 'http://127.0.0.1:50123/?state=s&code=c' });
   });

@@ -44,8 +44,8 @@ export interface NotebookServices {
   /**
    * Anything else that runs per notebook (Google Drive sync): it can read `nb.config.notesRoot`
    * and keep its own files in `nb.stateDir`, hear every change with `nb.onChange`, report changes
-   * it made with `nb.changedOutside`, and register itself with `nb.addService` to be stopped when
-   * the notebook is removed or the app stops.
+   * it made with `nb.changedOutside`, add routes to its API with `nb.addRoutes`, and register
+   * itself with `nb.addService` to be stopped when the notebook is removed or the app stops.
    */
   attach?(nb: Notebook): void;
 }
@@ -83,6 +83,7 @@ export class Notebook {
   private checkedAt = Number.NEGATIVE_INFINITY;
   private problem: string | null = null;
   private readonly services: Closable[] = [];
+  private readonly extraRoutes: Router[] = [];
   private readonly listeners = new Set<(event: ChangeEvent) => void>();
   /** Whether this computer keeps its history, as chosen in the app (see history/switch.ts); null: the settings decide. */
   private historyChoice: boolean | null;
@@ -190,6 +191,7 @@ export class Notebook {
     if (this.watchdog) clearInterval(this.watchdog);
     this.watchdog = null;
     this.listeners.clear();
+    this.extraRoutes.length = 0;
     const services = this.services.splice(0).reverse();
     const history = this.historyRef;
     this.historyRef = null;
@@ -259,6 +261,16 @@ export class Notebook {
   /** Something that runs for this notebook and is stopped with it. */
   addService(service: Closable): void {
     this.services.push(service);
+  }
+
+  /** Routes something attached adds to this notebook's API (Google Drive's), while it runs. */
+  addRoutes(router: Router): void {
+    this.extraRoutes.push(router);
+  }
+
+  /** The routes attached services added (see notebookApi). */
+  get routes(): readonly Router[] {
+    return this.extraRoutes;
   }
 
   /** Whether its folder can be used now: config.json's rule, and for the others the checks in roots.ts too. */

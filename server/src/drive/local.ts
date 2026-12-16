@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, type Stats } from 'node:fs';
 import { isAbsolute, posix, relative, resolve, sep } from 'node:path';
 import { TEMP_MARK, writeFileAtomic } from '../notes/atomicWrite.js';
-import { checkPath, locate, nameProblem, recheck } from '../notes/paths.js';
+import { LAYOUT_DIR, LAYOUT_FILE_MAX_BYTES, locate, locateLayout, nameProblem, recheck } from '../notes/paths.js';
 import { registerArrival, registerGone } from '../live/writeRegistry.js';
 import { globMatch } from './glob.js';
 
@@ -19,8 +19,36 @@ export interface LocalFile {
 }
 
 /**
- * What never syncs: dot-folders and dot-files (`.git`, `.obsidian`), temporary files, the app's own
- * files if they are in the notebook (the history backup, say), and the person's own list.
+ * The one dot-folder that syncs: `.layout`, at the top of the notebook, where each note's freeform
+ * board keeps its cards (notes/layouts.ts), so a board looks the same on every computer.
+ */
+export const isLayoutPath = (path: string): boolean => path === LAYOUT_DIR || path.startsWith(`${LAYOUT_DIR}/`);
+
+/** The most a layout file may hold, as the app reads it (notes/layouts.ts). */
+export const LAYOUT_MAX_BYTES = LAYOUT_FILE_MAX_BYTES;
+
+/** A file in `.layout` that isn't a layout (only `.json` files are): it doesn't sync. */
+export const notALayout = (path: string): boolean => isLayoutPath(path) && !path.toLowerCase().endsWith('.json');
+
+/** The biggest file that syncs at `path`: layouts are small, whatever the limit for other files. */
+export const sizeLimit = (path: string, maxBytes: number): number => (isLayoutPath(path) ? Math.min(maxBytes, LAYOUT_MAX_BYTES) : maxBytes);
+
+/** A notebook path the sync uses, located through the path rules: `.layout` ones by its own. */
+export function syncLocate(root: string, path: string, kind: 'file' | 'folder'): string {
+  if (!isLayoutPath(path)) return locate(root, path, kind);
+  return locateLayout(root, path.slice(LAYOUT_DIR.length + 1), kind, { allowRoot: kind === 'folder' });
+}
+
+/** Check a located path again just before it is renamed or deleted (see `recheck` in paths.ts). */
+function syncRecheck(root: string, path: string, full: string, kind: 'file' | 'folder'): void {
+  if (!isLayoutPath(path)) recheck(root, path, full, kind);
+  else if (syncLocate(root, path, kind) !== full) throw new Error(`"${path}" moved while it was being synced.`);
+}
+
+/**
+ * What never syncs: dot-folders and dot-files (`.git`, `.obsidian`) apart from `.layout`, temporary
+ * files, the app's own files if they are in the notebook (the history backup, say), and the
+ * person's own list.
  */
 export class Exclusions {
   private readonly patterns: string[];
@@ -42,8 +70,8 @@ export class Exclusions {
 
   excluded(path: string): boolean {
     const names = path.split('/');
-    for (const name of names) {
-      if (name.startsWith('.') || name.includes(TEMP_MARK) || name.startsWith('~$')) return true;
+    for (const [i, name] of names.entries()) {
+      if ((name.startsWith('.') && !(i === 0 && name === LAYOUT_DIR)) || name.includes(TEMP_MARK) || name.startsWith('~$')) return true;
     }
     if (this.inside.some((p) => path === p || path.startsWith(`${p}/`))) return true;
     // A pattern may name a file, or a folder and so everything in it.
@@ -56,7 +84,8 @@ export class Exclusions {
 export function unsyncableName(path: string): string | null {
   const names = path.split('/');
   if (names.length > 32) return 'it is too deep';
-  for (const name of names) {
+  for (const [i, name] of names.entries()) {
+    if (i === 0 && name === LAYOUT_DIR) continue;
     const problem = nameProblem(name);
     if (problem) return problem;
   }
@@ -84,7 +113,7 @@ export function walkLocal(root: string, exclusions: Exclusions): { files: Map<st
       if (entry.isDirectory()) {
         folders.add(path);
         walk(abs, path);
-      } else if (entry.isFile()) {
+      } else if (entry.isFile() && !notALayout(path)) {
         const st = statOf(abs);
         if (st) files.set(path, { size: st.size, mtimeMs: st.mtimeMs });
       }
@@ -104,12 +133,12 @@ export function lookLocal(root: string, exclusions: Exclusions, paths: Iterable<
     if (!path || exclusions.excluded(path) || unsyncableName(path)) continue;
     let st: Stats;
     try {
-      st = lstatSync(locate(root, path, 'file'));
+      st = lstatSync(syncLocate(root, path, 'file'));
     } catch {
       continue; // not there (deleted), or not a path the notebook can hold
     }
     if (st.isDirectory()) return null;
-    if (st.isFile()) files.set(path, { size: st.size, mtimeMs: st.mtimeMs });
+    if (st.isFile() && !notALayout(path)) files.set(path, { size: st.size, mtimeMs: st.mtimeMs });
   }
   return { files, folders: new Set() };
 }
@@ -126,7 +155,7 @@ function statOf(abs: string): Stats | null {
 export const md5Of = (bytes: Buffer): string => createHash('md5').update(bytes).digest('hex');
 
 /** A located file in the notebook, through the path rules. */
-export const fileAt = (root: string, path: string): string => locate(root, path, 'file');
+export const fileAt = (root: string, path: string): string => syncLocate(root, path, 'file');
 
 export function localStat(root: string, path: string): LocalFile | null {
   const st = statOf(fileAt(root, path));
@@ -155,7 +184,7 @@ export const readLocal = (root: string, path: string): Buffer => readFileSync(fi
 /** Write a file from Drive, whole, making its folders. */
 export function writeLocal(root: string, path: string, bytes: Buffer): LocalFile {
   const parent = posix.dirname(path);
-  if (parent !== '.') mkdirSync(locate(root, parent, 'folder'), { recursive: true });
+  if (parent !== '.') mkdirSync(syncLocate(root, parent, 'folder'), { recursive: true });
   const abs = fileAt(root, path);
   writeFileAtomic(abs, bytes);
   const st = statOf(abs)!;
@@ -164,7 +193,7 @@ export function writeLocal(root: string, path: string, bytes: Buffer): LocalFile
 
 export function deleteLocal(root: string, path: string): void {
   const abs = fileAt(root, path);
-  recheck(root, path, abs, 'file');
+  syncRecheck(root, path, abs, 'file');
   registerGone(abs);
   rmSync(abs, { force: true });
 }
@@ -172,9 +201,9 @@ export function deleteLocal(root: string, path: string): void {
 export function moveLocal(root: string, from: string, to: string): LocalFile | null {
   const source = fileAt(root, from);
   const parent = posix.dirname(to);
-  if (parent !== '.') mkdirSync(locate(root, parent, 'folder'), { recursive: true });
+  if (parent !== '.') mkdirSync(syncLocate(root, parent, 'folder'), { recursive: true });
   const target = fileAt(root, to);
-  recheck(root, from, source, 'file');
+  syncRecheck(root, from, source, 'file');
   registerGone(source);
   registerArrival(target);
   renameSync(source, target);
@@ -195,13 +224,12 @@ export function fileOnTheWay(root: string, path: string): boolean {
 }
 
 export function makeFolder(root: string, path: string): void {
-  mkdirSync(locate(root, path, 'folder'), { recursive: true });
+  mkdirSync(syncLocate(root, path, 'folder'), { recursive: true });
 }
 
 /** Remove a folder only when it is empty. */
 export function removeEmptyFolder(root: string, path: string): boolean {
-  checkPath(path, 'folder');
-  const abs = locate(root, path, 'folder');
+  const abs = syncLocate(root, path, 'folder');
   try {
     if (readdirSync(abs).length > 0) return false;
     registerGone(abs);

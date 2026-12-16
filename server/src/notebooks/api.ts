@@ -64,6 +64,9 @@ export function notebookApi(nb: Notebook): Router {
   router.get('/health', (req, res) => {
     res.json(healthOf(nb, req));
   });
+  // Google Drive's routes (see routes/drive.ts) change nothing in the notebook themselves: what a
+  // sync changes it reports as changes from outside the app.
+  for (const extra of nb.routes) router.use(extra);
 
   // A change made here is in the next search at once, in the next version saved, and every other
   // open page of this notebook hears of it.
@@ -74,7 +77,11 @@ export function notebookApi(nb: Notebook): Router {
         if (res.statusCode < 400) nb.history?.record();
         const changed = res.locals['changed'] as Changed | undefined;
         if (changed && res.statusCode < 400) nb.publish({ ...changed, origin: clientId(req) });
-        if (res.statusCode < 400) nb.appWrote(changed ? [...changed.paths, ...(changed.moves ?? []).flatMap((m) => [m.from, m.to])] : null);
+        // `wrote`: files the app changed that are not notes the pages show (a layout), for Drive sync.
+        const wrote = res.locals['wrote'] as string[] | undefined;
+        if (res.statusCode < 400) {
+          nb.appWrote(changed ? [...changed.paths, ...(changed.moves ?? []).flatMap((m) => [m.from, m.to]), ...(wrote ?? [])] : (wrote ?? null));
+        }
       });
     }
     next();

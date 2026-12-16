@@ -3,7 +3,8 @@ import type { DriveStatus } from '../api/notebook-api';
 import { NotebookService } from '../notebook.service';
 import { noteHref } from '../note-link';
 import { DialogService } from '../shared/dialog';
-import { ago, driveLabel, lastSyncSummary, skippedLines } from './drive-text';
+import { DriveFolderPickerComponent } from './drive-folder-picker';
+import { ago, driveLabel, lastSyncSummary, scopeQuestion, skippedLines } from './drive-text';
 
 /**
  * Google Drive: connect, see how the sync is going (when it last ran, what it did, notes that
@@ -17,6 +18,7 @@ import { ago, driveLabel, lastSyncSummary, skippedLines } from './drive-text';
  */
 @Component({
   selector: 'app-drive-panel',
+  imports: [DriveFolderPickerComponent],
   template: `
     @if (status(); as s) {
       @if (s.state !== 'off') {
@@ -30,7 +32,16 @@ import { ago, driveLabel, lastSyncSummary, skippedLines } from './drive-text';
         <h2 id="drive-title">Google Drive</h2>
         @switch (s.state) {
           @case ('connected') {
-            <p>Connected{{ s.account ? ' as ' : '' }}<strong>{{ s.account }}</strong>. This notebook syncs with the folder <strong>{{ s.folderName }}</strong> in your Drive.</p>
+            <p>
+              Connected{{ s.account ? ' as ' : '' }}<strong>{{ s.account }}</strong>. This notebook syncs with the folder <strong>{{ s.folderName }}</strong>@if (s.folder?.location) {<span class="where"> ({{ s.folder?.location }})</span>} in your Drive.
+            </p>
+            @if (s.scope === 'full') {
+              @if (picking()) {
+                <app-drive-folder-picker (chosen)="chosen($event)" (cancelled)="picking.set(false)" />
+              } @else {
+                <p class="small">{{ s.folder?.chosen ? 'You chose this folder.' : 'The app made this folder. You can sync with one you already have instead.' }} <button type="button" class="link" data-testid="drive-change-folder" (click)="picking.set(true)">Change folder…</button></p>
+              }
+            }
             @for (w of s.sync?.waiting ?? []; track w.direction) {
               <div class="waiting" role="alert" data-testid="drive-waiting">
                 @if (w.direction === 'local') {
@@ -109,11 +120,31 @@ import { ago, driveLabel, lastSyncSummary, skippedLines } from './drive-text';
             </form>
           }
           @case ('not-connected') {
-            <p>Keep a copy of this notebook in your Google Drive, and sync changes both ways. The app makes a folder named <strong>{{ s.folderName }}</strong> there, and can see only what it makes.</p>
+            @if (s.scope === 'full') {
+              <p>Keep a copy of this notebook in your Google Drive, and sync changes both ways. You connect once for the app; each notebook syncs with its own folder. Once connected, choose a folder you already have, or let the app make <strong>{{ s.folderName }}</strong>.</p>
+            } @else {
+              <p>Keep a copy of this notebook in your Google Drive, and sync changes both ways. The app makes a folder named <strong>{{ s.folderName }}</strong> there, and can see only what it makes. You connect once for the app; each notebook syncs with its own folder.</p>
+            }
           }
           @default {
             <p class="problem">{{ s.detail }}</p>
           }
+        }
+        @if (s.state === 'connected' || s.state === 'not-connected' || s.state === 'error') {
+          <div class="access" data-testid="drive-access">
+            <label>
+              <input type="checkbox" [checked]="s.scope === 'full'" [disabled]="busy()" (change)="setScope($event)" data-testid="drive-full-access" />
+              Full access to my Google Drive
+            </label>
+            <p class="small">
+              @if (s.scope === 'full') {
+                On: the app can see, change and delete every file in your Drive, so each notebook can sync with any folder you choose (in My Drive, shared with you, or a Computers backup).
+              } @else {
+                Off: the app can see only the folders and files it makes. Turn on to sync a notebook with a folder you already have; the app could then see, change and delete every file in your Drive.
+              }
+              Changing it disconnects, and you connect again to allow the new access.
+            </p>
+          </div>
         }
         @if (error(); as e) {
           <p class="problem" role="alert">{{ e }}</p>
@@ -172,6 +203,11 @@ import { ago, driveLabel, lastSyncSummary, skippedLines } from './drive-text';
     .paste label { color: var(--text-secondary); font-size: 0.9rem; line-height: 1.4; }
     .paste input { font: inherit; font-family: ui-monospace, Consolas, monospace; font-size: 0.85rem; padding: 0.35rem 0.5rem; color: var(--text); background: var(--bg); border: 1px solid var(--border-control); border-radius: 5px; }
     .paste button { justify-self: end; }
+    .where { color: var(--text-secondary); }
+    .link { border: 0; background: none; color: var(--accent); padding: 0; font: inherit; text-decoration: underline; }
+    .access { border-top: 1px solid var(--border); margin-top: 1rem; padding-top: 0.75rem; }
+    .access label { display: flex; gap: 0.5rem; align-items: center; font-weight: 600; }
+    .access p { margin: 0.35rem 0 0; }
     .buttons { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.25rem; }
   `,
 })
@@ -186,6 +222,8 @@ export class DrivePanelComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly authUrl = signal<string | null>(null);
   readonly pasted = signal('');
+  /** The folder chooser is open (full access). */
+  readonly picking = signal(false);
   readonly label = driveLabel;
   readonly ago = (iso: string) => ago(iso);
   readonly summary = lastSyncSummary;
@@ -249,6 +287,7 @@ export class DrivePanelComponent implements OnInit {
 
   closed(): void {
     this.open.set(false);
+    this.picking.set(false);
     this.stopPolling();
   }
 
@@ -300,6 +339,25 @@ export class DrivePanelComponent implements OnInit {
       this.notebook.notice.set({ text: `Restored ${s.restored}.`, tone: 'info' });
       await this.notebook.refresh();
     });
+  }
+
+  /** The folder chooser chose a folder. */
+  chosen(s: DriveStatus): void {
+    this.status.set(s);
+    this.picking.set(false);
+  }
+
+  async setScope(ev: Event): Promise<void> {
+    const box = ev.target as HTMLInputElement;
+    const scope = box.checked ? 'full' : 'file';
+    const connected = this.status()?.state === 'connected' || this.status()?.state === 'error';
+    const ok = await this.dialogs.confirm(scopeQuestion(scope, connected));
+    if (!ok) {
+      box.checked = !box.checked;
+      return;
+    }
+    this.picking.set(false);
+    await this.run(async () => this.status.set(await this.notebook.api.driveScope(scope)));
   }
 
   async disconnect(): Promise<void> {

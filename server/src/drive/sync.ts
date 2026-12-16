@@ -178,6 +178,15 @@ export class SyncEngine {
     await this.followRemoteMoves(remote.files, here.files);
     const remoteOf = (path: string): Remote => remote.files.get(path) ?? null;
     await this.followLocalMoves(here.files, remoteOf, [...here.files.keys()].filter((p) => !this.state.files.has(p) && !remote.files.has(p)));
+    // Drive's files just moved to follow a rename here are at their new paths now, not where the
+    // listing found them (else the old name would come back, and the new one look deleted in Drive).
+    const pathById = new Map([...this.state.files].map(([path, b]) => [b.id, path]));
+    for (const [path, file] of [...remote.files]) {
+      const now = pathById.get(file.id);
+      if (now === undefined || now === path || remote.files.has(now)) continue;
+      remote.files.delete(path);
+      remote.files.set(now, { ...file, name: posix.basename(now) });
+    }
     const paths = new Set([...remote.files.keys(), ...here.files.keys(), ...this.state.files.keys()]);
     for (const path of [...paths].sort()) await this.settle(path, remoteOf(path), here.files.get(path) ?? null);
     await this.settleFolders(remote.folders, here.folders, oldFolders);

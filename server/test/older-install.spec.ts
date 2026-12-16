@@ -94,7 +94,8 @@ describe('the OAuth client file in an older shape', () => {
     expect(lines).toHaveLength(2);
     expect(lines.join('\n')).toMatch(/GOOGLE_CLIENT_ID/);
     expect(lines.join('\n')).not.toMatch(/env-id|FAKE-ENV-SECRET|flat-id-2|FAKE-FLAT-2/);
-    expect(() => loadClient(join(base, 'none.json'), { env: {}, log: () => undefined })).toThrow(/There is no/);
+    expect(() => loadClient(join(base, 'none.json'), { env: {}, log: () => undefined })).toThrow(/^There is no OAuth client file \(none\.json, /);
+    expect(() => loadClient(join(base, 'none.json'), { env: {}, log: () => undefined })).not.toThrow(/no the/);
   });
 });
 
@@ -237,5 +238,52 @@ describe('records from an older install', () => {
     const own = normalizeConfig({ notesRoot: notes, dailyFolder: 'Daily' }, settings);
     importOlderState(own, { settingsDir: settings, stateDir: join(base, 'state-2'), log: () => undefined });
     expect(own.dailyFolder).toBe('Daily');
+  });
+
+  it('use the older templates folder for a notebook that has it', () => {
+    // Not from an older install (no old keys, nothing brought in): Templates, as always.
+    const plain = normalizeConfig({ notesRoot: notes }, settings);
+    mkdirSync(join(notes, 'Planning', 'templates'), { recursive: true });
+    importOlderState(plain, { settingsDir: join(base, 'elsewhere'), stateDir: join(base, 'state-0'), log: () => undefined });
+    expect(plain.templatesFolder).toBe('Templates');
+
+    const c = config();
+    const brought = importOlderState(c, { settingsDir: settings, stateDir: state, log: () => undefined });
+    expect(c.templatesFolder).toBe('Planning/templates');
+    expect(brought).toContain('templates in "Planning/templates"');
+    // Started again, with everything brought in already: still there.
+    const again = config();
+    importOlderState(again, { settingsDir: settings, stateDir: state, log: () => undefined });
+    expect(again.templatesFolder).toBe('Planning/templates');
+    // A setting of its own wins, as does a Templates folder the notebook has.
+    const own = config({ templatesFolder: 'Patterns' });
+    importOlderState(own, { settingsDir: settings, stateDir: join(base, 'state-2'), log: () => undefined });
+    expect(own.templatesFolder).toBe('Patterns');
+    // Not in the private folder: that one is never counted.
+    mkdirSync(join(notes, 'Private', 'templates'), { recursive: true });
+    const withPrivate = config();
+    importOlderState(withPrivate, { settingsDir: settings, stateDir: join(base, 'state-5'), log: () => undefined });
+    expect(withPrivate.templatesFolder).toBe('Planning/templates');
+    rmSync(join(notes, 'Private'), { recursive: true });
+    // Several such folders: none is used, and the log says to choose.
+    mkdirSync(join(notes, 'Archive', 'TEMPLATES'), { recursive: true });
+    const lines: string[] = [];
+    const several = config();
+    importOlderState(several, { settingsDir: settings, stateDir: join(base, 'state-4'), log: (m) => lines.push(m) });
+    expect(several.templatesFolder).toBe('Templates');
+    expect(lines.join('\n')).toMatch(/2 folders named "templates".*templatesFolder/);
+    rmSync(join(notes, 'Archive'), { recursive: true });
+    mkdirSync(join(notes, 'Templates'));
+    const both = config();
+    importOlderState(both, { settingsDir: settings, stateDir: join(base, 'state-3'), log: () => undefined });
+    expect(both.templatesFolder).toBe('Templates');
+  });
+
+  it('give an older notebook in the list its templates folder when it has one', () => {
+    mkdirSync(join(settings, 'Acme', 'Planning', 'Templates'), { recursive: true });
+    importOlderState(config(), { settingsDir: settings, stateDir: state, log: () => undefined });
+    const list = json(join(state, 'notebooks.json'))['notebooks'] as Record<string, unknown>[];
+    expect(list.find((n) => n['id'] === 'acme-co')).toMatchObject({ templatesFolder: 'Planning/Templates' });
+    expect(list.find((n) => n['id'] === 'default')?.['templatesFolder']).toBeUndefined();
   });
 });

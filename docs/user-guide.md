@@ -170,7 +170,7 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 Markdown Notebook replaces an earlier app that kept notes the same way. If you used it in this browser, at the same address:
 
 - **Its note links still work.** That app's address for a note was `/n/<Folder>/<Note>`, such as `http://127.0.0.1:8870/n/Garden%20Journal/Seed%20swap`. Opening one, from a bookmark or another note, opens that note here; the address then changes to this app's own (`?note=Garden+Journal/Seed+swap.md`). A link whose path could reach outside the notebook (a `..` in it, say) opens the app as its plain address does, without that note.
-- **Its settings in this browser come along, once.** The first time Markdown Notebook opens, it copies the theme, the sidebar's width, side and whether it was hidden, the folder sort, Auto-save, the folded note header, the live view, the notebook used last, the open folders and the open tabs, each where this app has no choice of its own yet. Each value is checked first; one this app doesn't know is left out. That app's own copies stay as they were.
+- **Its settings in this browser come along, once.** The first time Markdown Notebook opens, it copies the theme, the sidebar's width, side and whether it was hidden, the folder sort, Auto-save, the folded note header, the live view, the notebook used last, the open folders and the open tabs (with the note it had open last in front), each where this app has no choice of its own yet. Each value is checked first; one this app doesn't know is left out. That app's own copies stay as they were.
 
 A browser keeps settings per address: at a different port than that app's, there is nothing to bring over, and the settings start fresh.
 
@@ -303,7 +303,7 @@ A note counts for the day in its `date` property (`date: 2026-03-14`), or else, 
 
 #### Templates
 
-A template is an ordinary note in the `Templates` folder (or the folder `templatesFolder` in `config.json` names). A new note can start as a copy of one, with these filled in:
+A template is an ordinary note in the `Templates` folder (or the folder `templatesFolder` in `config.json` names; a notebook from an [older install](install.md#moving-from-an-older-install) keeps a `templates` folder inside a top-level folder, as older installs used). A new note can start as a copy of one, with these filled in:
 
 | Placeholder | Becomes |
 | --- | --- |
@@ -627,7 +627,7 @@ Your laptops can keep a full copy of a notebook in step with your server over Ta
 
 Markdown Notebook replaces an earlier app that kept its notes the same way, as Markdown files in a folder. Point Markdown Notebook at that folder (`notesRoot` in `config.json`, or **New notebook…**) and the notes open as they are. What that app kept beside the notes comes along too:
 
-- **Titles.** Notes the older app showed under a title, without a `title` property in the note, keep that title: it is read from the notebook's `migration-meta.json` (with the star, theme and tags kept there), wherever the tree, tabs, search, Insights and the export show a title. A note's own properties always win, and the notes themselves are never rewritten. Renaming or moving a note keeps its title. The file itself is not listed among the notebook's files. See [Titles kept by an older install](note-format.md#titles-kept-by-an-older-install).
+- **Titles.** Notes the older app showed under a title, without a `title` property in the note, keep that title: it is read from the notebook's `migration-meta.json` (with the star, theme and tags kept there), wherever the tree, tabs, the note's header, search, Insights and the export show a title. A note's own properties always win, and the notes themselves are never rewritten. Renaming or moving a note keeps its title. The file itself is not listed among the notebook's files. See [Titles kept by an older install](note-format.md#titles-kept-by-an-older-install).
 
 ### AI apps (MCP server)
 

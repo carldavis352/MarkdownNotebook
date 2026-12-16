@@ -394,3 +394,19 @@ describe.skipIf(!hasGit)('the history API', { timeout: 30_000 }, () => {
     await request(server).get('/api/history/deleted').expect(503);
   });
 });
+
+describe.skipIf(!hasGit)('a git command that never ends', () => {
+  it('is stopped after its time, with a clear error, so the history goes on', async () => {
+    const h = open();
+    await h.ready;
+    // `cat-file --batch` waits for input that never comes.
+    const started = Date.now();
+    const err = await git(h.place, ['cat-file', '--batch'], { bare: true, timeoutMs: 500 }).catch((e: unknown) => e as Error & { code?: string });
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toBe('git cat-file took longer than 0.5 seconds and was stopped');
+    expect((err as { code?: string }).code).toBe('ETIMEDOUT');
+    expect(Date.now() - started).toBeLessThan(10_000);
+    // The next command runs as usual.
+    expect(await log('%s')).toMatch(/Start of history/);
+  });
+});

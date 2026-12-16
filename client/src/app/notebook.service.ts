@@ -54,7 +54,7 @@ export class NotebookService {
   readonly settings = signal<Settings>({ dailyFolder: 'Daily', templatesFolder: 'Templates', attachmentsDir: 'attachments', maxUploadMB: 50 });
   /** The files in the notebook that are not notes (pictures, PDFs), for showing them in notes. */
   readonly files = signal<NotebookFile[]>([]);
-  readonly fileIndex = computed(() => new FileIndex(this.files()));
+  readonly fileIndex = computed(() => new FileIndex(this.files(), this.settings().attachmentsDir));
   /** The notes in the templates folder. */
   readonly templates = signal<Template[]>([]);
   /** The find-or-create box (Ctrl+O) is showing. */

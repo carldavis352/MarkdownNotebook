@@ -161,9 +161,13 @@ export class SharedHistory {
       await copyCapped(handle, copy, max);
       await git(this.place, ['bundle', 'verify', '--quiet', copy], { bare: true });
       // `+`: the computer that keeps the history is its authority, fast-forward or not.
+      // No upkeep of git's own after it (`maintenance.auto`): the mirror is cleaned by prune() only.
+      // Left to itself, git (2.5x) starts one in the background that repacks the mirror and keeps
+      // what no copy holds any more for two weeks: running when prune() does, it brought the old
+      // copy's objects back after they were cleaned out.
       await git(this.place, ['fetch', '--quiet', '--no-tags', '--no-write-fetch-head', '--no-recurse-submodules', copy, `+HEAD:${BRANCH}`], {
         bare: true,
-        config: ['protocol.file.allow=always', 'transfer.fsckObjects=true', 'fetch.fsckObjects=true', 'fetch.writeCommitGraph=false'],
+        config: ['protocol.file.allow=always', 'transfer.fsckObjects=true', 'fetch.fsckObjects=true', 'fetch.writeCommitGraph=false', 'maintenance.auto=false', 'gc.auto=0'],
       });
       await git(this.place, ['rev-parse', '--verify', '--quiet', `${BRANCH}^{commit}`], { bare: true });
       this.stamp = stamp;

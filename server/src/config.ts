@@ -250,7 +250,7 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
   if (within(config.historyBackupPath, config.historyGitDir)) fail('"historyBackupPath" must be outside "historyGitDir"');
   const clientDir = optionalPath(o, 'clientDir', baseDir);
   if (clientDir) config.clientDir = clientDir;
-  if (older.used.length > 0 || older.warnings.length > 0 || !older.dailyFolderSet) config.older = older;
+  if (older.used.length > 0 || older.warnings.length > 0 || !older.dailyFolderSet || !older.templatesFolderSet) config.older = older;
   return config;
 }
 

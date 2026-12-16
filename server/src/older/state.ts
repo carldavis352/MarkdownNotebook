@@ -1,4 +1,4 @@
-import { closeSync, constants, cpSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
+import { closeSync, constants, cpSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { Config } from '../config.js';
 import { TokenStore } from '../drive/auth.js';
@@ -6,7 +6,8 @@ import { validFolderId } from '../drive/chooser.js';
 import { FULL_DRIVE_SCOPE } from '../drive/google.js';
 import { HISTORY_CHOICE_FILE } from '../history/switch.js';
 import { writeFileAtomic } from '../notes/atomicWrite.js';
-import { locateSync, syncPathProblem } from '../notes/paths.js';
+import { locateSync, nameProblem, syncPathProblem } from '../notes/paths.js';
+import { isPrivate } from '../notes/private.js';
 import { DEFAULT_ID, entriesFrom, NOTEBOOK_STATE_DIR, NOTEBOOKS_FILE, validId, writeEntries, type NotebookEntry } from '../notebooks/registry.js';
 import { OLDER_DAILY_FOLDER } from './settings.js';
 
@@ -110,8 +111,11 @@ export function importOlderState(config: Config, { settingsDir, stateDir, log }:
         const e = obj(item);
         if (!e) return item;
         const root = typeof e['root'] === 'string' && e['root'].trim() ? resolve(dirname(old), e['root'].trim()) : undefined;
-        // That app put daily notes in Calendar unless told otherwise.
-        return { ...e, ...(root ? { root } : {}), dailyFolder: e['dailyFolder'] ?? OLDER_DAILY_FOLDER };
+        // That app put daily notes in Calendar unless told otherwise, and read templates from its one
+        // folder for them: kept for a notebook that has that folder.
+        const found = e['templatesFolder'] === undefined && root ? olderTemplatesIn(root, (m) => log(`notebook "${String(e['id'])}": ${m}`)) : null;
+        const templates = found ? { templatesFolder: found } : {};
+        return { ...e, ...(root ? { root } : {}), dailyFolder: e['dailyFolder'] ?? OLDER_DAILY_FOLDER, ...templates };
       });
       entries = entriesFrom({ notebooks: list }, (m) => log(`older ${m}`));
       if (entries.length > 0) {
@@ -208,15 +212,59 @@ export function importOlderState(config: Config, { settingsDir, stateDir, log }:
 
   // That app's daily notes folder, for a notebook that still has it.
   const root = config.notesRoot;
-  if (root && config.older && !config.older.dailyFolderSet && config.dailyFolder !== OLDER_DAILY_FOLDER) {
-    const isDir = (p: string) => statSync(p, { throwIfNoEntry: false })?.isDirectory() === true;
-    const olderInstall = brought.length > 0 || existsSync(join(root, MIGRATION_META_FILE));
-    if (olderInstall && isDir(join(root, OLDER_DAILY_FOLDER)) && !isDir(join(root, config.dailyFolder))) {
+  const olderInstall = root !== null && (brought.length > 0 || (config.older?.used.length ?? 0) > 0 || existsSync(join(root, MIGRATION_META_FILE)));
+  if (root && olderInstall && config.older && !config.older.dailyFolderSet && config.dailyFolder !== OLDER_DAILY_FOLDER) {
+    if (isDir(join(root, OLDER_DAILY_FOLDER)) && !isDir(join(root, config.dailyFolder))) {
       config.dailyFolder = OLDER_DAILY_FOLDER;
       brought.push(`daily notes in "${OLDER_DAILY_FOLDER}"`);
     }
   }
+  // And its templates folder: that app read templates from there only.
+  if (root && olderInstall && config.older && !config.older.templatesFolderSet && !isDir(join(root, ...config.templatesFolder.split('/')))) {
+    const found = olderTemplatesIn(root, log);
+    if (found) {
+      config.templatesFolder = found;
+      brought.push(`templates in "${found}"`);
+    }
+  }
   return brought;
+}
+
+const isDir = (p: string): boolean => statSync(p, { throwIfNoEntry: false })?.isDirectory() === true;
+
+/** Folders in `dir` (real ones, not links), by name. */
+function foldersIn(dir: string): string[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && !e.isSymbolicLink())
+      .map((e) => e.name);
+  } catch {
+    return [];
+  }
+}
+
+const isTemplates = (name: string): boolean => name.toLowerCase() === 'templates';
+
+/**
+ * The older app's templates folder in a notebook: a `templates` folder (any case) inside a
+ * top-level folder, as older installs used, given from the top (`Planning/templates`); never in the
+ * private folder (notes/private.ts), which stays out of the way of everything automatic. Null when
+ * the notebook has a templates folder at its top, has none of them, or has several (then it is said
+ * in the log: `templatesFolder` must choose).
+ */
+function olderTemplatesIn(root: string, log: (message: string) => void): string | null {
+  const top = foldersIn(root).filter((name) => !name.startsWith('.') && !nameProblem(name) && !isPrivate(name));
+  if (top.some(isTemplates)) return null;
+  const found = top.flatMap((name) =>
+    foldersIn(join(root, name))
+      .filter((inner) => isTemplates(inner) && !nameProblem(inner))
+      .map((inner) => `${name}/${inner}`),
+  );
+  if (found.length > 1) {
+    log(`templates: ${found.length} folders named "templates" inside top-level folders, so none is used; set "templatesFolder" to the one to use`);
+    return null;
+  }
+  return found[0] ?? null;
 }
 
 const validHash = (v: unknown): boolean => {

@@ -5,15 +5,21 @@ import { renderMarkdown } from '../markdown/markdown';
 import { pasteAsMarkdown } from '../markdown/paste-markdown';
 import { toggleTask } from '../markdown/tasks';
 import { NotebookService } from '../notebook.service';
+import { clampPictureWidth } from '../markdown/picture-size';
+import { addPictureGrips, resizePicture } from './picture-resize';
 
 /** Things in a block a double-click is meant for, which must not open the editor. */
-const NOT_FOR_EDITING = 'a, input[data-task], [data-code-copy], audio, video, button';
+const NOT_FOR_EDITING = 'a, input[data-task], [data-code-copy], audio, video, button, [data-grip]';
 
 /**
  * One block of a note, as a card: the block drawn as it reads, and a plain text editor for it after
  * a double-click or ✎ Edit. With Auto-save on, typing is saved a moment after it stops and Done (or
  * Esc, or Ctrl+Enter) closes the editor; off, Save (Ctrl+Enter) saves and Cancel (Esc) puts the
  * block back as it was.
+ *
+ * A picture in the drawn block has a grip at its bottom-right corner: dragging it sizes the picture,
+ * and the new width is written into the block's Markdown (see picture-resize.ts) and saved at once,
+ * through the note's usual save.
  *
  * The card knows only its own text. The list of blocks (blocks-view.ts) puts the text back into the
  * note and saves the note.
@@ -69,7 +75,10 @@ export class BlockCardComponent {
     effect(() => {
       const el = this.rendered()?.nativeElement;
       if (!el) return;
-      el.innerHTML = renderMarkdown(this.content(), { note: this.path(), files: this.notebook.fileIndex(), notes: this.notebook.noteIndex() });
+      const content = this.content();
+      el.innerHTML = renderMarkdown(content, { note: this.path(), files: this.notebook.fileIndex(), notes: this.notebook.noteIndex() });
+      addPictureGrips(el);
+      this.drawnFrom = content;
     });
     // The block changed while its editor is open: from this card's typing (nothing to do), or from
     // elsewhere while nothing was typed here (show it).
@@ -304,6 +313,68 @@ export class BlockCardComponent {
   onRenderedDblClick(ev: MouseEvent): void {
     if ((ev.target as HTMLElement).closest(NOT_FOR_EDITING)) return;
     this.startEdit();
+  }
+
+  // ---- sizing a picture by its corner grip ------------------------------------------------------
+
+  /** The text the drawn block was drawn from: where its pictures' `data-src-at` point. */
+  private drawnFrom = '';
+  private sizing: { img: HTMLImageElement; startX: number; startW: number; maxW: number; moved: boolean } | null = null;
+
+  gripDown(ev: PointerEvent): void {
+    const grip = ev.target as HTMLElement;
+    if (ev.button !== 0 || !grip.hasAttribute?.('data-grip')) return;
+    const img = grip.parentElement?.querySelector('img');
+    if (!img) return;
+    ev.preventDefault();
+    // Not a drag of the card on the board, and not the start of a text selection.
+    ev.stopPropagation();
+    const container = ev.currentTarget as HTMLElement;
+    this.sizing = { img, startX: ev.clientX, startW: img.getBoundingClientRect().width, maxW: Math.max(24, container.clientWidth - 16), moved: false };
+    try {
+      grip.setPointerCapture(ev.pointerId);
+    } catch {
+      // No pointer capture here (a test's pretend browser): the moves still reach the card.
+    }
+  }
+
+  gripMove(ev: PointerEvent): void {
+    const s = this.sizing;
+    if (!s) return;
+    ev.preventDefault();
+    const w = clampPictureWidth(Math.min(s.maxW, s.startW + (ev.clientX - s.startX)));
+    if (!w) return;
+    // Shown as it goes (a style set through the DOM, never from the note); written when let go.
+    s.img.style.width = `${w}px`;
+    s.moved = true;
+  }
+
+  gripUp(ev: PointerEvent): void {
+    const s = this.sizing;
+    this.sizing = null;
+    if (!s) return;
+    try {
+      (ev.target as HTMLElement).releasePointerCapture?.(ev.pointerId);
+    } catch {
+      // Already let go.
+    }
+    if (!s.moved) return; // a click on the grip, not a drag
+    const width = clampPictureWidth(Number.parseFloat(s.img.style.width) || s.img.getBoundingClientRect().width);
+    // Exactly where this picture is written (set while drawing, only when certain).
+    const next = resizePicture(this.content(), this.drawnFrom, Number(s.img.getAttribute('data-src-at')), width);
+    if (next === null) {
+      s.img.style.width = '';
+      return;
+    }
+    // Saved at once, as a ticked box or a dropped file is, and as the original saves it: a drag is
+    // a finished change, not typing (and Blocks view has no Save button outside the editor).
+    this.edited.emit(next);
+    this.commit.emit();
+  }
+
+  gripCancel(): void {
+    if (this.sizing) this.sizing.img.style.width = '';
+    this.sizing = null;
   }
 
   // ---- attachments --------------------------------------------------------------------------------

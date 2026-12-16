@@ -5,6 +5,7 @@ import { HistoryHealthService } from '../history/history-health';
 import { NotebookService } from '../notebook.service';
 import { wantsNewTab } from '../workspace/new-tab';
 import { KIND_ICON, formatSize } from '../files/files';
+import { copyText } from '../markdown/clipboard';
 import {
   findNode,
   folderPaths,
@@ -105,6 +106,8 @@ export class TreeSidebarComponent {
   readonly moveTarget = signal('');
   /** On a touch screen: the row whose buttons are showing (⋯). */
   readonly actionsFor = signal<string | null>(null);
+  /** The row whose path was just copied, so its ⧉ shows a tick for a moment. */
+  readonly copiedPath = signal<string | null>(null);
   /** What is being dragged, and the folder it is over. */
   readonly dragging = signal<Row | null>(null);
   readonly dropTarget = signal<string | null>(null);
@@ -296,6 +299,24 @@ export class TreeSidebarComponent {
     ev.stopPropagation();
     this.confirmFolder.set(null);
     await this.notebook.deleteFolder(path);
+  }
+
+  // ---- copying a path ----
+
+  /** Copy where a note, folder or file is on the server's disk: for an AI session or a terminal there. */
+  async copyPath(path: string, kind: 'note' | 'folder' | 'file', ev: Event): Promise<void> {
+    ev.stopPropagation();
+    try {
+      const { path: full } = await this.notebook.api.fullPath(path, kind);
+      if (!(await copyText(full))) return;
+    } catch (err) {
+      this.notebook.fail(err);
+      return;
+    }
+    this.copiedPath.set(path);
+    setTimeout(() => {
+      if (this.copiedPath() === path) this.copiedPath.set(null);
+    }, 1500);
   }
 
   // ---- files ----

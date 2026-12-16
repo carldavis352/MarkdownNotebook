@@ -7,7 +7,7 @@ name: Release
 #   test       typecheck and tests
 #   version    semantic-release as a dry run: is there a release, and which version
 #   installer  the Windows installer, installed and started once
-#   archive    the built app for Linux and macOS
+#   archive    the built app for Linux and macOS, and the sync client for laptops
 #   release    checksums, attestations, the tag and the release
 #
 # semantic-release is installed from the lockfile in .github/release-tools (npm ci, no install
@@ -128,10 +128,15 @@ jobs:
       - run: npm run package -- "v$VERSION"
         env:
           VERSION: ${{ needs.version.outputs.version }}
+      - run: npm run package:sync-client -- "v$VERSION"
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: asset-archive
-          path: release-assets/*.tar.gz
+          path: |
+            release-assets/*.tar.gz
+            release-assets/*.zip
           if-no-files-found: error
 
   release:
@@ -162,7 +167,7 @@ jobs:
       - name: SHA256SUMS
         working-directory: release-assets
         run: |
-          sha256sum -- *.exe *.tar.gz | tee ../SHA256SUMS
+          sha256sum -- *.exe *.tar.gz *.zip | tee ../SHA256SUMS
           mv ../SHA256SUMS SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:

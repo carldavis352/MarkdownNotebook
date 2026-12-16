@@ -4,8 +4,6 @@ Peer sync keeps copies of a notebook on several of your own computers in step, o
 
 This is setup 3 in [Choosing a setup](choosing-a-setup.md): the server holds every notebook and syncs with Google Drive if you want; laptops keep a full offline copy that they bring in step whenever they can reach the server.
 
-> **Being built.** The hub, merging, the sync client for laptops and the conflicts screen are in place. Copies of a notebook held by another copy of the app follow (see the [roadmap](roadmap.md)).
-
 ## The design
 
 ```text
@@ -20,7 +18,7 @@ This is setup 3 in [Choosing a setup](choosing-a-setup.md): the server holds eve
 ```
 
 - **The hub** is the app on your server, set up as in [Running on a Linux server](server-setup.md). It already listens on its Tailscale address, which is all peer sync needs.
-- **Each laptop** runs a small sync client, or the app itself with a copy of the notebook. Both keep a folder on the laptop in step with a notebook on the hub, and keep working while the laptop is offline.
+- **Each laptop** runs a small sync client, or the app itself with a copy of the notebook (see [A copy in the app on a laptop](#a-copy-in-the-app-on-a-laptop)). Both keep a folder on the laptop in step with a notebook on the hub, and keep working while the laptop is offline.
 
 ## Setting it up
 
@@ -47,6 +45,20 @@ This is setup 3 in [Choosing a setup](choosing-a-setup.md): the server holds eve
 3. **Edit as usual**, in Obsidian or any editor. Changes reach the server within a few seconds, and changes made on the server (in the app, or from another laptop) arrive the same way. While the laptop is offline it keeps working on its own copy, and catches up when the server answers again.
 
 The client's settings, every key, and running it by hand are in [packaging/sync-client](../packaging/sync-client/README.md). Its log is `sync-state\sync-client.log` beside the installed client (`%LOCALAPPDATA%\Markdown Notebook Sync` on Windows). A file the client deletes because it was deleted on the server is kept in `sync-state\…\trash\<date>\` for 30 days first.
+
+## A copy in the app on a laptop
+
+Instead of the sync client, a laptop that runs Markdown Notebook itself can hold a copy of a notebook on the server, and open it in its own app, offline too. It is a notebook like any other on the laptop, in a new folder of its own, which the app keeps in step with the server's notebook in the background (opened or not), exactly as the sync client does: saves here go across within a few seconds, changes on the server arrive within about ten.
+
+Add it from the notebook menu: **New notebook…**, give it a name, open **Copy of a notebook on another server**, and enter the server's address (such as `http://100.64.0.10:8870`) and the notebook's id there (in its address, `/api/notebooks/<id>`, or `default` for the one in its `config.json`). The app shows the address it will connect to before anything is added:
+
+![Confirming a copy of a notebook on another server](images/notebook-copy.png)
+
+(Or through the API: `POST /api/notebooks` with `{ "name": "Garden Journal", "remote": { "url": "http://100.64.0.10:8870", "notebook": "garden-journal" } }`.)
+
+**Where it may connect.** Adding a copy makes the laptop's app open connections to the address given, so it is careful: by default only Tailscale addresses (`100.64.0.0/10`) and names (`*.ts.net`). Anything else must be named in `sync.allowedRemotes` in its `config.json`, such as `"allowedRemotes": ["notes.example.com:8870"]`. Never, even then: link-local addresses (`169.254.x.x`, where cloud metadata services live), Tailscale's own service address on the computer, `0.0.0.0` and multicast. The address a name resolves to is checked on every connection, and redirects are never followed. The laptop names itself to the server with `sync.device`, or the computer's name.
+
+Its sync shows on the dot beside the notebook's name: green when in sync, blue while syncing, orange while the server can't be reached (changes wait and go across later) or a file could not sync. The notebook menu says which server it syncs with and when it last synced. As with the sync client, many deletes at once wait: the menu says how many, with **Keep them** and **Allow the deletes**.
 
 ## How it behaves
 
@@ -82,6 +94,9 @@ Optional, in `config.json`:
 | `sync.maxNotebookMB` | The most a notebook may hold after a device's file is written; past it the server answers *507*. Default 20480 (20 GB). |
 | `sync.minFreeMB` | Space that must stay free on the server's disk after a device's file is written. Default 1024. |
 | `sync.allowPluginFiles` | `true` also syncs Obsidian plugins and snippets and `.vscode`. Only if every device that can reach the server is yours and trusted. Default `false`. |
+| `sync.allowedRemotes` | On a laptop whose app holds a copy of a notebook on the server: hosts besides Tailscale's it may connect to, such as `notes.example.com:8870`. |
+| `sync.maxDeletesPerPass` | For such a copy: more deletes than this in one pass (or more than a tenth of the files) wait to be allowed. Default 20. |
+| `sync.device` | On a laptop whose app holds a copy of a notebook on the server: the name it gives itself there, such as `Robin laptop`. Default: the computer's name. |
 
 The hub also limits how fast any one address may call it, so a runaway device slows down rather than keeping the server busy, and a device's list of the files it keeps (see above) to 20,000 files (100,000 for all devices together; the lists updated longest ago make room, and one address can hold at most two).
 

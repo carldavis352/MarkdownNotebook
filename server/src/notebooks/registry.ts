@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { writeFileAtomic } from '../notes/atomicWrite.js';
 import { nameProblem } from '../notes/paths.js';
+import { checkServerUrl } from '../remote/hub-client.js';
 
 /**
  * The list of notebooks: `notebooks.json` in the app's state folder.
@@ -47,6 +48,30 @@ export interface NotebookEntry {
   attachmentsDir?: string;
   /** Paths or patterns (as for `drive.exclude`) never synced from this notebook to other places. */
   syncExclude?: string[];
+  /**
+   * A copy of a notebook on another Markdown Notebook (peer sync, see remote/replica.ts): that
+   * app's address, `http(s)://host:port`, and the notebook's id there.
+   */
+  remote?: RemoteSpec;
+}
+
+export interface RemoteSpec {
+  url: string;
+  notebook: string;
+}
+
+/** `{ url, notebook }` checked: an http(s) address with nothing after the port, and a notebook id. */
+export function remoteIssue(value: unknown): string | null {
+  const o = value as Record<string, unknown> | null;
+  if (typeof o !== 'object' || o === null || Array.isArray(o)) return 'The other server needs an address and a notebook.';
+  if (typeof o['url'] !== 'string') return "The other server's address is missing.";
+  try {
+    checkServerUrl(o['url']);
+  } catch (err) {
+    return `The other server's address can't be used: ${(err as Error).message}.`;
+  }
+  if (!validId(o['notebook'])) return "The notebook's id on the other server must be its letters, digits and dashes (in its address, /api/notebooks/<id>), or \"default\".";
+  return null;
 }
 
 /** The settings a notebook can have of its own (the notebook settings dialog edits them). */
@@ -150,6 +175,12 @@ function parseEntry(item: unknown, log: (m: string) => void): NotebookEntry | nu
   if (o['history'] !== undefined) {
     if (typeof o['history'] !== 'boolean') return skip(`"${id}": "history" must be true or false`);
     entry.history = o['history'];
+  }
+  if (o['remote'] !== undefined && id !== DEFAULT_ID) {
+    const issue = remoteIssue(o['remote']);
+    if (issue) return skip(`"${id}": ${issue}`);
+    const r = o['remote'] as RemoteSpec;
+    entry.remote = { url: checkServerUrl(r.url), notebook: r.notebook };
   }
   for (const key of FOLDER_SETTINGS) {
     if (o[key] === undefined) continue;

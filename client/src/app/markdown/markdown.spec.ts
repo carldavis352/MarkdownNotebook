@@ -49,6 +49,14 @@ describe('rendering Markdown', () => {
     expect(toggleTask(md, 2)).toContain('> - [ ] quoted code');
   });
 
+  it('reads a fence inside indented code as code, not as a fence', () => {
+    const md = 'Example:\n\n    ```\n    - [ ] in code\n\n- [ ] One\n\n```\n- [ ] fenced\n```\n\n- [ ] Two';
+    expect([...renderMarkdown(md).matchAll(/data-task="\d+"/g)].length).toBe(2);
+    expect(toggleTask(md, 0)).toContain('- [x] One');
+    expect(toggleTask(md, 1)).toContain('- [x] Two');
+    expect(toggleTask(md, 1)).toContain('    - [ ] in code');
+  });
+
   it('leaves the frontmatter to the properties panel', () => {
     const html = renderNote('---\ntitle: <b>Soup</b>\ntags: [recipe]\n---\n# Soup\n');
     expect(html).toBe('<h1>Soup</h1>\n');

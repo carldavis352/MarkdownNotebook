@@ -79,8 +79,13 @@ function reader() {
   return createApp(config, '1', { notebooks: nbs });
 }
 
-/** A request starts a new copy in the background; wait for it, as a person looking again would. */
+/**
+ * A request starts a new copy in the background; wait for it, as a person looking again would.
+ * A check left over from an earlier request may still be running, and it may have looked before
+ * the bundle changed: let it finish first, so the request below starts a check of its own.
+ */
 async function settle(app: ReturnType<typeof createApp>): Promise<void> {
+  await nbs!.default.shared?.settled();
   await request(app).get('/api/history').expect(200);
   await nbs!.default.shared?.settled();
 }

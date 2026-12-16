@@ -22,8 +22,9 @@ import { changed, rootHandler, text } from './notebook.js';
  *                                         there yet (from the Daily template, when there is one).
  *                                         { note, created }
  *   GET  /api/daily/stats?today=YYYY-MM-DD  { today, totalDays, streak: { current, longest },
- *                                         thisDayLastYear: { date, exists, path } }, from the
- *                                         daily notes' names. `today` is the browser's (this
+ *                                         thisDayLastYear: { date, exists, path } }, from
+ *                                         every note with a day: its `date` property, or
+ *                                         a name such as 2026-03-14.md. `today` is the browser's (this
  *                                         computer's when left out): a server may be in another time zone.
  */
 /**

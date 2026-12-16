@@ -285,10 +285,10 @@ A daily note is a note for one day, named by its date: `Daily/2026-03-14.md`. Th
 
 The sidebar's **Insights** tab keeps count of your journal:
 
-- **The streak** is how many days in a row have a daily note, up to today. It stays alive until today ends: until you write today's note, it counts the run up to yesterday. Below it, **longest** is the longest run there has been, and **entries** how many daily notes there are.
-- **This day last year** appears when there is a daily note for the same day a year ago (28 February, for 29 February). Click it to open that note.
+- **The streak** is how many days in a row have a note, up to today. It stays alive until today ends: until you write today's note, it counts the run up to yesterday. Below it, **longest** is the longest run there has been, and **entries** how many notes count.
+- **This day last year** appears when there is a note for the same day a year ago (28 February, for 29 February). Click it to open that note: the daily note, when there is one.
 
-Both are worked out from the names of the notes in the daily folder (`2026-03-14.md`), not from what is in them, so a note counts as soon as it exists. Notes in the daily folder's subfolders, and notes named any other way, don't count. The day is your browser's, so a server in another time zone counts the same days you do.
+A note counts for the day in its `date` property (`date: 2026-03-14`), or else, when it is named as a day (`2026-03-14.md`), for that day, wherever it is in the notebook. A daily note counts as soon as it exists. The day is your browser's, so a server in another time zone counts the same days you do.
 
 ![The streak and this day last year, in the Insights tab](images/sidebar-insights.png)
 
@@ -535,7 +535,7 @@ Untick it to go back to access to only what the app makes; each notebook then sy
 
 ![The Google Drive panel naming two files that are read-only in Drive](images/drive-read-only.png)
 
-Once connected, the app syncs every minute and a few seconds after you save, also while no browser is open. A delete is copied only when the other side hasn't changed the note; renames and moves are followed both ways. Notes the sync removes here (because they went from Drive) go to the app's own trash outside the notebook for 30 days. If one sync would delete many files at once, either way, it waits and asks first (see below). Folders whose names start with a dot (`.git`, `.obsidian`), and anything in `drive.exclude`, never sync. [How sync behaves](google-drive-setup.md#how-sync-behaves) has the details.
+Once connected, the app syncs every minute and a few seconds after you save, also while no browser is open. A delete is copied only when the other side hasn't changed the note; renames and moves are followed both ways. Notes the sync removes here (because they went from Drive) go to the app's own trash outside the notebook for 30 days. If one sync would delete many files at once, either way, it waits and asks first (see below). Folders whose names start with a dot (`.git`, say), and anything in `drive.exclude`, never sync, with one exception: as in the original app, Obsidian's settings (`.obsidian/app.json`, `hotkeys.json`, `appearance.json` and the other `.json` files directly in `.obsidian`, up to 1 MB each) sync, so Obsidian opens the notebook the same way everywhere. Obsidian's plugins, CSS snippets and themes, the list of plugins turned on (`community-plugins.json`) and the open panes (`workspace.json`) never sync: plugins are programs, and a file put in the Drive folder must never become one that runs on your computer. Settings that changed on both sides keep Drive's version, and yours is kept beside it in `.obsidian`, on this computer only. [How sync behaves](google-drive-setup.md#how-sync-behaves) has the details.
 
 #### The Google Drive panel
 
@@ -543,7 +543,7 @@ Point at **◈** in the sidebar's tab row to see how it is going: *synced*, *syn
 
 - **Last synced** says when, and what that sync did (uploaded, downloaded, moved, deleted).
 - **Sync now** syncs at once, instead of waiting for the next minute.
-- **Changed on both sides** lists notes that were edited here and in Drive between two syncs. Nothing is lost: your version kept its name (and went to Drive), and Drive's was saved beside it as `Note (conflict from Drive 2026-03-14 09-30).md`. Each line links to both, so you can compare them, keep what you want, and delete the copy.
+- **Changed on both sides** lists notes that were edited here and in Drive between two syncs. Nothing is lost: as in the original app, Drive's version keeps the note's name, and yours is saved beside it as `Note (conflict 2026-03-14 09-30).md` (and goes to Drive too). Each line links to both (**Your version** is the copy), so you can compare them, keep what you want, and delete the copy; the [⚠ conflicts list](#peer-sync) compares them side by side. If you were typing in the note at that moment, the sync leaves it until the next one.
 - **Not synced** lists what the sync left out: files over the size limit (`drive.maxFileMB`), names a notebook can't hold, and Google Docs or Sheets in the Drive folder.
 - **Waiting for you:** if one sync would delete many files at once (more than 20, or more than a tenth of the notebook), either here because they went from Drive, or in Drive because they went from here, nothing is deleted yet. The panel says how many and which, with **Keep them** (they are copied back to the side they went from) and **Allow**.
   ![The Google Drive panel asking before removing 24 files](images/drive-waiting.png)

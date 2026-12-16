@@ -2,7 +2,7 @@ import { computed, effect, inject, Injectable, signal, untracked } from '@angula
 import type { ConflictCompare, DeviceListing, SyncConflict, SyncStatus } from '../api/notebook-api';
 import { kindOf } from '../files/files';
 import { NotebookService } from '../notebook.service';
-import { nameOf, type TreeFile } from '../tree/tree-model';
+import { devicePathOf, nameOf, type TreeFile } from '../tree/tree-model';
 
 /** How often who syncs this notebook, and its conflict copies, are looked at again. */
 export const REFRESH_MS = 30_000;
@@ -30,7 +30,7 @@ export class SyncService {
   });
   /** The same, as the folder tree draws them: dimmed, with the device's name (see tree/tree-model.ts). */
   readonly elsewhereFiles = computed((): TreeFile[] =>
-    [...this.elsewhere()].map(([path, f]) => ({ type: 'file', path, name: nameOf(path), size: f.size, kind: kindOf(nameOf(path)), onServer: false, device: f.device })),
+    [...this.elsewhere()].map(([path, f]) => ({ type: 'file', path, name: nameOf(path), size: f.size, kind: kindOf(nameOf(path)), onServer: false, device: f.device, devicePath: devicePathOf(f.root, path) })),
   );
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);

@@ -305,6 +305,9 @@ describe('the Windows installer', () => {
     assert.match(iss, /CreateInputDirPage\(wpSelectDir/);
     assert.match(iss, /OneDrive or Dropbox/);
     assert.match(iss, /PageID = NotesPage\.ID\) and HasNotesFolder/);
+    // A settings file edited by hand ("notesRoot":"D:\\Notes", no space) still has its folder.
+    assert.doesNotMatch(iss, /'"notesRoot": "'/);
+    assert.match(iss, /Pos\('"notesRoot"', Text\)/);
     assert.match(iss, /\{localappdata\}\\Markdown Notebook'\)/);
     assert.match(iss, /setup\.js'\) \+ '" --notes-root "/);
   });

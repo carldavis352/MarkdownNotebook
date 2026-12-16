@@ -480,7 +480,7 @@ if (only !== 'drive') {
 
 // Peer sync: a laptop that synced a minute ago, and a note it changed in the same lines as the
 // server (both invented), with its conflict copy compared side by side.
-if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices') || wanted.has('notebook-copy')) {
+if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices') || wanted.has('sync-file-away') || wanted.has('notebook-copy')) {
   const demo = await startDemo();
   try {
     const note = 'Garden Journal/Spring planting.md';
@@ -511,6 +511,12 @@ if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices') || wan
     await page.locator('app-notebook-switcher .current').click();
     await page.getByTestId('notebook-sync').waitFor();
     await shot(page, 'sync-devices');
+
+    // The laptop's drawing, opened from the tree: where it is, and its path there.
+    page = await openNote(demo.base, note, 'Preview');
+    await page.locator('[data-testid=tree-file][data-path="Garden Journal/Shed plan.dwg"]').click();
+    await page.getByTestId('file-away').waitFor();
+    await shot(page, 'sync-file-away');
 
     // A copy of a notebook on another server: the address is shown, and confirmed, before anything connects.
     await page.keyboard.press('Escape');

@@ -1,4 +1,4 @@
-import { createReadStream, mkdirSync, rmSync, statSync, unlinkSync, utimesSync } from 'node:fs';
+import { createReadStream, mkdirSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync, type Stats } from 'node:fs';
 import { statfs } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { Router, type NextFunction, type Request, type Response } from 'express';
@@ -8,7 +8,7 @@ import type { Notebook } from '../notebooks/runtime.js';
 import { locateSync, NotebookError, recheckSync, syncPathProblem } from '../notes/paths.js';
 import { pruneEmptyParents, receiveToTemp, tempPathFor, TooLarge } from '../remote/files.js';
 import { DEVICE_NAME, ListingTooLarge, MAX_LISTED_PER_DEVICE, type ListedFile, type SyncHub } from '../remote/hub.js';
-import { HASH_RE, hashFile, isSyncExcluded, LAYOUT_FILE_MAX_BYTES, layoutFileRefused, layoutTooLarge, SYNC_PROTOCOL, type FileEntry } from '../remote/manifest.js';
+import { HASH_RE, hashBuffer, hashFile, isSyncExcluded, LAYOUT_FILE_MAX_BYTES, layoutFileRefused, layoutTooLarge, SYNC_PROTOCOL, type FileEntry } from '../remote/manifest.js';
 import { RateLimit } from '../remote/rate.js';
 import { DEFAULT_STORAGE_POLICY, isStoredOnHub } from '../remote/storage.js';
 import { renameRetrying } from '../notes/atomicWrite.js';
@@ -161,6 +161,32 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
     }
     if (!stats.isFile()) throw new NotebookError('CONFLICT', `"${rel}" is a folder here.`);
     return (fresh ? null : hub.cachedHash(rel, stats.size, stats.mtimeMs)) ?? (await hashFile(abs).catch(gone));
+  };
+
+  /**
+   * The hash of what is at `abs`, read from the bytes and then confirmed with no wait in between
+   * (`confirm`, called right before acting on it). Hashing a file is asynchronous, and the app's own
+   * saves (a note, a block) are not: one that lands while the bytes are read would otherwise be
+   * replaced or deleted by a sync that never saw it. `confirm` looks at the file again; if it is not
+   * the one that was hashed, it is hashed again there and then, synchronously, so nothing can come
+   * between that answer and the caller's rename or delete.
+   */
+  const settledHash = async (hub: SyncHub, t: Target): Promise<{ confirm: () => string | null }> => {
+    const before = statOrNull(t.abs);
+    const hash = await currentHash(hub, t, true);
+    return {
+      confirm: () => {
+        const now = statOrNull(t.abs);
+        if (sameFile(before, now)) return hash;
+        if (!now) return null;
+        if (!now.isFile()) throw new NotebookError('CONFLICT', `"${t.rel}" is a folder here.`);
+        try {
+          return hashBuffer(readFileSync(t.abs));
+        } catch {
+          return null; // gone this very moment
+        }
+      },
+    };
   };
 
   const expected = (req: Request): string | null => {
@@ -360,10 +386,18 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
         throw err;
       }
       const result = await hub.exclusive(async () => {
-        const current = await currentHash(hub, t, true).catch((err: unknown) => {
+        const settled = await settledHash(hub, t).catch((err: unknown) => {
           rmSync(tmp, { force: true });
           throw err;
         });
+        // From here to the rename nothing waits, so an app save can't land in between unseen.
+        let current: string | null;
+        try {
+          current = settled.confirm();
+        } catch (err) {
+          rmSync(tmp, { force: true });
+          throw err;
+        }
         if (current !== base) {
           rmSync(tmp, { force: true });
           return { conflict: current };
@@ -402,7 +436,8 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
       const t = target(req, root);
       const base = expected(req);
       const result = await hub.exclusive(async () => {
-        const current = await currentHash(hub, t, true);
+        // Confirmed with no wait before the delete, as for an upload.
+        const current = (await settledHash(hub, t)).confirm();
         if (current === null) return { gone: true as const };
         if (current !== base) return { conflict: current };
         recheckSync(root, t.rel, t.abs);
@@ -460,4 +495,18 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
     res.status(404).json({ error: 'No such API.', code: 'NOT_FOUND' });
   });
   return router;
+}
+
+function statOrNull(abs: string): Stats | null {
+  try {
+    return statSync(abs);
+  } catch {
+    return null;
+  }
+}
+
+/** Still the same file, unchanged: what an atomic save (a new file renamed in) or an edit changes. */
+function sameFile(a: Stats | null, b: Stats | null): boolean {
+  if (!a || !b) return a === b;
+  return a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs;
 }

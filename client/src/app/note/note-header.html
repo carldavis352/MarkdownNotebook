@@ -14,7 +14,7 @@
     <button
       type="button"
       class="copy-path"
-      [title]="'Copy the full path on the server — ' + (fullPath() ?? '')"
+      title="Copy the full path on the server"
       (click)="copyPath()"
       data-testid="copy-path"
     >{{ copied() ? '✓ Copied' : '⧉ Copy path' }}</button>

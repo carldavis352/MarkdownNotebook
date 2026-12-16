@@ -163,7 +163,7 @@ export class NotebookService {
    * The typing is kept in the browser as a draft either way.
    */
   async readyToLeave(): Promise<boolean> {
-    const names = [...this.views].map((v) => v.unsaved?.() ?? null).filter((n): n is string => !!n);
+    const names = [...[...this.views].map((v) => v.unsaved?.() ?? null), ...[...this.held.keys()].map(noteTitle)].filter((n): n is string => !!n);
     if (names.length) {
       const ok = await this.dialogs.confirm({
         title: 'Leave without saving?',

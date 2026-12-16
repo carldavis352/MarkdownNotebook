@@ -66,9 +66,11 @@ export function journalRouter(config: Config, now: () => Date = () => new Date()
   router.get(
     '/daily/stats',
     withRoot((req, res, root) => {
-      const asked = req.query['today'];
-      if (asked !== undefined && !isDay(asked)) throw new NotebookError('BAD_REQUEST', '"today" is not a date written YYYY-MM-DD.');
-      res.json(journalStats(root, config.dailyFolder, asked ?? localDay(now())));
+      const asked: unknown = req.query['today'];
+      // Once, as text: `?today=a&today=b` is a list, and refused.
+      if (asked !== undefined && (typeof asked !== 'string' || !isDay(asked))) throw new NotebookError('BAD_REQUEST', '"today" is not a date written YYYY-MM-DD.');
+      const today: string = typeof asked === 'string' ? asked : localDay(now());
+      res.json(journalStats(root, config.dailyFolder, today));
     }),
   );
 

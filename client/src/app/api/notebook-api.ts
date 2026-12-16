@@ -91,6 +91,55 @@ export interface Template {
   path: string;
 }
 
+/** A computer that syncs this notebook with peer sync (see server/src/routes/sync.ts). */
+export interface SyncDevice {
+  device: string;
+  lastSeen: string;
+  lastChange: string | null;
+  address: string | null;
+}
+
+/** Peer sync, for this notebook: the devices that sync with it. */
+export interface SyncStatus {
+  notebook: string;
+  hub: { epoch: string; generation: number; devices: SyncDevice[] };
+}
+
+/** What one computer keeps that the server only lists (CAD drawings, archives…): never stored there. */
+export interface DeviceListing {
+  device: string;
+  /** The folder on that computer, for "copy path". */
+  root: string;
+  updated: string;
+  files: { path: string; size: number; mtimeMs: number }[];
+}
+
+/** A conflict copy beside the note it was set aside from. */
+export interface SyncConflict {
+  copy: string;
+  original: string;
+  originalExists: boolean;
+  size: number;
+  mtimeMs: number;
+}
+
+/** One stretch of a compare: lines in both, or lines that differ. */
+export type CompareBlock = { same: string[] } | { original: string[]; copy: string[] };
+
+export interface ConflictCompare {
+  copy: string;
+  original: string;
+  originalExists: boolean;
+  /** Both are text: `blocks` lines them up. */
+  text: boolean;
+  copySize: number;
+  originalSize: number;
+  /** The versions compared; resolving names them, and is refused if either changed since. */
+  copyHash: string;
+  originalHash: string | null;
+  blocks: CompareBlock[];
+}
+
 /** Google Drive sync, as the server tells the browser about it: never a token or a secret. */
 export interface DriveStatus {
   state: 'off' | 'no-client' | 'not-connected' | 'connecting' | 'connected' | 'error';
@@ -308,6 +357,11 @@ export class NotebookApi {
     return this.call('GET', `${this.base}/templates`);
   }
 
+  /** A template's text, its placeholders filled in for `note`, to apply to that note. */
+  fillTemplate(name: string, note: string): Promise<{ content: string }> {
+    return this.call('GET', `${this.base}/templates/fill?${new URLSearchParams({ name, note }).toString()}`);
+  }
+
   /** The daily note for a day (`YYYY-MM-DD`), made if it isn't there yet. */
   daily(date: string): Promise<{ note: Note; created: boolean }> {
     return this.call('POST', `${this.base}/daily`, { date });
@@ -349,6 +403,27 @@ export class NotebookApi {
   /** Begin connecting: the address of Google's consent page. */
   driveConnect(): Promise<{ authUrl: string }> {
     return this.call('POST', `${this.base}/drive/connect`, {});
+  }
+
+  syncStatus(): Promise<SyncStatus> {
+    return this.call('GET', `${this.base}/sync/status`);
+  }
+
+  syncListing(): Promise<DeviceListing[]> {
+    return this.call('GET', `${this.base}/sync/listing`);
+  }
+
+  syncConflicts(): Promise<SyncConflict[]> {
+    return this.call('GET', `${this.base}/sync/conflicts`);
+  }
+
+  syncCompare(copy: string): Promise<ConflictCompare> {
+    return this.call('GET', `${this.base}/sync/conflicts/compare?copy=${encodeURIComponent(copy)}`);
+  }
+
+  /** Keep the note ("original") or its conflict copy; the other goes (it stays in version history). */
+  syncResolve(cmp: Pick<ConflictCompare, 'copy' | 'copyHash' | 'originalHash'>, keep: 'original' | 'copy'): Promise<{ original: string; kept: string }> {
+    return this.call('POST', `${this.base}/sync/conflicts/resolve`, { copy: cmp.copy, keep, copyHash: cmp.copyHash, originalHash: cmp.originalHash });
   }
 
   /** Finish connecting with the address Google sent the browser to. */

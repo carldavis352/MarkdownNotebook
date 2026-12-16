@@ -15,3 +15,4 @@ tags: [tasks]
 ## Some day
 
 - [ ] Build a second compost bay
+- [ ] Put up a [[Pea trellis]] by the north bed

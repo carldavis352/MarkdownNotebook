@@ -7,12 +7,43 @@
     [uploading]="uploading()"
     [status]="statusLabel()"
     [statusBad]="statusBad()"
+    [dirty]="dirty()"
+    [canUndo]="steps.canUndo() && !dirty()"
+    [canRedo]="steps.canRedo() && !dirty()"
+    [stepping]="steps.busy()"
+    [templates]="templates()"
+    [templateBusy]="templateBusy()"
+    [undoable]="steps.available()"
+    (applyTemplate)="applyTemplate($event.name, $event.mode)"
+    (save)="saveNow()"
+    (undo)="step(1)"
+    (redo)="step(-1)"
     (modeChange)="setMode($event)"
     (addBlock)="addBlock()"
     (toggleFreeform)="toggleFreeform()"
     (attach)="picker.click()"
   />
   <input #picker class="picker" type="file" multiple hidden [accept]="accepted" (change)="attachChosen(picker)" />
+
+  @if (leaving()) {
+    <div class="banner ask" role="alertdialog" data-testid="tab-close-warning">
+      <p>“{{ title() }}” has text that isn’t saved.</p>
+      <div class="banner-buttons">
+        <button type="button" (click)="leaving.set(null)" data-testid="tab-close-keep">Keep editing</button>
+        <button type="button" class="danger" (click)="discardAndLeave()" data-testid="tab-close-discard">Close without saving</button>
+      </div>
+    </div>
+  }
+
+  @if (focused() && notebook.pendingLink(); as link) {
+    <div class="link-prompt" role="alertdialog" data-testid="wikilink-create-prompt">
+      <p>No note called <strong>{{ link.name }}</strong> yet. Create it at <code>{{ link.where }}</code>?</p>
+      <div class="banner-buttons">
+        <button type="button" class="primary" (click)="notebook.createPending()" data-testid="wikilink-create-yes">Create note</button>
+        <button type="button" (click)="notebook.pendingLink.set(null)" data-testid="wikilink-create-no">Cancel</button>
+      </div>
+    </div>
+  }
 
   @if (state() === 'conflict') {
     <div class="banner" role="alert">
@@ -25,6 +56,10 @@
         <button type="button" (click)="reload()">Show the file and drop my edits</button>
         <button type="button" class="primary" (click)="keepMine()">Keep my version</button>
       </div>
+      <details class="attempted" data-testid="conflict-attempted">
+        <summary>Show what you wrote</summary>
+        <pre>{{ text() }}</pre>
+      </details>
     </div>
   } @else if (message()) {
     <div class="banner" role="alert"><p>{{ message() }}</p></div>
@@ -57,6 +92,7 @@
           [path]="path()!"
           [revision]="editorRevision()"
           [layout]="layout()"
+          [autoSave]="autoSave()"
           (textChange)="edited($event)"
           (commit)="saveNow()"
           (follow)="previewClick($event)"

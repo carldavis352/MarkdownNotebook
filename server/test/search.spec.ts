@@ -22,7 +22,7 @@ beforeEach(() => {
   note('Recipes/Tomato soup.md', '---\ntitle: Tomato soup\ntags: [recipe, soup]\n---\n# Tomato soup\n\nRoast the tomatoes with basil.\n', 3);
   note('Garden Journal/Tomatoes.md', '---\ntags: [garden/veg]\n---\nSow tomatoes indoors in March.\n', 5);
   note('Daily/2026-03-14.md', '---\ntags: [daily]\n---\nTomato seedlings are up. Tomato, tomato, tomato.\n', 1);
-  note('Garden Journal/Sunflowers.md', '---\ntitle: Tall tomato rivals\ntags: [garden]\n---\nKit is bringing seeds.\n', 2);
+  note('Garden Journal/Sunflowers.md', '---\ntitle: Tall tomato rivals\ntags: [garden]\nstarred: true\n---\nKit is bringing seeds.\n', 2);
   note('Welcome.md', 'Nothing about that red fruit here.\n', 0);
   note('attachments/notes.md', 'tomato in the attachments folder\n');
   note('.obsidian/workspace.md', 'tomato in a tool folder\n');
@@ -32,6 +32,8 @@ describe('the query', () => {
   it('splits words, "phrases" and tags', () => {
     expect(parseQuery('Tomato  "Roast the" tag:Recipe #garden')).toEqual({ terms: ['tomato', 'roast the'], tags: ['recipe', 'garden'] });
     expect(parseQuery('   ')).toEqual({ terms: [], tags: [] });
+    expect(parseQuery('is:starred seeds')).toEqual({ terms: ['seeds'], tags: [], starred: true });
+    expect(parseQuery('tag:"Seed Swap" beans #"two words" "a phrase"')).toEqual({ terms: ['beans', 'a phrase'], tags: ['seed swap', 'two words'] });
   });
 });
 
@@ -59,6 +61,12 @@ describe('searching', () => {
     expect(paths('tag:garden')).toEqual(['Garden Journal/Sunflowers.md', 'Garden Journal/Tomatoes.md']);
     expect(paths('tag:soup tomato')).toEqual(['Recipes/Tomato soup.md']);
     expect(paths('tag:gard')).toEqual([]);
+  });
+
+  it('finds starred notes with is:starred', () => {
+    expect(paths('is:starred')).toEqual(['Garden Journal/Sunflowers.md']);
+    expect(paths('is:starred tomato')).toEqual(['Garden Journal/Sunflowers.md']);
+    expect(paths('is:starred soup')).toEqual([]);
   });
 
   it('skips tool folders and the attachments folder', () => {

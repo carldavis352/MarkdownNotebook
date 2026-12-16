@@ -56,6 +56,8 @@
 .add { border: 1px solid var(--accent); background: var(--accent); color: var(--accent-contrast); border-radius: 6px; padding: 4px 10px; cursor: pointer; white-space: nowrap; }
 .add:hover { background: var(--accent); filter: brightness(1.08); }
 .add:disabled { opacity: 0.5; cursor: default; filter: none; }
+.autosave { display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary); font-size: 12px; cursor: pointer; user-select: none; white-space: nowrap; }
+.autosave input { accent-color: var(--accent); cursor: pointer; margin: 0; }
 .icon {
   border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); border-radius: 6px;
   padding: 4px 9px; cursor: pointer; font: inherit; font-size: 12px; line-height: 1.4; white-space: nowrap;
@@ -68,8 +70,23 @@
 .views button:hover { color: var(--text); }
 .views button[aria-pressed='true'] { background: var(--selected); color: var(--text); }
 
+/* The template bar: a row under the tools, holding a question with two answers. */
+.template-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; padding: 10px 12px;
+  border: 1px solid var(--accent); border-radius: 8px; background: var(--bg-sidebar); font-size: 13px;
+}
+.template-bar .from-label, .template-warn { color: var(--text-secondary); font-size: 12px; }
+.template-bar button, .template-bar select {
+  border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.template-bar select { flex: 1 1 12rem; min-width: 0; }
+.template-bar button.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-contrast); font-weight: 600; }
+.template-bar button.danger { border-color: var(--accent); color: var(--accent); }
+.template-bar button:disabled { opacity: 0.55; cursor: default; }
+
 @media (max-width: 720px), (pointer: coarse) {
-  .views button, .page-sub .icon, .bl-item { min-height: 44px; }
+  .template-bar button, .template-bar select { min-height: 44px; }
+  .views button, .page-sub .icon, .bl-item, .page-sub .autosave { min-height: 44px; }
   .props-view { min-height: 44px; padding: 8px 0 8px 12px; }
   .props-text { font-size: 13px; }
   /* Folded on a phone: a glance, not half the screen. */

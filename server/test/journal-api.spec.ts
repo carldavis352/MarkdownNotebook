@@ -294,3 +294,32 @@ describe('the daily-note and template routes', () => {
     await request(server).post('/api/DAILY').send({}).expect(404);
   });
 });
+
+describe('a template filled in for a note that already exists', () => {
+  const fill = (app: ReturnType<typeof createApp>, name: string, note: string) => request(app).get(`/api/templates/fill?${new URLSearchParams({ name, note }).toString()}`);
+
+  it('fills the placeholders for that note, and writes nothing', async () => {
+    const app = withClock();
+    const res = await fill(app, 'meeting', 'Meetings/Seed group.md').expect(200);
+    expect(res.body.content).toBe('---\ntitle: Seed group\ndate: 2026-03-14\n---\n\n# Seed group\n');
+    expect(existsSync(join(root, 'Meetings', 'Seed group.md'))).toBe(false);
+  });
+
+  it('gives a daily note its own day', async () => {
+    const res = await fill(withClock(), 'Daily', 'Daily/2026-03-02.md').expect(200);
+    expect(res.body.content).toContain('date: 2026-03-02');
+  });
+
+  it('refuses a missing template, a bad note path, and a missing name', async () => {
+    await fill(server, 'Nope', 'Welcome.md').expect(404);
+    await fill(server, 'Meeting', '../outside.md').expect(400);
+    await fill(server, 'Meeting', 'Welcome.txt').expect(400);
+    await fill(server, '', 'Welcome.md').expect(400);
+    await fill(server, '../Welcome', 'Welcome.md').expect(404);
+  });
+});
+
+it('refuses a note path given twice (an array, not text)', async () => {
+  await request(server).get('/api/templates/fill?name=Meeting&note=a.md&note=b.md').expect(400);
+  await request(server).get('/api/templates/fill?name=Meeting&name=Daily&note=a.md').expect(400);
+});

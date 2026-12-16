@@ -21,7 +21,12 @@
       <button type="button" title="Checkbox" (click)="prefix('- [ ] ')">☑</button>
       <button type="button" title="Attach a file or image" (click)="picker.click()">📎</button>
       <span class="spacer"></span>
-      <button type="button" class="primary" title="Saved automatically — close the editor (Esc or Ctrl+Enter)" (click)="done()" data-testid="block-done">Done</button>
+      @if (autoSave()) {
+        <button type="button" class="primary" title="Saved automatically — close the editor (Esc or Ctrl+Enter)" (click)="done()" data-testid="block-done">Done</button>
+      } @else {
+        <button type="button" class="primary" title="Save (Ctrl+Enter)" (click)="done()" data-testid="block-save">Save</button>
+        <button type="button" title="Cancel (Esc)" (click)="cancel()" data-testid="block-cancel">Cancel</button>
+      }
     } @else {
       <button type="button" class="edit" title="Edit this block (or double-click it)" (click)="startEdit()" data-testid="block-edit">✎ Edit</button>
       @if (boxed()) {

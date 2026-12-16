@@ -11,9 +11,10 @@ export interface Part {
 /** The words and "phrases" of a query that are looked for in text (not `tag:` filters). */
 export function queryTerms(query: string): string[] {
   const out: string[] = [];
-  for (const m of query.toLowerCase().matchAll(/"([^"]*)"?|(\S+)/g)) {
-    const t = (m[1] ?? m[2] ?? '').trim().replace(/\s+/g, ' ');
-    if (t && !/^(?:tag:|#)/.test(t)) out.push(t);
+  for (const m of query.toLowerCase().matchAll(/(?:tag:|#)"([^"]*)"?|"([^"]*)"?|(\S+)/g)) {
+    if (m[1] !== undefined) continue; // tag:"a tag with spaces"
+    const t = (m[2] ?? m[3] ?? '').trim().replace(/\s+/g, ' ');
+    if (t && !/^(?:tag:|#)/.test(t) && t !== 'is:starred') out.push(t);
   }
   return out;
 }

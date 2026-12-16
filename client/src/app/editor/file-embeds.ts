@@ -1,11 +1,14 @@
 import { syntaxTree } from '@codemirror/language';
 import { StateEffect, type EditorState, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { youTubeId } from '../markdown/youtube';
 import { frontmatterEnd } from './frontmatter';
 
 /**
  * Files in Live mode: a picture link (`![](…)`) or an embed (`![[photo.png]]`) is drawn as the
- * picture or player it stands for, until the cursor comes onto its line. And files dropped or
+ * picture or player it stands for, until the cursor comes onto its line. So is a link to a YouTube
+ * video alone on its line (`https://youtu.be/…` or `[Pruning](https://youtu.be/…)`), as a player
+ * that loads when clicked (see markdown/youtube.ts). And files dropped or
  * pasted into the editor are handed on, to be attached.
  */
 
@@ -28,13 +31,22 @@ class FileWidget extends WidgetType {
   }
   /** Players and links take their own clicks; a click on a picture puts the cursor there. */
   override ignoreEvent(ev: Event): boolean {
-    return !!(ev.target as HTMLElement | null)?.closest?.('a, audio, video');
+    return !!(ev.target as HTMLElement | null)?.closest?.('a, audio, video, button, iframe');
   }
 }
 
 /** An embed of a file on one line. The class stops at brackets, so a scan is linear. */
 const EMBED = /!\[\[([^[\]\n|#]{1,500})(?:[|#][^[\]\n]{0,400})?\]\]/g;
 const FILE_TARGET = /\.(?!md$)[a-z0-9]{1,8}$/i;
+/** A Markdown link alone on a line, `[text](address)`; the classes stop at brackets, so it is linear. */
+const LINK_LINE = /^\[[^[\]\n]{0,500}\]\([^()\s]{1,2000}\)$/;
+
+/** Whether a line, spaces aside, is only a link to a YouTube video. */
+export function isVideoLine(text: string): boolean {
+  if (text.length > 2600) return false;
+  if (youTubeId(text) && !/\s/.test(text)) return true;
+  return LINK_LINE.test(text) && youTubeId(text.slice(text.indexOf('](') + 2, -1)) !== null;
+}
 
 function inCode(state: EditorState, pos: number): boolean {
   for (let n: ReturnType<ReturnType<typeof syntaxTree>['resolveInner']> | null = syntaxTree(state).resolveInner(pos, 1); n; n = n.parent) {
@@ -79,6 +91,11 @@ function draw(view: EditorView, render: (markdown: string) => string, cache: Map
       for (const m of line.text.matchAll(EMBED)) {
         const at = line.from + m.index;
         if (FILE_TARGET.test(m[1]!.trim()) && !inCode(state, at)) found.push([at, at + m[0].length]);
+      }
+      const text = line.text.trim();
+      if (text && !text.startsWith('!') && isVideoLine(text)) {
+        const at = line.from + line.text.indexOf(text);
+        if (!inCode(state, at)) found.push([at, at + text.length]);
       }
       pos = line.to + 1;
     }

@@ -15,7 +15,9 @@ import { isIP } from 'node:net';
  *     from Google's page, say) must be listed here by its exact path, with the reason.
  *   - Content-Security-Policy: the app's pages run only the app's own scripts and load nothing
  *     from other sites. Pictures in notes from other servers are not shown, so opening a note
- *     never tells a stranger's server that, or when, it was read.
+ *     never tells a stranger's server that, or when, it was read. The one exception is a frame of
+ *     YouTube's privacy-enhanced player, made only when someone clicks ▶ on a video in a note
+ *     (client/src/app/markdown/youtube.ts).
  */
 
 /** The Content-Security-Policy for every response. Styles may be inline: Angular adds them. */
@@ -25,6 +27,7 @@ export const CONTENT_SECURITY_POLICY = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "connect-src 'self'",
+  "frame-src 'self' https://www.youtube-nocookie.com",
   "object-src 'none'",
   "base-uri 'self'", // not 'none': index.html sets <base href="/"> for deep links
   "frame-ancestors 'none'",

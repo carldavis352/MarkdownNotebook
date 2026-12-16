@@ -6,6 +6,7 @@ import { embedExtension, showFiles } from './embeds';
 import { highlightCode } from './highlight';
 import { highlightExtension } from './highlight-mark';
 import { showWikilinks, wikilinkExtension } from './wikilinks-render';
+import { showVideos, youTubeId } from './youtube';
 
 /** Where a note is, and the notebook's files and notes, for what its links and embeds name. */
 export interface RenderContext {
@@ -51,7 +52,14 @@ function code({ text, lang, escaped }: Tokens.Code): string {
 let stamp = '';
 const checkbox = ({ checked }: Tokens.Checkbox): string => `<input type="checkbox" data-task="${stamp}"${checked ? ' checked' : ''}> `;
 
-const marked = new Marked({ gfm: true, breaks: true, renderer: { code, checkbox }, extensions: [embedExtension(() => stamp), wikilinkExtension(() => stamp), highlightExtension()] });
+/**
+ * `![](a YouTube link)` is not a picture: it is written as a link, which becomes a player below,
+ * captioned "Watch on YouTube" as a bare link is (its alt text is not a caption). Any other picture
+ * is drawn the usual way (`false`).
+ */
+const image = ({ href }: Tokens.Image): string | false => (youTubeId(href) ? `<a href="${escapeHtml(href)}"></a>` : false);
+
+const marked = new Marked({ gfm: true, breaks: true, renderer: { code, checkbox, image }, extensions: [embedExtension(() => stamp), wikilinkExtension(() => stamp), highlightExtension()] });
 
 /**
  * Whether a picture or media address stays on this page's own server: a path in the notebook
@@ -196,6 +204,7 @@ export function renderMarkdown(markdown: string, ctx?: RenderContext): string {
   showFiles(clean, stamp, ctx?.files ? { note: ctx.note, files: ctx.files } : undefined);
   showWikilinks(clean, stamp, ctx?.notes ? { note: ctx.note, notes: ctx.notes } : undefined);
   externalLinks(clean);
+  showVideos(clean);
   decorateCodeBlocks(clean);
   const out = document.createElement('div');
   out.append(clean);

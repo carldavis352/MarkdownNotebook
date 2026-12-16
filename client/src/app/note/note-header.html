@@ -32,7 +32,7 @@
     @if (folded()) {
       @if (mode() === 'blocks') {
         <button type="button" class="add" title="Add a block at the end of the note" (click)="addBlock.emit()" data-testid="add-block">＋ Add block</button>
-      } @else if (!prefs.autoSave()) {
+      } @else if (!prefs.autoSave() && mode() !== 'preview') {
         <button type="button" class="add" [disabled]="!dirty()" title="Save (Ctrl+S)" (click)="save.emit()" data-testid="save">Save</button>
       }
     }
@@ -130,7 +130,7 @@
           (click)="attach.emit()"
           data-testid="attach"
         >{{ uploading() ? 'Attaching…' : '📎 Attach' }}</button>
-        @if (!prefs.autoSave()) {
+        @if (!prefs.autoSave() && mode() !== 'preview') {
           <button type="button" class="add" [disabled]="!dirty()" title="Save (Ctrl+S)" (click)="save.emit()" data-testid="save">Save</button>
         }
       }

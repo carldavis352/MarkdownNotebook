@@ -308,6 +308,16 @@ Deleting a link from a note leaves its file in the attachments folder, in case a
 
 ![Unused attachments, one ticked to delete](images/unused-attachments.png)
 
+#### YouTube videos
+
+A link to a YouTube video, such as `[Hardening off seedlings](https://www.youtube.com/watch?v=…)` or a bare `https://youtu.be/…`, is shown as a player: in Preview, in a block card, and in Live when the link is alone on its line. `watch`, `youtu.be`, Shorts, `embed` and `live` links all work, and so does `![](a video link)`, captioned *Watch on YouTube*. The note itself keeps the plain link, so it reads the same in any other editor.
+
+- **Nothing is loaded until you click ▶.** Until then the player is a plain frame drawn by the app: no thumbnail, no request to YouTube, so opening a note tells nobody anything.
+- **Clicking ▶** loads YouTube's privacy-enhanced player (`www.youtube-nocookie.com`) in place, and the video starts. From then on the player is talking to YouTube, which learns the video, your computer's internet address and the app's address (such as `http://127.0.0.1:8870`, never which note); see [what leaves the computer](../SECURITY.md#what-leaves-the-computer-when-you-play-a-youtube-video).
+- **The link under the player** opens the video on YouTube in a new tab instead.
+
+![A YouTube link in a note, shown as a player that loads when clicked](images/youtube.png)
+
 ### Links and backlinks
 
 Notes can link to each other the way Obsidian's do, with the note's name in double brackets. The links are plain text in the note, so they work in Obsidian too.
@@ -382,7 +392,13 @@ The app keeps earlier versions of your notes, so a change you regret, or a note 
 
 **Turning it off on this computer.** At the bottom of the History panel, **Keep version history on this computer** turns it off or on again. The choice is remembered for this notebook on this computer (in `history-enabled.json`, in the app's own folder) and wins over `"history"` in `config.json`, which only says what a computer that was never asked does. Turning it off keeps the history saved so far: nothing is deleted, and turning it on again carries on from it. Notes still save and sync as before.
 
-When the same notebook is open on two computers (a synced folder on a laptop and a desktop, say), each would keep a history of its own: two partial histories, both full of changes the other made. Keep it on one computer and turn it off on the others. Sharing that one history with the others is planned with [sync between your own computers](roadmap.md).
+When the same notebook is open on two computers (a synced folder on a laptop and a desktop, say), each would keep a history of its own: two partial histories, both full of changes the other made. Keep it on one computer and turn it off on the others.
+
+**Shared history.** The other computers can still see and restore versions, from the one history: set `historyShare` in `config.json` on every computer to a file inside the notebook, such as `".history/notebook.bundle"` (a path from the top of the notebook; a folder starting with a dot keeps it out of the tree). The computer that keeps the history writes the whole history there as one file (a *git bundle*), on the same schedule as the backup (`historyBackupMinutes`) and when its history is turned off, and whatever syncs the notes (OneDrive, Google Drive for desktop) carries it to the others. The app's own [Google Drive sync](#google-drive-sync) leaves out names starting with a dot, so with it use a folder without one, such as `"History/notebook.bundle"`. A computer with history turned off reads versions from it: the History panel says so, lists the versions and what changed, and restores them; it can't save versions itself. It copies the file into a private repository in its own folder (`history-shared.git`, never in the notebook) and reads that. It does that in the background, so the app never waits for it (the first time, the panel says it is reading and looks again a moment later), and now and then it clears out what older copies left in that repository. A file that arrives broken or half-synced is not used: the last good copy is, and the broken file is tried again only when it changes.
+
+Because that file comes in from outside, it is checked before it is read (`git bundle verify`, and every object in it), it must be a plain file, not a link, and is copied with a size limit (2 GB) checked as it is read, and git reads it with none of your own git settings, no hooks, no filters and no other programs, and checks nothing out. Nothing in it can run a program or write anywhere but that private repository.
+
+![With history off here, versions come from the history another computer shares](images/history-shared.png)
 
 ![Keep version history on this computer, at the bottom of the History panel](images/history-switch.png)
 
@@ -402,6 +418,20 @@ npm run export -- --notebook acme-co --out acme.md          # another notebook, 
 Without npm, `node server/dist/export-cli.js` takes the same options. It uses the same `config.json` as the app (or the one `MARKDOWN_NOTEBOOK_CONFIG` names). Without `--out` it prints the document. Nothing is sent anywhere unless you add **`--send`**: then the document goes to LM Studio's server on this computer (`http://127.0.0.1:1234`), with `--prompt` as the question (a summary of themes and open questions by default) and `--model` naming the model, and the answer is printed. To send it to another address, give it after `--send` (`--send http://100.64.0.10:1234/v1/chat/completions`): the address is printed before anything is sent. At most 16 MB is sent; narrow a bigger export with `--from`, `--to`, `--tag` or `--folder`. `npm run export -- --help` lists every option.
 
 **From the app's address:** `GET /api/export` gives the same document, with the same filters as query parameters (`?from=2026-01-01&to=2026-03-31&tag=garden&folder=Meetings&format=json`); JSON is `{ "markdown", "noteCount", "truncated" }`. For another notebook: `/api/notebooks/<id>/export`. It is written a note at a time (only the start of each note is read to choose it), and stops at 200 MB or 100,000 notes, saying so at its end.
+
+### On a phone
+
+On a narrow screen, such as a phone, the app rearranges itself so the note has the whole screen:
+
+- **A bar at the top** holds **☰**, the name of the note in front, and **⌕** (Find or create a note), with History and Appearance beside them.
+- **The sidebar is a drawer.** **☰**, or a swipe from the left edge of the screen, pulls it out over the note, whichever side it is on on a computer; a swipe to the left, a tap on the dimmed note beside it, or opening a note, a file or today's note puts it away. Making a folder or opening one leaves it out, so you can carry on.
+- **Rows in the tree** are taller, for a finger, and each has **⋯** for its buttons, since there is no pointer to show them.
+- **Round a notch:** installed as an app (see [Install as an app](#install-as-an-app)), the app keeps clear of the status bar, the notch and the home bar.
+- **Panes** are stacked one above the other (see [Tabs and split panes](#tabs-and-split-panes)).
+
+![A note on a phone](images/phone-note.png)
+
+![The tree's drawer on a phone](images/phone-drawer.png)
 
 ### Install as an app
 
@@ -496,7 +526,7 @@ The app keeps checking: if a notebook's folder is later replaced by a link, or m
 
 ### Windows installer
 
-The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).
+The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in, or, as an option for an administrator, run it as a [Windows service](install.md#as-a-windows-service) from start-up; the tray icon then shows whether the service is running. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).
 
 ### Linux server
 

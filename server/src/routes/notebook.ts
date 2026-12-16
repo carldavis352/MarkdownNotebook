@@ -6,7 +6,7 @@ import type { Changed } from '../live/events.js';
 import { createFolder, deleteFolder, moveFolder } from '../notes/folders.js';
 import { readTreeWithMeta } from '../notes/note-meta.js';
 import { moveFolderKeepingLinks, moveNoteKeepingLinks } from '../notes/link-updates.js';
-import { createNote, deleteNote, freeNoteName, moveNote, readNote, saveNote } from '../notes/notes.js';
+import { createNote, deleteNote, freeNoteName, moveNote, readNote, saveBlock, saveNote } from '../notes/notes.js';
 import { deleteLayout, deleteLayoutFolder, moveLayout, moveLayoutFolder, readLayout, writeLayout } from '../notes/layouts.js';
 import { layoutFileOf, LAYOUT_DIR, locate, NotebookError } from '../notes/paths.js';
 import { privateDestination } from '../notes/private.js';
@@ -21,6 +21,9 @@ import { fromTemplate } from '../notes/templates.js';
  *   POST   /api/notes                     { path, content? } or { folder }: a new note. Optional:
  *                                         template (a template's name), makeFolders (true)
  *   PUT    /api/notes/<path>              { content, baseHash }: save, refused if it changed
+ *   PUT    /api/blocks/<path>             { index, content, base }: save one block (Blocks view),
+ *                                         refused only if that block is no longer `base`; answers
+ *                                         with the whole note, other blocks as they are on disk
  *   DELETE /api/notes/<path>
  *   POST   /api/notes/move                { from, to, updateLinks? }: rename or move a note; with
  *                                         updateLinks, links to it are changed to match
@@ -136,6 +139,17 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
     '/notes/*path',
     withRoot((req, res, root) => {
       const note = saveNote(root, urlPath(req), text(req.body, 'content'), text(req.body, 'baseHash'));
+      changed(res, [note.path]);
+      res.json(note);
+    }),
+  );
+
+  router.put(
+    '/blocks/*path',
+    withRoot((req, res, root) => {
+      const index = (req.body as Record<string, unknown> | undefined)?.['index'];
+      if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0) throw new NotebookError('BAD_REQUEST', '"index" is required, as a whole number.');
+      const note = saveBlock(root, urlPath(req), index, text(req.body, 'content'), text(req.body, 'base'));
       changed(res, [note.path]);
       res.json(note);
     }),

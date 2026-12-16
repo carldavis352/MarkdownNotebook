@@ -138,7 +138,7 @@ On a narrow screen such as a phone the panes are stacked one above the other, an
 The sidebar has the notebook's name at the top, then two tabs and a row of small buttons:
 
 - **Notes** shows **Today**, the calendar, the search box and the folder tree.
-- **Insights** has: chips that pick notes out, **★ Starred** (notes with `starred: true` in their properties) and one for each tag (the 100 most used, with **Show all** for the rest), which go back to **Notes** with the search box showing them (`is:starred`, or `tag:garden`); **Attachments**, where you can find and delete attachments no note uses (see [Unused attachments](#unused-attachments)); and **Recently edited**, the notes you changed last, each with its place in the notebook and, when it has a `theme` property (`theme: Planting out`), that theme in italics.
+- **Insights** has: your daily-note streak and **This day last year** (see [Streak and this day last year](#streak-and-this-day-last-year)); chips that pick notes out, **★ Starred** (notes with `starred: true` in their properties) and one for each tag (the 100 most used, with **Show all** for the rest), which go back to **Notes** with the search box showing them (`is:starred`, or `tag:garden`); **Attachments**, where you can find and delete attachments no note uses (see [Unused attachments](#unused-attachments)); and **Recently edited**, the notes you changed last, each with its place in the notebook and, when it has a `theme` property (`theme: Planting out`), that theme in italics.
 - **«** hides the sidebar, so the notes have the whole window. A thin bar with **»** stays at the edge to bring it back; **Ctrl+\** does both.
 - **⇄** moves the sidebar to the other side of the window. The app remembers which.
 - **☾** or **☀** switches between dark and light (the same choice as **Theme** under [Appearance](#appearance)).
@@ -276,6 +276,17 @@ A daily note is a note for one day, named by its date: `Daily/2026-03-14.md`. Th
 - **On a daily note,** the date is written out beside its name, and **‹** and **›** go to the daily notes before and after it. They skip days without a note, so stepping back through a journal never makes empty notes; use the calendar to make one for a missed day.
 
 ![A daily note with the calendar open](images/daily-note.png)
+
+#### Streak and this day last year
+
+The sidebar's **Insights** tab keeps count of your journal:
+
+- **The streak** is how many days in a row have a daily note, up to today. It stays alive until today ends: until you write today's note, it counts the run up to yesterday. Below it, **longest** is the longest run there has been, and **entries** how many daily notes there are.
+- **This day last year** appears when there is a daily note for the same day a year ago (28 February, for 29 February). Click it to open that note.
+
+Both are worked out from the names of the notes in the daily folder (`2026-03-14.md`), not from what is in them, so a note counts as soon as it exists. Notes in the daily folder's subfolders, and notes named any other way, don't count. The day is your browser's, so a server in another time zone counts the same days you do.
+
+![The streak and this day last year, in the Insights tab](images/sidebar-insights.png)
 
 #### Templates
 

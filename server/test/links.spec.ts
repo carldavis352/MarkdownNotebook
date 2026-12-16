@@ -179,6 +179,19 @@ describe('keeping links right on a rename or move', () => {
     expect(read('Daily/Tomato soup.md')).toContain('See [the pesto](../Recipes/Basil%20pesto.md) and [[Welcome]].');
   });
 
+  it('keeps a moved note\u2019s own links to pictures and files leading where they did', async () => {
+    write('attachments/Seed tray.png', 'png');
+    write('Recipes/attachments/card.pdf', 'pdf');
+    write('Recipes/Tomato soup.md', '![Seed tray](../attachments/Seed%20tray.png)\n[card](<attachments/card.pdf>) [web](https://example.com/a.png) [gone](../attachments/none.png)\n');
+    mkdirSync(join(root, 'Daily/Old'));
+    mkdirSync(join(root, 'Kitchen'));
+    await request(app()).post('/api/notes/move').set('Host', HOST).send({ from: 'Recipes/Tomato soup.md', to: 'Daily/Old/Tomato soup.md', updateLinks: true }).expect(200);
+    expect(read('Daily/Old/Tomato soup.md')).toBe('![Seed tray](../../attachments/Seed%20tray.png)\n[card](<../../Recipes/attachments/card.pdf>) [web](https://example.com/a.png) [gone](../attachments/none.png)\n');
+    // A folder moved: its files move with it; links to files outside it change.
+    await request(app()).post('/api/folders/move').set('Host', HOST).send({ from: 'Daily', to: 'Kitchen/Daily', updateLinks: true }).expect(200);
+    expect(read('Kitchen/Daily/Old/Tomato soup.md')).toBe('![Seed tray](../../../attachments/Seed%20tray.png)\n[card](<../../../Recipes/attachments/card.pdf>) [web](https://example.com/a.png) [gone](../attachments/none.png)\n');
+  });
+
   it('writes a path when the name alone would find another note', async () => {
     write('Old/Soup.md', 'An older soup.');
     mkdirSync(join(root, 'Recipes/Deep'));

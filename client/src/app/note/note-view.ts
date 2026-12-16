@@ -1,7 +1,6 @@
 import { Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { ApiError } from '../api/notebook-api';
-import { DailyNavComponent } from '../daily/daily-nav';
 import { NoteEditorComponent } from '../editor/note-editor';
 import { AttachService } from '../files/attach.service';
 import { ACCEPTED, isNotePath } from '../files/files';
@@ -13,26 +12,21 @@ import { renderNote } from '../markdown/markdown';
 import { toggleTask } from '../markdown/tasks';
 import { NotebookService } from '../notebook.service';
 import { PropertiesPanelComponent } from '../properties/properties-panel';
-import { noteTitle } from '../tree/tree-model';
 import { touches } from '../live/live-changes';
 import { localDrafts, pruneDrafts } from './drafts';
 import { NoteSession, type SaveState } from './note-session';
+import { HeaderPrefs } from './header-prefs';
 import { linkTarget } from './links';
+import { MODES, NoteHeaderComponent, type ViewMode } from './note-header';
 import { wantsNewTab } from '../workspace/new-tab';
 
-export type ViewMode = 'blocks' | 'preview' | 'live' | 'source';
 const MODE_KEY = 'markdown-notebook.view-mode';
-const MODES: { id: ViewMode; label: string; hint: string }[] = [
-  { id: 'blocks', label: 'Blocks', hint: 'The note as separate cards' },
-  { id: 'preview', label: 'Preview', hint: 'Read the note' },
-  { id: 'live', label: 'Live', hint: 'Edit, seeing the note as it will read' },
-  { id: 'source', label: 'Source', hint: 'Edit the Markdown as it is in the file' },
-];
 
+/** Shown beside the note's name when the note could not be saved. */
 const STATE_LABEL: Record<SaveState, string> = {
-  saved: 'Saved',
-  unsaved: 'Editing…',
-  saving: 'Saving…',
+  saved: '',
+  unsaved: '',
+  saving: '',
   conflict: 'Not saved',
   error: 'Not saved',
   gone: 'Not saved',
@@ -44,7 +38,7 @@ const STATE_LABEL: Record<SaveState, string> = {
  */
 @Component({
   selector: 'app-note-view',
-  imports: [NoteEditorComponent, PropertiesPanelComponent, DailyNavComponent, BacklinksComponent, BlocksViewComponent],
+  imports: [NoteEditorComponent, PropertiesPanelComponent, NoteHeaderComponent, BacklinksComponent, BlocksViewComponent],
   templateUrl: './note-view.html',
   styleUrl: './note-view.css',
   host: { '(window:keydown)': 'onKey($event)', '(window:beforeunload)': 'onLeave()' },
@@ -65,7 +59,7 @@ export class NoteViewComponent {
   /** Files are being dragged over the preview. */
   readonly dropping = signal(false);
 
-  readonly modes = MODES;
+  readonly propertiesOpen = inject(HeaderPrefs).propertiesOpen;
   readonly mode = signal<ViewMode>(readMode());
   readonly path = signal<string | null>(null);
   /** The text as typed; the preview draws it. */
@@ -79,10 +73,8 @@ export class NoteViewComponent {
   readonly loading = signal(false);
   readonly loadError = signal('');
 
-  readonly title = computed(() => noteTitle(this.path() ?? ''));
-  /** The note's place, as the original shows it: its path without `.md`. */
-  readonly where = computed(() => (this.path() ?? '').replace(/\.md$/i, ''));
-  readonly stateLabel = computed(() => STATE_LABEL[this.state()]);
+  readonly statusLabel = computed(() => STATE_LABEL[this.state()]);
+  readonly statusBad = computed(() => ['conflict', 'error', 'gone'].includes(this.state()));
   readonly html = computed<SafeHtml>(() =>
     // renderNote sanitizes with DOMPurify; Angular's own sanitizer would also strip the checkboxes.
     this.sanitizer.bypassSecurityTrustHtml(
@@ -169,6 +161,8 @@ export class NoteViewComponent {
     }
     this.layout()?.dispose();
     this.layout.set(null);
+    // Source is for the note it was opened on: another note opens the usual way.
+    if (this.mode() === 'source' && path) this.mode.set(readMode());
     this.path.set(path);
     this.loadError.set('');
     if (!path) return;
@@ -245,10 +239,11 @@ export class NoteViewComponent {
     this.notebook.finderOpen.set(true);
   }
 
+  /** Blocks, Preview or Live is remembered, so notes keep opening the way they are read; Source is not. */
   setMode(mode: ViewMode): void {
     this.editorText.set(this.text());
     this.mode.set(mode);
-    localStorage.setItem(MODE_KEY, mode);
+    if (mode !== 'source') localStorage.setItem(MODE_KEY, mode);
   }
 
   edited(text: string): void {
@@ -394,7 +389,8 @@ export class NoteViewComponent {
   }
 }
 
+/** How a note opens: as it was last read (Blocks, Preview or Live), at first as blocks, as in the original. */
 function readMode(): ViewMode {
   const saved = localStorage.getItem(MODE_KEY);
-  return MODES.some((m) => m.id === saved) ? (saved as ViewMode) : 'live';
+  return saved !== 'source' && MODES.some((m) => m.id === saved) ? (saved as ViewMode) : 'blocks';
 }

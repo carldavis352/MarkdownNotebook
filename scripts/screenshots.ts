@@ -78,6 +78,13 @@ if (only !== 'drive') {
     page = await openNote(demo.base, 'Tasks.md', 'Preview');
     await shot(page, 'task-list');
 
+    // The note header: place, Copy path, the frontmatter as written, the theme, Linked from; then folded.
+    page = await openNote(demo.base, 'Daily/2026-03-13.md', 'Blocks');
+    await page.getByTestId('header-backlinks').waitFor();
+    await shot(page, 'note-header');
+    await page.getByTestId('header-fold').click();
+    await shot(page, 'note-header-folded');
+
     // Blocks: a note as cards, one being edited.
     page = await openNote(demo.base, 'Garden Journal/Bed board.md', 'Blocks');
     await shot(page, 'blocks');
@@ -142,6 +149,7 @@ if (only !== 'drive') {
 
     // The properties panel above a note, a tag being added.
     page = await openNote(demo.base, 'Garden Journal/Seed swap.md', 'Live');
+    await page.getByTestId('properties-toggle').click();
     await page.getByTestId('properties').waitFor();
     await page.getByLabel('Add to tags').fill('swap');
     await shot(page, 'properties');
@@ -165,6 +173,10 @@ if (only !== 'drive') {
     page = await openNote(demo.base, 'Garden Journal/Seedlings.md', 'Preview');
     await page.locator('[data-testid=preview] img').evaluate((img: HTMLImageElement) => img.decode());
     await shot(page, 'attachments');
+
+    // A YouTube link, drawn as a player that loads nothing until it is clicked.
+    await page.locator('[data-yt-play]').scrollIntoViewIfNeeded();
+    await shot(page, 'youtube');
 
     // Attachments no note uses, one picked to delete.
     await page.getByTestId('tab-insights').click();

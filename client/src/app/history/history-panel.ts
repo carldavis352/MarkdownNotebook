@@ -125,7 +125,7 @@ export class HistoryPanelComponent {
   async saveNow(): Promise<void> {
     this.busy.set(true);
     try {
-      await this.notebook.flushOpen();
+      await this.notebook.flushOpen(true);
       const { saved } = await this.notebook.api.saveVersion();
       this.notebook.notice.set({ text: saved ? 'Saved a version.' : 'Nothing has changed since the last version.', tone: 'info' });
       await this.load();
@@ -148,7 +148,7 @@ export class HistoryPanelComponent {
     if (!ok) return;
     this.busy.set(true);
     try {
-      await this.notebook.flushOpen();
+      await this.notebook.flushOpen(true);
       // What the note says now is kept as a version first, where this computer keeps the history.
       if (this.own()) await this.notebook.api.saveVersion();
       const { content } = await this.notebook.api.version(version.id, version.path);
@@ -196,7 +196,7 @@ export class HistoryPanelComponent {
     }
     this.busy.set(true);
     try {
-      if (enabled) await this.notebook.flushOpen();
+      if (enabled) await this.notebook.flushOpen(true);
       this.status.set(await this.notebook.api.setHistoryEnabled(enabled));
       await this.load();
     } catch (err) {

@@ -3,8 +3,6 @@ import Foundation
 
 let appName = "Markdown Notebook"
 let bundleId = "io.github.markdown-notebook"
-let openNotice = Notification.Name(bundleId + ".open")
-let quitNotice = Notification.Name(bundleId + ".quit")
 
 /// Where everything is. `HOME` is honoured, so a test can run with a home of its own.
 struct Paths {
@@ -23,6 +21,7 @@ struct Paths {
     var logs: String { home + "/Library/Logs/" + appName }
     var log: String { logs + "/server.log" }
     var lock: String { support + "/menu-bar.lock" }
+    var socket: String { support + "/menu-bar.sock" }
     var launchAgent: String { home + "/Library/LaunchAgents/" + bundleId + ".plist" }
 
     var config: String {
@@ -55,11 +54,17 @@ struct Paths {
         return json
     }
 
-    var address: String {
-        var port = Int(ProcessInfo.processInfo.environment["MARKDOWN_NOTEBOOK_PORT"] ?? "") ?? 0
-        if port < 1 || port > 65535 { port = (settings()["port"] as? Int) ?? 8870 }
-        return "http://127.0.0.1:\(port)"
+    /// The port: MARKDOWN_NOTEBOOK_PORT, or "port" in the settings, from 1024 to 65535; else 8870.
+    var port: Int {
+        let usable = 1024...65535
+        if let given = Int(ProcessInfo.processInfo.environment["MARKDOWN_NOTEBOOK_PORT"] ?? ""), usable.contains(given) { return given }
+        guard let set = settings()["port"] else { return 8870 }
+        if let port = set as? Int, usable.contains(port) { return port }
+        FileHandle.standardError.write(Data("\"port\" in \(config) is not a number from 1024 to 65535: using 8870.\n".utf8))
+        return 8870
     }
+
+    var address: String { "http://127.0.0.1:\(port)" }
 
     var notesRoot: String? { settings()["notesRoot"] as? String }
 
@@ -69,7 +74,9 @@ struct Paths {
         for dir in [support, logs] {
             try fm.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         }
+        // Made before, perhaps by something else: private all the same.
         _ = chmod(support, 0o700)
+        _ = chmod(logs, 0o700)
     }
 
     /// The environment the server and its setup run with: this person's settings and state folders.
@@ -77,6 +84,8 @@ struct Paths {
         var env = ProcessInfo.processInfo.environment
         env["MARKDOWN_NOTEBOOK_CONFIG"] = config
         env["MARKDOWN_NOTEBOOK_STATE_DIR"] = state
+        // The port this program checked and waits on, so the server listens on that one.
+        env["MARKDOWN_NOTEBOOK_PORT"] = String(port)
         return env
     }
 }

@@ -59,6 +59,15 @@ describe('the Mac app', () => {
     assert.match(swift, /"ProgramArguments": \[executable, "--background"\]/);
     assert.match(swift, /"\/Library\/LaunchAgents\/" \+ bundleId \+ "\.plist"/);
     assert.doesNotMatch(swift, /\/bin\/(ba|z)?sh|"-c"/);
+    // A second copy reaches the running one only through the private settings folder: quit is
+    // SIGTERM to the process the lock names, once it is checked to be this program; open is a
+    // socket there that listens to this person only. Nothing any app could post to.
+    assert.doesNotMatch(swift, /DistributedNotificationCenter|NSDistributedNotification/);
+    for (const word of ['proc_pidpath', 'kill(pid, SIGTERM)', 'makeSignalSource(signal: SIGTERM', 'AF_UNIX', 'getpeereid', 'uid == getuid()', 'chmod(path, 0o600)', 'O_NOFOLLOW']) assert.ok(swift.includes(word), word);
+    // The log is kept across starts, and the port is checked.
+    assert.match(swift, /seekToEndOfFile\(\)/);
+    assert.match(swift, /_ = chmod\(logs, 0o700\)/);
+    assert.match(swift, /let usable = 1024\.\.\.65535/);
   });
 
   it('never turns off Gatekeeper or removes the quarantine flag', () => {

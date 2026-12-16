@@ -29,7 +29,7 @@ export const ARCHES = [
   { arch: 'arm64', node: 'arm64' },
   { arch: 'x86_64', node: 'x64' },
 ] as const;
-export const SWIFT_SOURCES = ['main.swift', 'Paths.swift', 'MenuBar.swift'];
+export const SWIFT_SOURCES = ['main.swift', 'Paths.swift', 'Handover.swift', 'MenuBar.swift'];
 
 export interface MacNodePin {
   version: string;

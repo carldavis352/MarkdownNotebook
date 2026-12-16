@@ -13,6 +13,8 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var server: Process?
     var serverInput: Pipe?
     let log = LogFile()
+    let openRequests = OpenRequests()
+    var termSource: DispatchSourceSignal?
     var ready = false
     var stopping = false
     var quitting = false
@@ -67,9 +69,15 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.toolTip = appName
         }
 
-        let center = DistributedNotificationCenter.default()
-        center.addObserver(self, selector: #selector(openApp), name: openNotice, object: nil)
-        center.addObserver(self, selector: #selector(quit), name: quitNotice, object: nil)
+        // A second copy's requests (Handover.swift): open on the socket, quit with SIGTERM.
+        if !openRequests.listen(paths.socket, onOpen: { [weak self] in self?.openApp() }) {
+            log.note("A second start cannot ask this one to open the app: \(paths.socket) could not be made.")
+        }
+        signal(SIGTERM, SIG_IGN)
+        let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        term.setEventHandler { [weak self] in self?.quit() }
+        term.resume()
+        termSource = term
         startServer()
     }
 
@@ -290,9 +298,24 @@ final class LogFile {
     private var handle: FileHandle?
     private let lock = NSLock()
 
+    /// Kept across starts; when it passes 5 MB it becomes server.log.1 (replacing the one before).
     func open(_ path: String) {
-        _ = FileManager.default.createFile(atPath: path, contents: nil, attributes: [.posixPermissions: 0o600])
+        let fm = FileManager.default
+        if let size = (try? fm.attributesOfItem(atPath: path)[.size] as? NSNumber)?.intValue, size > 5_000_000 {
+            _ = try? fm.removeItem(atPath: path + ".1")
+            _ = try? fm.moveItem(atPath: path, toPath: path + ".1")
+        }
+        if !fm.fileExists(atPath: path) {
+            _ = fm.createFile(atPath: path, contents: nil, attributes: [.posixPermissions: 0o600])
+        }
+        _ = chmod(path, 0o600)
         handle = FileHandle(forWritingAtPath: path)
+        handle?.seekToEndOfFile()
+        note("Markdown Notebook started")
+    }
+
+    func note(_ line: String) {
+        write(Data(line.utf8))
     }
 
     func write(_ data: Data) {

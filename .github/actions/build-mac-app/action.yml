@@ -32,6 +32,8 @@ runs:
         mkdir -p "$mnt"
         hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg"
         test "$(readlink "$mnt/Applications")" = /Applications
+        # The image holds the app and the link to Applications, and nothing else.
+        test "$(ls -A "$mnt" | tr '\n' '|')" = 'Applications|Markdown Notebook.app|'
         apps="$RUNNER_TEMP/Applications"
         mkdir -p "$apps"
         ditto "$mnt/Markdown Notebook.app" "$apps/Markdown Notebook.app"
@@ -119,6 +121,12 @@ runs:
         echo "$health" | grep -q '"configured":true'
         echo "$health" | grep -q '"notebook":"notes2"'
         test -s "$home/Library/Logs/Markdown Notebook/server.log"
+        test "$(stat -f %Lp "$home/Library/Logs/Markdown Notebook")" = 700
+        test "$(stat -f %Lp "$home/Library/Logs/Markdown Notebook/server.log")" = 600
+        # The lock names the running copy, and the socket for "open" is private to this person.
+        test "$(cat "$support/menu-bar.lock")" = "$pid"
+        test -S "$support/menu-bar.sock"
+        test "$(stat -f %Lp "$support/menu-bar.sock")" = 600
         # A second copy hands over to the first, and --quit stops both it and the server.
         HOME="$home" "$app/Contents/MacOS/MarkdownNotebook" --background
         HOME="$home" "$app/Contents/MacOS/MarkdownNotebook" --quit
@@ -126,10 +134,23 @@ runs:
         if kill -0 "$pid" 2>/dev/null; then echo '::error::the menu bar program did not quit'; exit 1; fi
         for _ in $(seq 1 20); do curl -fs -o /dev/null http://127.0.0.1:8934/api/health || break; sleep 0.5; done
         if curl -fs -o /dev/null http://127.0.0.1:8934/api/health; then echo '::error::the server is still running'; exit 1; fi
+        # With nothing running, --quit says so, and the log was kept, not started afresh.
+        if HOME="$home" "$app/Contents/MacOS/MarkdownNotebook" --quit; then echo '::error::--quit found a copy that is not running'; exit 1; fi
+        printf '{ "notesRoot": "%s", "port": 80 }\n' "$RUNNER_TEMP/notes2" > "$support/config.json"
+        HOME="$home" "$app/Contents/MacOS/MarkdownNotebook" --background > "$RUNNER_TEMP/menu-bar2.log" 2>&1 &
+        pid=$!
+        health=
+        for _ in $(seq 1 60); do health=$(curl -fs http://127.0.0.1:8870/api/health) && break; sleep 0.5; done
+        echo "$health" | grep -q '"configured":true' || { echo '::error::a port out of range was not replaced by 8870'; exit 1; }
+        grep -q 'is not a number from 1024 to 65535' "$RUNNER_TEMP/menu-bar2.log"
+        test "$(grep -c 'Markdown Notebook started' "$home/Library/Logs/Markdown Notebook/server.log")" = 2
+        HOME="$home" "$app/Contents/MacOS/MarkdownNotebook" --quit
+        for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+        if kill -0 "$pid" 2>/dev/null; then echo '::error::the menu bar program did not quit'; exit 1; fi
     - name: Logs
       if: failure()
       shell: bash
       run: |
-        for f in "$RUNNER_TEMP/server.log" "$RUNNER_TEMP/menu-bar.log" "$RUNNER_TEMP/home2/Library/Logs/Markdown Notebook/server.log"; do
+        for f in "$RUNNER_TEMP/server.log" "$RUNNER_TEMP/menu-bar.log" "$RUNNER_TEMP/menu-bar2.log" "$RUNNER_TEMP/home2/Library/Logs/Markdown Notebook/server.log"; do
           echo "== $f"; cat "$f" 2>/dev/null || true
         done

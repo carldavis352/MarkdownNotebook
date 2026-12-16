@@ -14,7 +14,7 @@
 // Settings and state: ~/Library/Application Support/Markdown Notebook (only this person can open
 // it). The server's log: ~/Library/Logs/Markdown Notebook/server.log.
 //
-// Compiled with Paths.swift and MenuBar.swift by scripts/build-mac-app.ts with swiftc, for Apple
+// Compiled with Paths.swift, Handover.swift and MenuBar.swift by scripts/build-mac-app.ts with swiftc, for Apple
 // silicon and Intel; no other packages.
 import AppKit
 import CryptoKit
@@ -96,15 +96,6 @@ func selfTest() -> Int32 {
 
 // MARK: - Start
 
-/// One copy runs for each person: the one holding the lock. Others pass their request to it.
-func takeLock(_ path: String) -> Int32? {
-    let fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
-    if fd < 0 { return nil }
-    if flock(fd, LOCK_EX | LOCK_NB) == 0 { return fd }
-    close(fd)
-    return nil
-}
-
 func start() -> Int32 {
     let args = CommandLine.arguments.dropFirst()
     if args.contains("--self-test") { return selfTest() }
@@ -120,13 +111,18 @@ func start() -> Int32 {
         FileHandle.standardError.write(Data("Cannot make \(paths.support): \(error.localizedDescription)\n".utf8))
         return 1
     }
-    let center = DistributedNotificationCenter.default()
+    // One copy runs for each person: the one holding the lock. Others hand their request to it (Handover.swift).
     guard let lock = takeLock(paths.lock) else {
         if !quit {
-            if !background { center.postNotificationName(openNotice, object: nil, userInfo: nil, deliverImmediately: true) }
+            if !background && !askToOpen(paths.socket) {
+                FileHandle.standardError.write(Data("Markdown Notebook is already running, but could not be asked to open.\n".utf8))
+            }
             return 0
         }
-        center.postNotificationName(quitNotice, object: nil, userInfo: nil, deliverImmediately: true)
+        guard let pid = runningCopy(paths), kill(pid, SIGTERM) == 0 else {
+            FileHandle.standardError.write(Data("The running Markdown Notebook could not be found, or is another copy of the app.\n".utf8))
+            return 1
+        }
         for _ in 0..<150 {
             usleep(100_000)
             if let fd = takeLock(paths.lock) { close(fd); return 0 }

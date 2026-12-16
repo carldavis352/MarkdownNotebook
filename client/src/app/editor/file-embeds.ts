@@ -1,15 +1,17 @@
 import { syntaxTree } from '@codemirror/language';
 import { StateEffect, type EditorState, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { WIDTH_SUFFIX } from '../markdown/picture-size';
 import { youTubeId } from '../markdown/youtube';
 import { frontmatterEnd } from './frontmatter';
 
 /**
- * Files in Live mode: a picture link (`![](…)`) or an embed (`![[photo.png]]`) is drawn as the
- * picture or player it stands for, until the cursor comes onto its line. So is a link to a YouTube
- * video alone on its line (`https://youtu.be/…` or `[Pruning](https://youtu.be/…)`), as a player
- * that loads when clicked (see markdown/youtube.ts). And files dropped or
- * pasted into the editor are handed on, to be attached.
+ * Files in Live mode: a picture link (`![](…)`, with any `{width=N}` after it) or an embed
+ * (`![[photo.png|300]]`) is drawn as the picture or player it stands for. With the cursor on its
+ * line, its Markdown shows to be edited and the picture stays drawn after it, as in the original.
+ * A link to a YouTube video alone on its line (`https://youtu.be/…` or `[Pruning](https://youtu.be/…)`)
+ * is a player that loads when clicked (see markdown/youtube.ts), until the cursor comes onto its
+ * line. And files dropped or pasted into the editor are handed on, to be attached.
  */
 
 /** Tells the editor that the notebook's files changed, so pictures are looked up again. */
@@ -63,18 +65,21 @@ function draw(view: EditorView, render: (markdown: string) => string, cache: Map
     const [a, b] = [state.doc.lineAt(from).from, state.doc.lineAt(to).to];
     return view.hasFocus && state.selection.ranges.some((r) => r.from <= b && r.to >= a);
   };
-  const widget = (from: number, to: number): void => {
+  const widget = (from: number, to: number, after: boolean): void => {
     const markdown = state.sliceDoc(from, to);
     let html = cache.get(markdown);
     if (html === undefined) {
       html = render(markdown);
       cache.set(markdown, html);
     }
-    out.push(Decoration.replace({ widget: new FileWidget(html) }).range(from, to));
+    // Being edited: the Markdown shows, and the picture after it.
+    if (after) out.push(Decoration.widget({ widget: new FileWidget(html), side: 1 }).range(to));
+    else out.push(Decoration.replace({ widget: new FileWidget(html) }).range(from, to));
   };
 
   for (const { from, to } of view.visibleRanges) {
-    const found: [number, number][] = [];
+    /** Where each one is, and whether it stays drawn while its line is being edited (pictures do). */
+    const found: [number, number, boolean][] = [];
     syntaxTree(state).iterate({
       from,
       to,
@@ -82,7 +87,9 @@ function draw(view: EditorView, render: (markdown: string) => string, cache: Map
         if (node.from < fmEnd && node.name !== 'Document') return false;
         if (node.name === 'FencedCode' || node.name === 'CodeBlock' || node.name === 'InlineCode' || node.name === 'Table') return false;
         if (node.name !== 'Image') return;
-        found.push([node.from, node.to]);
+        // `{width=320}` after it is its size, and part of it.
+        const size = WIDTH_SUFFIX.exec(state.sliceDoc(node.to, node.to + 16))?.[0] ?? '';
+        found.push([node.from, node.to + size.length, true]);
         return false;
       },
     });
@@ -90,17 +97,19 @@ function draw(view: EditorView, render: (markdown: string) => string, cache: Map
       const line = state.doc.lineAt(pos);
       for (const m of line.text.matchAll(EMBED)) {
         const at = line.from + m.index;
-        if (FILE_TARGET.test(m[1]!.trim()) && !inCode(state, at)) found.push([at, at + m[0].length]);
+        if (FILE_TARGET.test(m[1]!.trim()) && !inCode(state, at)) found.push([at, at + m[0].length, true]);
       }
       const text = line.text.trim();
       if (text && !text.startsWith('!') && isVideoLine(text)) {
         const at = line.from + line.text.indexOf(text);
-        if (!inCode(state, at)) found.push([at, at + text.length]);
+        if (!inCode(state, at)) found.push([at, at + text.length, false]);
       }
       pos = line.to + 1;
     }
-    for (const [a, b] of found.sort((x, y) => x[0] - y[0])) {
-      if (state.doc.lineAt(a).number === state.doc.lineAt(b).number && !lineTouched(a, b)) widget(a, b);
+    for (const [a, b, keep] of found.sort((x, y) => x[0] - y[0])) {
+      if (state.doc.lineAt(a).number !== state.doc.lineAt(b).number) continue;
+      const touched = lineTouched(a, b);
+      if (!touched || keep) widget(a, b, touched);
     }
   }
   return Decoration.set(out, true);

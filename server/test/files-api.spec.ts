@@ -151,6 +151,54 @@ describe('serving files', () => {
     expect(res.headers['content-security-policy']).toBe("default-src 'none'; style-src 'unsafe-inline'; sandbox");
   });
 
+  it('serves a PDF to show in the app’s own page, running none of its script, framed by no other site', async () => {
+    writeFileSync(join(root, 'attachments', 'Seed list.pdf'), '%PDF-1.4\n/JS (app.alert(1))\n');
+    const res = await request(app()).get('/api/files/attachments/Seed%20list.pdf').set('Host', HOST).expect(200);
+    expect(res.headers['content-type']).toBe('application/pdf');
+    expect(res.headers['content-disposition']).toBeUndefined();
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['cross-origin-resource-policy']).toBe('same-origin');
+    const policy = String(res.headers['content-security-policy']);
+    expect(policy).toBe("default-src 'none'; object-src 'self'; frame-ancestors 'self'; sandbox");
+    expect(policy.split('; ')).toContain('sandbox');
+    // No script source at all (default-src 'none' covers it), and framed only by this app.
+    expect(policy).not.toMatch(/script-src|unsafe|\*|https?:/);
+    expect(policy).toContain("frame-ancestors 'self'");
+    // The app's own pages may frame it, and still load no plugin (object-src stays 'none' there).
+    const page = await request(app()).get('/api/health').set('Host', HOST);
+    expect(page.headers['content-security-policy']).toContain("frame-src 'self'");
+    expect(page.headers['content-security-policy']).toContain("object-src 'none'");
+    const down = await request(app()).get('/api/files/attachments/Seed%20list.pdf?download=1').set('Host', HOST).expect(200);
+    expect(down.headers['content-disposition']).toMatch(/^attachment; filename="?Seed list.pdf"?$/);
+  });
+
+  it('takes a .pdf for a PDF only when it starts as one: anything else downloads, sandboxed', async () => {
+    const fakes: Record<string, string> = {
+      'page.pdf': '<html><script>alert(1)</script></html>',
+      'drawing.pdf': '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+      // A polyglot: a page first, a PDF after it (readers allow junk before the header).
+      'both.pdf': '<html><script>alert(1)</script></html>\n%PDF-1.4\n%%EOF\n',
+      'spaced.pdf': ' %PDF-1.4\n',
+      'empty.pdf': '',
+    };
+    for (const [name, body] of Object.entries(fakes)) writeFileSync(join(root, 'attachments', name), body);
+    writeFileSync(join(root, 'attachments', 'real.pdf'), '%PDF-1.7\n%%EOF\n');
+    const server = app();
+    for (const name of Object.keys(fakes)) {
+      const res = await request(server).get(`/api/files/attachments/${name}`).set('Host', HOST).expect(200);
+      expect(res.headers['content-type'], name).toBe('application/octet-stream');
+      expect(res.headers['content-disposition'], name).toMatch(/^attachment; filename="?[a-z]+\.pdf"?$/);
+      expect(res.headers['content-security-policy'], name).toBe("default-src 'none'; style-src 'unsafe-inline'; sandbox");
+      expect(res.headers['x-content-type-options'], name).toBe('nosniff');
+    }
+    // The listing says the same, so the app never frames them.
+    const listed = (await request(server).get('/api/files').set('Host', HOST).expect(200)).body as { path: string; kind: string }[];
+    const kinds = Object.fromEntries(listed.filter((f) => f.path.endsWith('.pdf')).map((f) => [f.path.slice('attachments/'.length), f.kind]));
+    expect(kinds).toEqual({ 'both.pdf': 'other', 'drawing.pdf': 'other', 'empty.pdf': 'other', 'page.pdf': 'other', 'real.pdf': 'pdf', 'spaced.pdf': 'other' });
+    expect(serving('x.pdf').contentType).toBe('application/octet-stream');
+    expect(serving('x.pdf', false, Buffer.from('%PDF-1.4'))).toMatchObject({ contentType: 'application/pdf', inline: true });
+  });
+
   it('sends text as plain text, never as a page, and other files as downloads, sandboxed', async () => {
     const res = await request(app()).get('/api/files/attachments/page.html').set('Host', HOST).expect(200);
     expect(res.headers['content-type']).toBe('text/plain; charset=utf-8');
@@ -266,11 +314,12 @@ describe('serving files', () => {
     expect(sniffed('webm', Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 1]))).toBe(true);
     expect(sniffed('mp3', Buffer.from([0xff, 0xfb, 0x90]))).toBe(true);
     expect(sniffed('pdf', Buffer.from('%PDF-1.4'))).toBe(true);
+    expect(sniffed('pdf', Buffer.from('<html>%PDF-1.4'))).toBe(false);
     expect(sniffed('svg', Buffer.from('\ufeff  <svg viewBox="0 0 1 1"/>'))).toBe(true);
     expect(sniffed('svg', Buffer.from('<html><svg/></html>'))).toBe(true);
     expect(sniffed('svg', Buffer.from('hello <svg/>'))).toBe(false);
     expect(sniffed('exe', Buffer.from('MZ'))).toBe(false);
-    expect(serving('x.pdf').inline).toBe(true);
+    expect(serving('x.pdf', false, Buffer.from('%PDF-1.4')).inline).toBe(true);
     expect(serving('x.docx')).toMatchObject({ inline: false, contentType: 'application/octet-stream' });
     expect(serving('data.csv')).toMatchObject({ inline: true, contentType: 'text/plain; charset=utf-8' });
     expect(serving('LICENSE')).toMatchObject({ inline: true, contentType: 'text/plain; charset=utf-8' });

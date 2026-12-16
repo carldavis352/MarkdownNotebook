@@ -55,6 +55,20 @@ describe('the tree', () => {
     expect(note).not.toHaveProperty('starred');
   });
 
+  it('gives each note its theme, as text, cut to one line’s worth', async () => {
+    writeFileSync(join(root, 'Themed.md'), '---\ntheme: "Patience <b>& seeds</b>"\n---\nText\n');
+    writeFileSync(join(root, 'Long theme.md'), `---\ntheme: ${'ab'.repeat(300)}\n---\n`);
+    writeFileSync(join(root, 'Blank theme.md'), '---\ntheme: "  "\n---\n');
+    let tree = (await request(server).get('/api/tree').expect(200)).body as TreeFolder;
+    expect(tree.children.find((n) => n.path === 'Themed.md')).toMatchObject({ theme: 'Patience <b>& seeds</b>' });
+    expect((tree.children.find((n) => n.path === 'Long theme.md') as { theme: string }).theme).toBe('ab'.repeat(100));
+    expect(tree.children.find((n) => n.path === 'Blank theme.md')).not.toHaveProperty('theme');
+    expect(tree.children.find((n) => n.path === 'Welcome.md')).not.toHaveProperty('theme');
+    writeFileSync(join(root, 'Themed.md'), '---\ntitle: Changed\n---\nNo theme now\n');
+    tree = (await request(server).get('/api/tree').expect(200)).body as TreeFolder;
+    expect(tree.children.find((n) => n.path === 'Themed.md')).not.toHaveProperty('theme');
+  });
+
   it('reads a title from frontmatter longer than the first look, and stops at the frontmatter', async () => {
     const long = Array.from({ length: 300 }, (_, i) => `key${i}: ${'x'.repeat(20)}`).join('\n');
     writeFileSync(join(root, 'Long.md'), `---\n${long}\ntitle: Found late\nstarred: true\n---\nBody\n`);

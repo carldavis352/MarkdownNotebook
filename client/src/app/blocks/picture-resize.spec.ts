@@ -19,7 +19,7 @@ function drawn(markdown: string): HTMLElement {
 function resize(markdown: string, n: number, width: number): string | null {
   const img = drawn(markdown).querySelectorAll('.img-wrap > img')[n];
   if (!img) return null;
-  return resizePicture(markdown, Number(img.getAttribute('data-src-at')), width);
+  return resizePicture(markdown, markdown, Number(img.getAttribute('data-src-at')), width);
 }
 
 describe('grips on pictures in a block card', () => {
@@ -67,7 +67,7 @@ describe('writing the new size', () => {
     expect(el.querySelectorAll('img')).toHaveLength(1);
     // The reference-style picture is drawn but has no grip; the escaped one is text.
     expect(el.querySelectorAll('[data-grip]')).toHaveLength(0);
-    expect(resizePicture(text, 1, 100)).toBeNull();
+    expect(resizePicture(text, text, 1, 100)).toBeNull();
   });
 
   it('never sizes the wrong picture: one in indented code beside an HTML picture', () => {
@@ -83,7 +83,23 @@ describe('writing the new size', () => {
   });
 
   it('writes nothing where no picture starts (the text changed since it was drawn)', () => {
-    expect(resizePicture('![a](a.png)', 3, 100)).toBeNull();
-    expect(resizePicture('![a](a.png)', Number.NaN, 100)).toBeNull();
+    expect(resizePicture('![a](a.png)', '![a](a.png)', 3, 100)).toBeNull();
+    expect(resizePicture('![a](a.png)', '![a](a.png)', Number.NaN, 100)).toBeNull();
+    // Changed elsewhere since it was drawn: another picture now starts where this one did.
+    expect(resizePicture('![b](b.png) ![a](a.png)', '![a](a.png) ![b](b.png)', 0, 100)).toBeNull();
+    expect(resizePicture('x', '![a](a.png)', 0, 100)).toBeNull();
+    // Unchanged around it: written.
+    expect(resizePicture('![a](a.png) more', '![a](a.png)', 0, 100)).toBe('![a](a.png){width=100} more');
+  });
+
+  it('reads code fences as the renderer does: a backtick in the info string, text after a closing fence', () => {
+    const one = '``` a`b\n![p](a.png)\n```\n![p](a.png)\n```';
+    // The first line is no fence: the first picture is drawn, the second is in code.
+    expect(drawn(one).querySelectorAll('img')).toHaveLength(1);
+    expect(resize(one, 0, 300)).toBe('``` a`b\n![p](a.png){width=300}\n```\n![p](a.png)\n```');
+    const two = '```\n![p](a.png)\n``` x\n```\n![p](a.png)';
+    // "``` x" doesn't close the fence: only the last picture is drawn.
+    expect(drawn(two).querySelectorAll('img')).toHaveLength(1);
+    expect(resize(two, 0, 300)).toBe('```\n![p](a.png)\n``` x\n```\n![p](a.png){width=300}');
   });
 });

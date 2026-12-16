@@ -150,16 +150,28 @@ function matchAt(pattern: RegExp, text: string, at: number): RegExpExecArray | n
   return pattern.exec(text);
 }
 
-/** A fence line: up to three spaces, then three or more ` or ~. */
-function fence(line: string): { char: string; length: number } | null {
+/** A fence line: up to three spaces, then three or more ` or ~, and the rest of the line. */
+function fence(line: string): { char: string; length: number; rest: string } | null {
   let i = 0;
   while (i < 3 && line[i] === ' ') i++;
   const char = line[i];
   if (char !== '`' && char !== '~') return null;
   let j = i;
   while (line[j] === char) j++;
-  return j - i < 3 ? null : { char, length: j - i };
+  return j - i < 3 ? null : { char, length: j - i, rest: line.slice(j) };
 }
+
+/** Only spaces or tabs. */
+const BLANK = /^[ \t]*$/;
+
+/**
+ * Fences read as CommonMark (and marked) reads them: a backtick fence opens only if no backtick
+ * follows on its line, and a fence closes only with as many of the same character or more and
+ * nothing after them but spaces.
+ */
+const opens = (f: { char: string; rest: string } | null): boolean => f !== null && !(f.char === '`' && f.rest.includes('`'));
+const closes = (f: { char: string; length: number; rest: string } | null, open: { char: string; length: number }): boolean =>
+  f !== null && f.char === open.char && f.length >= open.length && BLANK.test(f.rest);
 
 /** Where a line's inline code is (`code`), as [start, end) pairs: a run of N backticks to the next run of N. */
 function codeSpans(line: string): [number, number][] {
@@ -203,10 +215,11 @@ export function pictureRefs(markdown: string): PictureRef[] {
     const lineEnd = nl < 0 ? markdown.length : nl;
     const line = markdown.slice(lineStart, lineEnd);
     const f = fence(line);
-    if (f) {
-      if (!inFence) inFence = f;
-      else if (f.char === inFence.char && f.length >= inFence.length) inFence = null;
-    } else if (!inFence && line.includes('![')) {
+    if (inFence) {
+      if (closes(f, inFence)) inFence = null;
+    } else if (opens(f)) {
+      inFence = f;
+    } else if (line.includes('![')) {
       const spans = codeSpans(line);
       let span = 0;
       for (let at = line.indexOf('!['); at >= 0; ) {

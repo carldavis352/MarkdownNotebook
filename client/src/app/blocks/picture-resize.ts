@@ -27,15 +27,20 @@ export function addPictureGrips(root: HTMLElement): void {
 }
 
 /**
- * The block's text with the picture written at `at` (its `data-src-at`, set while drawing only when
- * certain; see markdown/picture-size.ts) `width` pixels wide. Null when no picture starts there
- * (the text changed since it was drawn), so nothing is written.
+ * The block's text (`content`, as it is now) with the picture written at `at` `width` pixels wide.
+ * `at` is that picture's `data-src-at` in `drawn`, the text the card was drawn from (set only when
+ * certain; see markdown/picture-size.ts). Null, and nothing is written, unless the very same picture
+ * is still there in the same place: the text may have changed since it was drawn (another program,
+ * another tab).
  */
-export function resizePicture(content: string, at: number, width: number): string | null {
+export function resizePicture(content: string, drawn: string, at: number, width: number): string | null {
   const w = clampPictureWidth(width);
   if (!w || !Number.isSafeInteger(at) || at < 0) return null;
+  const was = pictureRefs(drawn).find((r) => r.start === at);
+  if (!was) return null;
+  const raw = drawn.slice(was.start, was.end);
   const ref = pictureRefs(content).find((r) => r.start === at);
-  if (!ref) return null;
+  if (!ref || content.slice(ref.start, ref.end) !== raw) return null;
   const next = setPictureWidth(content, ref, w);
   return next === content ? null : next;
 }

@@ -77,8 +77,10 @@ export class BlockCardComponent {
     effect(() => {
       const el = this.rendered()?.nativeElement;
       if (!el) return;
-      el.innerHTML = renderMarkdown(this.content(), { note: this.path(), files: this.notebook.fileIndex(), notes: this.notebook.noteIndex() });
+      const content = this.content();
+      el.innerHTML = renderMarkdown(content, { note: this.path(), files: this.notebook.fileIndex(), notes: this.notebook.noteIndex() });
       addPictureGrips(el);
+      this.drawnFrom = content;
     });
     // The block changed while its editor is open: from this card's typing (nothing to do), or from
     // elsewhere while nothing was typed here (show it).
@@ -317,6 +319,8 @@ export class BlockCardComponent {
 
   // ---- sizing a picture by its corner grip ------------------------------------------------------
 
+  /** The text the drawn block was drawn from: where its pictures' `data-src-at` point. */
+  private drawnFrom = '';
   private sizing: { img: HTMLImageElement; startX: number; startW: number; maxW: number; moved: boolean } | null = null;
 
   gripDown(ev: PointerEvent): void {
@@ -359,7 +363,7 @@ export class BlockCardComponent {
     if (!s.moved) return; // a click on the grip, not a drag
     const width = clampPictureWidth(Number.parseFloat(s.img.style.width) || s.img.getBoundingClientRect().width);
     // Exactly where this picture is written (set while drawing, only when certain).
-    const next = resizePicture(this.content(), Number(s.img.getAttribute('data-src-at')), width);
+    const next = resizePicture(this.content(), this.drawnFrom, Number(s.img.getAttribute('data-src-at')), width);
     if (next === null) {
       s.img.style.width = '';
       return;

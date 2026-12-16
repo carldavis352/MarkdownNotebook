@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkPath, NotebookError } from '../notes/paths.js';
 import { git, type GitPlace } from './git.js';
+import { OLDER_REF } from './older.js';
 
 /**
  * Reading the history: a note's versions, one version's text, what changed in it, and notes that
@@ -58,11 +59,25 @@ async function hasCommits(place: GitPlace): Promise<boolean> {
   }
 }
 
+/** Where the versions start: the history's own, and those brought in from an older install (older.ts). */
+async function starts(place: GitPlace): Promise<string[]> {
+  const revs: string[] = [];
+  if (await hasCommits(place)) revs.push('HEAD');
+  try {
+    await git(place, ['rev-parse', '--verify', '--quiet', `${OLDER_REF}^{commit}`], { bare: true });
+    revs.push(OLDER_REF);
+  } catch {
+    // none brought in
+  }
+  return revs;
+}
+
 /** The versions of a note, newest first, following it through renames. */
 export async function listVersions(place: GitPlace, path: string, limit = MAX_VERSIONS): Promise<Version[]> {
   checkNotePath(path);
-  if (!(await hasCommits(place))) return [];
-  const out = await git(place, ['log', `--max-count=${Math.min(limit, MAX_VERSIONS)}`, '--follow', '--name-status', '-z', `--format=${RS}%H${US}%aI`, 'HEAD', '--', path], {
+  const revs = await starts(place);
+  if (revs.length === 0) return [];
+  const out = await git(place, ['log', `--max-count=${Math.min(limit, MAX_VERSIONS)}`, '--follow', '--name-status', '-z', `--format=${RS}%H${US}%aI`, ...revs, '--', path], {
     bare: true,
   });
   const versions: Version[] = [];

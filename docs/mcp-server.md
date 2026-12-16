@@ -93,6 +93,9 @@ All are environment variables, set in the AI app's MCP settings.
 | `MARKDOWN_NOTEBOOK_CONFIG` | The app's `config.json`, when it is not in the usual place. |
 | `MARKDOWN_NOTEBOOK_STATE_DIR` | Where Drive mode keeps its sign-in and folder choice (default: the app's state folder). |
 | `MARKDOWN_NOTEBOOK_PORT` | The app's port, when it is not the one in `config.json`. |
+| `MCP_DATA_DIR` | From an older install: the folder of Drive mode's sign-in (`mcp-drive-token.json`) and folder choice (`mcp-drive-folder.json`), instead of the state folder, and of the OAuth client file when `drive.secretsPath` names none that exists. A full path. With it, Drive mode asks for the whole Drive, as that install did, unless `MCP_DRIVE_SCOPE` says otherwise. |
+| `MCP_TOKEN_PATH` | From an older install: Drive mode's sign-in file itself. A full path. This and `MCP_DATA_DIR` are not used inside a notebook folder. |
+| `MCP_SECRETS_DIR` | From an older install: the folder of the OAuth client file (`secrets.json`), when `drive.secretsPath` names none that exists. A full path. |
 
 ## Tools
 

@@ -52,6 +52,18 @@ cp config.example.json config.json   # set notesRoot to your notes folder
 
 Then open <http://127.0.0.1:8870>. For an always-on server, which the archive has setup and update scripts for, see [Running on a Linux server](server-setup.md). The settings can also live in `~/.config/markdown-notebook/config.json`, which is used first when it exists. To use another port, set `"port"` in the settings, or `MARKDOWN_NOTEBOOK_PORT`.
 
+## Moving from an older install
+
+Markdown Notebook replaces an earlier app that kept notes the same way. Its notebooks open as they are, and its settings and records keep working:
+
+- **Its `config.json` works here.** Point Markdown Notebook at it (`MARKDOWN_NOTEBOOK_CONFIG`, or copy it to where the settings live). `notesRoot`, `port`, `bind`, `attachmentsDir`, `history`, `historyGitDir`, `historyBackupPath`, `historyBackupMinutes`, `historyShare` and `notebooksDir` mean what they meant. Its Google Drive keys are read as today's: `driveFolder` turns on Google Drive sync with that folder, asking Google for the whole Drive as that app did (`drive.enabled`, `drive.folderName`, `drive.scope: "full"`); `driveTokenPath`, `driveIntervalSeconds` and `driveExclude` are `drive.tokenPath`, `drive.intervalSeconds` and `drive.exclude`. Daily notes stay in `Calendar`, that app's folder for them, unless `dailyFolder` says otherwise. A key under its new name wins over the old one.
+- **The OAuth client file** may be in that app's shapes: a "Web application" client (it keeps the saved sign-in working; to sign in again you need a "Desktop app" client, see [Setting up Google Drive sync](google-drive-setup.md)), the client ID and secret as separate keys, or the `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` environment variables.
+- **What it remembered is brought in once**, the first time the app starts, from beside that `config.json` (or from the state folder): the Google Drive sign-in, the folder it synced with and what the last sync agreed on (so the first sync carries on from there), the list of notebooks, each computer's version history switch, and peer sync's records, including a notebook that is a copy of one on another server. The last sync's record is only taken from beside that `config.json` (or `driveStatePath`), and only for files that are in the notebook now; a record for another folder is refused, and everything it leaves out is compared afresh, so nothing is deleted on its say-so. Only what the app doesn't have yet is brought in, each file is checked first, nothing is ever read from inside a notebook folder, and the old files are left where they were.
+- **The start-up log says so in one line**, naming the old keys it read and what it brought in, never their values. A value that can't be used is a `WARNING` line instead: a `driveFolder` naming My Drive itself, for example, leaves Google Drive sync off, as Markdown Notebook syncs with one folder.
+- **The MCP server** reads that app's `MCP_DATA_DIR`, `MCP_TOKEN_PATH` and `MCP_SECRETS_DIR` too (see [its settings](mcp-server.md#settings)). `DRIVE_FOLDER` and `DRIVE_TOKEN_PATH` for the old connect command are not used: `drive.folderName` and `drive.tokenPath` in `config.json` say the same for `npm run drive:connect`.
+
+If `historyGitDir` is kept from that app's settings, Markdown Notebook carries on that version history: don't run both apps on the same notebook at once.
+
 ## Checking a download
 
 The installer isn't code-signed, so Windows SmartScreen may warn about it. Each release has a `SHA256SUMS` file and a build provenance attestation, which show the file was built from this repository by its release workflow.

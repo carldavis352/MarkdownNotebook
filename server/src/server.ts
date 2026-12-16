@@ -8,6 +8,8 @@ import { configPath, ConfigError, historyGitDir, loadConfig, notesState, portFro
 import { History } from './history/history.js';
 import { watchFolder } from './live/watcher.js';
 import { Notebooks, type Notebook } from './notebooks/runtime.js';
+import { olderNotice } from './older/settings.js';
+import { importOlderState } from './older/state.js';
 import { writeLocalKey } from './platform/localKey.js';
 
 /** Markdown Notebook's entry point. Where its settings come from: see `config.ts`. */
@@ -30,6 +32,16 @@ function main(): void {
   const config = readConfig(settings);
   config.port = portFromEnv() ?? config.port;
   log(`version ${appVersion()}, settings ${existsSync(settings) ? settings : '(none yet: using the defaults)'}`);
+  // An older install's settings and records keep working (older/): said once, keys and names only.
+  let brought: string[] = [];
+  try {
+    brought = importOlderState(config, { settingsDir: dirname(settings), stateDir: stateDir(), log });
+  } catch (err) {
+    log(`an older install's records could not all be brought in: ${(err as Error).message}`);
+  }
+  const older = olderNotice(config.older, brought);
+  if (older) log(older);
+  for (const warning of config.older?.warnings ?? []) log(`WARNING: ${warning}`);
 
   const notes = notesState(config);
   if (notes === 'not-set') log(`no notes folder is set: put "notesRoot" in ${settings}`);

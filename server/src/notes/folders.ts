@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { registerArrival, registerTree } from '../live/writeRegistry.js';
+import { MIGRATION_META_FILE } from './migration-meta.js';
 import { isSameEntry, locate, nameProblem, NotebookError, parentOf, recheck } from './paths.js';
 
 /**
@@ -54,7 +55,8 @@ function walk(dir: string, path: string, name: string, hidden: Set<string>, visi
       folder.children.push(walk(join(dir, entry.name), child, entry.name, hidden, visit));
     } else if (entry.isFile()) {
       if (!/\.md$/i.test(entry.name) || nameProblem(entry.name)) {
-        folder.otherFiles++;
+        // An older install's titles (notes/migration-meta.ts) are not one of the files it lists.
+        if (child !== MIGRATION_META_FILE) folder.otherFiles++;
         continue;
       }
       const full = join(dir, entry.name);

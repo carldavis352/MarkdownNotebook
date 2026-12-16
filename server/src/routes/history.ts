@@ -1,8 +1,10 @@
 import { statSync } from 'node:fs';
+import { join } from 'node:path';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { Config } from '../config.js';
 import type { GitPlace } from '../history/git.js';
 import type { History } from '../history/history.js';
+import { olderHistoryStatus } from '../history/older.js';
 import type { SharedHistory } from '../history/shared.js';
 import { checkId, checkNotePath, deletedNotes, diffVersion, listVersions, readVersion } from '../history/versions.js';
 import { locate, NotebookError } from '../notes/paths.js';
@@ -24,6 +26,9 @@ import { locate, NotebookError } from '../notes/paths.js';
  *   GET  /api/history/deleted[?before=id] { notes: [{ path, deleted, id }], next }: deleted notes,
  *                                         a page at a time (`next` is the next page's `before`)
  *   POST /api/history/save                { saved }: save a version of everything now
+ *   POST /api/history/older               { versions }: bring in the versions of an older install's
+ *                                         history, the notebook's `.git` folder (history/older.ts);
+ *                                         `GET /api/history` says in `older` whether there is one
  *
  * On a computer that keeps no history of its own, with `historyShare` set, the reading routes
  * read the history another computer shares (history/shared.ts), and `GET /api/history` says so
@@ -94,7 +99,9 @@ export function historyRouter(config: Config, host: HistoryHost): Router {
           backupError: null,
           warning: null,
         };
-    return { ...base, enabled: host.historyEnabled, switchable: host.historySwitchable, shared: sharedStatus };
+    // An older install's history in the notebook (its .git folder), and whether it is in this one.
+    const older = config.notesRoot && history ? await olderHistoryStatus(history.available ? history.place : null, config.notesRoot) : null;
+    return { ...base, enabled: host.historyEnabled, switchable: host.historySwitchable, shared: sharedStatus, older };
   };
 
   router.get('/history', (_req, res, next) => {
@@ -159,6 +166,13 @@ export function historyRouter(config: Config, host: HistoryHost): Router {
     const history = host.history;
     if (!history || !history.available || !config.notesRoot) return next(off());
     history.commitNow().then((saved) => res.json({ saved }), next);
+  });
+
+  // Only into this computer's own history; the notebook's `.git` is only ever copied from.
+  router.post('/history/older', (_req, res, next) => {
+    const history = host.history;
+    if (!history || !history.available || !config.notesRoot) return next(off());
+    history.importOlder(join(config.notesRoot, '.git')).then((result) => res.json(result), next);
   });
 
   return router;

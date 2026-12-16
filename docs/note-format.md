@@ -19,6 +19,18 @@ tags: [garden, plans]
 
 Attachments (pictures, recordings, PDFs) are ordinary files, by default in `attachments/`. Folders and files whose names start with a dot belong to programs, not to the notes: the app doesn't show them as notes. Its own, `.layout`, is described under [Layouts](#layouts).
 
+### Titles kept by an older install
+
+A notebook made by the app Markdown Notebook replaces may have a `migration-meta.json` at its top. It maps each note's path to what that app showed for it, often for notes with no frontmatter at all:
+
+```json
+{
+  "Garden Journal/seed-swap.md": { "subname": "Seed swap", "date": "", "theme": "", "tags": [], "starred": false }
+}
+```
+
+The app reads it as a fallback, one property at a time: `subname` is the note's `title`, and `theme`, `tags`, `starred` and `date` are the properties of the same names. A property the note's own frontmatter has always wins, even when it is empty or `false`, so starring a note doesn't lose the title the file gives it. Notes are never rewritten to add frontmatter. When a note or folder is renamed or moved, its keys in the file follow it; when it is made private, they are removed, as the file itself isn't private (it is never shown to AI tools either); when a folder is deleted, the keys under it are removed; deleting a single note leaves its key, so the title comes back if the note is restored from history. A file over 4 MB, a file that isn't valid JSON, a link in its place, or a key that isn't a note path the app would accept is ignored, and the app never rewrites a file it couldn't read. The app never makes the file, and doesn't list it among the notebook's files.
+
 ## Blocks
 
 A note can be split into **blocks**, which the **Blocks** view shows as separate cards. The split is written in the note itself, as Markdown comments, so the file stays one ordinary Markdown file that reads top to bottom anywhere.

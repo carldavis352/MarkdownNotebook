@@ -161,6 +161,23 @@ export class HistoryPanelComponent {
     }
   }
 
+  /** Bring in the versions an older install kept in the notebook's .git folder (only read from). */
+  async importOlder(): Promise<void> {
+    this.busy.set(true);
+    try {
+      const { versions } = await this.notebook.api.importOlderHistory();
+      this.notebook.notice.set({
+        text: versions ? `Brought in ${versions} older version${versions === 1 ? '' : 's'}. They are listed with each note's versions.` : 'The older versions are in the history already.',
+        tone: 'info',
+      });
+      await this.load();
+    } catch (err) {
+      this.notebook.fail(err);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   /** Turn version history on or off on this computer. Off keeps the history saved so far. */
   async toggle(event: Event): Promise<void> {
     const box = event.target as HTMLInputElement;

@@ -45,18 +45,23 @@ function cleanPart(text: string): string {
  * it would turn up as a note in the attachments folder. Null when the name is only an extension.
  */
 export function uploadName(original: string): string | null {
-  // Windows drops dots and spaces at the end of a name: `report.exe.` is `report.exe`.
-  const base = (original.split(/[\\/]/).pop() ?? '').normalize('NFC').replace(/[\s.]+$/, '');
+  // The whole name is cleaned first, so an invisible character can't hide the real extension
+  // (`notes.md` + a zero-width space is `notes.md`). Windows drops dots and spaces at the end of a
+  // name: `report.exe.` is `report.exe`.
+  const base = cleanPart((original.split(/[\\/]/).pop() ?? '').normalize('NFC'))
+    .normalize('NFC')
+    .replace(/[\s.]+$/, '');
   if (/^\.[^.]*$/.test(base.trim())) return null;
   const dot = base.lastIndexOf('.');
   const rawExt = dot > 0 ? base.slice(dot + 1) : '';
   const ext = PLAIN_EXTENSION.test(rawExt) ? rawExt.toLowerCase() : '';
-  if (ext === 'md') return null;
-  let stem = cleanPart(ext ? base.slice(0, dot) : base).slice(0, 100);
+  let stem = (ext ? base.slice(0, dot) : base).slice(0, 100);
   stem = stem.replace(/^[\s.]+/, '').replace(/[\s.]+$/, '');
   const named = (s: string): string => (ext ? `${s}.${ext}` : s);
   if (!stem || nameProblem(named(stem))) stem = 'file';
-  return named(stem);
+  const name = named(stem);
+  // Checked on the name the file will have.
+  return /\.md$/i.test(name) ? null : name;
 }
 
 /** Why an upload has no name the app can give it. */

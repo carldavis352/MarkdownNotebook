@@ -41,7 +41,7 @@ function receive(req: Request, temp: string, maxBytes: number): Promise<string> 
   return new Promise((resolve, reject) => {
     let parser: busboy.Busboy;
     try {
-      parser = busboy({ headers: req.headers, limits: { files: 1, fileSize: maxBytes, fields: 0, parts: 2, headerPairs: 20 } });
+      parser = busboy({ headers: req.headers, defParamCharset: 'utf8', limits: { files: 1, fileSize: maxBytes, fields: 0, parts: 2, headerPairs: 20 } });
     } catch {
       reject(new NotebookError('BAD_REQUEST', 'Send the file as multipart/form-data, in a field called "file".'));
       return;

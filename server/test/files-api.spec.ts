@@ -61,6 +61,33 @@ describe('uploading attachments', () => {
     expect(uploadName('.bashrc')).toBeNull();
     expect(uploadName('Seed list.md')).toBeNull();
     expect(uploadName('Seed list.MD')).toBeNull();
+    // Invisible characters can't hide the extension.
+    expect(uploadName('cd.md\u200b')).toBeNull();
+    expect(uploadName('ef.MD\u202e')).toBeNull();
+    expect(uploadName('gh.m\u200bd')).toBeNull();
+    expect(uploadName('q.png\u200b')).toBe('q.png');
+  });
+
+  it('refuses a note however its name is disguised, and sniffs a picture however it is spelled', async () => {
+    const server = app();
+    const raw = (name: string, data: Buffer) =>
+      request(server)
+        .post('/api/attachments')
+        .set('Host', HOST)
+        .set('Content-Type', 'multipart/form-data; boundary=XX')
+        .send(Buffer.concat([Buffer.from(`--XX\r\nContent-Disposition: form-data; name="file"; filename*=UTF-8''${name}\r\nContent-Type: application/octet-stream\r\n\r\n`), data, Buffer.from('\r\n--XX--\r\n')]));
+    await raw('cd.md%E2%80%8B', Buffer.from('# x')).expect(415);
+    await raw('ef.MD%E2%80%AE', Buffer.from('# x')).expect(415);
+    await raw('q.png%E2%80%8B', Buffer.from('<html></html>')).expect(415);
+    expect(attachments()).toEqual([]);
+  });
+
+  it('keeps names that are not plain ASCII as they were written', async () => {
+    const server = app();
+    expect((await upload(server, Buffer.from('a,b\n'), 'Gärtnerei ab.md é.csv').expect(201)).body.path).toBe('attachments/Gärtnerei ab.md é.csv');
+    expect((await upload(server, Buffer.from('# x'), 'ab.mdâ').expect(201)).body.path).toBe('attachments/ab.mdâ');
+    expect((await upload(server, Buffer.from('# x'), 'notes.md').expect(415)).body.code).toBe('BAD_TYPE');
+    expect((await upload(server, PNG, '苗床.png').expect(201)).body.path).toBe('attachments/苗床.png');
   });
 
   it('takes any kind of file, as the original did', async () => {

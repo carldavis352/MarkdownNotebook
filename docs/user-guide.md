@@ -376,6 +376,20 @@ Without npm, `node server/dist/export-cli.js` takes the same options. It uses th
 
 **From the app's address:** `GET /api/export` gives the same document, with the same filters as query parameters (`?from=2026-01-01&to=2026-03-31&tag=garden&folder=Meetings&format=json`); JSON is `{ "markdown", "noteCount", "truncated" }`. For another notebook: `/api/notebooks/<id>/export`. It is written a note at a time (only the start of each note is read to choose it), and stops at 200 MB or 100,000 notes, saying so at its end.
 
+### On a phone
+
+On a narrow screen, such as a phone, the app rearranges itself so the note has the whole screen:
+
+- **A bar at the top** holds **☰**, the name of the note in front, and **⌕** (Find or create a note), with History and Appearance beside them.
+- **The sidebar is a drawer.** **☰**, or a swipe from the left edge of the screen, pulls it out over the note, whichever side it is on on a computer; a swipe to the left, a tap on the dimmed note beside it, or opening a note, a file or today's note puts it away. Making a folder or opening one leaves it out, so you can carry on.
+- **Rows in the tree** are taller, for a finger, and each has **⋯** for its buttons, since there is no pointer to show them.
+- **Round a notch:** installed as an app (see [Install as an app](#install-as-an-app)), the app keeps clear of the status bar, the notch and the home bar.
+- **Panes** are stacked one above the other (see [Tabs and split panes](#tabs-and-split-panes)).
+
+![A note on a phone](images/phone-note.png)
+
+![The tree's drawer on a phone](images/phone-drawer.png)
+
 ### Install as an app
 
 Markdown Notebook can be installed from the browser as an app of its own: it gets an icon in the Start menu, the Dock or the home screen, and opens in its own window without the browser's address bar and tabs. It is still the same app served by Markdown Notebook on your computer or server. Installing copies none of your notes to the device.

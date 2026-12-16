@@ -35,39 +35,68 @@ With the notes folder ready, the app opens straight to your notes. When no folde
 
 ### Notes
 
-A note is a Markdown file (`.md`) in the notebook. The folder tree on the left lists them; click one to open it. The note's place in the notebook is shown above it, and the address in the browser names it, so a bookmark or a reload opens the same note, and Back returns to the one before.
+A note is a Markdown file (`.md`) in the notebook. The folder tree on the left lists them; click one to open it. The address in the browser names the open note, so a bookmark or a reload opens the same note, and Back returns to the one before.
 
-- **Four views.** The buttons at the top right switch between **Blocks** (the note as separate cards: see [Blocks](#blocks)), **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). The app remembers your choice. See [Editing](#editing).
-- **Properties** (YAML frontmatter, between `---` lines at the top) are shown in a panel above the note, where you can change them. See [Properties and tags](#properties-and-tags).
+- **Four views.** The buttons in the note's header switch between **Blocks** (the note as separate cards: see [Blocks](#blocks)), **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). Notes open in Blocks at first; the app remembers Blocks, Preview or Live as your choice, while Source is only for the note you opened it on. See [Editing](#editing).
+- **The header** above the note: see [The note header](#the-note-header).
+- **Properties** (YAML frontmatter, between `---` lines at the top) are shown in the header as written, and **Edit properties** opens a panel to change them. See [Properties and tags](#properties-and-tags).
 - **Links** to web pages open in a new tab. A link to another note, such as `[[Tomato soup]]` or `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here (with Ctrl, in a new tab: see [Tabs and split panes](#tabs-and-split-panes)), and a link to a picture or PDF in the notebook opens that file. See [Links and backlinks](#links-and-backlinks) and [Attachments](#attachments).
 - **Pictures from other websites** (`![](https://…)`) are not shown, so opening a note never tells someone else's server that you read it.
-- **New note:** click **+ Note**, type a name and press Enter. It is made in the folder of the note you have open (or at the top of the notebook). To make one in a particular folder, use **New note here** in that folder's **⋯** menu.
-- **Rename, move or delete** a note from its **⋯** menu in the tree (the menu appears when you point at the row). Renaming or moving a note keeps it open, with anything you were typing. Deleting asks first, and can't be undone.
+- **In the tree** a note is shown by its title (the `title` property) when it has one, and by its file name otherwise. A note with `starred: true` in its properties has a **★** beside it.
+- **New note:** point at a folder and click its **＋**, type a name and press **Enter** (**Esc**, or clicking somewhere else, stops). Today's note, the date picker and **Ctrl+O** (see [Find or create a note](#find-or-create-a-note)) make notes too.
+- **A note's buttons** show when you point at its row: **⧉** copies where the note is on the computer running Markdown Notebook (its full path, for a terminal or an AI session there; it shows **✓** once copied), **✎** renames its file (type the new name in the box that opens, then **Enter**), **➦** moves it to another folder (pick one and click **Move**), **🔒** makes it private (see [Private notes](#private-notes)) and **🗑** deletes it: click **🗑**, then the **✓** that takes its place. Renaming or moving a note keeps it open, with anything you were typing. A deleted note can be brought back from [version history](#history) while that is on.
 
 The app writes every change as a whole new file and then swaps it in, so a crash or a sync program never sees half a note. It never overwrites a change made somewhere else, and a note changed in another program refreshes by itself: see [Changes from other programs](#changes-from-other-programs).
 
 ![A note open in Preview, beside the folder tree](images/notes-preview.png)
 
+#### The note header
+
+The header above a note says what it is and holds the note's tools:
+
+- **The first line:** the note's name, its place in the notebook, **⧉ Copy path**, and the note's `title` property when it has one. On a daily note, **‹** and **›** step to the daily notes before and after it. A `theme` property (`theme: Planting out`) is shown at the right, in italics.
+- **⧉ Copy path** copies where the note's file is on the computer running the app, such as `C:\Users\you\Notes\Garden Journal\Spring planting.md`, ready to paste into another program or an AI tool that reads the file itself. On a server it is the path on the server.
+- **The frontmatter,** exactly as the file has it, `---` lines and all, under a line down its left side. A long one shows its first eight lines with **Show all N lines** to see the rest. Clicking it opens **Source**, where it can be changed as written; **Edit properties** opens the panel that changes one property at a time (see [Properties and tags](#properties-and-tags)). It is not shown in Source, which has the file itself.
+- **Linked from:** the notes that link to this one, one chip each. Click one to open it (with Ctrl, in a new tab). The full list, with the line each link is on, is below the note (see [Links and backlinks](#links-and-backlinks)).
+- **The tools:** **⠿ Freeform** (in Blocks), the four views, and **＋ Add block** in Blocks or **📎 Attach** in the other views.
+- **▾** folds the header to its first line, leaving more room for the note; **▸** opens it again. Folded, **＋ Add block** stays. The app remembers it, for every note; on a phone the header starts folded.
+
+![A daily note's header: its place, Copy path, the frontmatter as written, the theme and the notes that link to it](images/note-header.png)
+
+![The header folded to one line](images/note-header-folded.png)
+
 ### Folders
 
 Folders in the tree are the folders in your notebook, so a folder made in Explorer, Finder or another editor simply appears. Click a folder to open or close it; the app remembers which are open.
 
-- **New folder:** click **+ Folder** for one at the top of the notebook, or **New folder here** in a folder's **⋯** menu for one inside it.
-- **Rename, move or delete** a folder from its **⋯** menu. **Move to…** offers every folder it can go into. You can also drag a note or a folder onto another folder, or onto the empty space below the tree to move it to the top.
-- **Deleting a folder** deletes everything in it. The app says first how many notes, folders and other files that is, and asks you to confirm. It can't be undone.
-- **Sorting:** the box beside the buttons orders each folder by name (A to Z or Z to A), by when notes were last changed, or by when they were made. Folders always come first. Sorted A to Z, notes named by date (`2026-03-14`) come newest first, like a journal.
+- **New folder:** click **🗀 New folder** above the tree for one at the top of the notebook, or a folder's **🗀** for one inside it, then type its name and press **Enter**.
+- **A folder's buttons** show when you point at its row: **⧉** copy its full path, **✎** rename, **🗀** new folder inside, **＋** new note inside, **➦** move, **🔒** make private and **🗑** delete. You can also drag a note or a folder onto another folder, or onto the empty space below the tree to move it to the top.
+- **Deleting a folder** deletes everything in it, so the app first says how many notes that is and waits for **Delete** (or **Cancel**, or **🗑** again).
+- **⊟ Collapse** closes every open folder.
+- **⇅ Sort** chooses the order of each folder: **Journal first, then name** (the usual one: notes named by date, such as `2026-03-14`, newest first, then the rest A to Z), by file name A to Z or Z to A, by when notes were last changed, or by when they were made. Folders always come first, by name. **⇅ Sort** is highlighted while the order is not the usual one.
+- **On a touch screen** the buttons are behind each row's **⋯**, and a note has one more, **⊞**, to open it in a new tab.
 
-Folders starting with a dot (such as `.git` or `.obsidian`) belong to other programs and are not shown, nor is the attachments folder. Files that are not notes are not listed; notes show them (see [Attachments](#attachments)).
+Folders starting with a dot (such as `.git` or `.obsidian`) belong to other programs and are not shown.
+
+#### Files in the tree
+
+Files that are not notes are listed too, after the notes in their folder, each with an icon for what it is: 🖼 a picture, 📕 a PDF, 🎵 a recording, 🎬 a video, 📄 text (code, CSV, settings, logs and other plain text) and 📦 anything else. The attachments folder is listed like any other. Click a file to open it in a tab (with Ctrl, in a new tab), or point at it and click **⧉** to copy its full path: a picture, recording or video shows in the app; text is shown as plain text (up to 2 MB; a bigger file is offered as a download); a PDF or anything else gets buttons to open it in the browser's own viewer or download it. Files are shown read-only, and text is only ever shown as text: an HTML page in the notebook shows its source and runs nothing. With **Journal first, then name** the files come after the notes; every other order mixes notes and files together.
+
+![Files beside the notes, and a CSV file open as text](images/files-in-tree.png)
 
 Note and folder names must work the same on Windows, macOS and Linux, so a name can't contain `\ / : * ? " < > |`, start with a dot, or end with a dot or a space. It can't be a name Windows keeps for devices (`CON`, `NUL`, `COM1`, `LPT1`, `CONIN$` and the like), or end in `~` and a number (`Draft~1`), which Windows uses for short names. Notes and folders already named like that stay on disk but are not listed.
 
-![A folder's menu](images/folder-menu.png)
+![A folder's buttons, and a starred note](images/tree-row-actions.png)
+
+![The sort orders](images/tree-sort.png)
+
+![A new folder's name, typed in the tree](images/tree-new-folder.png)
 
 ![Deleting a folder says what it holds first](images/delete-folder.png)
 
 #### Private notes
 
-**Make private…** in a note's or folder's **⋯** menu hides it from AI tools. It moves to a folder named `private` at the top of the notebook, keeping its own path inside it (`Recipes/Tomato soup.md` becomes `private/Recipes/Tomato soup.md`), and the app asks first. It is still yours: the app shows, searches and edits it like any other note, version history keeps it, and sync (Google Drive, OneDrive and the like) carries it as before. What skips the `private` folder is everything that hands notes to an AI: the [export for AI tools](#export-for-ai-tools), and the MCP server when it comes. To undo, move it back out of `private`.
+**🔒** on a note's or folder's row hides it from AI tools. It moves to a folder named `private` at the top of the notebook, keeping its own path inside it (`Recipes/Tomato soup.md` becomes `private/Recipes/Tomato soup.md`), and the app asks first (**Hide from AI**, or **Cancel**). It is still yours: the app shows, searches and edits it like any other note, version history keeps it, and sync (Google Drive, OneDrive and the like) carries it as before. What skips the `private` folder is everything that hands notes to an AI: the [export for AI tools](#export-for-ai-tools), and the [MCP server](mcp-server.md). To undo, move it back out of `private`.
 
 Private is a place, not a mark in the note, so nothing has to read a note to know to leave it out. Any folder named `private` at the top of the notebook counts, in any letter case.
 
@@ -75,26 +104,31 @@ Private is a place, not a mark in the note, so nothing has to read a note to kno
 
 ### Tabs and split panes
 
-Each note you open has a tab above it, so you can keep several notes to hand and go back and forth between them. The editor area can also be split in two, to read one note while you write another.
+Each note you open has a tab above it, so you can keep several notes to hand and go back and forth between them. The editor area can also be split into as many as four panes side by side, to read one note while you write another.
 
 - **Open a note in a new tab:** hold Ctrl (Cmd on a Mac) as you click it, or click it with the middle mouse button. This works in the folder tree, in search results, in the *Linked from* list and on links inside notes. A plain click shows the note in place of the tab in front, or goes to its tab if it already has one.
-- **Switch tabs** by clicking them. **Close** one with its **×**, with the middle mouse button, or with **Ctrl+W**. **Ctrl+Tab** goes to the next tab and **Ctrl+Shift+Tab** to the one before. Most browsers keep Ctrl+W and Ctrl+Tab for their own tabs, so the app also takes **Alt+W** to close and **Alt+PageDown** / **Alt+PageUp** to go round.
-- **Reorder** tabs by dragging them along the strip, or drag one onto the other pane's strip to move it there.
-- **Split:** the buttons at the right of the tab strip split the editor area into two panes, side by side (**Split right**) or one above the other (**Split down**). The new pane starts with the note you had in front. Each pane has its own tabs; the sidebar, Find (Ctrl+O) and the History panel work on the pane you last clicked in, which has a coloured line along its tab strip. Drag the bar between the panes to resize them. **Close this pane** moves its tabs into the other one, and closing a pane's last tab closes the pane.
-- **The same note in both panes** stays in step: what you type in one appears in the other once it is saved. Changes from other programs, renames and moves reach every tab.
-- **With the keyboard:** Tab moves onto a pane's tab strip; the arrow keys, Home and End go along it, Shift with an arrow moves the tab, and Delete closes it. The bar between the panes takes the arrow keys too.
-- **Remembered:** the tabs, the split and its size are kept in this browser for each notebook, and come back when you open the app again. Tabs of notes deleted meanwhile are left out. The address bar names the note in front, so a link to a note still opens that note.
+- **A new, empty tab:** click **＋** after the tabs. It says *No note is open here*; the next note you open goes in it.
+- **Each tab keeps its place:** going to another tab and back finds the note as you left it: scrolled to the same spot, with the cursor where it was and Ctrl+Z still undoing what you typed.
+- **Switch tabs** by clicking them. **Close** one with its **✕**, with the middle mouse button, or with **Ctrl+W**. **Ctrl+Tab** goes to the next tab and **Ctrl+Shift+Tab** to the one before. Most browsers keep Ctrl+W and Ctrl+Tab for their own tabs, so the app also takes **Alt+W** to close and **Alt+PageDown** / **Alt+PageUp** to go round.
+- **Reorder** tabs by dragging them along the strip, or drag one onto another pane's strip to move it there.
+- **Split:** **◫** at the right of a pane's tab strip opens a new pane to its right, starting with the note in front. You can have up to four. Each pane has its own tabs; the sidebar, Find (Ctrl+O) and the History panel work on the pane you last clicked in, which has a coloured line along its tab in front. Drag the bar between two panes to resize them. Closing a pane's last tab closes the pane.
+- **Drag to split:** drag a tab, or a note from the folder tree, onto a pane. The pane shows where it will land: near its left or right edge, in a new pane on that side; in the middle, in that pane. A note dragged onto a tab strip opens in a new tab there.
+- **The same note in two panes** stays in step: what you type in one appears in the other once it is saved. Changes from other programs, renames and moves reach every tab.
+- **With the keyboard:** Tab moves onto a pane's tab strip; the arrow keys, Home and End go along it, Shift with an arrow moves the tab, and Delete closes it. The bars between the panes take the arrow keys too.
+- **Remembered:** the tabs, the panes and their sizes are kept in this browser for each notebook, and come back when you open the app again. Tabs of notes deleted meanwhile are left out. The address bar names the note in front, so a link to a note still opens that note.
 
-On a narrow screen such as a phone the two panes are stacked one above the other.
+On a narrow screen such as a phone the panes are stacked one above the other, and with a single tab the strip is not shown.
 
 ![Three notes in tabs, and a fourth in a second pane beside them](images/tabs-split.png)
+
+![A note dragged from the tree to the right edge of a pane, to open beside it](images/tabs-drop.png)
 
 ### The sidebar
 
 The sidebar has the notebook's name at the top, then two tabs and a row of small buttons:
 
 - **Notes** shows **Today**, the calendar, the search box and the folder tree.
-- **Insights** shows the notes you edited most recently, and **Attachments**, where you can find and delete attachments no note uses (see [Attachments](#attachments)).
+- **Insights** has: chips that pick notes out, **★ Starred** (notes with `starred: true` in their properties) and one for each tag (the 100 most used, with **Show all** for the rest), which go back to **Notes** with the search box showing them (`is:starred`, or `tag:garden`); **Attachments**, where you can find and delete attachments no note uses (see [Unused attachments](#unused-attachments)); and **Recently edited**, the notes you changed last, each with its place in the notebook.
 - **«** hides the sidebar, so the notes have the whole window. A thin bar with **»** stays at the edge to bring it back; **Ctrl+\** does both.
 - **⇄** moves the sidebar to the other side of the window. The app remembers which.
 - **☾** or **☀** switches between dark and light (the same choice as **Theme** under [Appearance](#appearance)).
@@ -127,7 +161,7 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 
 ![Source mode: the file as it is](images/editor-source.png)
 
-- **Saving is automatic,** a moment after you stop typing; **Ctrl+S** (Cmd+S on a Mac) saves at once. The word beside the view buttons says *Editing…*, *Saving…* or *Saved*. A note with Windows line endings keeps them.
+- **Saving:** click **Save** at the right of the header, or press **Ctrl+S** (Cmd+S on a Mac). **Save** is lit while there is something to save. Tick **Auto-save** in the header to save a moment after you stop typing instead (no Save button then); the app remembers the choice, for every note. It starts off. *Not saved* shows beside the note's name if a save failed. A note with Windows line endings keeps them. See [Saving and unsaved changes](#saving-and-unsaved-changes).
 - **Tasks:** `- [ ] Something to do` is a checkbox. Click it, in Preview or in Live mode, to tick it off; the note is saved straight away.
 - **Code:** a fenced code block that names its language (` ```ts `, ` ```python `, ` ```powershell ` and about twenty more) is coloured, with the language's name above it. **Copy** puts the code on the clipboard.
 - **Keys:** Ctrl+B for bold and Ctrl+I for italic (Cmd on a Mac), Tab to indent, Ctrl+Z to undo.
@@ -142,7 +176,7 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 **Blocks** shows a note as a column of cards, one card per block. A block is a part of the note: everything up to the first `<!-- block 2 -->` line is the first block, and each `<!-- block N -->` line starts the next. The lines are ordinary Markdown comments, so the note is still one plain `.md` file that reads top to bottom in any editor, Obsidian included, which hides them. A note without such lines is one block, and its file is not changed by looking at it here. [Note format](note-format.md#blocks) has the details.
 
 - **Edit a block:** double-click it, or press **✎ Edit** on its card. The card becomes a text editor with buttons for bold (**B**), underline (**U**), highlight (**H**, written `==like this==`), larger (**A+**) and smaller (**A−**) selected text, a link, a heading, bullet, numbered and checkbox lists, and **📎** to attach a file where the cursor is. Typing `[[` offers the notes it could link to (↑ ↓ to choose, Enter or Tab to take one, Esc to close the list).
-- **Saving is automatic,** a moment after you stop typing, as everywhere in the app. **Done**, **Esc** or **Ctrl+Enter** closes the editor; Ctrl+Z inside it undoes typing. A note with Windows line endings keeps them.
+- **Saving:** **Save** (or **Ctrl+Enter**) saves the note and closes the editor; **Cancel** (or **Esc**) puts the block back as it was. With **Auto-save** ticked, typing is saved a moment after you stop, and **Done**, **Esc** or **Ctrl+Enter** closes the editor. Ctrl+Z inside it undoes typing. A note with Windows line endings keeps them.
 - **Add a block:** **＋ Add block** at the top adds an empty one at the end of the note; double-click it to write in it. In an empty note it fills the first block instead.
 - **Delete a block:** **✕** on its card. The `<!-- block N -->` lines that are left are numbered 2, 3, 4… again. Version history keeps the old note, if you change your mind.
 - **Split or join blocks:** type a `<!-- block N -->` line (on its own, with a blank line before and after) in a block, or in Source mode, to split it; delete one in Source mode to join two blocks. The number in the line doesn't matter: blocks go in the order of the file, and the app numbers them again the next time it adds or removes one. Such a line inside a fenced code block is just code.
@@ -167,6 +201,18 @@ Properties are not part of any block: the properties panel above the cards shows
 Where the cards are is kept beside the note, never in it: in a `.layout` folder at the top of the notebook, which other editors don't show (see [Note format](note-format.md#layouts)). The note itself still reads top to bottom, in the column's order, in any editor. The layout goes with the note when you rename, move or delete it (or its folder) in the app, version history keeps it, and Google Drive sync copies it to your other computers. A block added in another editor appears below the arranged cards; deleting the `.layout` folder only puts every board back to a column.
 
 ![A note as a freeform board](images/blocks-freeform.png)
+
+### Saving and unsaved changes
+
+With **Auto-save** off (as it starts), what you type waits for **Save**:
+
+- **Leaving a note with unsaved changes** (opening another note in its tab) asks first: **Save** saves and goes on, **Discard** drops the changes and goes on, **Keep editing** stays. Switching to another tab and back keeps them, unsaved.
+- **Closing its tab** asks the same: **Save**, **Close without saving** or **Keep editing**.
+- **Closing or reloading the page** has the browser ask whether to leave. Either way, what you typed is kept in this browser and offered again when you open the note (see [Changes from other programs](#changes-from-other-programs)).
+- **Switching notebooks** (or removing one from the list) asks first: **Leave without saving** goes, keeping your typing in this browser as a draft; or stay.
+- Renaming or moving the note, or restoring a version, saves it first, as before.
+
+![Leaving a note with unsaved changes asks first](images/unsaved-prompt.png)
 
 ### Changes from other programs
 
@@ -195,7 +241,7 @@ date: 2026-03-02
 ---
 ```
 
-The panel above each note shows them, one row each, in every view:
+The note's header shows them exactly as written (see [The note header](#the-note-header)); a click there opens Source. **Edit properties**, under them, opens a panel above the note that shows them one row each, in every view, to change them one at a time (**Hide properties** closes it; the app remembers which):
 
 - **Text** (`title`, `status`, anything else): click the value, type, and press **Enter** or click away.
 - **Dates** (a property called `date`, `day` or `due`, holding a date such as `2026-03-02`) get a date picker.
@@ -203,7 +249,7 @@ The panel above each note shows them, one row each, in every view:
 - **+ Add property** adds one by name; the **×** at the end of a row removes it.
 - Anything more complicated (a nested list of settings, several lines of text) is shown as written; change it in **Source** view. So are lines in the frontmatter that aren't a property the panel can show (a comment, a property written twice, a very long line), marked **(as written)**, so nothing in the frontmatter is out of sight.
 
-A change rewrites only that property's own lines and saves at once, like typing does, including the check that the note hasn't changed somewhere else meanwhile. Everything else in the file stays exactly as it was: other properties and their order, comments, quoting, Windows line endings, and the note below. In **Live** view the frontmatter itself is hidden, since the panel shows it; **Source** view shows the file as it is.
+A change rewrites only that property's own lines and saves at once, like typing does, including the check that the note hasn't changed somewhere else meanwhile. Everything else in the file stays exactly as it was: other properties and their order, comments, quoting, Windows line endings, and the note below. In **Live** view the frontmatter itself is hidden from the text, since the header shows it; **Source** view shows the file as it is.
 
 Tags can be searched: `tag:garden` in the search box finds every note tagged `garden` (see [Search](#search)).
 
@@ -232,7 +278,7 @@ A template is an ordinary note in the `Templates` folder (or the folder `templat
 In the template's properties (its frontmatter), a placeholder is written as YAML, in quotes where needed, so a note named `Robin: plans` still has a valid `title`. In a block of text (a property written `summary: |` with the text on the lines below), the name goes in as it is.
 
 - **A new daily note** starts from the template called `Daily`, when there is one. Without it, a daily note starts empty.
-- **A new note** (**+ Note**) can start from any template: once the `Templates` folder holds one, the dialog asks what to start from, a blank note or a template.
+- **A new note** (a folder's **＋**) can start from any template: once the `Templates` folder holds one, a **From** list under the name box offers a blank note or a template. Pick one and press **Enter** or click **Create**.
 
 The demo notebook's `Templates/Daily.md`, for example:
 
@@ -252,6 +298,15 @@ weather:
 
 ![Choosing a template for a new note](images/new-from-template.png)
 
+**Applying a template to a note you already have:** **⧉ Template** in the note's header (there once the `Templates` folder holds a template) opens a bar under the tools. Choose a template, then:
+
+- **Append** keeps everything in the note. Properties the template has and the note doesn't are added to its frontmatter (a property the note already has keeps its own value), and the template's text goes below the note's. A template that brings nothing new changes nothing.
+- **Replace…** writes the template over the note, as a new note made from it would be. It asks first, in the bar; **Keep what's here** goes back. With version history on, **↶** brings the note back (see [History](#history)).
+
+Placeholders are filled in as for a new note, with this note's name, and a daily note's own day. The note is saved at once, with the same check as any save that it hasn't changed somewhere else meanwhile. **⧉ Template** waits while the note has unsaved changes: save them first.
+
+![Applying a template to a note that already exists](images/apply-template.png)
+
 ### Attachments
 
 Pictures, recordings, videos and PDFs can go in a note. They are saved as ordinary files in the notebook's `attachments` folder (or the folder `attachmentsDir` in `config.json` names), and the note links to them with plain Markdown, so they show in other editors too.
@@ -262,7 +317,7 @@ Pictures, recordings, videos and PDFs can go in a note. They are saved as ordina
 - **Obsidian's embeds work too:** `![[seedlings.png]]` shows the picture, found by its name anywhere in the notebook, and `![[seedlings.png|300]]` shows it 300 pixels wide (`|300x200` sets the height as well). An embed that names no file is marked *Missing*.
 - **In the note:** pictures show as pictures, in Preview and in Live (the line the cursor is on shows its Markdown). Recordings and videos get a player. Click a link to a PDF or another file to open it in the app, with buttons to open it in the browser's own viewer or download it.
 
-The app only shows files from the notebook; a picture from another website still isn't loaded. Files are shown read-only, and an SVG picture can't run anything in the app. The tree doesn't list the attachments folder.
+The app only shows files from the notebook; a picture from another website still isn't loaded. Files are shown read-only, and an SVG picture can't run anything in the app. The tree lists the attachments folder and its files (see [Files in the tree](#files-in-the-tree)).
 
 ![A note with a picture, a recording and a PDF attached](images/attachments.png)
 
@@ -271,6 +326,16 @@ The app only shows files from the notebook; a picture from another website still
 Deleting a link from a note leaves its file in the attachments folder, in case another note uses it, or you want it back. **Find unused attachments…**, under **Attachments** in the sidebar's **Insights** tab, lists the files there that no note mentions (by name, in any form). Tick the ones to delete and click **Delete selected…**; the app asks once more first. Nothing is ever deleted without that, and a file that a note started using in the meantime is kept. Deleted files can't be brought back from the app.
 
 ![Unused attachments, one ticked to delete](images/unused-attachments.png)
+
+#### YouTube videos
+
+A link to a YouTube video, such as `[Hardening off seedlings](https://www.youtube.com/watch?v=…)` or a bare `https://youtu.be/…`, is shown as a player: in Preview, in a block card, and in Live when the link is alone on its line. `watch`, `youtu.be`, Shorts, `embed` and `live` links all work, and so does `![](a video link)`. The note itself keeps the plain link, so it reads the same in any other editor.
+
+- **Nothing is loaded until you click ▶.** Until then the player is a plain frame drawn by the app: no thumbnail, no request to YouTube, so opening a note tells nobody anything.
+- **Clicking ▶** loads YouTube's privacy-enhanced player (`www.youtube-nocookie.com`) in place, and the video starts. From then on the player is talking to YouTube, which learns the video, your computer's internet address and the app's address (such as `http://127.0.0.1:8870`, never which note); see [what leaves the computer](../SECURITY.md#what-leaves-the-computer-when-you-play-a-youtube-video).
+- **The link under the player** opens the video on YouTube in a new tab instead.
+
+![A YouTube link in a note, shown as a player that loads when clicked](images/youtube.png)
 
 ### Links and backlinks
 
@@ -286,7 +351,7 @@ Notes can link to each other the way Obsidian's do, with the note's name in doub
 - **Finding the note:** capital letters don't matter. When two notes have the same name, the one nearest the top of the notebook wins; write more of the path to pick the other.
 - **In the note:** links show as links in Preview and in Live (the line the cursor is on shows the brackets). Click one to open its note; a link with a heading opens the note at that heading. A link to a note that doesn't exist yet is shown dashed: clicking it offers to make the note, beside the note you are in (or at the path written, when it has a folder).
 - **Typing `[[`** lists the notebook's notes, closest names first. Keep typing to narrow the list, and press **Enter** to put the link in. If another note has the same name, the path is written instead, so the link finds the right one.
-- **Linked from:** below each note, the notes that link to it, each with the line its link is on. It counts `[[links]]` and Markdown links to the note's file. Click one to go there.
+- **Linked from:** below each note, the notes that link to it, each with the line its link is on (the note's header lists them too, as chips). It counts `[[links]]` and Markdown links to the note's file. Click one to go there.
 
 ![The notes that link to Tomato soup, below it](images/backlinks.png)
 
@@ -306,8 +371,10 @@ The box at the top of the folder tree searches every note: its name, its title, 
 
 - **Matches don't care about capital letters.** Every word you type must be in the note, somewhere. Put words in quotes, such as `"seed potatoes"`, to find them together.
 - **Best matches first:** notes whose name is what you typed, then names and titles that hold it, then notes that only mention it, those that mention it most first. Each result shows its folder and a line of the text around the match, with the words you searched for marked.
-- **Tags:** `tag:garden` (or `#garden`) finds notes tagged `garden`, and `garden/…` tags under it. Add words to narrow it down: `tag:recipe soup`. Click a tag under a result to search for it.
-- **Left out:** folders starting with a dot (such as `.obsidian`) and the attachments folder.
+- **Tags:** `tag:garden` (or `#garden`) finds notes tagged `garden`, and `garden/…` tags under it. A tag with spaces goes in quotes: `tag:"seed swap"`. Add words to narrow it down: `tag:recipe soup`. Click a tag under a result to search for it.
+- **Starred:** `is:starred` finds notes with `starred: true` in their properties (the **★ Starred** chip under Insights puts it in the box).
+- **Files:** below the notes, the files that are not notes (PDFs, pictures, text) whose path holds every word you typed. A file is found by its name and folder, not by what is in it, and a `tag:` or `is:starred` search finds none.
+- **Left out:** folders starting with a dot (such as `.obsidian`), and notes in the attachments folder.
 - **Very large notes:** a note over 5 MB is found by its name only; its text, title and tags are not searched.
 
 The first search reads the whole notebook; later ones read only notes that changed, so search stays quick with thousands of notes. A note changed in another program is found within a few seconds.
@@ -316,9 +383,9 @@ The first search reads the whole notebook; later ones read only notes that chang
 
 #### Find or create a note
 
-Press **Ctrl+O** or **Ctrl+P** (Cmd on a Mac), or click **Find or create a note…** at the top of the window. Type part of a note's name: the closest names are listed, best first, and **Enter** opens the one chosen (**↑** and **↓** move through them). With nothing typed it lists the notes you changed last.
+Press **Ctrl+O** or **Ctrl+P** (Cmd on a Mac), or click **Find or create a note…** at the top of the window. Type part of a note's name or title: the closest are listed, best first, and **Enter** opens the one chosen (**↑** and **↓** move through them); **Ctrl+Enter**, or Ctrl+click, opens it in a new tab. Files that are not notes (PDFs, pictures, text) are found by their name too. With nothing typed it lists the notes and files you changed last.
 
-If no note has the name you typed, the last line offers to make it: choose it, or press **Shift+Enter**. A plain name is made in the folder of the note you have open; a name with a slash, such as `Recipes/Bread`, is a path from the top of the notebook, and any folders in it that aren't there yet are made too.
+If no note has the name you typed, the last line offers to make it: choose it, or press **Shift+Enter**. A plain name is made in the folder of the note you have open (at the top of the notebook when a file is open); a name with a slash, such as `Recipes/Bread`, is a path from the top of the notebook, and any folders in it that aren't there yet are made too.
 
 ![Find or create a note](images/quick-open.png)
 
@@ -329,6 +396,7 @@ The app keeps earlier versions of your notes, so a change you regret, or a note 
 - **Versions are saved by themselves.** Half a minute after notes stop changing, a version of everything that changed is saved, whether the change was made in the app or in another program (an editor, or a sync program bringing in your other computer's changes); while changes keep coming, at least every five minutes. **Save a version now** in the History panel saves one at once, before a big change say.
 - **See a note's versions:** click **History** at the top right. The panel lists the open note's versions, newest first, and follows the note through renames and moves. Click one to see what changed in it: lines added are green, lines removed are red.
 - **Restore a version:** select it and click **Restore this version**. What the note says now is saved as a version first, so restoring can itself be undone. Restoring is an ordinary save: if the note was changed somewhere else meanwhile, the app asks which to keep, as it does for any save.
+- **Undo and redo whole versions:** **↶** and **↷** in the note's header (in Blocks and Preview), or **Ctrl+Z** and **Ctrl+Shift+Z** / **Ctrl+Y** when the note itself has the keyboard (not a field, a button or a menu, and with no dialog or History panel open), step the open note back and forward through its saved versions, one at a time. Each step is an ordinary save of that version, so a change made somewhere else in the meantime is never overwritten: you get the usual choice instead. If the note has changed since its newest version, the first step back saves it as a version first, so **↷** can come back to it. Any other change to the note starts again from there. They are greyed out while there is unsaved typing, and when history is off.
 - **Bring back a deleted note:** the **Deleted notes** tab lists notes that were deleted (and aren't back), newest first. **Restore** puts the note back where it was, with its last saved text, and opens it.
 
 ![A note's versions, and what changed in one](images/history.png)
@@ -370,6 +438,20 @@ Without npm, `node server/dist/export-cli.js` takes the same options. It uses th
 
 **From the app's address:** `GET /api/export` gives the same document, with the same filters as query parameters (`?from=2026-01-01&to=2026-03-31&tag=garden&folder=Meetings&format=json`); JSON is `{ "markdown", "noteCount", "truncated" }`. For another notebook: `/api/notebooks/<id>/export`. It is written a note at a time (only the start of each note is read to choose it), and stops at 200 MB or 100,000 notes, saying so at its end.
 
+### On a phone
+
+On a narrow screen, such as a phone, the app rearranges itself so the note has the whole screen:
+
+- **A bar at the top** holds **☰**, the name of the note in front, and **⌕** (Find or create a note), with History and Appearance beside them.
+- **The sidebar is a drawer.** **☰**, or a swipe from the left edge of the screen, pulls it out over the note, whichever side it is on on a computer; a swipe to the left, a tap on the dimmed note beside it, or opening a note, a file or today's note puts it away. Making a folder or opening one leaves it out, so you can carry on.
+- **Rows in the tree** are taller, for a finger, and each has **⋯** for its buttons, since there is no pointer to show them.
+- **Round a notch:** installed as an app (see [Install as an app](#install-as-an-app)), the app keeps clear of the status bar, the notch and the home bar.
+- **Panes** are stacked one above the other (see [Tabs and split panes](#tabs-and-split-panes)).
+
+![A note on a phone](images/phone-note.png)
+
+![The tree's drawer on a phone](images/phone-drawer.png)
+
 ### Install as an app
 
 Markdown Notebook can be installed from the browser as an app of its own: it gets an icon in the Start menu, the Dock or the home screen, and opens in its own window without the browser's address bar and tabs. It is still the same app served by Markdown Notebook on your computer or server. Installing copies none of your notes to the device.
@@ -377,6 +459,8 @@ Markdown Notebook can be installed from the browser as an app of its own: it get
 - **On a computer (Chrome or Edge):** open the app, then choose the **Install** icon at the right of the address bar, or **⋮ → Cast, save and share → Install page as app** (Edge: **⋯ → Apps → Install this site as an app**).
 - **On Android (Chrome):** **⋮ → Add to Home screen → Install**.
 - **On iPhone or iPad (Safari):** **Share → Add to Home Screen**.
+
+The installed app has a **Find or create a note** shortcut: right-click its icon (on Windows or a Mac), or press and hold it (on Android), to open the app with [Find or create a note](#find-or-create-a-note) ready. The address `/?find=1` does the same in a browser.
 
 Browsers offer this only for a secure address: `http://127.0.0.1:8870` on the computer running Markdown Notebook, or an `https://` address. Over plain `http://` to another device, such as a [Linux server](#linux-server) on Tailscale (`http://100.64.0.10:8870`), the app works the same but can't be installed. Give it an HTTPS address on your tailnet with `tailscale serve`, as [Running on a Linux server](server-setup.md#https-on-your-tailnet-to-install-the-app) explains.
 
@@ -468,11 +552,16 @@ Your laptops can keep a full copy of a notebook in step with your server over Ta
 
 - **The dot** beside the notebook's name shows that other computers sync this notebook: green while one of them is connected, grey when none has been heard from for a couple of minutes. Open the notebook menu (the notebook's name) to see, under **This notebook**, which computers sync it, whether each is connected now, and when each last sent a change. On a laptop whose app holds a [copy of a notebook on the server](peer-sync.md#a-copy-in-the-app-on-a-laptop), the dot is that copy's sync instead: green in sync, blue syncing, orange while the server can't be reached; the menu says which server it syncs with, and when it last synced.
   ![The computers that sync this notebook](images/sync-devices.png)
+- **Files only on another computer** (kinds the server lists but doesn't keep, such as CAD drawings) show dimmed in the folder tree, with the computer that has them.
 - **⚠ and a number** beside it appear when notes were changed on two computers before they synced, in the same lines, so they could not be merged. Both versions are kept: the note itself, and a *conflict copy* beside it, `Note (conflict 2026-03-14 0930 Robin laptop).md`. (Copies from [Google Drive sync](#google-drive-sync) are listed here too.)
 - Choose **⚠** to see them. Choose one to compare it with the note side by side: lines in both are shown once (long unchanged stretches folded), and what differs is shown side by side. Then **Keep the current note** (the copy is deleted) or **Keep the conflict copy** (it replaces the note, then the copy is deleted). **Open note** and **Open copy** open either in a tab instead, to merge them by hand.
 - Either choice is an ordinary change: the version you don't keep stays in [version history](#history), and every synced computer gets the result.
 
 ![Comparing a note with its conflict copy](images/sync-conflicts.png)
+
+### AI apps (MCP server)
+
+AI apps such as Claude Desktop and Claude Code can list, read, search and add to your notes through Markdown Notebook's MCP server, a separate program the AI app starts (`markdown-notebook-mcp`, installed with the app). It reads the notebook folder on this computer, or a folder in Google Drive. It never shows an AI app the [private folder](#private-notes), and writing can be limited to a few folders. There is nothing to see in the app itself: [Using your notes from AI apps](mcp-server.md) says how to set it up.
 
 ### Windows installer
 

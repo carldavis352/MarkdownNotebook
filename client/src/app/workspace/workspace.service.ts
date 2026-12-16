@@ -1,4 +1,4 @@
-import { computed, effect, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
 import * as L from './layout';
 
 const KEY = 'markdown-notebook.workspace.';
@@ -15,17 +15,48 @@ const GOOD_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export class WorkspaceService {
   readonly layout = signal<L.Layout>(L.emptyLayout());
   readonly activePath = computed(() => L.activePath(this.layout()));
+  /** What is being dragged over the panes: a tab, or a note or file from the tree. */
+  readonly drag = signal<L.Drag | null>(null);
   private key: string | null = null;
+  /**
+   * Asked before a change to the tabs that could stop showing a note: false holds the change back,
+   * and `go` makes it after all (a note with unsaved text asks first: see note/note-view.ts).
+   */
+  leaveGuard: ((next: L.Layout, go: () => void) => boolean) | null = null;
 
   constructor() {
     effect(() => {
       const text = L.serializeLayout(this.layout());
       if (this.key) store(this.key, text);
     });
+    if (typeof document === 'undefined') return;
+    // A row dragged from the folder tree can be dropped on a pane (to open it there, or beside it).
+    // The tree puts the row's path on the drag; it is read here as the drag starts.
+    const start = (ev: DragEvent): void => {
+      const from = ev.target instanceof Element ? ev.target.closest('app-tree-sidebar') : null;
+      const path = from ? ev.dataTransfer?.getData('text/plain') : '';
+      if (!path || !this.isOpenable(path)) return;
+      // A moment later: changing the page during dragstart cancels the drag in Chrome.
+      setTimeout(() => this.drag.set({ path }));
+    };
+    const end = (): void => this.drag.set(null);
+    document.addEventListener('dragstart', start);
+    document.addEventListener('dragend', end);
+    document.addEventListener('drop', end);
+    inject(DestroyRef).onDestroy(() => {
+      document.removeEventListener('dragstart', start);
+      document.removeEventListener('dragend', end);
+      document.removeEventListener('drop', end);
+    });
   }
 
-  private apply(change: (l: L.Layout) => L.Layout): void {
-    this.layout.update(change);
+  /** Whether a path dragged from the tree is something a tab can show (a note or a file, not a folder). */
+  isOpenable: (path: string) => boolean = (path) => /\.md$/i.test(path);
+
+  private apply(change: (l: L.Layout) => L.Layout, guarded = true): void {
+    const next = change(this.layout());
+    if (guarded && this.leaveGuard && !this.leaveGuard(next, () => this.apply(change, false))) return;
+    this.layout.set(next);
   }
 
   /**
@@ -38,8 +69,8 @@ export class WorkspaceService {
     if (!saved) return;
     let next = saved;
     if (wanted) {
-      const pane = next.panes.findIndex((p) => p.tabs.includes(wanted));
-      next = pane >= 0 ? L.activate(next, pane, next.panes[pane]!.tabs.indexOf(wanted)) : L.openTab(next, wanted);
+      const pane = next.panes.findIndex((p) => p.tabs.some((t) => t.path === wanted));
+      next = pane >= 0 ? L.activate(next, pane, next.panes[pane]!.tabs.findIndex((t) => t.path === wanted)) : L.openTab(next, wanted);
     }
     this.layout.set(next);
   }
@@ -49,6 +80,10 @@ export class WorkspaceService {
   }
   openTab(path: string): void {
     this.apply((l) => L.openTab(l, path));
+  }
+  /** A new, empty tab in a pane (＋). */
+  newTab(pane: number): void {
+    this.apply((l) => L.openTab(L.focusPane(l, pane), null));
   }
   activate(pane: number, tab: number): void {
     this.apply((l) => L.activate(l, pane, tab));
@@ -69,20 +104,25 @@ export class WorkspaceService {
   move(from: { pane: number; tab: number }, to: { pane: number; index: number }): void {
     this.apply((l) => L.moveTab(l, from, to));
   }
-  split(direction: L.Direction): void {
-    this.apply((l) => L.split(l, direction));
+  /** A new pane to the right of `pane`, showing what it shows. */
+  split(pane: number): void {
+    this.apply((l) => L.split(L.focusPane(l, pane)));
   }
-  closePane(pane: number): void {
-    this.apply((l) => L.closePane(l, pane));
+  dropBeside(drag: L.Drag, pane: number, side: 'left' | 'right'): void {
+    this.apply((l) => L.dropBeside(l, drag, pane, side));
   }
-  setRatio(ratio: number): void {
-    this.apply((l) => L.setRatio(l, ratio));
+  dropInto(drag: L.Drag, pane: number, index?: number): void {
+    this.apply((l) => L.dropInto(l, drag, pane, index));
   }
+  resize(pane: number, share: number): void {
+    this.apply((l) => L.resize(l, pane, share));
+  }
+  /** The note was deleted: its tabs close without asking. */
   remove(path: string): void {
-    this.apply((l) => L.removePath(l, path));
+    this.apply((l) => L.removePath(l, path), false);
   }
   keepOnly(keep: (path: string) => boolean): void {
-    this.apply((l) => L.keepOnly(l, keep));
+    this.apply((l) => L.keepOnly(l, keep), false);
   }
 
   /** Tabs follow a note or folder that moved; returns the open paths that moved, and where. */

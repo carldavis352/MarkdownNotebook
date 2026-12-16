@@ -1,6 +1,8 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import type { ConflictCompare, DeviceListing, SyncConflict, SyncStatus } from '../api/notebook-api';
+import { kindOf } from '../files/files';
 import { NotebookService } from '../notebook.service';
+import { nameOf, type TreeFile } from '../tree/tree-model';
 
 /** How often who syncs this notebook, and its conflict copies, are looked at again. */
 export const REFRESH_MS = 30_000;
@@ -18,14 +20,18 @@ export class SyncService {
   /** What each computer keeps that the server only lists. */
   readonly listings = signal<DeviceListing[]>([]);
   /**
-   * Files that are only on another computer, by notebook-relative path: for the folder tree to show
-   * dimmed, with the computer's name (the hook for the files-in-the-tree work; nothing draws it yet).
+   * Files that are only on another computer, by notebook-relative path: the folder tree shows them
+   * dimmed, with the computer's name.
    */
   readonly elsewhere = computed(() => {
     const out = new Map<string, { device: string; root: string; size: number }>();
     for (const l of this.listings()) for (const f of l.files) if (!out.has(f.path)) out.set(f.path, { device: l.device, root: l.root, size: f.size });
     return out;
   });
+  /** The same, as the folder tree draws them: dimmed, with the device's name (see tree/tree-model.ts). */
+  readonly elsewhereFiles = computed((): TreeFile[] =>
+    [...this.elsewhere()].map(([path, f]) => ({ type: 'file', path, name: nameOf(path), size: f.size, kind: kindOf(nameOf(path)), onServer: false, device: f.device })),
+  );
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   private timer: ReturnType<typeof setInterval> | null = null;

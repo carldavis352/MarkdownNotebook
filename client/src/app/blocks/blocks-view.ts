@@ -38,6 +38,8 @@ export class BlocksViewComponent {
   readonly path = input.required<string>();
   /** Changes when the note's text was replaced from outside: open editors close. */
   readonly revision = input(0);
+  /** Typing in a card is saved as it goes; off, a card has Save and Cancel. */
+  readonly autoSave = input(true);
   /** The note's layout: whether it is a board, and where its boxes are. */
   readonly layout = input<LayoutSession | null>(null);
   readonly textChange = output<string>();

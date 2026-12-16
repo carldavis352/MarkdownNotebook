@@ -1,33 +1,44 @@
 @if (path()) {
-  <header class="note-head">
-    <div class="place">
-      <h1>{{ title() }}</h1>
-      <span class="where" [title]="path()">{{ where() }}</span>
-    </div>
-    <app-daily-nav [path]="path()" />
-    <input #picker class="picker" type="file" multiple hidden [accept]="accepted" (change)="attachChosen(picker)" />
-    <button type="button" class="attach" [disabled]="uploading()" title="Attach a picture, recording, video or PDF. You can also drop files on the note, or paste a picture." (click)="picker.click()">
-      {{ uploading() ? 'Attaching…' : 'Attach' }}
-    </button>
-    <span class="save-state" [class.bad]="state() === 'conflict' || state() === 'error' || state() === 'gone'" role="status">{{ stateLabel() }}</span>
-    @if (mode() === 'blocks') {
-      <button
-        type="button"
-        class="board-toggle"
-        [class.on]="freeform()"
-        [attr.aria-pressed]="freeform()"
-        [title]="freeform() ? 'Show this note as a column' : 'Arrange this note’s blocks freely'"
-        (click)="toggleFreeform()"
-        data-testid="view-toggle"
-      >{{ freeform() ? '☰ Column' : '⠿ Freeform' }}</button>
-      <button type="button" class="add" title="Add a block at the end of the note" (click)="addBlock()" data-testid="add-block">＋ Add block</button>
-    }
-    <div class="modes" role="group" aria-label="View">
-      @for (m of modes; track m.id) {
-        <button type="button" [class.on]="mode() === m.id" [attr.aria-pressed]="mode() === m.id" [title]="m.hint" (click)="setMode(m.id)">{{ m.label }}</button>
+  <app-note-header
+    [path]="path()!"
+    [text]="text()"
+    [mode]="mode()"
+    [freeform]="freeform()"
+    [uploading]="uploading()"
+    [status]="statusLabel()"
+    [statusBad]="statusBad()"
+    [dirty]="dirty()"
+    [canUndo]="steps.canUndo() && !dirty()"
+    [canRedo]="steps.canRedo() && !dirty()"
+    [stepping]="steps.busy()"
+    [templates]="templates()"
+    [templateBusy]="templateBusy()"
+    [undoable]="steps.available()"
+    (applyTemplate)="applyTemplate($event.name, $event.mode)"
+    (save)="saveNow()"
+    (undo)="step(1)"
+    (redo)="step(-1)"
+    (modeChange)="setMode($event)"
+    (addBlock)="addBlock()"
+    (toggleFreeform)="toggleFreeform()"
+    (attach)="picker.click()"
+  />
+  <input #picker class="picker" type="file" multiple hidden [accept]="accepted" (change)="attachChosen(picker)" />
+
+  @if (leaving(); as ask) {
+    <div class="banner ask" role="alertdialog" data-testid="unsaved-prompt">
+      @if (ask.closing) {
+        <p>“{{ title() }}” has text that isn’t saved.</p>
+      } @else {
+        <p>This note has changes that aren’t saved.</p>
       }
+      <div class="banner-buttons">
+        <button type="button" class="primary" (click)="saveAndLeave()" data-testid="unsaved-save">Save</button>
+        <button type="button" (click)="discardAndLeave()" data-testid="unsaved-discard">{{ ask.closing ? 'Close without saving' : 'Discard' }}</button>
+        <button type="button" (click)="leaving.set(null)" data-testid="unsaved-stay">Keep editing</button>
+      </div>
     </div>
-  </header>
+  }
 
   @if (state() === 'conflict') {
     <div class="banner" role="alert">
@@ -51,7 +62,9 @@
     } @else if (loading()) {
       <p class="loading">Opening…</p>
     } @else {
-      <app-properties-panel [text]="text()" (changed)="replaceText($event)" />
+      @if (propertiesOpen()) {
+        <app-properties-panel [text]="text()" (changed)="replaceText($event)" />
+      }
       @if (mode() === 'preview') {
         <article
           class="markdown-body preview"
@@ -70,6 +83,7 @@
           [path]="path()!"
           [revision]="editorRevision()"
           [layout]="layout()"
+          [autoSave]="autoSave()"
           (textChange)="edited($event)"
           (commit)="saveNow()"
           (follow)="previewClick($event)"

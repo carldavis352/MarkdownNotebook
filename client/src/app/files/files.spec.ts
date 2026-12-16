@@ -39,6 +39,10 @@ describe('finding the files a note names', () => {
     expect(fileUrl('a/#b.png', true)).toBe('/api/files/a/%23b.png?download=1');
   });
 
+  it('knows text files by name, as the server does', () => {
+    expect(['notes.TXT', 'data.csv', 'build.py', 'LICENSE', 'photo.png', 'list.pdf', 'report.docx'].map(kindOf)).toEqual(['text', 'text', 'text', 'text', 'image', 'pdf', 'other']);
+  });
+
   it('names pasted pictures by when they were pasted', () => {
     const now = new Date(2026, 2, 14, 9, 5, 7);
     expect(pastedName({ name: 'image.png', type: 'image/png' }, now)).toBe('Pasted image 20260314090507.png');

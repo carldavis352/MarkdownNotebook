@@ -312,7 +312,7 @@ export class NotebookSwitcherComponent {
     this.menuOpen.set(false);
     if (id === this.current) return;
     try {
-      await this.notebook.flushOpen();
+      if (!(await this.notebook.readyToLeave())) return;
     } catch (err) {
       this.notebook.fail(err);
       return;
@@ -407,7 +407,7 @@ export class NotebookSwitcherComponent {
     });
     if (!ok) return;
     try {
-      await this.notebook.flushOpen();
+      if (!(await this.notebook.readyToLeave())) return;
       await this.api.remove(nb.id);
       rememberNotebook(DEFAULT_NOTEBOOK);
       window.location.assign(notebookHome(DEFAULT_NOTEBOOK));

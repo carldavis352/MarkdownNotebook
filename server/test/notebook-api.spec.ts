@@ -29,14 +29,39 @@ const url = (path: string) => `/api/notes/${path.split('/').map(encodeURICompone
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 
 describe('the tree', () => {
-  it('lists folders first, then notes, and leaves out tool folders and attachments', async () => {
+  it('lists folders first, then notes, and leaves out tool folders', async () => {
     const tree = (await request(server).get('/api/tree').expect(200)).body as TreeFolder;
     expect(tree).toMatchObject({ type: 'folder', path: '', name: 'Garden Journal' });
-    expect(tree.children.map((n) => n.path)).toEqual(['Plans', 'Welcome.md']);
-    const plans = tree.children[0] as TreeFolder;
+    // The attachments folder is listed like any other, as in the original; its files come from /api/files.
+    expect(tree.children.map((n) => n.path)).toEqual(['attachments', 'Plans', 'Welcome.md']);
+    const plans = tree.children[1] as TreeFolder;
     expect(plans.otherFiles).toBe(1);
     expect(plans.children[0]).toMatchObject({ type: 'note', path: 'Plans/Spring planting.md', name: 'Spring planting' });
     expect(JSON.stringify(tree)).not.toContain(tmpdir());
+  });
+
+  it('gives each note its title and star from its properties, and sees them change', async () => {
+    writeFileSync(join(root, 'Starred.md'), '---\ntitle: "A starred note"\nstarred: true\n---\nText\n');
+    let tree = (await request(server).get('/api/tree').expect(200)).body as TreeFolder;
+    const plans = tree.children[1] as TreeFolder;
+    expect(plans.children[0]).toMatchObject({ title: 'Spring planting' });
+    expect(plans.children[0]).not.toHaveProperty('starred');
+    expect(tree.children.find((n) => n.path === 'Starred.md')).toMatchObject({ title: 'A starred note', starred: true });
+    expect(tree.children.find((n) => n.path === 'Welcome.md')).not.toHaveProperty('title');
+    writeFileSync(join(root, 'Starred.md'), '---\nstarred: false\n---\nShorter now\n');
+    tree = (await request(server).get('/api/tree').expect(200)).body as TreeFolder;
+    const note = tree.children.find((n) => n.path === 'Starred.md');
+    expect(note).not.toHaveProperty('title');
+    expect(note).not.toHaveProperty('starred');
+  });
+
+  it('reads a title from frontmatter longer than the first look, and stops at the frontmatter', async () => {
+    const long = Array.from({ length: 300 }, (_, i) => `key${i}: ${'x'.repeat(20)}`).join('\n');
+    writeFileSync(join(root, 'Long.md'), `---\n${long}\ntitle: Found late\nstarred: true\n---\nBody\n`);
+    writeFileSync(join(root, 'Big.md'), `---\ntitle: Early\n---\n${'body text\n'.repeat(20_000)}`);
+    const tree = (await request(server).get('/api/tree').expect(200)).body as TreeFolder;
+    expect(tree.children.find((n) => n.path === 'Long.md')).toMatchObject({ title: 'Found late', starred: true });
+    expect(tree.children.find((n) => n.path === 'Big.md')).toMatchObject({ title: 'Early' });
   });
 
   it('answers 503 when the notes folder is missing', async () => {
@@ -145,5 +170,32 @@ describe('folders', () => {
     await request(server).delete('/api/folders/').expect(404);
     await request(server).delete('/api/folders/..').expect(400);
     expect(existsSync(root)).toBe(true);
+  });
+});
+
+describe('the full path, for Copy path', () => {
+  const full = (path: string, kind: string) => request(server).get(`/api/full-path?${new URLSearchParams({ path, kind }).toString()}`);
+
+  it('gives where a note, a folder, a file and the notebook are on disk', async () => {
+    expect((await full('Plans/Spring planting.md', 'note').expect(200)).body.path).toBe(join(root, 'Plans', 'Spring planting.md'));
+    expect((await full('Plans', 'folder').expect(200)).body.path).toBe(join(root, 'Plans'));
+    expect((await full('', 'folder').expect(200)).body.path).toBe(root);
+    expect((await full('Plans/seed-tray.svg', 'file').expect(200)).body.path).toBe(join(root, 'Plans', 'seed-tray.svg'));
+  });
+
+  it('refuses paths outside the notebook, tool folders, the wrong kind and what is not there', async () => {
+    await full('../outside.md', 'note').expect(400);
+    await full('.obsidian/app.md', 'note').expect(400);
+    await full('C:/Windows', 'folder').expect(400);
+    await full('Plans', 'note').expect(400);
+    await full('Plans', 'file').expect(404);
+    await full('Plans/Missing.md', 'note').expect(404);
+    await full('Welcome.md', 'everything').expect(400);
+    await full('', 'note').expect(400);
+  });
+
+  it('answers only the app itself, never another website', async () => {
+    await full('Welcome.md', 'note').set('Host', '127.0.0.1:8870').set('Sec-Fetch-Site', 'cross-site').expect(403);
+    await full('Welcome.md', 'note').set('Host', '127.0.0.1:8870').set('Origin', 'https://example.com').expect(403);
   });
 });

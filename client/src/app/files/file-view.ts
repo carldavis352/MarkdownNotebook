@@ -1,13 +1,17 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { NotebookService } from '../notebook.service';
 import { fileName, fileUrl, formatSize, kindOf } from './files';
 
-const KIND_LABEL = { image: 'Picture', audio: 'Recording', video: 'Video', pdf: 'PDF', other: 'File' } as const;
+/** Text bigger than this is offered as a download, not drawn in the page. */
+export const TEXT_PREVIEW_MAX = 2 * 1024 * 1024;
+
+const KIND_LABEL = { image: 'Picture', audio: 'Recording', video: 'Video', pdf: 'PDF', text: 'Text', other: 'File' } as const;
 
 /**
  * A file that is not a note, open in place of a note (`?file=attachments/Seed+list.pdf`): a
- * picture, a player for sound or film, or, for a PDF or anything else, buttons to open it in the
- * browser's own viewer or to download it. The file is served read-only; nothing here changes it.
+ * picture, a player for sound or film, text (code, CSV, plain text) as text, or, for a PDF or
+ * anything else, buttons to open it in the browser's own viewer or to download it. Text is drawn as
+ * text only, never as a page, and only up to TEXT_PREVIEW_MAX. The file is served read-only; nothing here changes it.
  */
 @Component({
   selector: 'app-file-view',
@@ -40,6 +44,13 @@ const KIND_LABEL = { image: 'Picture', audio: 'Recording', video: 'Video', pdf: 
             @case ('video') {
               <video controls preload="metadata" [src]="url()"></video>
             }
+            @case ('text') {
+              @if (text() !== null) {
+                <pre class="text" data-testid="file-text">{{ text() }}</pre>
+              } @else {
+                <p class="muted">{{ textNote() }}</p>
+              }
+            }
             @case ('pdf') {
               <p class="muted">A PDF opens in your browser’s own viewer: use <strong>Open in a new tab</strong>, or download it.</p>
             }
@@ -66,6 +77,11 @@ const KIND_LABEL = { image: 'Picture', audio: 'Recording', video: 'Video', pdf: 
     img, video { max-width: 100%; max-height: 75vh; border-radius: 6px; }
     audio { width: min(32rem, 100%); }
     .muted { color: var(--text-secondary); max-width: 36rem; }
+    .text {
+      align-self: stretch; margin: 0; padding: 0.75rem 1rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.85rem;
+      font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; background: var(--code-bg); color: var(--code-text);
+      border: 1px solid var(--border); border-radius: 6px;
+    }
   `,
 })
 export class FileViewComponent {
@@ -78,6 +94,32 @@ export class FileViewComponent {
   readonly kind = computed(() => kindOf(this.path() ?? ''));
   readonly url = computed(() => fileUrl(this.info()?.path ?? this.path() ?? ''));
   readonly download = computed(() => fileUrl(this.info()?.path ?? this.path() ?? '', true));
+  /** A text file's text, once read; until then (or instead) what to say. */
+  readonly text = signal<string | null>(null);
+  readonly textNote = signal('Loading…');
+
+  constructor() {
+    effect((onCleanup) => {
+      const info = this.info();
+      this.text.set(null);
+      if (!info || this.kind() !== 'text') return;
+      if (info.size > TEXT_PREVIEW_MAX) {
+        this.textNote.set(`Too large to show here (${formatSize(info.size)}). Download it to open it.`);
+        return;
+      }
+      this.textNote.set('Loading…');
+      const stop = new AbortController();
+      onCleanup(() => stop.abort());
+      // Only as much as is shown: the file may have grown since it was listed.
+      fetch(fileUrl(info.path), { signal: stop.signal, headers: { Range: `bytes=0-${TEXT_PREVIEW_MAX - 1}` } })
+        .then((res) => (res.ok ? res.text() : Promise.reject(new Error(String(res.status)))))
+        .then((text) => this.text.set(text.slice(0, TEXT_PREVIEW_MAX)))
+        .catch(() => {
+          if (!stop.signal.aborted) this.textNote.set('The file could not be read.');
+        });
+    });
+  }
+
   readonly meta = computed(() => {
     const info = this.info();
     return info ? `${KIND_LABEL[this.kind()]} · ${formatSize(info.size)}` : '';

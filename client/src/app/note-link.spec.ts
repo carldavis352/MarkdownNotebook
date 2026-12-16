@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { noteHref, openFromSearch } from './note-link';
+import { noteHref, openFromSearch, takeFind } from './note-link';
 
 describe('a link to a note', () => {
   it('encodes the path, so the link opens that note and nothing else', () => {
@@ -15,5 +15,13 @@ describe('a link to a note', () => {
     expect(openFromSearch(noteHref('attachments/Seed list.pdf'))).toBe('attachments/Seed list.pdf');
     expect(openFromSearch(noteHref('Garden Journal/Seed swap.md'))).toBe('Garden Journal/Seed swap.md');
     expect(openFromSearch('')).toBeNull();
+  });
+});
+
+describe('the Find shortcut', () => {
+  it('asks for the finder with ?find=1, and is taken out of the address', () => {
+    expect(takeFind('http://127.0.0.1:8870/?find=1')).toBe('/');
+    expect(takeFind('http://127.0.0.1:8870/?notebook=acme-co&find=1')).toBe('/?notebook=acme-co');
+    expect(takeFind('http://127.0.0.1:8870/?note=Welcome.md')).toBeNull();
   });
 });

@@ -8,6 +8,10 @@ export interface TreeNote {
   name: string;
   modifiedMs: number;
   createdMs: number;
+  /** The note's `title` property, shown in the tree instead of the file name. */
+  title?: string;
+  /** `starred: true` in its properties: a ★ in the tree. */
+  starred?: boolean;
 }
 
 export interface TreeFolder {
@@ -76,7 +80,10 @@ export interface Settings {
 export interface NotebookFile {
   path: string;
   size: number;
-  kind: 'image' | 'audio' | 'video' | 'pdf' | 'other';
+  kind: 'image' | 'audio' | 'video' | 'pdf' | 'text' | 'other';
+  /** When it last changed and when it was made (ms). */
+  modifiedMs?: number;
+  createdMs?: number;
 }
 
 export interface Template {
@@ -338,6 +345,11 @@ export class NotebookApi {
     return this.call('GET', `${this.base}/link-changes?${new URLSearchParams({ from, to, ...(folder ? { folder: '1' } : {}) }).toString()}`);
   }
 
+  /** Where a note, folder or file is on the server's disk (for Copy path). */
+  fullPath(path: string, kind: 'note' | 'folder' | 'file'): Promise<{ path: string }> {
+    return this.call('GET', `${this.base}/full-path?${new URLSearchParams({ path, kind }).toString()}`);
+  }
+
   /** The notes that link to a note. */
   backlinks(path: string): Promise<Backlink[]> {
     return this.call('GET', `${this.base}/backlinks?${new URLSearchParams({ path }).toString()}`);
@@ -358,6 +370,11 @@ export class NotebookApi {
 
   templates(): Promise<Template[]> {
     return this.call('GET', `${this.base}/templates`);
+  }
+
+  /** A template's text, its placeholders filled in for `note`, to apply to that note. */
+  fillTemplate(name: string, note: string): Promise<{ content: string }> {
+    return this.call('GET', `${this.base}/templates/fill?${new URLSearchParams({ name, note }).toString()}`);
   }
 
   /** The daily note for a day (`YYYY-MM-DD`), made if it isn't there yet. */

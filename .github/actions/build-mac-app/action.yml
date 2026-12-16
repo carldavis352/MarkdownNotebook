@@ -1,0 +1,128 @@
+name: Build the Mac app
+description: >
+  Builds installer/output/markdown-notebook-<version>-macos.dmg with the pinned Node.js (checked by
+  its SHA-256), then opens the disk image, copies the app to a temporary Applications folder and
+  checks it: its signature, its files, its own self-test, the server it carries, and the menu bar
+  program starting in the background and quitting. The caller has checked out the code and run
+  npm ci and npm run build, on a macOS runner.
+
+inputs:
+  version:
+    description: The version to build (v1.2.3 or 1.2.3). Empty makes a development build.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Build
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        xcrun swiftc --version
+        node scripts/build-mac-app.ts "$VERSION"
+    - name: Open the disk image, and check the app
+      shell: bash
+      run: |
+        set -euo pipefail
+        dmg=$(ls installer/output/markdown-notebook-*-macos.dmg)
+        hdiutil verify "$dmg"
+        mnt="$RUNNER_TEMP/dmg"
+        mkdir -p "$mnt"
+        hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg"
+        test "$(readlink "$mnt/Applications")" = /Applications
+        apps="$RUNNER_TEMP/Applications"
+        mkdir -p "$apps"
+        ditto "$mnt/Markdown Notebook.app" "$apps/Markdown Notebook.app"
+        hdiutil detach "$mnt"
+        app="$apps/Markdown Notebook.app"
+        echo "app=$app" >> "$GITHUB_ENV"
+        codesign --verify --strict --verbose=2 "$app"
+        codesign -dv "$app" 2>&1 | tee "$RUNNER_TEMP/codesign.txt"
+        grep -q 'Signature=adhoc' "$RUNNER_TEMP/codesign.txt"
+        plutil -lint "$app/Contents/Info.plist"
+        lipo -archs "$app/Contents/MacOS/MarkdownNotebook" | tee /dev/stderr | grep -q 'x86_64 arm64\|arm64 x86_64'
+        for arch in arm64 x86_64; do
+          test "$(lipo -archs "$app/Contents/Resources/node/$arch/node")" = "$arch"
+          codesign --verify --strict "$app/Contents/Resources/node/$arch/node"
+        done
+        test -x "$app/Contents/Resources/markdown-notebook-mcp"
+        test -f "$app/Contents/Resources/app/licenses/server-packages.txt"
+    - name: The menu bar program's self-test, in a home of its own
+      shell: bash
+      run: |
+        set -euo pipefail
+        home="$RUNNER_TEMP/home"
+        mkdir -p "$home"
+        HOME="$home" "$app/Contents/MacOS/MarkdownNotebook" --self-test
+        test "$(stat -f %Lp "$home/Library/Application Support/Markdown Notebook")" = 700
+        test ! -e "$home/Library/LaunchAgents/io.github.markdown-notebook.plist"
+        HOME="$home" "$app/Contents/MacOS/MarkdownNotebook" --launch-agent-plist > "$RUNNER_TEMP/agent.plist"
+        plutil -lint "$RUNNER_TEMP/agent.plist"
+        plutil -extract ProgramArguments.0 raw "$RUNNER_TEMP/agent.plist" | grep -qx "$app/Contents/MacOS/MarkdownNotebook"
+        plutil -extract ProgramArguments.1 raw "$RUNNER_TEMP/agent.plist" | grep -qx -- '--background'
+        plutil -extract Label raw "$RUNNER_TEMP/agent.plist" | grep -qx 'io.github.markdown-notebook'
+    - name: The server it carries starts with a chosen notes folder
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        expected=${VERSION#v}
+        expected=${expected:-0.0.0-development}
+        res="$app/Contents/Resources"
+        node="$res/node/$(uname -m)/node"
+        state="$RUNNER_TEMP/state"
+        notes="$RUNNER_TEMP/My notes"
+        mkdir -p "$state"
+        export MARKDOWN_NOTEBOOK_CONFIG="$state/config.json" MARKDOWN_NOTEBOOK_STATE_DIR="$state" MARKDOWN_NOTEBOOK_PORT=8934
+        # What the menu bar program does on its first start: the app's setup script writes the settings.
+        "$node" "$res/app/server/dist/setup.js" --notes-root "$notes"
+        test -d "$notes"
+        grep -q "\"notesRoot\": \"$notes\"" "$state/config.json"
+        "$node" "$res/app/server/dist/server.js" > "$RUNNER_TEMP/server.log" 2>&1 &
+        pid=$!
+        for _ in $(seq 1 60); do curl -fs http://127.0.0.1:8934/api/health > "$RUNNER_TEMP/health.json" && break; sleep 0.5; done
+        cat "$RUNNER_TEMP/health.json"; echo
+        grep -q '"configured":true' "$RUNNER_TEMP/health.json"
+        grep -q '"notebook":"My notes"' "$RUNNER_TEMP/health.json"
+        grep -q "\"version\":\"$expected\"" "$RUNNER_TEMP/health.json"
+        curl -fsS -X POST -H 'Content-Type: application/json' -d '{"path":"Hello.md","content":"# Hello from a Mac"}' http://127.0.0.1:8934/api/notes
+        grep -q 'Hello from a Mac' "$notes/Hello.md"
+        curl -fs http://127.0.0.1:8934/ | grep -q '<app-root>'
+        # The MCP server it carries answers on stdin and stdout.
+        printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
+          | "$res/markdown-notebook-mcp" | head -n 1 | tee /dev/stderr | grep -q '"serverInfo"'
+        kill "$pid"
+        wait "$pid" || true
+    - name: The menu bar program starts in the background, and quits when asked
+      shell: bash
+      run: |
+        set -euo pipefail
+        home="$RUNNER_TEMP/home2"
+        support="$home/Library/Application Support/Markdown Notebook"
+        mkdir -p "$support" "$RUNNER_TEMP/notes2"
+        printf '{ "notesRoot": "%s", "port": 8934 }\n' "$RUNNER_TEMP/notes2" > "$support/config.json"
+        HOME="$home" "$app/Contents/MacOS/MarkdownNotebook" --background > "$RUNNER_TEMP/menu-bar.log" 2>&1 &
+        pid=$!
+        health=
+        for _ in $(seq 1 60); do health=$(curl -fs http://127.0.0.1:8934/api/health) && break; sleep 0.5; done
+        echo "$health"
+        echo "$health" | grep -q '"configured":true'
+        echo "$health" | grep -q '"notebook":"notes2"'
+        test -s "$home/Library/Logs/Markdown Notebook/server.log"
+        # A second copy hands over to the first, and --quit stops both it and the server.
+        HOME="$home" "$app/Contents/MacOS/MarkdownNotebook" --background
+        HOME="$home" "$app/Contents/MacOS/MarkdownNotebook" --quit
+        for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+        if kill -0 "$pid" 2>/dev/null; then echo '::error::the menu bar program did not quit'; exit 1; fi
+        for _ in $(seq 1 20); do curl -fs -o /dev/null http://127.0.0.1:8934/api/health || break; sleep 0.5; done
+        if curl -fs -o /dev/null http://127.0.0.1:8934/api/health; then echo '::error::the server is still running'; exit 1; fi
+    - name: Logs
+      if: failure()
+      shell: bash
+      run: |
+        for f in "$RUNNER_TEMP/server.log" "$RUNNER_TEMP/menu-bar.log" "$RUNNER_TEMP/home2/Library/Logs/Markdown Notebook/server.log"; do
+          echo "== $f"; cat "$f" 2>/dev/null || true
+        done

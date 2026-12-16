@@ -41,6 +41,7 @@
       {
         "assets": [
           { "path": "release-assets/markdown-notebook-setup-*.exe", "label": "Windows installer (unsigned)" },
+          { "path": "release-assets/markdown-notebook-*-macos.dmg", "label": "Mac app (unsigned, Apple silicon and Intel)" },
           { "path": "release-assets/markdown-notebook-v*.tar.gz", "label": "Linux and macOS (needs Node.js 24)" },
           { "path": "release-assets/markdown-notebook-sync-client-v*.zip", "label": "Sync client for laptops (needs Node.js 22)" },
           { "path": "release-assets/SHA256SUMS", "label": "SHA256SUMS" }

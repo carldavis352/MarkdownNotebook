@@ -7,13 +7,12 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let paths = Paths()
     var openWhenReady: Bool
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    let startStop = NSMenuItem(title: "Stop the server", action: #selector(toggleServer), keyEquivalent: "")
+    let startStop = NSMenuItem(title: "Stop the server", action: #selector(MenuBar.toggleServer), keyEquivalent: "")
     let addressItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    let atLogin = NSMenuItem(title: "Start at login", action: #selector(toggleAtLogin), keyEquivalent: "")
+    let atLogin = NSMenuItem(title: "Start at login", action: #selector(MenuBar.toggleAtLogin), keyEquivalent: "")
     var server: Process?
     var serverInput: Pipe?
-    var log: FileHandle?
-    let logLock = NSLock()
+    let log = LogFile()
     var ready = false
     var stopping = false
     var quitting = false
@@ -42,8 +41,7 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let program = launchAgentProgram(paths.launchAgent), program != paths.executable, !isTemporaryCopy() {
             _ = writeLaunchAgent(paths)
         }
-        fm.createFile(atPath: paths.log, contents: nil, attributes: [.posixPermissions: 0o600])
-        log = FileHandle(forWritingAtPath: paths.log)
+        log.open(paths.log)
 
         let menu = NSMenu()
         menu.delegate = self
@@ -70,8 +68,8 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         let center = DistributedNotificationCenter.default()
-        center.addObserver(forName: openNotice, object: nil, queue: .main) { [weak self] _ in self?.openApp() }
-        center.addObserver(forName: quitNotice, object: nil, queue: .main) { [weak self] _ in self?.quit() }
+        center.addObserver(self, selector: #selector(openApp), name: openNotice, object: nil)
+        center.addObserver(self, selector: #selector(quit), name: quitNotice, object: nil)
         startServer()
     }
 
@@ -165,9 +163,10 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         p.standardInput = input
         p.standardOutput = output
         p.standardError = output
-        output.fileHandleForReading.readabilityHandler = { [weak self] handle in
+        let log = self.log
+        output.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
-            if data.isEmpty { handle.readabilityHandler = nil } else { self?.write(data) }
+            if data.isEmpty { handle.readabilityHandler = nil } else { log.write(data) }
         }
         p.terminationHandler = { [weak self] stopped in
             DispatchQueue.main.async { self?.serverStopped(stopped) }
@@ -182,8 +181,16 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         stopping = false
         startStop.title = "Stop the server"
         item.button?.toolTip = appName
-        let health = paths.address + "/api/health"
-        DispatchQueue.global().async { [weak self] in self?.waitUntilReady(p, health) }
+        guard let health = URL(string: paths.address + "/api/health") else { return }
+        DispatchQueue.global().async {
+            for _ in 0..<150 where p.isRunning {
+                if answers(health) {
+                    DispatchQueue.main.async { [weak self] in self?.serverReady(p) }
+                    return
+                }
+                usleep(200_000)
+            }
+        }
     }
 
     func stopServer(wait: Bool = false) {
@@ -202,32 +209,10 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    func waitUntilReady(_ started: Process, _ health: String) {
-        let config = URLSessionConfiguration.ephemeral
-        config.connectionProxyDictionary = [:]
-        config.timeoutIntervalForRequest = 2
-        let session = URLSession(configuration: config)
-        defer { session.invalidateAndCancel() }
-        guard let url = URL(string: health) else { return }
-        for _ in 0..<150 {
-            if !started.isRunning || quitting { return }
-            let done = DispatchSemaphore(value: 0)
-            var answered = false
-            session.dataTask(with: url) { data, _, _ in
-                if let data = data, String(decoding: data, as: UTF8.self).contains("\"markdown-notebook\"") { answered = true }
-                done.signal()
-            }.resume()
-            done.wait()
-            if answered {
-                DispatchQueue.main.async {
-                    guard self.server === started else { return }
-                    self.ready = true
-                    if self.openWhenReady { self.openApp() }
-                }
-                return
-            }
-            usleep(200_000)
-        }
+    func serverReady(_ started: Process) {
+        guard server === started else { return }
+        ready = true
+        if openWhenReady { openApp() }
     }
 
     func serverStopped(_ stopped: Process) {
@@ -242,17 +227,6 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
             say("The server stopped. If another program uses its port, set \"port\" in config.json (in ~/Library/Application Support/Markdown Notebook). \"Show log\" has the details.")
         }
         stopping = false
-    }
-
-    func write(_ data: Data) {
-        let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .medium)
-        let text = String(decoding: data, as: UTF8.self)
-            .split(separator: "\n", omittingEmptySubsequences: true)
-            .map { stamp + " " + $0 + "\n" }
-            .joined()
-        logLock.lock()
-        log?.write(Data(text.utf8))
-        logLock.unlock()
     }
 
     // MARK: Menu actions
@@ -310,3 +284,43 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
+
+/// The server's log: each line with the time. Written from the thread that reads the server's output.
+final class LogFile {
+    private var handle: FileHandle?
+    private let lock = NSLock()
+
+    func open(_ path: String) {
+        _ = FileManager.default.createFile(atPath: path, contents: nil, attributes: [.posixPermissions: 0o600])
+        handle = FileHandle(forWritingAtPath: path)
+    }
+
+    func write(_ data: Data) {
+        let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .medium)
+        let text = String(decoding: data, as: UTF8.self)
+            .split(separator: "\n", omittingEmptySubsequences: true)
+            .map { "\(stamp) \($0)\n" }
+            .joined()
+        lock.lock()
+        handle?.write(Data(text.utf8))
+        lock.unlock()
+    }
+}
+
+/// Whether the app answers at its health address (no proxy, a short wait).
+func answers(_ url: URL) -> Bool {
+    final class Answer { var yes = false }
+    let config = URLSessionConfiguration.ephemeral
+    config.connectionProxyDictionary = [:]
+    config.timeoutIntervalForRequest = 2
+    let session = URLSession(configuration: config)
+    defer { session.invalidateAndCancel() }
+    let answer = Answer()
+    let done = DispatchSemaphore(value: 0)
+    session.dataTask(with: url) { data, _, _ in
+        if let data = data, String(decoding: data, as: UTF8.self).contains("\"markdown-notebook\"") { answer.yes = true }
+        done.signal()
+    }.resume()
+    done.wait()
+    return answer.yes
+}

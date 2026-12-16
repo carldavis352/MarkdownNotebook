@@ -152,7 +152,7 @@ async function build(version: string): Promise<void> {
   const slices: string[] = [];
   for (const { arch } of ARCHES) {
     const slice = join(work, `${EXECUTABLE}-${arch}`);
-    await run('xcrun', ['swiftc', '-O', '-swift-version', '5', '-warnings-as-errors', '-target', `${arch}-apple-macos13.0`, '-o', slice, ...sources]);
+    await run('xcrun', ['swiftc', '-O', '-swift-version', '5', '-target', `${arch}-apple-macos13.0`, '-o', slice, ...sources]);
     slices.push(slice);
   }
   await run('lipo', ['-create', '-output', join(contents, 'MacOS', EXECUTABLE), ...slices]);

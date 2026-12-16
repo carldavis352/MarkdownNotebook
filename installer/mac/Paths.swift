@@ -69,7 +69,7 @@ struct Paths {
         for dir in [support, logs] {
             try fm.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         }
-        chmod(support, 0o700)
+        _ = chmod(support, 0o700)
     }
 
     /// The environment the server and its setup run with: this person's settings and state folders.

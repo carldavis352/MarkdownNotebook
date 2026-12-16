@@ -6,7 +6,7 @@ Markdown Notebook is one small program that keeps your notes as plain files in a
 | --- | --- | --- | --- |
 | **1. One computer** | Your Windows PC or Mac | A browser on that computer | A folder that a sync program (OneDrive, Dropbox, Google Drive for desktop) already syncs. No API, no setup. |
 | **2. Your own always-on server** (the design this app was built around) | A small Linux server in the cloud, such as an Oracle Cloud *Always Free* VM | A browser on any of your devices, over a private network ([Tailscale](https://tailscale.com)) | The app's built-in Google Drive sync, through the Google Drive API |
-| **3. Server plus laptops** | The server above, and the app or a sync client on a laptop | Either | The server syncs with Google Drive; laptops keep a full offline copy in step with the server (a later piece of the [roadmap](roadmap.md)) |
+| **3. Server plus laptops** | The server above, and the app or a sync client on a laptop | Either | The server syncs with Google Drive; laptops keep a full offline copy in step with the server, over Tailscale ([peer sync](peer-sync.md), being built) |
 
 ## Why the server needs the Google Drive API
 

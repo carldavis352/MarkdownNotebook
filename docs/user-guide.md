@@ -21,6 +21,7 @@ On a Windows PC or Mac, or on your own always-on Linux server that all your devi
 
 - **Any cloud folder (simplest):** choose a notes folder inside OneDrive, Dropbox or Google Drive for desktop, and that program syncs it. See [Syncing with OneDrive, Dropbox and others](cloud-folder-sync.md).
 - **Google Drive, built in:** the app syncs with Google Drive itself, through the Drive API. It's how a Linux server gets your notes into Drive. See [Google Drive sync](#google-drive-sync).
+- **Your own computers, no cloud (being built):** laptops keep a copy of a notebook in step with your server over Tailscale. See [Peer sync](peer-sync.md).
 
 ## Features
 
@@ -90,19 +91,24 @@ Private is a place, not a mark in the note, so nothing has to read a note to kno
 
 ### Tabs and split panes
 
-Each note you open has a tab above it, so you can keep several notes to hand and go back and forth between them. The editor area can also be split in two, to read one note while you write another.
+Each note you open has a tab above it, so you can keep several notes to hand and go back and forth between them. The editor area can also be split into as many as four panes side by side, to read one note while you write another.
 
 - **Open a note in a new tab:** hold Ctrl (Cmd on a Mac) as you click it, or click it with the middle mouse button. This works in the folder tree, in search results, in the *Linked from* list and on links inside notes. A plain click shows the note in place of the tab in front, or goes to its tab if it already has one.
-- **Switch tabs** by clicking them. **Close** one with its **×**, with the middle mouse button, or with **Ctrl+W**. **Ctrl+Tab** goes to the next tab and **Ctrl+Shift+Tab** to the one before. Most browsers keep Ctrl+W and Ctrl+Tab for their own tabs, so the app also takes **Alt+W** to close and **Alt+PageDown** / **Alt+PageUp** to go round.
-- **Reorder** tabs by dragging them along the strip, or drag one onto the other pane's strip to move it there.
-- **Split:** the buttons at the right of the tab strip split the editor area into two panes, side by side (**Split right**) or one above the other (**Split down**). The new pane starts with the note you had in front. Each pane has its own tabs; the sidebar, Find (Ctrl+O) and the History panel work on the pane you last clicked in, which has a coloured line along its tab strip. Drag the bar between the panes to resize them. **Close this pane** moves its tabs into the other one, and closing a pane's last tab closes the pane.
-- **The same note in both panes** stays in step: what you type in one appears in the other once it is saved. Changes from other programs, renames and moves reach every tab.
-- **With the keyboard:** Tab moves onto a pane's tab strip; the arrow keys, Home and End go along it, Shift with an arrow moves the tab, and Delete closes it. The bar between the panes takes the arrow keys too.
-- **Remembered:** the tabs, the split and its size are kept in this browser for each notebook, and come back when you open the app again. Tabs of notes deleted meanwhile are left out. The address bar names the note in front, so a link to a note still opens that note.
+- **A new, empty tab:** click **＋** after the tabs. It says *No note is open here*; the next note you open goes in it.
+- **Each tab keeps its place:** going to another tab and back finds the note as you left it: scrolled to the same spot, with the cursor where it was and Ctrl+Z still undoing what you typed.
+- **Switch tabs** by clicking them. **Close** one with its **✕**, with the middle mouse button, or with **Ctrl+W**. **Ctrl+Tab** goes to the next tab and **Ctrl+Shift+Tab** to the one before. Most browsers keep Ctrl+W and Ctrl+Tab for their own tabs, so the app also takes **Alt+W** to close and **Alt+PageDown** / **Alt+PageUp** to go round.
+- **Reorder** tabs by dragging them along the strip, or drag one onto another pane's strip to move it there.
+- **Split:** **◫** at the right of a pane's tab strip opens a new pane to its right, starting with the note in front. You can have up to four. Each pane has its own tabs; the sidebar, Find (Ctrl+O) and the History panel work on the pane you last clicked in, which has a coloured line along its tab in front. Drag the bar between two panes to resize them. Closing a pane's last tab closes the pane.
+- **Drag to split:** drag a tab, or a note from the folder tree, onto a pane. The pane shows where it will land: near its left or right edge, in a new pane on that side; in the middle, in that pane. A note dragged onto a tab strip opens in a new tab there.
+- **The same note in two panes** stays in step: what you type in one appears in the other once it is saved. Changes from other programs, renames and moves reach every tab.
+- **With the keyboard:** Tab moves onto a pane's tab strip; the arrow keys, Home and End go along it, Shift with an arrow moves the tab, and Delete closes it. The bars between the panes take the arrow keys too.
+- **Remembered:** the tabs, the panes and their sizes are kept in this browser for each notebook, and come back when you open the app again. Tabs of notes deleted meanwhile are left out. The address bar names the note in front, so a link to a note still opens that note.
 
-On a narrow screen such as a phone the two panes are stacked one above the other.
+On a narrow screen such as a phone the panes are stacked one above the other, and with a single tab the strip is not shown.
 
 ![Three notes in tabs, and a fourth in a second pane beside them](images/tabs-split.png)
+
+![A note dragged from the tree to the right edge of a pane, to open beside it](images/tabs-drop.png)
 
 ### The sidebar
 

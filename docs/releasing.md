@@ -16,11 +16,12 @@ The version of a release is its tag. `package.json` stays at `0.0.0-development`
 ## What a release has
 
 - `markdown-notebook-setup-X.Y.Z.exe`: the Windows installer, with Node.js 26
+- `markdown-notebook-X.Y.Z-macos.dmg`: the Mac app, for Apple silicon and Intel, with Node.js 26 for each (signed ad hoc, not notarized)
 - `markdown-notebook-vX.Y.Z.tar.gz`: the built app for Linux and macOS
 - `markdown-notebook-sync-client-vX.Y.Z.zip`: the [sync client](peer-sync.md) for laptops (one JavaScript file, its Windows installer, an example settings file)
 - `SHA256SUMS`, and a build provenance attestation for each file
 
-The workflow's jobs are **test**, **version** (a dry run that finds the next version), **installer** and **archive** (the files), and **release**.
+The workflow's jobs are **test** (on Linux, Windows and macOS), **version** (a dry run that finds the next version), **installer**, **mac** and **archive** (the files), and **release**.
 
 semantic-release and its plugins are not dependencies of the app. They are installed by the **version** and **release** jobs from `.github/release-tools/package-lock.json` with `npm ci --ignore-scripts`, so every package, including the ones they depend on, is the exact version and hash in the lockfile and no install script runs in a job that can write to the repository. Dependabot opens a pull request only if one of them has a published security problem. To change a version, change it in `.github/release-tools/package.json` and run `npm install --package-lock-only` there.
 
@@ -33,15 +34,18 @@ npm run build
 npm run package                      # release-assets/markdown-notebook-v0.0.0-development.tar.gz
 npm run package:sync-client          # release-assets/markdown-notebook-sync-client-v0.0.0-development.zip
 node scripts/build-installer.ts      # on Windows: installer/output/markdown-notebook-setup-….exe
+node scripts/build-mac-app.ts        # on a Mac: installer/output/markdown-notebook-…-macos.dmg
 ```
 
 The installer workflow, and every release, installs the new installer on a clean Windows machine with a temporary notes folder, starts it, and checks that `/api/health` reports that folder and the right version.
 
 The installer needs [Inno Setup 6](https://jrsoftware.org/isinfo.php). Or run the **Windows installer** workflow by hand on GitHub and download its artifact.
 
+The Mac app needs a Mac with the Xcode command line tools (`swiftc`, `codesign`, `hdiutil`). Or run the **Mac app** workflow by hand on GitHub and download its artifact. That workflow, and every release, builds the disk image on GitHub's macOS machine, opens it, copies the app to a temporary Applications folder, and checks its ad hoc signature, its `Info.plist` and start-at-login file (`plutil -lint`), the menu bar program's `--self-test` (the bundled Node.js against its SHA-256, the settings, the start-at-login file written and removed), the server it carries with a temporary notes folder and the right version, and the menu bar program starting in the background and quitting. Nobody has tried it by hand on a real Mac yet.
+
 ## Updating what is bundled
 
-- **Node.js:** `installer/node.json`, the latest release of the Active LTS line (now 26). The hash is in `SHASUMS256.txt` on nodejs.org; the test in `test/scripts.test.ts` names the major version.
+- **Node.js:** `installer/node.json`, and `installer/mac/node.json` for the Mac app (the same version, for `darwin-arm64` and `darwin-x64`), the latest release of the Active LTS line (now 26). The hash is in `SHASUMS256.txt` on nodejs.org; the test in `test/scripts.test.ts` names the major version.
 - **Inno Setup:** `.github/actions/build-installer/action.yml`.
 
 Change the version, address and hash together. A file that doesn't match its hash is never used.

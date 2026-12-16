@@ -6,8 +6,8 @@ What Markdown Notebook does and how it works. The pictures are taken from an inv
 
 - **Your notes are plain files.** A notebook is a folder you choose. Each note is a Markdown (`.md`) file in it, with optional properties (YAML frontmatter) at the top. Subfolders are folders. Nothing is kept in a database or a private format, so the notes open in any editor, and stay yours if you stop using the app.
 - **A small server and your browser.** Markdown Notebook is one program that runs on your computer. It reads and writes the notes folder, and serves the app to your browser at <http://127.0.0.1:8870>. It listens only on this computer, works offline, and sends nothing anywhere unless you turn on a feature that says it does.
-- **On Windows it lives in the notification area.** The installer adds a tray icon: click it to open the app. Its menu also opens the notes folder, stops or starts the server, shows the log, and quits.
-- **Settings are in `config.json`.** The Windows installer writes it to `%LOCALAPPDATA%\Markdown Notebook\config.json`. On Linux and macOS it is `~/.config/markdown-notebook/config.json`, or `config.json` beside the app. [`config.example.json`](../config.example.json) lists every setting; `notesRoot` is the notes folder. [Version history](#history) is kept in the app's own folder (`%LOCALAPPDATA%\Markdown Notebook` on Windows, `~/.local/state/markdown-notebook` elsewhere), outside the notes folder.
+- **On Windows it lives in the notification area, on a Mac in the menu bar.** The Windows installer adds a tray icon: click it to open the app. The Mac app puts a note icon in the menu bar: click it for its menu. Either menu also opens the notes folder, stops or starts the server, shows the log, and quits.
+- **Settings are in `config.json`.** The Windows installer writes it to `%LOCALAPPDATA%\Markdown Notebook\config.json`, and the Mac app to `~/Library/Application Support/Markdown Notebook/config.json`. Otherwise, on Linux and macOS, it is `~/.config/markdown-notebook/config.json`, or `config.json` beside the app. [`config.example.json`](../config.example.json) lists every setting; `notesRoot` is the notes folder. [Version history](#history) is kept in the app's own folder (`%LOCALAPPDATA%\Markdown Notebook` on Windows, `~/Library/Application Support/Markdown Notebook` with the Mac app, `~/.local/state/markdown-notebook` elsewhere), outside the notes folder.
 
 ### Light and dark
 
@@ -607,6 +607,10 @@ AI apps such as Claude Desktop and Claude Code can list, read, search and add to
 ### Windows installer
 
 The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in, or, as an option for an administrator, run it as a [Windows service](install.md#as-a-windows-service) from start-up; the tray icon then shows whether the service is running. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).
+
+### Mac app
+
+The Mac app comes as a disk image: drag it to Applications. It bundles its own Node.js and runs on Apple silicon and Intel Macs. The first time it starts it asks where your notes should live (Documents/Notes, or a folder you choose, such as one inside iCloud Drive, Dropbox or OneDrive), then waits in the menu bar. Its menu opens the app and the notes folder, shows the address, stops or starts the server, shows the log, and turns **Start at login** on or off. It is not notarized by Apple, so macOS asks you to allow it the first time: [Installing](install.md#mac) says how, and how to check the download. It is built and tested automatically on GitHub's macOS machines, but hasn't been tried by hand on a real Mac yet. There is no picture of it here: a screenshot would have to come from a real Mac.
 
 ### Linux server
 

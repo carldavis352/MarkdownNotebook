@@ -4,13 +4,13 @@ Markdown Notebook is one small program that keeps your notes as plain files in a
 
 | | Where the app runs | How you open it | How notes reach the cloud |
 | --- | --- | --- | --- |
-| **1. One computer** | Your Windows PC or Mac | A browser on that computer | A folder that a sync program (OneDrive, Dropbox, Google Drive for desktop) already syncs. No API, no setup. |
+| **1. One computer** | Your Windows PC (the installer, with a tray icon) or Mac (the Mac app, with a menu bar icon) | A browser on that computer | A folder that a sync program (OneDrive, Dropbox, Google Drive for desktop) already syncs. No API, no setup. |
 | **2. Your own always-on server** (the design this app was built around) | A small Linux server in the cloud, such as an Oracle Cloud *Always Free* VM | A browser on any of your devices, over a private network ([Tailscale](https://tailscale.com)) | The app's built-in Google Drive sync, through the Google Drive API |
 | **3. Server plus laptops** | The server above, and the app or a sync client on a laptop | Either | The server syncs with Google Drive; laptops run a small sync client that keeps a full offline copy of each notebook in step with the server, over Tailscale, with no cloud in between ([peer sync](peer-sync.md)) |
 
 ## Why the server needs the Google Drive API
 
-On Windows and macOS, Google and Microsoft give you a desktop program that keeps a folder in step with the cloud. Put your notes in that folder and you're done: see [Syncing with OneDrive, Dropbox and others](cloud-folder-sync.md).
+On Windows and macOS, Google and Microsoft give you a desktop program that keeps a folder in step with the cloud. Put your notes in that folder and you're done: see [Syncing with OneDrive, Dropbox and others](cloud-folder-sync.md). On a Mac, iCloud Drive works the same way. (The Mac app is built and tested automatically, but hasn't been tried by hand on a real Mac yet: see [Installing](install.md#mac).)
 
 A Linux server in the cloud has no such program: Google Drive for desktop doesn't exist for Linux. So on a server, Markdown Notebook talks to Google Drive itself, through the Google Drive API, with an OAuth client that you create in your own Google account. See [Setting up Google Drive sync](google-drive-setup.md).
 

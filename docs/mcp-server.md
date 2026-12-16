@@ -49,6 +49,7 @@ Only notes (`.md` files) are written in Drive mode too; other text files can be 
 The program is `markdown-notebook-mcp`:
 
 - Windows (installed): `markdown-notebook-mcp.cmd` in the app's folder, normally `C:\Users\you\AppData\Local\Programs\Markdown Notebook`. It runs with the Node.js the installer brought.
+- Mac (the app): `/Applications/Markdown Notebook.app/Contents/Resources/markdown-notebook-mcp`. It runs with the Node.js the app brought, and the Mac app's settings.
 - Linux and macOS (the archive): `markdown-notebook-mcp` in the unpacked folder. It needs Node.js 24 or newer.
 - From a checkout, after `npm run build`: `node server/dist/mcp/server.js`.
 
@@ -65,7 +66,7 @@ The program is `markdown-notebook-mcp`:
 }
 ```
 
-On a Mac or Linux, `"command": "/home/you/markdown-notebook/markdown-notebook-mcp"`. To serve another notebook, add `"MCP_NOTEBOOK": "C:\\Users\\you\\Documents\\Garden Journal"` to `env`; for Drive, `"MCP_MODE": "drive"`.
+With the Mac app, `"command": "/Applications/Markdown Notebook.app/Contents/Resources/markdown-notebook-mcp"`; with the archive on a Mac or Linux, `"command": "/home/you/markdown-notebook/markdown-notebook-mcp"`. To serve another notebook, add `"MCP_NOTEBOOK": "C:\\Users\\you\\Documents\\Garden Journal"` to `env`; for Drive, `"MCP_MODE": "drive"`.
 
 **Claude Code:**
 

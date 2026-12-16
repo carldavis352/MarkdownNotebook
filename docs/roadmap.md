@@ -25,6 +25,7 @@ The app is built one piece at a time. Each piece is one pull request, or several
 | 18 | Freeform board | Blocks as cards to drag and size on a 2D board, kept beside the note in `.layout/` and following it through renames, moves, history and Drive sync ([format](note-format.md#layouts)) | ✅ |
 | 19 | Export for AI tools | All notes (never the private folder) as one document: `npm run export`, optionally sent to LM Studio on this computer, and `GET /api/export` | ✅ |
 | 20 | Peer sync | Sync between your own computers over Tailscale, without a cloud ([peer sync](peer-sync.md)): the hub's sync routes ✅; three-way merge and conflict copies ✅; the sync client ✅; the conflicts screen ✅; copies of a notebook held by another app ✅ | ✅ |
+| 21 | Mac app | A menu bar app in a disk image for Apple silicon and Intel, with its own Node.js, start at login, and the same menu as the Windows tray; built and tested on GitHub's macOS machines ([installing](install.md#mac)), not yet tried by hand on a real Mac | ✅ |
 
 ## Storage format
 

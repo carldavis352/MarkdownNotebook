@@ -32,7 +32,8 @@ The [user guide](docs/user-guide.md) shows each of these, and the [roadmap](docs
 ## Install
 
 - **Windows:** the installer from [Releases](../../releases), with a tray icon and, optionally, a Windows service. See [Installing](docs/install.md).
-- **macOS and Linux:** the `.tar.gz` from [Releases](../../releases), with Node.js 24 or newer. See [Installing](docs/install.md).
+- **Mac:** the app (`.dmg`) from [Releases](../../releases), with a menu bar icon. It is built and tested automatically on GitHub's macOS machines, but hasn't been tried by hand on a real Mac yet. See [Installing](docs/install.md#mac).
+- **Linux (and macOS without the app):** the `.tar.gz` from [Releases](../../releases), with Node.js 24 or newer. See [Installing](docs/install.md).
 - **A Linux server:** [Running on a Linux server](docs/server-setup.md), with a systemd unit and an update script.
 - **Syncing:** [with OneDrive, Dropbox and others](docs/cloud-folder-sync.md), [with Google Drive](docs/google-drive-setup.md), or [between your own computers](docs/peer-sync.md).
 

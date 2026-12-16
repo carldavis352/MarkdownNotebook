@@ -15,3 +15,12 @@ app-blocks-view + app-backlinks { background: var(--bg); }
 .nothing p { margin: 0; font-size: 16px; }
 .nothing .find { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; }
 .nothing kbd { font: inherit; font-size: 12px; color: var(--text-muted); }
+/* "Create it at …?": a question about a link, asked under the header, as the original does. */
+.link-prompt { margin: 12px 16px 0; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--bg-sidebar); font-size: 13px; }
+.link-prompt p { margin: 0 0 8px; }
+.link-prompt code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.link-prompt .banner-buttons { margin-top: 0; }
+/* The typing a conflict stopped, to read or copy before choosing. */
+.attempted { margin-top: 0.5rem; color: var(--text-secondary); }
+.attempted summary { cursor: pointer; }
+.attempted pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; padding: 6px; background: var(--code-bg); color: var(--text); border-radius: 4px; max-height: 200px; overflow: auto; font-size: 12px; }

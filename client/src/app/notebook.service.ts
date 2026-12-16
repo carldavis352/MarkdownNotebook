@@ -8,6 +8,7 @@ import { NoteIndex, notePaths } from './links/wikilinks';
 import { noteHref, openFromSearch } from './note-link';
 import { DialogService } from './shared/dialog';
 import { join, nameOf, noteTitle, parentOf, PRIVATE_DIR } from './tree/tree-model';
+import { PendingLink } from './links/pending-link';
 import type { Layout } from './workspace/layout';
 import { WorkspaceService } from './workspace/workspace.service';
 
@@ -103,6 +104,17 @@ export class NotebookService {
     else window.history.pushState(null, '', url);
   }
 
+  /** A [[link]] to a note not made yet, clicked: "Create it at …?" waits for an answer. */
+  private readonly pending = new PendingLink();
+  readonly pendingLink = this.pending.asked;
+
+  /** "Create note": made only in the notebook the question was asked in. */
+  async createPending(): Promise<void> {
+    if (this.leaving) return this.pending.clear();
+    const path = this.pending.take(this.settings().notebookId);
+    if (path) await this.createAt(path);
+  }
+
   /** A note view in a pane comes and goes. */
   register(view: OpenNote): () => void {
     this.views.add(view);
@@ -136,6 +148,7 @@ export class NotebookService {
       await this.flushOpen();
     }
     this.leaving = true;
+    this.pending.clear();
     return true;
   }
 
@@ -162,6 +175,8 @@ export class NotebookService {
   async load(): Promise<void> {
     try {
       this.settings.set(await this.api.settings());
+      // A question asked about another notebook's link is not one for this notebook.
+      this.pending.clear();
     } catch (err) {
       this.fail(err);
     } finally {
@@ -358,14 +373,12 @@ export class NotebookService {
   /** Follow a `[[wikilink]]`: open its note (at its heading); for a note not made yet, offer to make it. */
   async openLink(link: { path: string; heading?: string } | { create: string }, newTab = false): Promise<void> {
     if ('create' in link) {
-      const ok = await this.dialogs.confirm({
-        title: `Make "${noteTitle(link.create)}"?`,
-        message: `There is no note called that yet. It will be made at ${link.create}.`,
-        confirm: 'Make note',
-      });
-      if (ok) await this.createAt(link.create);
+      // Asked under the note's header (the file is written on the answer, not on the click), naming
+      // the exact place, so the folder it goes in is seen before it is made.
+      this.pending.ask(link.create, noteTitle(link.create), this.settings().notebookId);
       return;
     }
+    this.pendingLink.set(null);
     if (link.heading) this.pendingHeading.set({ path: link.path, heading: link.heading });
     this.open(link.path, { newTab });
   }

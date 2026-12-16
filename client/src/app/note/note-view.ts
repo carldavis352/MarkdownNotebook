@@ -49,7 +49,7 @@ const STATE_LABEL: Record<SaveState, string> = {
   host: { '(window:keydown)': 'onKey($event)', '(window:beforeunload)': 'onLeave($event)' },
 })
 export class NoteViewComponent {
-  private readonly notebook = inject(NotebookService);
+  readonly notebook = inject(NotebookService);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly attacher = inject(AttachService);
   private readonly editor = viewChild(NoteEditorComponent);
@@ -75,8 +75,8 @@ export class NoteViewComponent {
   readonly templateBusy = signal(false);
   /** ↶ and ↷: the note's saved versions. */
   readonly steps = new VersionSteps(this.notebook.api);
-  /** Showing something else in this pane, or closing it, waits for Save, Discard or Keep editing. */
-  readonly leaving = signal<{ go: () => void; closing: boolean } | null>(null);
+  /** Closing this note's tab with unsaved text waits for Keep editing or Close without saving. */
+  readonly leaving = signal<{ go: () => void } | null>(null);
   readonly mode = signal<ViewMode>(readMode());
   readonly path = signal<string | null>(null);
   /** The text as typed; the preview draws it. */
@@ -119,13 +119,19 @@ export class NoteViewComponent {
         if (!session || !session.dirty || this.autoSave()) return false;
         const tab = next.panes.flatMap((p) => p.tabs).find((t) => t.id === this.tab());
         if (tab?.path === session.path) return false;
-        // Its tab closes, or shows another note: ask, with the tab in front so the question shows.
+        if (tab?.path) {
+          // Another note asked for in this tab: as in the original, it opens in a new tab instead,
+          // and this one keeps its tab and its unsaved text.
+          this.notebook.workspace.openTab(tab.path);
+          return true;
+        }
+        // Its tab closes: ask first, with the tab in front so the question shows.
         const now = this.notebook.workspace.layout();
         const pane = now.panes.findIndex((p) => p.tabs.some((t) => t.id === this.tab()));
         if (pane >= 0 && front(now.panes[pane]!).id !== this.tab()) {
           this.notebook.workspace.activate(pane, now.panes[pane]!.tabs.findIndex((t) => t.id === this.tab()));
         }
-        this.leaving.set({ go, closing: !tab });
+        this.leaving.set({ go });
         return true;
       },
     });
@@ -191,10 +197,12 @@ export class NoteViewComponent {
     }
     const load = ++this.loads;
     this.leaving.set(null);
+    // A "Create it at …?" from the note being left is not a question any more.
+    if (this.focused()) this.notebook.pendingLink.set(null);
     this.steps.dispose();
     if (current) {
-      // With Auto-save off a note with unsaved text asked first (see holdLeave); left anyway (it was
-      // deleted, say), the text is kept in the browser as a draft rather than saved unasked.
+      // With Auto-save off, unsaved text is never saved unasked: its tab asked first (see
+      // holdLeave); left anyway (the note was deleted, say), it is kept in the browser as a draft.
       if (this.autoSave()) await current.flush();
       current.dispose();
       this.session = null;
@@ -338,15 +346,7 @@ export class NoteViewComponent {
     }
   }
 
-  /** The unsaved-changes question, answered Save: save, then go where was asked. */
-  async saveAndLeave(): Promise<void> {
-    const ask = this.leaving();
-    this.leaving.set(null);
-    await this.session?.saveNow();
-    if (ask && !this.session?.dirty) ask.go();
-  }
-
-  /** Answered Discard (or Close without saving): drop the typing, then go. */
+  /** Closing a tab with unsaved text, answered Close without saving: drop the typing, then close. */
   discardAndLeave(): void {
     const ask = this.leaving();
     this.leaving.set(null);

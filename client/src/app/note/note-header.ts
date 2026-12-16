@@ -77,8 +77,6 @@ export class NoteHeaderComponent {
   readonly propsExpanded = signal(false);
   readonly propsClipped = computed(() => this.propsFoldable() && !this.propsExpanded());
 
-  /** Where the note is on the server's disk, for Copy path; null until known. */
-  readonly fullPath = signal<string | null>(null);
   readonly copied = signal(false);
   readonly backlinks = signal<Backlink[]>([]);
   private asked = 0;
@@ -89,10 +87,8 @@ export class NoteHeaderComponent {
       untracked(() => {
         // Another note: its frontmatter starts folded again.
         this.propsExpanded.set(false);
-        this.fullPath.set(null);
         this.copied.set(false);
         this.closeTemplates();
-        void this.loadFullPath(path);
       });
     });
     // The notes that link here, asked again whenever the tree is re-read.
@@ -101,15 +97,6 @@ export class NoteHeaderComponent {
       this.notebook.tree();
       untracked(() => void this.loadBacklinks(path));
     });
-  }
-
-  private async loadFullPath(path: string): Promise<void> {
-    try {
-      const { path: full } = await this.notebook.api.fullPath(path, 'note');
-      if (this.path() === path) this.fullPath.set(full);
-    } catch {
-      // Not there yet, or the server is away: Copy path asks again when pressed.
-    }
   }
 
   private async loadBacklinks(path: string): Promise<void> {
@@ -182,13 +169,15 @@ export class NoteHeaderComponent {
 
   /** Copy the note's full path on the server: what to hand a program running there. */
   async copyPath(): Promise<void> {
-    const path = this.path();
-    let full = this.fullPath();
-    if (!full) {
-      await this.loadFullPath(path);
-      full = this.fullPath();
+    // Asked for only when wanted: opening a note never sends the computer's folder names.
+    let full: string;
+    try {
+      full = (await this.notebook.api.fullPath(this.path(), 'note')).path;
+    } catch (err) {
+      this.notebook.fail(err);
+      return;
     }
-    if (!full || !(await copyText(full))) {
+    if (!(await copyText(full))) {
       this.notebook.fail(new Error('Could not copy the path.'));
       return;
     }

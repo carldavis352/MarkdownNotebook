@@ -135,7 +135,7 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
   };
 
   /** Never synced, as a file: the built-in rules, the settings, and the layout folder's. */
-  const excluded = (path: string): boolean => isSyncExcluded(path, config.sync) || layoutFileRefused(path);
+  const excluded = (path: string): boolean => isSyncExcluded(path, nb.syncRules()) || layoutFileRefused(path);
 
   /** `?path=`, checked by notes/paths.ts. Paths that never sync are refused, not ignored. */
   const target = (req: Request, root: string): Target => {

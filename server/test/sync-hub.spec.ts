@@ -264,6 +264,16 @@ describe('what could harm other computers or the server', () => {
     expect(paths.filter((p: string) => p.startsWith('.layout')).sort()).toEqual(['.layout/board.json', '.layout/boards/garden.json']);
   });
 
+  it('leaves out the notebook’s own syncExclude patterns, as Google Drive sync does', async () => {
+    server = app({ syncExclude: ['Plans/*.dwg', 'Secret'] });
+    await put('Secret/a.md', 'x', null).expect(403);
+    await put('Plans/b.dwg', 'x', null).expect(403);
+    await put('Plans/c.md', 'x', null).expect(200);
+    const manifest = (await request(server).get('/api/sync/manifest').set(DEVICE).expect(200)).body;
+    expect([...manifest.files, ...manifest.held].map((f: { path: string }) => f.path)).not.toContain('Plans/shed.dwg');
+    expect(isSyncExcluded('a/b.md', { patterns: ['**/b.md'] })).toBe(true);
+  });
+
   it('refuses a file that would take the notebook past its quota (507)', async () => {
     server = app({ sync: { maxNotebookMB: 0.0001 } });
     await put('Big.md', 'x'.repeat(200), null).expect(507);

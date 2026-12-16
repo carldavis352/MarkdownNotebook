@@ -1,4 +1,6 @@
 import { computed, DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
+import { CURRENT_NOTEBOOK } from '../api/notebooks';
+import { olderTabs } from '../older/older-browser';
 import * as L from './layout';
 
 const KEY = 'markdown-notebook.workspace.';
@@ -65,7 +67,8 @@ export class WorkspaceService {
    */
   restore(notebookId: string | undefined, wanted: string | null): void {
     this.key = notebookId && GOOD_ID.test(notebookId) ? KEY + notebookId : null;
-    const saved = this.key ? savedLayout(this.key) : null;
+    // Nothing saved here yet: the tabs an older install had open (they are then saved as this app's).
+    const saved = this.key ? (savedLayout(this.key) ?? olderLayout()) : null;
     if (!saved) return;
     let next = saved;
     if (wanted) {
@@ -144,6 +147,19 @@ function savedLayout(key: string): L.Layout | null {
   for (const store of STORES) {
     try {
       const layout = L.parseLayout(store().getItem(key));
+      if (layout) return layout;
+    } catch {
+      // Storage turned off: try the next.
+    }
+  }
+  return null;
+}
+
+/** The tabs an older install kept, in this window's storage first and then the browser's, as it did. */
+function olderLayout(): L.Layout | null {
+  for (const store of STORES) {
+    try {
+      const layout = L.parseLayout(olderTabs(store(), CURRENT_NOTEBOOK));
       if (layout) return layout;
     } catch {
       // Storage turned off: try the next.

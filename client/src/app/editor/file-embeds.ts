@@ -1,6 +1,7 @@
 import { syntaxTree } from '@codemirror/language';
 import { StateEffect, type EditorState, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { clipboardFiles } from '../markdown/paste-markdown';
 import { WIDTH_SUFFIX } from '../markdown/picture-size';
 import { youTubeId } from '../markdown/youtube';
 import { frontmatterEnd } from './frontmatter';
@@ -135,19 +136,9 @@ export function fileEmbeds(render: (markdown: string) => string): Extension {
   );
 }
 
-/** The files on a clipboard: `files`, or, from some sources, only its items. */
-export function clipboardFiles(data: DataTransfer): File[] {
-  const direct = Array.from(data.files ?? []);
-  if (direct.length) return direct;
-  return Array.from(data.items ?? [])
-    .filter((item) => item.kind === 'file')
-    .map((item) => item.getAsFile())
-    .filter((f): f is File => f !== null);
-}
-
 /**
- * Files dropped on the editor (the cursor follows the pointer, to show where they will go), or a
- * picture pasted on its own (a screenshot, not text that brings a picture of itself along).
+ * Files dropped on the editor (the cursor follows the pointer, to show where they will go), or
+ * pasted: a file on the clipboard is pasted as the file, even with text beside it.
  */
 export function fileDrops(onFiles: (files: File[]) => void): Extension {
   return EditorView.domEventHandlers({
@@ -168,7 +159,7 @@ export function fileDrops(onFiles: (files: File[]) => void): Extension {
     paste(ev) {
       if (!ev.clipboardData) return false;
       const files = clipboardFiles(ev.clipboardData);
-      if (!files.length || ev.clipboardData.getData('text/plain')) return false;
+      if (!files.length) return false;
       ev.preventDefault();
       onFiles(files);
       return true;

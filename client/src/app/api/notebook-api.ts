@@ -315,12 +315,12 @@ export class NotebookApi {
 
   /** Where a note's blocks sit on its freeform board (see blocks/layout.ts). */
   layout(path: string): Promise<NoteLayout> {
-    return this.call('GET', `/api/layout/${encodePath(path)}`);
+    return this.call('GET', `${this.base}/layout/${encodePath(path)}`);
   }
 
   /** Save that; the answer is what was kept (boxes only for blocks the note has). */
   saveLayout(path: string, layout: NoteLayout, keepalive = false): Promise<NoteLayout> {
-    return this.call('PUT', `/api/layout/${encodePath(path)}`, layout, keepalive);
+    return this.call('PUT', `${this.base}/layout/${encodePath(path)}`, layout, keepalive);
   }
 
   read(path: string): Promise<Note> {
@@ -359,7 +359,7 @@ export class NotebookApi {
 
   /** Make a note or folder private: the server moves it into `private/` (it picks the place). */
   makePrivate(path: string, kind: 'note' | 'folder', updateLinks = false): Promise<{ from: string; to: string; updatedLinks?: string[] }> {
-    return this.call('POST', '/api/private', { path, kind, updateLinks });
+    return this.call('POST', `${this.base}/private`, { path, kind, updateLinks });
   }
 
   createFolder(path: string): Promise<{ path: string }> {
@@ -534,7 +534,7 @@ export class NotebookApi {
 
   /** Turn version history on or off on this computer. Off keeps the history saved so far. */
   setHistoryEnabled(enabled: boolean): Promise<HistoryStatus> {
-    return this.call('PUT', '/api/history', { enabled });
+    return this.call('PUT', `${this.base}/history`, { enabled });
   }
 
   versions(path: string): Promise<{ versions: Version[] }> {

@@ -198,3 +198,49 @@ export function removeBlock(text: string, index: number): string {
   const [from, to] = index === 0 ? [block.start, blocks[1]!.start] : [blocks[index - 1]!.end, block.end];
   return renumberMarkers(text.slice(0, from) + text.slice(to));
 }
+
+/** One block edited, and nothing else: which block, its text before (`base`) and after (`content`). */
+export interface BlockChange {
+  index: number;
+  base: string;
+  content: string;
+}
+
+/**
+ * How `mine` differs from `base`, when that is one block's text and nothing else: the same
+ * frontmatter, the same blocks, the same markers and blank lines. Null when more changed (two
+ * blocks, a block added or taken out), or nothing did.
+ */
+export function blockChange(base: string, mine: string): BlockChange | null {
+  if (base === mine) return null;
+  const was = parseNote(base).blocks;
+  const now = parseNote(mine).blocks;
+  if (was.length !== now.length) return null;
+  // The first and last blocks that differ must be the same one.
+  let i = 0;
+  while (i < was.length && was[i]!.content === now[i]!.content) i++;
+  let j = was.length - 1;
+  while (j > i && was[j]!.content === now[j]!.content) j--;
+  if (i !== j || i >= was.length) return null;
+  const b = was[i]!;
+  const content = now[i]!.content;
+  // Everything around it, byte for byte (not only the other blocks' text).
+  if (mine.length !== base.length - (b.end - b.start) + content.length) return null;
+  if (!mine.startsWith(base.slice(0, b.start)) || !mine.endsWith(base.slice(b.end))) return null;
+  return { index: i, base: b.content, content };
+}
+
+/**
+ * Put the one block edited in `mine` (from `base`) into `theirs`, a newer text of the same note that
+ * changed elsewhere: another block, the frontmatter. Null when that cannot be done without losing
+ * something: more than one block was edited here, or the same block changed there too (or is
+ * gone). With nothing edited here, `theirs` as it is.
+ */
+export function rebaseBlock(base: string, mine: string, theirs: string): string | null {
+  if (base === mine) return theirs;
+  const change = blockChange(base, mine);
+  if (!change) return null;
+  const there = parseNote(theirs).blocks[change.index];
+  if (!there || there.content !== change.base) return null;
+  return theirs.slice(0, there.start) + change.content + theirs.slice(there.end);
+}

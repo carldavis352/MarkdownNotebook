@@ -1,4 +1,5 @@
 import { ApiError, type NotebookApi, type Note } from '../api/notebook-api';
+import { blockChange, rebaseBlock } from '../blocks/blocks';
 import type { DraftStore } from './drafts';
 
 /**
@@ -14,6 +15,11 @@ import type { DraftStore } from './drafts';
  * unsaved simply shows the new text; one with unsaved edits goes to `conflict` at once, before a
  * save is even tried. Unsaved text is also kept as a draft in the browser (`DraftStore`) until it
  * is saved, and `restoreDraft` puts it back after a reload, for the person to keep or drop.
+ *
+ * In the Blocks view (`blockSaves`), as in the original, an edit to one block is saved as that block
+ * alone, checked against that block's text only: a change made elsewhere to another block (another
+ * program, an AI assistant adding to the note, a sync) does not stop it, and is merged in under the
+ * edit (`merged`), which carries on. Only a change to the same block is a conflict.
  */
 
 export type SaveState = 'saved' | 'unsaved' | 'saving' | 'conflict' | 'error' | 'gone';
@@ -23,9 +29,14 @@ export interface SessionEvents {
   state(state: SaveState, message?: string): void;
   /** The text was replaced from the file (after a reload). */
   replaced(text: string): void;
+  /**
+   * Changes made elsewhere to other blocks were merged in, and any block being edited here kept:
+   * show the new text without closing an editor. (Without it, `replaced` is called instead.)
+   */
+  merged?(text: string): void;
 }
 
-type Api = Pick<NotebookApi, 'save' | 'read'>;
+type Api = Pick<NotebookApi, 'save' | 'read'> & Partial<Pick<NotebookApi, 'saveBlock'>>;
 
 const NO_DRAFTS: DraftStore = { get: () => null, set: () => undefined, clear: () => undefined };
 /** How long typing must pause before the draft is written to the browser's storage. */
@@ -40,6 +51,8 @@ export class NoteSession {
   /** The server's hash when it refused a save, for "keep mine". */
   private theirHash = '';
   private draftTimer: ReturnType<typeof setTimeout> | null = null;
+  /** "Keep mine" after a conflict writes the whole text, over whatever changed elsewhere. */
+  private wholeNext = false;
 
   constructor(
     note: Note,
@@ -49,6 +62,8 @@ export class NoteSession {
     private readonly drafts: DraftStore = NO_DRAFTS,
     /** Save while typing; read each time, so turning it off or on applies at once. */
     private readonly autoSave: () => boolean = () => true,
+    /** Save an edit to one block as that block alone (the Blocks view); read at each save. */
+    private readonly blockSaves: () => boolean = () => false,
   ) {
     this.saved = note;
     this.current = note.content;
@@ -105,7 +120,23 @@ export class NoteSession {
   private async send(text: string, baseHash: string, keepalive: boolean): Promise<void> {
     this.set('saving');
     try {
-      this.saved = await this.api.save(this.saved.path, text, baseHash, keepalive);
+      const change = !this.wholeNext && this.blockSaves() && this.api.saveBlock ? blockChange(this.saved.content, text) : null;
+      this.wholeNext = false;
+      if (change) {
+        const note = await this.api.saveBlock!(this.saved.path, change.index, change.content, change.base, keepalive);
+        // The file may have more than this block's edit: changes made elsewhere to other blocks.
+        // Typing done meanwhile goes on top, if it is still in one block; else it is a conflict.
+        const next = note.content === text ? this.current : rebaseBlock(text, this.current, note.content);
+        this.saved = note;
+        if (next === null) {
+          this.theirHash = note.hash;
+          this.set('conflict');
+          return;
+        }
+        if (next !== this.current) this.merge(next);
+      } else {
+        this.saved = await this.api.save(this.saved.path, text, baseHash, keepalive);
+      }
       if (!this.dirty) this.dropDraft();
       this.set(this.dirty ? 'unsaved' : 'saved');
     } catch (err) {
@@ -155,6 +186,7 @@ export class NoteSession {
   async keepMine(): Promise<void> {
     if (this.status !== 'conflict') return;
     this.saved = { ...this.saved, hash: this.theirHash };
+    this.wholeNext = true;
     this.set('unsaved');
     await this.saveNow();
   }
@@ -172,6 +204,13 @@ export class NoteSession {
     this.dropDraft();
     this.events.replaced(note.content);
     this.set('saved');
+  }
+
+  /** Show text with changes from elsewhere merged in: without closing editors, where the view can. */
+  private merge(text: string): void {
+    this.current = text;
+    if (this.events.merged) this.events.merged(text);
+    else this.events.replaced(text);
   }
 
   /**
@@ -193,6 +232,21 @@ export class NoteSession {
     }
     if (this.inFlight) return; // a save started meanwhile; its answer is newer than this read
     if (note.hash === this.saved.hash && this.status !== 'gone') return;
+    // Blocks: a change elsewhere to other blocks goes under the edit here, and the editors stay open.
+    const merged = this.blockSaves() && this.status !== 'conflict' && this.status !== 'gone' ? rebaseBlock(this.saved.content, this.current, note.content) : null;
+    if (merged !== null && note.content !== this.current) {
+      this.saved = note;
+      this.merge(merged);
+      if (this.dirty) {
+        this.keepDraft();
+        this.set('unsaved');
+        this.schedule();
+      } else {
+        this.dropDraft();
+        this.set('saved');
+      }
+      return;
+    }
     if (note.content === this.current) {
       this.saved = note;
       this.dropDraft();

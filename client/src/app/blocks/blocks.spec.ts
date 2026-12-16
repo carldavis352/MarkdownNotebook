@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bestTime, timeLimit } from '../../testing/timing';
-import { appendBlock, blockCount, forEditing, lineBreakOf, parseNote, withLineBreaksOf, removeBlock, renumberMarkers, replaceBlock, serializeNote } from './blocks';
+import { appendBlock, blockChange, blockCount, rebaseBlock, forEditing, lineBreakOf, parseNote, withLineBreaksOf, removeBlock, renumberMarkers, replaceBlock, serializeNote } from './blocks';
 
 const contents = (text: string): string[] => parseNote(text).blocks.map((b) => b.content);
 
@@ -127,6 +127,34 @@ describe('timing', () => {
     ];
     for (const text of inputs) {
       expect(bestTime(() => removeBlock(renumberMarkers(appendBlock(text, 'x').text), 0))).toBeLessThan(timeLimit());
+    }
+  });
+});
+
+describe('one block edited', () => {
+  const NOTE = '---\ntitle: Beds\n---\nNorth\n\n<!-- block 2 -->\n\nSouth\n';
+
+  it('tells which block changed, and nothing when more did', () => {
+    expect(blockChange(NOTE, NOTE.replace('South', 'South bed'))).toEqual({ index: 1, base: 'South\n', content: 'South bed\n' });
+    expect(blockChange(NOTE, NOTE)).toBeNull();
+    expect(blockChange(NOTE, NOTE.replace('North', 'N').replace('South', 'S'))).toBeNull();
+    expect(blockChange(NOTE, NOTE.replace('title: Beds', 'title: B'))).toBeNull();
+    expect(blockChange(NOTE, `${NOTE}\n\n<!-- block 3 -->\n\nmore`)).toBeNull();
+    expect(blockChange(NOTE, NOTE.replace('<!-- block 2 -->', '<!-- block 7 -->'))).toBeNull();
+  });
+
+  it('puts it into a newer text that changed elsewhere, but not over the same block', () => {
+    const mine = NOTE.replace('South', 'South bed');
+    expect(rebaseBlock(NOTE, mine, NOTE.replace('North', 'North (theirs)').replace('Beds', 'All beds'))).toBe('---\ntitle: All beds\n---\nNorth (theirs)\n\n<!-- block 2 -->\n\nSouth bed\n');
+    expect(rebaseBlock(NOTE, mine, NOTE.replace('South', 'South (theirs)'))).toBeNull();
+    expect(rebaseBlock(NOTE, mine, 'North only')).toBeNull();
+    expect(rebaseBlock(NOTE, NOTE, 'anything')).toBe('anything');
+  });
+
+  it('compares 100 KB+ notes built to be slow in linear time', () => {
+    for (const text of ['<!-- block 2 -->\n'.repeat(20_000), '```\n'.repeat(40_000), '\n'.repeat(200_000), `${'a\n\n<!-- block 2 -->\n\n'.repeat(8_000)}`]) {
+      const mine = `${text}x`;
+      expect(bestTime(() => rebaseBlock(text, mine, `y${text}`))).toBeLessThan(timeLimit());
     }
   });
 });

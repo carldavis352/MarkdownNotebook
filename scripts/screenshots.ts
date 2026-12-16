@@ -3,7 +3,7 @@
 // show the dark theme. The demo runs on port 8871, or DEMO_PORT. SCREENSHOTS_ONLY=drive takes only
 // the Google Drive pictures; SCREENSHOTS_ONLY=blocks,blocks-freeform (picture names) takes only those
 // (sync-conflicts,sync-devices: only peer sync's).
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Page } from 'playwright-core';
@@ -294,6 +294,12 @@ if (only !== 'drive') {
     await page.getByTestId('recent').locator('li').first().waitFor();
     await page.getByTestId('tag-chip').first().waitFor();
     await shot(page, 'sidebar-insights');
+
+    // Recently edited, with a daily note's theme: the note just changed, as another program would.
+    utimesSync(join(demo.notes, 'Daily', '2026-03-13.md'), new Date(), new Date());
+    await page.getByTestId('recent-theme').first().waitFor();
+    await page.getByTestId('recent').scrollIntoViewIfNeeded();
+    await shot(page, 'recent-theme');
 
     // The Appearance panel: theme, text size, note width and the sidebar.
     page = await openNote(demo.base, 'Garden Journal/Spring planting.md', 'Preview');

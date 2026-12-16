@@ -29,7 +29,8 @@ export function tagChips(tags: readonly { tag: string; count: number }[], all: b
 /**
  * The sidebar's Insights view, as in the original app: what plain notes can't answer by looking at
  * them one at a time. Chips that filter the notes (★ Starred, and each tag), which hand over to the
- * search in the Notes tab; tidying up attachments no note uses; and the notes edited most recently.
+ * search in the Notes tab; tidying up attachments no note uses; and the notes edited most recently,
+ * each with its folder and, when it has one, its `theme`.
  */
 @Component({
   selector: 'app-insights',
@@ -59,6 +60,9 @@ export function tagChips(tags: readonly { tag: string; count: number }[], all: b
                 <a [href]="href(n.path)" (click)="open(n.path, $event)" (auxclick)="open(n.path, $event)">
                   <span class="name">{{ label(n) }}</span>
                   <span class="where">{{ place(n.path) }}</span>
+                  @if (n.theme) {
+                    <span class="theme" [title]="n.theme" data-testid="recent-theme">{{ n.theme }}</span>
+                  }
                 </a>
               </li>
             }
@@ -86,7 +90,8 @@ export function tagChips(tags: readonly { tag: string; count: number }[], all: b
     .recent a { display: flex; align-items: baseline; gap: 8px; padding: 6px 4px; color: var(--text); text-decoration: none; }
     .recent a:hover { background: var(--hover); }
     .name { font-weight: 600; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .where { margin-left: auto; flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--accent); background: var(--count-bg); border-radius: 8px; padding: 0 6px; }
+    .theme { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-muted); font-style: italic; }
+    .where { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--accent); background: var(--count-bg); border-radius: 8px; padding: 0 6px; }
   `,
 })
 export class InsightsComponent {

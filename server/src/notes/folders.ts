@@ -20,6 +20,8 @@ export interface TreeNote {
   title?: string;
   /** `starred: true` in the note's properties. */
   starred?: boolean;
+  /** The `theme` property (a line about what the note is about), as for `title`. */
+  theme?: string;
 }
 
 export interface TreeFolder {

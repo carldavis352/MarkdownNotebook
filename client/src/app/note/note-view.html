@@ -1,33 +1,18 @@
 @if (path()) {
-  <header class="note-head">
-    <div class="place">
-      <h1>{{ title() }}</h1>
-      <span class="where" [title]="path()">{{ where() }}</span>
-    </div>
-    <app-daily-nav [path]="path()" />
-    <input #picker class="picker" type="file" multiple hidden [accept]="accepted" (change)="attachChosen(picker)" />
-    <button type="button" class="attach" [disabled]="uploading()" title="Attach a picture, recording, video or PDF. You can also drop files on the note, or paste a picture." (click)="picker.click()">
-      {{ uploading() ? 'Attaching…' : 'Attach' }}
-    </button>
-    <span class="save-state" [class.bad]="state() === 'conflict' || state() === 'error' || state() === 'gone'" role="status">{{ stateLabel() }}</span>
-    @if (mode() === 'blocks') {
-      <button
-        type="button"
-        class="board-toggle"
-        [class.on]="freeform()"
-        [attr.aria-pressed]="freeform()"
-        [title]="freeform() ? 'Show this note as a column' : 'Arrange this note’s blocks freely'"
-        (click)="toggleFreeform()"
-        data-testid="view-toggle"
-      >{{ freeform() ? '☰ Column' : '⠿ Freeform' }}</button>
-      <button type="button" class="add" title="Add a block at the end of the note" (click)="addBlock()" data-testid="add-block">＋ Add block</button>
-    }
-    <div class="modes" role="group" aria-label="View">
-      @for (m of modes; track m.id) {
-        <button type="button" [class.on]="mode() === m.id" [attr.aria-pressed]="mode() === m.id" [title]="m.hint" (click)="setMode(m.id)">{{ m.label }}</button>
-      }
-    </div>
-  </header>
+  <app-note-header
+    [path]="path()!"
+    [text]="text()"
+    [mode]="mode()"
+    [freeform]="freeform()"
+    [uploading]="uploading()"
+    [status]="statusLabel()"
+    [statusBad]="statusBad()"
+    (modeChange)="setMode($event)"
+    (addBlock)="addBlock()"
+    (toggleFreeform)="toggleFreeform()"
+    (attach)="picker.click()"
+  />
+  <input #picker class="picker" type="file" multiple hidden [accept]="accepted" (change)="attachChosen(picker)" />
 
   @if (state() === 'conflict') {
     <div class="banner" role="alert">
@@ -51,7 +36,9 @@
     } @else if (loading()) {
       <p class="loading">Opening…</p>
     } @else {
-      <app-properties-panel [text]="text()" (changed)="replaceText($event)" />
+      @if (propertiesOpen()) {
+        <app-properties-panel [text]="text()" (changed)="replaceText($event)" />
+      }
       @if (mode() === 'preview') {
         <article
           class="markdown-body preview"

@@ -85,7 +85,8 @@ import { TreeSidebarComponent } from '../tree/tree-sidebar';
       padding: 8px 14px; border-bottom: 1px solid var(--border); font-weight: 700; font-size: 17px;
     }
     .nb-icon { color: var(--accent); font-size: 15px; }
-    .nb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* No overflow: hidden here: the notebook menu opens below it (the name itself is cut short in the switcher). */
+    .nb-name { min-width: 0; }
     /* The original's tab row: two tabs that share the width, then the icon buttons. */
     .tabs { display: flex; flex: none; border-bottom: 1px solid var(--border); }
     .tab {
@@ -110,6 +111,11 @@ import { TreeSidebarComponent } from '../tree/tree-sidebar';
     .drive { display: contents; }
     .drive ::ng-deep > .open { display: none; }
     [hidden] { display: none !important; }
+    /* On a phone the sidebar is a drawer: hiding it and choosing its side mean nothing there. */
+    @media (max-width: 720px) {
+      [data-testid='sidebar-hide'], [data-testid='sidebar-side-toggle'] { display: none; }
+      .icon-btn { min-width: 44px; min-height: 44px; }
+    }
   `,
 })
 export class SidebarComponent {

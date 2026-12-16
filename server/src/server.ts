@@ -8,6 +8,7 @@ import { configPath, ConfigError, historyGitDir, loadConfig, notesState, portFro
 import { History } from './history/history.js';
 import { watchFolder } from './live/watcher.js';
 import { Notebooks, type Notebook } from './notebooks/runtime.js';
+import { writeLocalKey } from './platform/localKey.js';
 
 /** Markdown Notebook's entry point. Where its settings come from: see `config.ts`. */
 
@@ -77,7 +78,14 @@ function main(): void {
   });
   const others = notebooks.all().length - 1;
   if (others > 0) log(`${others} other notebook${others === 1 ? '' : 's'} (started when first opened)`);
-  const app = createApp(config, appVersion(), { notebooks, drive });
+  // For the MCP server to know it is talking to this app (platform/localKey.ts).
+  let localKey: string | undefined;
+  try {
+    localKey = writeLocalKey(stateDir());
+  } catch (err) {
+    log(`the local key could not be written (${(err as Error).message}): the MCP server will write notes itself`);
+  }
+  const app = createApp(config, appVersion(), { notebooks, drive, ...(localKey ? { localKey } : {}) });
   // config.json's notebook syncs from the start, and so does every other one that has synced
   // before: notes changed on another device come down even if it isn't opened here.
   notebooks.default.start();
@@ -121,12 +129,13 @@ function startHistory(nb: Notebook): History | null {
     log('version history is off: its folder would be inside the notes folder. Set "historyGitDir" to a folder outside it.');
     return null;
   }
-  log(`version history${nb.isDefault ? '' : ` of notebook "${nb.id}"`} in ${gitDir}`);
+  log(`version history${nb.isDefault ? '' : ` of notebook "${nb.id}"`} in ${gitDir}${config.historyShare ? `, shared in ${config.historyShare}` : ''}`);
   return new History({
     gitDir,
     workTree: config.notesRoot,
     stateDir: dirname(gitDir),
     backupPath: config.historyBackupPath,
+    sharePath: config.historyShare,
     backupEveryMs: config.historyBackupMinutes * 60_000,
     maxFileBytes: config.historyMaxFileMB * 1024 * 1024,
   });

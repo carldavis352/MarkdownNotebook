@@ -32,7 +32,8 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  # The archive people download for Linux and macOS is made, unpacked and started.
+  # The archive people download for Linux and macOS is made, unpacked and started, and the sync
+  # client for laptops, from its own release zip, syncs a note with it.
   archive:
     runs-on: ubuntu-latest
     steps:
@@ -58,6 +59,15 @@ jobs:
           curl -fs http://127.0.0.1:8870/api/health | grep '"version":"0.0.1"'
           curl -fs http://127.0.0.1:8870/api/health | grep '"configured":true'
           curl -fs http://127.0.0.1:8870/ | grep '<app-root>'
+          # The sync client from its release zip: one pass sends a laptop's note to the app.
+          npm run package:sync-client -- v0.0.1
+          unzip -q release-assets/markdown-notebook-sync-client-v0.0.1.zip -d "$RUNNER_TEMP/client"
+          client="$RUNNER_TEMP/client/markdown-notebook-sync-client-v0.0.1"
+          mkdir "$RUNNER_TEMP/laptop"
+          printf 'from the laptop\n' > "$RUNNER_TEMP/laptop/Laptop.md"
+          printf '{ "server": "http://127.0.0.1:8870", "device": "CI laptop", "folders": [ { "notebook": "default", "path": "%s" } ] }\n' "$RUNNER_TEMP/laptop" > "$client/sync-client.json"
+          node "$client/sync-client.mjs" --config "$client/sync-client.json" --once
+          grep -q 'from the laptop' "$RUNNER_TEMP/notes/Laptop.md"
 
   # The Linux server setup (docs/server-setup.md) on this runner's systemd: install.sh and update.sh
   # from the archive, the real service with the unit's hardening, an update, and a rollback.

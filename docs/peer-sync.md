@@ -4,7 +4,7 @@ Peer sync keeps copies of a notebook on several of your own computers in step, o
 
 This is setup 3 in [Choosing a setup](choosing-a-setup.md): the server holds every notebook and syncs with Google Drive if you want; laptops keep a full offline copy that they bring in step whenever they can reach the server.
 
-> **Being built.** The hub's side is in place: any copy of the app answers sync requests for each of its notebooks. The sync client for laptops, merging, the conflicts screen and copies held by another app follow (see the [roadmap](roadmap.md)).
+> **Being built.** The hub, merging and the sync client for laptops are in place. The conflicts screen in the app, and copies of a notebook held by another copy of the app, follow (see the [roadmap](roadmap.md)).
 
 ## The design
 
@@ -22,6 +22,32 @@ This is setup 3 in [Choosing a setup](choosing-a-setup.md): the server holds eve
 - **The hub** is the app on your server, set up as in [Running on a Linux server](server-setup.md). It already listens on its Tailscale address, which is all peer sync needs.
 - **Each laptop** runs a small sync client, or the app itself with a copy of the notebook. Both keep a folder on the laptop in step with a notebook on the hub, and keep working while the laptop is offline.
 
+## Setting it up
+
+1. **The server (the hub).** Set up the app on your server as in [Running on a Linux server](server-setup.md), with its Tailscale address in `bind`. Nothing else needs turning on. Note each notebook's id: it is in the notebook's address in the app (`/api/notebooks/<id>`), and the notebook in the server's `config.json` is `default`.
+2. **Each laptop.** Join it to the same tailnet, and check that the server's address (such as `http://100.64.0.10:8870`) opens the app in a browser there. Then install the sync client:
+   - Download `markdown-notebook-sync-client-v….zip` from the [releases](https://github.com/carldavis352/MarkdownNotebook/releases) and unzip it. It needs [Node.js](https://nodejs.org) 22 or newer (`winget install -e --id OpenJS.NodeJS.LTS`).
+   - Copy `sync-client.example.json` to `sync-client.json` and fill it in: the server's address, a name for this laptop, and for each folder the notebook it syncs with.
+
+     ```json
+     {
+       "server": "http://100.64.0.10:8870",
+       "device": "Robin laptop",
+       "folders": [
+         { "notebook": "default", "path": "C:\\Users\\you\\Notes" },
+         { "notebook": "garden-journal", "path": "C:\\Users\\you\\Garden Journal", "exclude": ["Private"] }
+       ]
+     }
+     ```
+
+   - On Windows, run `powershell -ExecutionPolicy Bypass -File .\install-sync-client.ps1` from a normal PowerShell in that folder. It runs one sync pass in front of you, then a task that keeps the client running in the background whenever you sign in, as you (no administrator rights).
+   - On macOS or Linux, run `node sync-client.mjs --config sync-client.json` (as a login item, or a user service).
+
+   An empty or missing folder is filled from the server. A folder that already has notes is merged with the server's notebook: files on only one side are copied to the other, and a file that differs on both sides is kept twice (see below).
+3. **Edit as usual**, in Obsidian or any editor. Changes reach the server within a few seconds, and changes made on the server (in the app, or from another laptop) arrive the same way. While the laptop is offline it keeps working on its own copy, and catches up when the server answers again.
+
+The client's settings, every key, and running it by hand are in [packaging/sync-client](../packaging/sync-client/README.md). Its log is `sync-state\sync-client.log` beside the installed client (`%LOCALAPPDATA%\Markdown Notebook Sync` on Windows). A file the client deletes because it was deleted on the server is kept in `sync-state\…\trash\<date>\` for 30 days first.
+
 ## How it behaves
 
 - **Whole files, compared by content.** Each side works out a SHA-256 of every file. Clocks, and programs that touch a file without changing it, don't matter.
@@ -29,6 +55,9 @@ This is setup 3 in [Choosing a setup](choosing-a-setup.md): the server holds eve
 - **Edits on both sides.** Each side remembers the last version both agreed on. A note edited on a laptop and on the server while they were apart is merged line by line when the edits are in different places, as git does: an edit at the top in Obsidian and one at the bottom in the app become one note with both. Edits to the same lines, or to lines next to each other, are never guessed at: the server's version keeps the note's name, and the laptop's is saved beside it as `Note (conflict 2026-10-29 1530 Robin laptop).md`, which syncs everywhere like any note. Only text is merged; for a picture or a PDF changed on both sides there is always a copy.
 - **What the hub keeps.** Notes, other readable text up to 1 MB (code, CSV, small JSON), and anything a browser can show (pictures, PDFs, audio, video) sync both ways. Other files (CAD drawings, 3D models, archives, large data files) stay on the device that has them: the hub is only sent a list of them (name, size, which device), and sync never moves or deletes them on either side.
 - **Tool folders sync too, but not what they run.** `.obsidian` (themes, hotkeys, settings) syncs, so a second Obsidian gets the same setup. Files that another program *runs* when it opens the folder never sync unless you allow it: Obsidian's community plugins (`.obsidian/plugins`, `.obsidian/community-plugins.json`), CSS snippets (`.obsidian/snippets`) and VS Code's `.vscode` folder, at any depth in the notebook. Otherwise any device that can reach the server could make your other computers run its code. Install plugins on each computer yourself, or set `sync.allowPluginFiles` (see below) on every computer you trust. (Google Drive sync never syncs any dot folder.) Never synced: `.git`, Obsidian's `workspace.json` (which panes are open on one device), `desktop.ini`, `Thumbs.db`, `.DS_Store`, Office `~$` lock files and temporary files.
+- **Many deletes wait.** If one pass would delete many files at once (more than 20, or more than a tenth of the notebook), either way, or the server suddenly lists nothing, nothing is deleted until you allow it (see [the sync client](../packaging/sync-client/README.md#when-many-files-would-be-deleted)). Edits keep syncing meanwhile.
+- **Limits on what arrives.** A laptop takes no file larger than the server said it was, nor larger than its own `maxFileMB`, and applies its own rules for what syncs whatever the server lists.
+- **Empty folders** do not sync until something is in them.
 - **The canvas's layout folder** (`.layout`) syncs only its `.json` files, each at most 2 MB, with no dot names inside, as Google Drive sync and the history treat it.
 - **Names every system accepts.** A file whose name Windows can't hold (`Q&A: why?.md`), or that the app refuses for notes (`con.md`, `Draft~1.md`), is not synced and is reported as skipped.
 

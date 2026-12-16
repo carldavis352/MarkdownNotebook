@@ -330,13 +330,26 @@ export class TreeSidebarComponent {
 
   fileTitle(file: TreeFile): string {
     const size = formatSize(file.size);
-    return file.onServer === false ? `${file.name}: ${size}, only on ${file.device ?? 'another device'}. Open it there.` : `${file.name}: ${size}`;
+    return file.onServer === false ? `${file.name}: ${size}, only on ${file.device ?? 'another device'}. The server lists it but does not store it.` : `${file.name}: ${size}`;
   }
 
-  /** Open a file in a tab: with Ctrl or the middle button, a new one. One only another device has opens nothing. */
+  /**
+   * Open a file in a tab: with Ctrl or the middle button, a new one. One only another device has
+   * opens too, as in the original: its tab says where the file is and offers its path there.
+   */
   openFile(file: TreeFile, ev?: MouseEvent): void {
-    if (file.onServer === false) return;
     this.openNote(file.path, ev);
+  }
+
+  /** Copy a file's full path where it is: on the computer running the app, or on the device that has it. */
+  async copyFilePath(file: TreeFile, ev: Event): Promise<void> {
+    if (file.onServer !== false) return this.copyPath(file.path, 'file', ev);
+    ev.stopPropagation();
+    if (!file.devicePath || !(await copyText(file.devicePath))) return;
+    this.copiedPath.set(file.path);
+    setTimeout(() => {
+      if (this.copiedPath() === file.path) this.copiedPath.set(null);
+    }, 1500);
   }
 
   // ---- moving ----

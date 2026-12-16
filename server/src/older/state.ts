@@ -1,4 +1,4 @@
-import { closeSync, constants, cpSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, statSync } from 'node:fs';
+import { closeSync, constants, cpSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { Config } from '../config.js';
 import { TokenStore } from '../drive/auth.js';
@@ -6,6 +6,7 @@ import { validFolderId } from '../drive/chooser.js';
 import { FULL_DRIVE_SCOPE } from '../drive/google.js';
 import { HISTORY_CHOICE_FILE } from '../history/switch.js';
 import { writeFileAtomic } from '../notes/atomicWrite.js';
+import { locateSync, syncPathProblem } from '../notes/paths.js';
 import { DEFAULT_ID, entriesFrom, NOTEBOOK_STATE_DIR, NOTEBOOKS_FILE, validId, writeEntries, type NotebookEntry } from '../notebooks/registry.js';
 import { OLDER_DAILY_FOLDER } from './settings.js';
 
@@ -84,8 +85,8 @@ export function importOlderState(config: Config, { settingsDir, stateDir, log }:
       if (fd !== null) closeSync(fd);
     }
   };
-  const firstOld = (names: string[], extra: (string | null)[] = []): { path: string; raw: unknown } | null => {
-    for (const path of [...extra.filter((p): p is string => !!p), ...places.flatMap((dir) => names.map((n) => join(dir, n)))]) {
+  const firstOld = (names: string[], extra: (string | null)[] = [], dirs = places): { path: string; raw: unknown } | null => {
+    for (const path of [...extra.filter((p): p is string => !!p), ...dirs.flatMap((dir) => names.map((n) => join(dir, n)))]) {
       if (!existsSync(path)) continue;
       const raw = readOld(path);
       if (raw !== null) return { path, raw };
@@ -146,8 +147,18 @@ export function importOlderState(config: Config, { settingsDir, stateDir, log }:
       if (old && validFolderId(old['id'])) chosenId = old['id'];
     }
     if (!existsSync(syncFile) && !existsSync(join(dirname(config.drive.tokenPath), 'drive-sync.json'))) {
-      const old = firstOld(['drive-sync-state.json'], [config.older?.driveStatePath ?? null]);
-      const state = old ? convertDriveState(old.raw, config.notesRoot, name) : null;
+      // Only the record named in, or kept beside, this config.json: it is the one for this notebook
+      // (that app kept one per config.json), never one left in the state folder by something else.
+      const old = firstOld(['drive-sync-state.json'], [config.older?.driveStatePath ?? null], [resolve(settingsDir)]);
+      const root = config.notesRoot;
+      const here = (path: string): boolean => {
+        try {
+          return statSync(locateSync(root, path), { throwIfNoEntry: false })?.isFile() === true;
+        } catch {
+          return false;
+        }
+      };
+      const state = old ? convertDriveState(old.raw, root, name, here) : null;
       if (state) {
         write(syncFile, state);
         brought.push('the last Google Drive sync');
@@ -213,25 +224,46 @@ const validHash = (v: unknown): boolean => {
   return !!h && typeof h.size === 'number' && typeof h.mtimeMs === 'number' && typeof h.hash === 'string' && h.hash.length <= 128;
 };
 
+/** A folder as a disk compares it: its real place, in one case where the disk ignores case. */
+function sameFolder(a: string, b: string): boolean {
+  const norm = (p: string) => {
+    let full = resolve(p);
+    try {
+      full = realpathSync.native(full);
+    } catch {
+      // not there: as written
+    }
+    return process.platform === 'win32' || process.platform === 'darwin' ? full.toLowerCase() : full;
+  };
+  return norm(a) === norm(b);
+}
+
 /**
- * The older app's record of the last Drive sync, in today's shape (see drive/syncState.ts). A file
- * both sides agreed on had the same MD5 on each; one where they differ is left out, so the next
- * sync looks at it afresh (keeping both versions if they differ). Null when it isn't such a record.
+ * The older app's record of the last Drive sync, in today's shape (see drive/syncState.ts). Null
+ * when it isn't such a record, or it says it is another folder's.
+ *
+ * What is kept is only what can't do harm: a file both sides agreed on (the same MD5 on each), at a
+ * path peer sync's own checks accept, that is in the notebook now (`exists`). A record entry for a
+ * file that isn't here would read as "deleted here" and trash it in Drive; left out, the sync looks
+ * at that file afresh and brings it down instead. Everything else is looked at afresh too.
  */
-export function convertDriveState(raw: unknown, notesRoot: string, folderName: string): { folderId: string | null } & Record<string, unknown> | null {
-  const o = raw as { folderId?: unknown; entries?: unknown; folders?: unknown } | null;
+export function convertDriveState(raw: unknown, notesRoot: string, folderName: string, exists: (path: string) => boolean): { folderId: string | null } & Record<string, unknown> | null {
+  const o = raw as { folderId?: unknown; entries?: unknown; folders?: unknown; notesRoot?: unknown; root?: unknown } | null;
   if (!o || typeof o !== 'object' || typeof o.entries !== 'object' || o.entries === null || Array.isArray(o.entries)) return null;
+  for (const said of [o.notesRoot, o.root]) {
+    if (said !== undefined && (typeof said !== 'string' || !sameFolder(said, notesRoot))) return null;
+  }
   const files: Record<string, { id: string; md5: string; size: number; mtimeMs: number }> = {};
   for (const [path, v] of Object.entries(o.entries as Record<string, unknown>)) {
     const e = v as { fileId?: unknown; remoteMd5?: unknown; localMd5?: unknown; size?: unknown; mtimeMs?: unknown } | null;
     if (!e || !validFolderId(e.fileId) || typeof e.remoteMd5 !== 'string' || e.remoteMd5 !== e.localMd5 || !/^[a-f0-9]{32}$/.test(e.remoteMd5)) continue;
-    if (path.length > 4096 || path.startsWith('/') || path.split('/').includes('..')) continue;
+    if (syncPathProblem(path) !== null || !exists(path)) continue;
     files[path] = { id: e.fileId, md5: e.remoteMd5, size: Number(e.size) || 0, mtimeMs: Number(e.mtimeMs) || 0 };
   }
   const folders: Record<string, string> = {};
   if (o.folders && typeof o.folders === 'object' && !Array.isArray(o.folders)) {
     for (const [path, id] of Object.entries(o.folders as Record<string, unknown>)) {
-      if (validFolderId(id) && !path.startsWith('/') && !path.split('/').includes('..')) folders[path] = id;
+      if (validFolderId(id) && (path === '' || syncPathProblem(path) === null)) folders[path] = id;
     }
   }
   const folderId = validFolderId(o.folderId) ? o.folderId : null;

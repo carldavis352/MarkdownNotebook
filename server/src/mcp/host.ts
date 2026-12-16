@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
-import { basename, isAbsolute, join, resolve } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { AccessTokens, authUrl, createPkce, exchangeCode, newState, TokenStore, type Pkce } from '../drive/auth.js';
 import { DriveClient, escapeQuery, FOLDER, type DriveFile } from '../drive/client.js';
 import { GOOGLE, scopeFor, type FetchLike, type GoogleEndpoints } from '../drive/google.js';
@@ -8,6 +8,7 @@ import { codeFromRedirect } from '../drive/redirect.js';
 import { loadClient, type OAuthClient } from '../drive/secrets.js';
 import { configPath, normalizeConfig, portFromEnv, readRawConfig, stateDir, type Config, type DriveScope } from '../config.js';
 import { writeFileAtomic } from '../notes/atomicWrite.js';
+import { readEntries } from '../notebooks/registry.js';
 import { proofAddress } from '../platform/localKey.js';
 import { AppApi } from './app-api.js';
 import { LocalVault } from './vault-local.js';
@@ -94,7 +95,6 @@ export class VaultHost {
     this.fetcher = options.fetcher ?? ((url, init) => fetch(url, init));
     this.endpoints = options.endpoints ?? GOOGLE;
     this.state_ = stateDir(this.env);
-    this.older = olderPlaces(this.env);
     this.rules = VaultRules.fromEnv(this.env);
     let configProblem: string | null = null;
     try {
@@ -103,12 +103,18 @@ export class VaultHost {
     } catch (err) {
       configProblem = `The app's settings can't be read: ${(err as Error).message}`;
     }
+    // Never a sign-in file in a notebook folder: a synced folder could carry it anywhere.
+    const notebooks = [this.config?.notesRoot, this.env.MCP_NOTEBOOK?.trim(), ...readEntries(this.state_).map((e) => e.root)];
+    this.older = olderPlaces(this.env, notebooks.filter((r): r is string => !!r && isAbsolute(r)));
     const wanted = (this.env.MCP_MODE ?? '').trim().toLowerCase();
     const notebookKnown = Boolean(this.env.MCP_NOTEBOOK || this.config?.notesRoot);
     this.mode = wanted === 'drive' || wanted === 'local' ? wanted : notebookKnown ? 'local' : 'drive';
     const envScope = (this.env.MCP_DRIVE_SCOPE ?? '').trim();
     this.scope = envScope === 'full' || envScope === 'file' ? envScope : this.older.tokenPath ? 'full' : (this.config?.drive.scope ?? 'file');
     if (this.older.used.length > 0) console.error(`[markdown-notebook-mcp] read an older install's ${this.older.used.join(', ')} (they keep working)`);
+    if (this.older.tokenPath && envScope !== 'full' && envScope !== 'file') {
+      console.error('[markdown-notebook-mcp] Drive mode asks for the whole Drive, as the older install did (MCP_DRIVE_SCOPE=file changes that)');
+    }
     if (configProblem && !(this.mode === 'local' && this.env.MCP_NOTEBOOK)) this.reason = configProblem;
     else this.rebuild();
   }
@@ -387,8 +393,12 @@ interface OlderPlaces {
   used: string[];
 }
 
-export function olderPlaces(env: NodeJS.ProcessEnv): OlderPlaces {
+export function olderPlaces(env: NodeJS.ProcessEnv, notebooks: readonly string[] = []): OlderPlaces {
   const used: string[] = [];
+  const inside = (dir: string, path: string) => {
+    const rel = relative(resolve(dir), path);
+    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  };
   const full = (name: string): string | null => {
     const v = env[name]?.trim();
     if (!v) return null;
@@ -396,8 +406,13 @@ export function olderPlaces(env: NodeJS.ProcessEnv): OlderPlaces {
       console.error(`[markdown-notebook-mcp] ${name} is not a full path, so it is not used`);
       return null;
     }
+    const path = resolve(v);
+    if (notebooks.some((root) => inside(root, path))) {
+      console.error(`[markdown-notebook-mcp] ${name} is inside a notebook folder, so it is not used`);
+      return null;
+    }
     used.push(name);
-    return resolve(v);
+    return path;
   };
   const dataDir = full('MCP_DATA_DIR');
   const tokenFile = full('MCP_TOKEN_PATH');

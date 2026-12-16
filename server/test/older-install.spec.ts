@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -104,6 +104,9 @@ describe('the MCP server’s older variables', () => {
     expect(olderPlaces({ MCP_DATA_DIR: data })).toMatchObject({ dataDir: data, tokenPath: join(data, 'mcp-drive-token.json'), secretsPath: join(data, 'secrets.json'), used: ['MCP_DATA_DIR'] });
     expect(olderPlaces({ MCP_TOKEN_PATH: join(base, 't.json'), MCP_SECRETS_DIR: base })).toMatchObject({ dataDir: null, tokenPath: join(base, 't.json'), secretsPath: join(base, 'secrets.json') });
     expect(olderPlaces({ MCP_DATA_DIR: 'relative' })).toMatchObject({ dataDir: null, used: [] });
+    // Never in a notebook folder.
+    const notes = join(base, 'Garden Journal');
+    expect(olderPlaces({ MCP_DATA_DIR: join(notes, 'mcp'), MCP_TOKEN_PATH: join(notes, 't.json') }, [notes])).toMatchObject({ dataDir: null, tokenPath: null, used: [] });
   });
 });
 
@@ -118,16 +121,22 @@ describe('records from an older install', () => {
     state = join(base, 'state');
     notes = join(base, 'Garden Journal');
     mkdirSync(join(notes, 'Calendar'), { recursive: true });
+    mkdirSync(join(notes, 'Plans'));
+    writeFileSync(join(notes, 'Plans', 'a.md'), 'abc');
+    writeFileSync(join(notes, 'Plans', 'b.md'), 'abc');
     mkdirSync(state, { recursive: true });
     put(join(settings, 'drive-token.json'), { refreshToken: 'FAKE-REFRESH', obtainedAt: '2026-01-02T03:04:05Z' });
     put(join(settings, 'drive-sync-state.json'), {
       folderId: 'folder-1',
       changeToken: '42',
-      folders: { '': 'folder-1', Plans: 'folder-2', '../up': 'folder-3' },
+      folders: { '': 'folder-1', Plans: 'folder-2', '../up': 'folder-3', 'a\\b': 'folder-4', 'C:': 'folder-5' },
       entries: {
         'Plans/a.md': { fileId: 'file-a', remoteMd5: md5, localMd5: md5, size: 3, mtimeMs: 5 },
         'Plans/b.md': { fileId: 'file-b', remoteMd5: md5, localMd5: 'b'.repeat(32), size: 3, mtimeMs: 5 },
         '../c.md': { fileId: 'file-c', remoteMd5: md5, localMd5: md5, size: 3, mtimeMs: 5 },
+        '..\\..\\evil.md': { fileId: 'file-d', remoteMd5: md5, localMd5: md5, size: 3, mtimeMs: 5 },
+        'C:/x.md': { fileId: 'file-e', remoteMd5: md5, localMd5: md5, size: 3, mtimeMs: 5 },
+        'Plans/gone.md': { fileId: 'file-f', remoteMd5: md5, localMd5: md5, size: 3, mtimeMs: 5 },
       },
     });
     put(join(settings, 'history-enabled.json'), { enabled: false });
@@ -157,8 +166,10 @@ describe('records from an older install', () => {
     expect(json(join(state, 'drive-token.json'))).toMatchObject({ refreshToken: 'FAKE-REFRESH', scope: FULL_DRIVE_SCOPE });
     const sync = json(join(state, 'notebook-state', 'default', 'drive', 'sync.json'));
     expect(sync).toMatchObject({ version: 1, notesRoot: notes, folderName: 'Garden Journal', folderId: 'folder-1', pageToken: null, folders: { '': 'folder-1', Plans: 'folder-2' } });
-    // Only what both sides agreed on, and only paths inside the notebook.
+    // Only what both sides agreed on, at paths inside the notebook, of files that are here (one that
+    // isn't would read as deleted here, and be trashed in Drive).
     expect(Object.keys(sync['files'] as object)).toEqual(['Plans/a.md']);
+    expect(sync['folders']).toEqual({ '': 'folder-1', Plans: 'folder-2' });
     expect(json(join(state, 'notebook-state', 'default', 'drive', 'folder.json'))).toEqual({ chosen: { id: 'folder-1', name: 'Garden Journal', location: '' } });
     expect(json(join(state, 'history-enabled.json'))).toEqual({ enabled: false });
     expect(Object.keys(json(join(state, 'sync', 'hub-hashes.json')))).toEqual(['Plans/a.md']);
@@ -187,6 +198,26 @@ describe('records from an older install', () => {
     // With no record of which folder "Archive/Garden Journal" is, sync is left off, and said so.
     expect(c.drive.enabled).toBe(false);
     expect(lines.some((l) => /WARNING/.test(l))).toBe(true);
+  });
+
+  it('refuse a sync record that says it is another folder’s, or that is only in the state folder', () => {
+    const record = json(join(settings, 'drive-sync-state.json'));
+    put(join(settings, 'drive-sync-state.json'), { ...record, notesRoot: join(base, 'Another Notebook') });
+    importOlderState(config(), { settingsDir: settings, stateDir: state, log: () => undefined });
+    expect(existsSync(join(state, 'notebook-state', 'default', 'drive', 'sync.json'))).toBe(false);
+
+    const fresh = join(base, 'state-3');
+    mkdirSync(fresh);
+    put(join(fresh, 'drive-sync-state.json'), record);
+    rmSync(join(settings, 'drive-sync-state.json'));
+    const c = normalizeConfig({ notesRoot: notes, driveFolder: 'Garden Journal', drive: { tokenPath: join(fresh, 'drive-token.json') } }, settings);
+    importOlderState(c, { settingsDir: settings, stateDir: fresh, log: () => undefined });
+    expect(existsSync(join(fresh, 'notebook-state', 'default', 'drive', 'sync.json'))).toBe(false);
+
+    // The same record, saying this notebook in another letter case, is used.
+    put(join(settings, 'drive-sync-state.json'), { ...record, notesRoot: process.platform === 'linux' ? notes : notes.toUpperCase() });
+    importOlderState(config(), { settingsDir: settings, stateDir: state, log: () => undefined });
+    expect(existsSync(join(state, 'notebook-state', 'default', 'drive', 'sync.json'))).toBe(true);
   });
 
   it('skip a broken or empty record and say so, never stopping', () => {

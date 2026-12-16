@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { FileIndex, kindOf } from '../files/files';
 import { NoteIndex } from '../links/wikilinks';
 import { renderMarkdown } from './markdown';
-import { bestTime, timeLimit } from '../../testing/timing';
+import { bestTime, CEILING_MS } from '../../testing/timing';
 
 const ctx = { note: 'Meetings/Acme Co kickoff.md', notes: new NoteIndex(['Recipes/Tomato soup.md', 'Welcome.md']) };
 const parse = (html: string): HTMLElement => {
@@ -50,14 +50,19 @@ describe('wikilinks in the preview', () => {
   });
 
   it('draws long notes full of broken links in linear time', () => {
-    for (const text of ['[['.repeat(40_000), '![['.repeat(30_000), `[[${'a'.repeat(120_000)}`]) {
-      expect(
-        bestTime(() => {
-          renderMarkdown(text, ctx);
-        }),
-      ).toBeLessThan(timeLimit());
+    // Linear work takes about 4× as long on 4× the text; a backtracking pattern takes about 16×.
+    // Comparing the two sizes on the same machine keeps this right on slow CI runners, where an
+    // absolute time limit does not; CEILING_MS still catches anything catastrophically slow.
+    const inputs: ((n: number) => string)[] = [(n) => '[['.repeat(n), (n) => '![['.repeat(n), (n) => `[[${'a'.repeat(3 * n)}`];
+    for (const make of inputs) {
+      const small = bestTime(() => {
+        renderMarkdown(make(10_000), ctx);
+      });
+      const large = bestTime(() => {
+        renderMarkdown(make(40_000), ctx);
+      });
+      expect(large).toBeLessThan(Math.max(8 * small, 100));
+      expect(large).toBeLessThan(CEILING_MS);
     }
-    // Three inputs, each tried up to three times through jsdom's sanitizer: the per-input bound
-    // above is what catches slow parsing; this only keeps the whole test from hitting vitest's 5 s.
   }, 60_000);
 });

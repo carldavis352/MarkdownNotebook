@@ -332,6 +332,13 @@ describe('devices', () => {
     const listing = (await request(server).get('/api/sync/listing').expect(200)).body;
     expect(listing).toEqual([expect.objectContaining({ device: 'Robin laptop', root: 'C:\\Users\\you\\Notes' })]);
     expect(listing[0].files.map((f: { path: string }) => f.path)).toEqual(['Plans/shed.dwg', 'Plans/house.step']);
+    // The notebook menu's size line says what only that device keeps.
+    let usage = null;
+    for (let i = 0; i < 20 && !usage?.elsewhere?.length; i++) {
+      usage = (await request(server).get('/api/notebooks').expect(200)).body.notebooks[0].usage;
+      if (!usage?.elsewhere?.length) await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(usage.elsewhere).toEqual([{ device: 'Robin laptop', files: 2, bytes: 17 }]);
     // Kept in memory only: nothing a device sends is written to the server's disk.
     expect(existsSync(join(state, 'sync', 'listings'))).toBe(false);
   });

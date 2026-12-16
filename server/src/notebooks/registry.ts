@@ -46,6 +46,8 @@ export interface NotebookEntry {
   dailyFolder?: string;
   templatesFolder?: string;
   attachmentsDir?: string;
+  /** Paths or patterns (as for `drive.exclude`) never synced from this notebook to other places. */
+  syncExclude?: string[];
   /**
    * A copy of a notebook on another Markdown Notebook (peer sync, see remote/replica.ts): that
    * app's address, `http(s)://host:port`, and the notebook's id there.
@@ -71,6 +73,12 @@ export function remoteIssue(value: unknown): string | null {
   if (!validId(o['notebook'])) return "The notebook's id on the other server must be its letters, digits and dashes (in its address, /api/notebooks/<id>), or \"default\".";
   return null;
 }
+
+/** The settings a notebook can have of its own (the notebook settings dialog edits them). */
+export const FOLDER_SETTINGS = ['dailyFolder', 'templatesFolder', 'attachmentsDir'] as const;
+export type FolderSetting = (typeof FOLDER_SETTINGS)[number];
+
+export const MAX_EXCLUDES = 100;
 
 /** Why a notebook's name can't be used, or null. */
 export function nameIssue(name: unknown): string | null {
@@ -110,8 +118,42 @@ export function folderNameFor(name: string): string {
 
 /** A folder inside a notebook (`Daily`, `Journal/Daily`), checked as config.json's are. */
 function folderSetting(value: unknown): string | null {
-  if (typeof value !== 'string' || value.length > 200 || value.includes('\\')) return null;
-  return value.split('/').every((n) => nameProblem(n) === null) ? value : null;
+  return folderProblem(value) === null ? (value as string) : null;
+}
+
+/** Why a folder setting can't be used (the same rules as config.json's), or null when it can. */
+export function folderProblem(value: unknown): string | null {
+  if (typeof value !== 'string' || value === '' || value.length > 200) return 'It must be a folder inside the notebook, such as "Daily".';
+  if (value.includes('\\')) return 'Use / between folders, not \\.';
+  for (const name of value.split('/')) {
+    const problem = nameProblem(name);
+    if (problem) return name ? `"${name}": ${problem}` : 'A folder name is missing (two / in a row, or one at an end).';
+  }
+  return null;
+}
+
+/**
+ * A list of paths or patterns never synced (`Private/**`, `*.tmp`), checked: at most 100, each a
+ * path from the top of the notebook of up to 200 characters, without `..` or control characters.
+ * Patterns are matched by drive/glob.ts, which takes linear time whatever they hold. Null and the
+ * reason when the list can't be used.
+ */
+export function checkExcludes(value: unknown): { list: string[] | null; problem: string | null } {
+  const bad = (problem: string) => ({ list: null, problem });
+  if (!Array.isArray(value)) return bad('It must be a list of paths or patterns.');
+  if (value.length > MAX_EXCLUDES) return bad(`At most ${MAX_EXCLUDES} paths or patterns.`);
+  const list: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string') return bad('Each one must be text.');
+    const p = item.trim().replace(/^\.?\/+/, '');
+    if (!p) continue;
+    if (p.length > 200) return bad('Each one can be at most 200 characters.');
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u001f\u007f\\]/.test(p)) return bad(`"${p}": use / between folders, and no control characters.`);
+    if (p.split('/').some((n) => n === '..')) return bad(`"${p}": a path in the notebook can't go up with "..".`);
+    if (!list.includes(p)) list.push(p);
+  }
+  return { list, problem: null };
 }
 
 /** One entry, checked; null (with the reason logged) when it can't be used. */
@@ -140,11 +182,16 @@ function parseEntry(item: unknown, log: (m: string) => void): NotebookEntry | nu
     const r = o['remote'] as RemoteSpec;
     entry.remote = { url: checkServerUrl(r.url), notebook: r.notebook };
   }
-  for (const key of ['dailyFolder', 'templatesFolder', 'attachmentsDir'] as const) {
+  for (const key of FOLDER_SETTINGS) {
     if (o[key] === undefined) continue;
     const folder = folderSetting(o[key]);
     if (folder === null) return skip(`"${id}": "${key}" must be a folder inside the notebook`);
     entry[key] = folder;
+  }
+  if (o['syncExclude'] !== undefined) {
+    const { list } = checkExcludes(o['syncExclude']);
+    if (!list) return skip(`"${id}": "syncExclude" must be a list of paths or patterns`);
+    entry.syncExclude = list;
   }
   return entry;
 }

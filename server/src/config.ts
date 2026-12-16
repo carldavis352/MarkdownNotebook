@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { checkExcludes } from './notebooks/registry.js';
 import { nameProblem } from './notes/paths.js';
 
 /**
@@ -43,6 +44,12 @@ export interface Config {
   historyBackupMinutes: number;
   /** Google Drive sync, through the Drive API with the user's own OAuth client. Off by default. */
   drive: DriveConfig;
+  /**
+   * Paths or patterns in the notebook never synced to other places (Google Drive sync, and sync
+   * between your own computers), on top of `drive.exclude`. Each notebook can have its own list
+   * (the notebook settings).
+   */
+  syncExclude: string[];
   /** Files bigger than this many megabytes are left out of the history. */
   historyMaxFileMB: number;
   /**
@@ -103,7 +110,15 @@ export interface DriveConfig {
   maxFileMB: number;
   /** More deletes than this in one sync (either way) wait for the person to allow them. */
   maxDeletesPerPass: number;
+  /**
+   * What the app asks Google for, until the person chooses in the Google Drive panel: `file`, only
+   * the files and folders it makes (`drive.file`), or `full`, the whole Drive (`drive`), so a
+   * notebook can sync with any folder already there.
+   */
+  scope: DriveScope;
 }
+
+export type DriveScope = 'file' | 'full';
 
 export const DEFAULT_PORT = 8870;
 export const DEFAULT_DRIVE_FOLDER = 'Markdown Notebook';
@@ -205,6 +220,7 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
     historyBackupPath: optionalPath(o, 'historyBackupPath', baseDir),
     historyBackupMinutes: backupMinutes as number,
     drive: driveConfig(o.drive, baseDir, notesRoot),
+    syncExclude: excludeList(o.syncExclude),
     historyMaxFileMB: maxMB as number,
     notebookRoots: (rawRoots as string[]).map((r) => absolute(r.trim(), baseDir)),
     notebookRootsSet: Array.isArray(o.notebookRoots),
@@ -223,6 +239,12 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
   const clientDir = optionalPath(o, 'clientDir', baseDir);
   if (clientDir) config.clientDir = clientDir;
   return config;
+}
+
+function excludeList(raw: unknown): string[] {
+  if (raw === undefined || raw === null) return [];
+  const { list, problem } = checkExcludes(raw);
+  return list ?? fail(`"syncExclude" can't be used: ${problem}`);
 }
 
 /** Whether `path` is `dir` or inside it. */
@@ -260,8 +282,11 @@ function driveConfig(raw: unknown, baseDir: string, notesRoot: string | null): D
   if (typeof maxDeletesPerPass !== 'number' || !Number.isInteger(maxDeletesPerPass) || maxDeletesPerPass < 0 || maxDeletesPerPass > 100_000) {
     fail('"drive.maxDeletesPerPass" must be a whole number from 0 to 100000');
   }
+  const scope = o.scope ?? 'file';
+  if (scope !== 'file' && scope !== 'full') fail('"drive.scope" must be "file" (only what the app makes, the default) or "full" (the whole Drive)');
   return {
     enabled: enabled as boolean,
+    scope: scope as DriveScope,
     secretsPath,
     tokenPath,
     folderName: folderName as string,

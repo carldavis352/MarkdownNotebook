@@ -73,7 +73,7 @@ func selfTest() -> Int32 {
     let (status, version) = run(paths.node, ["--version"])
     check(status == 0 && version.hasPrefix("v"), "the bundled Node.js runs (\(version))")
     _ = paths.settings()
-    check(paths.address.hasPrefix("http://127.0.0.1:"), "the settings load: \(paths.address), \(paths.config)")
+    check(paths.address.hasPrefix("http://") && paths.address.hasSuffix(":\(paths.port)"), "the settings load: \(paths.address), \(paths.config)")
     do {
         try paths.makeFolders()
         let mode = (try fm.attributesOfItem(atPath: paths.support)[.posixPermissions] as? NSNumber)?.intValue

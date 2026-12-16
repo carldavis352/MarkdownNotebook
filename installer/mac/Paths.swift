@@ -64,7 +64,33 @@ struct Paths {
         return 8870
     }
 
-    var address: String { "http://127.0.0.1:\(port)" }
+    /// Where the server answers on this computer: an address it listens on ("bind" in the settings),
+    /// this computer's own first (as Address in installer/MarkdownNotebook.cs).
+    var address: String { "http://\(Paths.host(settings()["bind"])):\(port)" }
+
+    /// The first loopback address in "bind" (127.x, ::1 or localhost); else 127.0.0.1 for one that
+    /// means every address (0.0.0.0, ::); else the first one, such as a Tailscale address.
+    static func host(_ bind: Any?) -> String {
+        let list: [String]
+        if let one = bind as? String {
+            list = [one]
+        } else if let many = bind as? [Any] {
+            list = many.compactMap { $0 as? String }
+        } else {
+            list = ["127.0.0.1"]
+        }
+        var first: String?
+        var every = false
+        for given in list {
+            let a = given.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "[]")).lowercased()
+            if a.isEmpty { continue }
+            let host = a.contains(":") ? "[" + a + "]" : a
+            if a == "localhost" || a == "::1" || a.hasPrefix("127.") { return host }
+            if a == "0.0.0.0" || a == "::" { every = true }
+            if first == nil { first = host }
+        }
+        return every ? "127.0.0.1" : (first ?? "127.0.0.1")
+    }
 
     var notesRoot: String? { settings()["notesRoot"] as? String }
 

@@ -121,13 +121,42 @@ sealed class Tray : IDisposable
         catch { return new Dictionary<string, object>(); }
     }
 
-    static string Address()
+    /// <summary>Where the server answers on this computer: an address it listens on ("bind" in the settings), this computer's own first.</summary>
+    internal static string Address()
     {
         int port;
         object set;
+        var settings = Settings();
         if (!int.TryParse(Environment.GetEnvironmentVariable("MARKDOWN_NOTEBOOK_PORT"), out port) || port < 1)
-            port = Settings().TryGetValue("port", out set) && set is int ? (int)set : 8870;
-        return "http://127.0.0.1:" + port;
+            port = settings.TryGetValue("port", out set) && set is int ? (int)set : 8870;
+        return "http://" + Host(settings) + ":" + port;
+    }
+
+    /// <summary>
+    /// The first loopback address in "bind" (127.x, ::1 or localhost); else 127.0.0.1 for one that
+    /// means every address (0.0.0.0, ::); else the first one, such as a Tailscale address.
+    /// </summary>
+    static string Host(Dictionary<string, object> settings)
+    {
+        object set;
+        var bind = new List<string>();
+        if (!settings.TryGetValue("bind", out set) || set == null) set = "127.0.0.1";
+        if (set is string) bind.Add((string)set);
+        else if (set is System.Collections.IEnumerable)
+            foreach (object b in (System.Collections.IEnumerable)set)
+                if (b is string) bind.Add((string)b);
+        string first = null;
+        bool every = false;
+        foreach (string given in bind)
+        {
+            string a = given.Trim().TrimStart('[').TrimEnd(']').ToLowerInvariant();
+            if (a.Length == 0) continue;
+            string host = a.Contains(":") ? "[" + a + "]" : a;
+            if (a == "localhost" || a == "::1" || a.StartsWith("127.")) return host;
+            if (a == "0.0.0.0" || a == "::") every = true;
+            if (first == null) first = host;
+        }
+        return every || first == null ? "127.0.0.1" : first;
     }
 
     string Node { get { return Path.Combine(home, @"node\node.exe"); } }

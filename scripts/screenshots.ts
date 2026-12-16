@@ -214,6 +214,17 @@ if (only !== 'drive') {
     await page.locator('[data-testid=preview] img').evaluate((img: HTMLImageElement) => img.decode());
     await shot(page, 'attachments');
 
+    // A picture's size, `{width=N}`: in Live, the line being edited shows it, the picture still drawn after it.
+    page = await openNote(demo.base, 'Garden Journal/Seedlings.md', 'Live');
+    await page.locator('.lp-embed img').first().evaluate((img: HTMLImageElement) => img.decode());
+    await page.locator('.cm-line', { hasText: 'Photo from the kitchen windowsill' }).click();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('End');
+    await page.locator('.lp-embed img').first().evaluate((img: HTMLImageElement) => img.decode());
+    await shot(page, 'picture-sizes');
+
+    page = await openNote(demo.base, 'Garden Journal/Seedlings.md', 'Preview');
     // A YouTube link, drawn as a player that loads nothing until it is clicked.
     await page.locator('[data-yt-play]').scrollIntoViewIfNeeded();
     await shot(page, 'youtube');

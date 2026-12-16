@@ -337,12 +337,15 @@ Pictures, recordings, videos and PDFs can go in a note. They are saved as ordina
 - **Attach a file:** click **Attach** above the note and pick one or more files, drag files from Explorer or Finder onto the note, or paste a picture (a screenshot, say) with **Ctrl+V**. In Live and Source the link goes where the cursor is (where you drop the file, when you drop one); in Preview it goes at the end of the note.
 - **What can be attached:** pictures (PNG, JPEG, GIF, WebP, AVIF, SVG), sound (MP3, M4A, Ogg, WAV), video (MP4, WebM) and PDFs, up to 50 MB each (`maxUploadMB` in `config.json` changes the limit). The app checks that a file really is what its name says. A file never replaces another: a second `photo.png` is saved as `photo 2.png`. A pasted picture is named by when it was pasted, such as `Pasted image 20260314090507.png`.
 - **What goes in the note:** a picture, recording or video is embedded, `![Seedlings](../attachments/seedlings.png)`, so it shows in place; a PDF is a link, `[Seed list.pdf](../attachments/Seed%20list.pdf)`. Links are written from the note's own folder, which is what most Markdown editors expect.
-- **Obsidian's embeds work too:** `![[seedlings.png]]` shows the picture, found by its name anywhere in the notebook, and `![[seedlings.png|300]]` shows it 300 pixels wide (`|300x200` sets the height as well). An embed that names no file is marked *Missing*.
-- **In the note:** pictures show as pictures, in Preview and in Live (the line the cursor is on shows its Markdown). Recordings and videos get a player. Click a link to a PDF or another file to open it in the app: a PDF shows in the page (see [PDFs](#pdfs)); any file can be downloaded.
+- **Obsidian's embeds work too:** `![[seedlings.png]]` shows the picture, found by its name anywhere in the notebook, and `![[seedlings.png|300]]` shows it 300 pixels wide (`|300x200` sets the height as well, and `|Seedlings|300` gives it alt text too). An embed that names no file is marked *Missing*.
+- **Picture sizes:** `{width=300}` straight after a picture, as in `![Seedlings](../attachments/seedlings.png){width=300}`, shows it 300 pixels wide, in Preview, Blocks and Live. A width is a whole number of pixels, kept between 16 and 4000; anything else (`{width=50%}`, say) is left as text. Other editors show the picture at its own size, with `{width=300}` after it as text.
+- **In the note:** pictures show as pictures, in Preview, Blocks and Live. In Live, the line the cursor is on shows its Markdown, to edit, with the picture still drawn below it. Recordings and videos get a player. Click a link to a PDF or another file to open it in the app: a PDF shows in the page (see [PDFs](#pdfs)); any file can be downloaded.
 
 The app only shows files from the notebook; a picture from another website still isn't loaded. Files are shown read-only, and an SVG picture can't run anything in the app. The tree lists the attachments folder and its files (see [Files in the tree](#files-in-the-tree)).
 
 ![A note with a picture, a recording and a PDF attached](images/attachments.png)
+
+![Live mode: a picture's Markdown with its size, and the picture below it](images/picture-sizes.png)
 
 #### Unused attachments
 

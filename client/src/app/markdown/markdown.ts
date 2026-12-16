@@ -1,10 +1,11 @@
 import DOMPurify, { type DOMPurify as DOMPurifyInstance } from 'dompurify';
-import { Marked, type Tokens } from 'marked';
+import { Marked, type Renderer, type Tokens } from 'marked';
 import type { FileIndex } from '../files/files';
 import type { NoteIndex } from '../links/wikilinks';
 import { embedExtension, showFiles } from './embeds';
 import { highlightCode } from './highlight';
 import { highlightExtension } from './highlight-mark';
+import { pictureSizeExtension, sizedImage } from './picture-size';
 import { showWikilinks, wikilinkExtension } from './wikilinks-render';
 import { showVideos, youTubeId } from './youtube';
 
@@ -54,12 +55,20 @@ const checkbox = ({ checked }: Tokens.Checkbox): string => `<input type="checkbo
 
 /**
  * `![](a YouTube link)` is not a picture: it is written as a link, which becomes a player below,
- * captioned "Watch on YouTube" as a bare link is (its alt text is not a caption). Any other picture
- * is drawn the usual way (`false`).
+ * captioned "Watch on YouTube" as a bare link is (its alt text is not a caption). A picture with a
+ * size (`{width=320}`, see picture-size.ts) gets it as its width; any other is drawn the usual way
+ * (`false`).
  */
-const image = ({ href }: Tokens.Image): string | false => (youTubeId(href) ? `<a href="${escapeHtml(href)}"></a>` : false);
+function image(this: Renderer, token: Tokens.Image): string | false {
+  return youTubeId(token.href) ? `<a href="${escapeHtml(token.href)}"></a>` : sizedImage(this, token);
+}
 
-const marked = new Marked({ gfm: true, breaks: true, renderer: { code, checkbox, image }, extensions: [embedExtension(() => stamp), wikilinkExtension(() => stamp), highlightExtension()] });
+const marked = new Marked({
+  gfm: true,
+  breaks: true,
+  renderer: { code, checkbox, image },
+  extensions: [embedExtension(() => stamp), pictureSizeExtension, wikilinkExtension(() => stamp), highlightExtension()],
+});
 
 /**
  * Whether a picture or media address stays on this page's own server: a path in the notebook

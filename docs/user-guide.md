@@ -342,7 +342,13 @@ The app keeps earlier versions of your notes, so a change you regret, or a note 
 
 **Turning it off on this computer.** At the bottom of the History panel, **Keep version history on this computer** turns it off or on again. The choice is remembered for this notebook on this computer (in `history-enabled.json`, in the app's own folder) and wins over `"history"` in `config.json`, which only says what a computer that was never asked does. Turning it off keeps the history saved so far: nothing is deleted, and turning it on again carries on from it. Notes still save and sync as before.
 
-When the same notebook is open on two computers (a synced folder on a laptop and a desktop, say), each would keep a history of its own: two partial histories, both full of changes the other made. Keep it on one computer and turn it off on the others. Sharing that one history with the others is planned with [sync between your own computers](roadmap.md).
+When the same notebook is open on two computers (a synced folder on a laptop and a desktop, say), each would keep a history of its own: two partial histories, both full of changes the other made. Keep it on one computer and turn it off on the others.
+
+**Shared history.** The other computers can still see and restore versions, from the one history: set `historyShare` in `config.json` on every computer to a file inside the notebook, such as `".history/notebook.bundle"` (a path from the top of the notebook; a folder starting with a dot keeps it out of the tree). The computer that keeps the history writes the whole history there as one file (a *git bundle*), on the same schedule as the backup (`historyBackupMinutes`) and when its history is turned off, and whatever syncs the notes (OneDrive, Google Drive for desktop) carries it to the others. The app's own [Google Drive sync](#google-drive-sync) leaves out names starting with a dot, so with it use a folder without one, such as `"History/notebook.bundle"`. A computer with history turned off reads versions from it: the History panel says so, lists the versions and what changed, and restores them; it can't save versions itself. It copies the file into a private repository in its own folder (`history-shared.git`, never in the notebook) and reads that. It does that in the background, so the app never waits for it (the first time, the panel says it is reading and looks again a moment later), and now and then it clears out what older copies left in that repository. A file that arrives broken or half-synced is not used: the last good copy is, and the broken file is tried again only when it changes.
+
+Because that file comes in from outside, it is checked before it is read (`git bundle verify`, and every object in it), it must be a plain file, not a link, and is copied with a size limit (2 GB) checked as it is read, and git reads it with none of your own git settings, no hooks, no filters and no other programs, and checks nothing out. Nothing in it can run a program or write anywhere but that private repository.
+
+![With history off here, versions come from the history another computer shares](images/history-shared.png)
 
 ![Keep version history on this computer, at the bottom of the History panel](images/history-switch.png)
 
@@ -430,6 +436,7 @@ A *notebook* is one folder of notes. The one in `config.json` (`notesRoot`) is y
 - **Sizes:** under each notebook's name the menu shows how much room it takes on this computer: its files, and its version history apart (kept outside the notebook). They are measured in the background, at most once a minute, so a large notebook never slows the app; a count that stopped at 200,000 files and folders says "over".
 - **Switch:** click the notebook's name at the top left and choose another. The page loads again with that notebook, after saving what you were writing. The address says which notebook is open (`?notebook=acme-co`), so a bookmark or a second tab can keep one open; opening the app without one brings back the notebook you used last.
 - **Add one:** **New notebook…** in the same menu. Give it a name. Leave the folder empty and the app makes a new, empty folder for it, in its own folder (`%LOCALAPPDATA%\Markdown Notebook\notebooks` on Windows, `~/.local/state/markdown-notebook/notebooks` elsewhere). Or type the full path of a folder of notes you already have, on the computer that runs Markdown Notebook. Before anything is added, the app shows the folder's full path and asks you to confirm: the notebook can read and change every file in it.
+- **Settings:** **Settings for …** sets, for the notebook that is open: whether this computer keeps its [version history](#history) (the same switch as **Keep version history on this computer** in the History panel; turning it off keeps the history saved so far), the folders for Today's notes, templates and attachments (folders inside the notebook, such as `Journal/Daily`; notes already made stay where they are), and what is **not synced**: paths or patterns, one a line (`Private/**`, `*.tmp`), never sent to Google Drive or your other computers. The app checks each one as it checks `config.json` at start, and keeps them in `notebooks.json` in its own folder (the history switch in `history-enabled.json`, per computer); they apply at once. Each notebook starts with the settings in `config.json`, including `config.json`'s own notebook.
 - **Rename:** **Rename…** changes only the name the app shows; the folder keeps its name.
 - **Remove from the list:** **Remove … from the list…** forgets the notebook. Its folder, every note in it and its version history stay where they are, and you can add the folder again later. The notebook in `config.json` can't be removed; change `notesRoot` instead.
 
@@ -438,6 +445,8 @@ A *notebook* is one folder of notes. The one in `config.json` (`notesRoot`) is y
 ![Adding a notebook from a folder you already have](images/notebook-new.png)
 
 ![The full path is shown before it is added](images/notebook-confirm.png)
+
+![A notebook's settings](images/notebook-settings.png)
 
 **Which folders can be added.** Adding a folder gives anyone who can open the app that folder, so the app is careful about which ones:
 
@@ -453,7 +462,7 @@ The app keeps checking: if a notebook's folder is later replaced by a link, or m
 
 ### Windows installer
 
-The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).
+The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in, or, as an option for an administrator, run it as a [Windows service](install.md#as-a-windows-service) from start-up; the tray icon then shows whether the service is running. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).
 
 ### Linux server
 

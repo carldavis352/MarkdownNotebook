@@ -8,6 +8,7 @@ import { ChangeHub, type ChangeEvent } from '../live/events.js';
 import { NotebookError, requireExactRoot } from '../notes/paths.js';
 import { notesChanged } from '../notes/search.js';
 import { notebookApi } from './api.js';
+import { UsageMeter, type NotebookUsage } from './usage.js';
 import { DEFAULT_ID, folderNameFor, MAX_NOTEBOOKS, nameIssue, NOTEBOOK_STATE_DIR, readEntries, slugify, validId, writeEntries, type NotebookEntry } from './registry.js';
 import { checkNotebookRoot, checkRootByName, displayPath, notebooksDirProblem, rootsOverlap, stillRealFolder, verifyRoot, type RootRules } from './roots.js';
 
@@ -29,8 +30,8 @@ export interface NotebookServices {
   /**
    * Anything else that runs per notebook (Google Drive sync): it can read `nb.config.notesRoot`
    * and keep its own files in `nb.stateDir`, hear every change with `nb.onChange`, report changes
-   * it made with `nb.changedOutside`, and register itself with `nb.addService` to be stopped when
-   * the notebook is removed or the app stops.
+   * it made with `nb.changedOutside`, add routes to its API with `nb.addRoutes`, and register
+   * itself with `nb.addService` to be stopped when the notebook is removed or the app stops.
    */
   attach?(nb: Notebook): void;
 }
@@ -46,6 +47,8 @@ export interface NotebookInfo {
   root: string | null;
   notes: NotesState;
   history: boolean;
+  /** How much room it takes on this computer, as last measured (null until the first is done). */
+  usage: NotebookUsage | null;
 }
 
 interface Closable {
@@ -60,6 +63,8 @@ const VERIFY_EVERY_MS = 2_000;
 /** One notebook, live. */
 export class Notebook {
   readonly hub: ChangeHub;
+  /** How much room it takes (see usage.ts): measured when asked, at most once a minute. */
+  readonly usage: UsageMeter;
   private api: Router | null = null;
   private historyRef: History | null = null;
   private started = false;
@@ -68,6 +73,7 @@ export class Notebook {
   private checkedAt = Number.NEGATIVE_INFINITY;
   private problem: string | null = null;
   private readonly services: Closable[] = [];
+  private readonly extraRoutes: Router[] = [];
   private readonly listeners = new Set<(event: ChangeEvent) => void>();
   /** Whether this computer keeps its history, as chosen in the app (see history/switch.ts); null: the settings decide. */
   private historyChoice: boolean | null;
@@ -88,6 +94,10 @@ export class Notebook {
     private readonly log: (m: string) => void = () => undefined,
   ) {
     this.hub = hub ?? new ChangeHub();
+    this.usage = new UsageMeter({
+      root: () => (this.notesState() === 'ready' ? this.config.notesRoot : null),
+      history: () => [this.config.historyGitDir ?? (stateDir ? join(stateDir, 'history.git') : null)],
+    });
     this.historyChoice = readHistoryChoice(stateDir);
   }
 
@@ -175,6 +185,7 @@ export class Notebook {
     if (this.watchdog) clearInterval(this.watchdog);
     this.watchdog = null;
     this.listeners.clear();
+    this.extraRoutes.length = 0;
     const services = this.services.splice(0).reverse();
     const history = this.historyRef;
     this.historyRef = null;
@@ -199,6 +210,7 @@ export class Notebook {
 
   /** Tell its open pages, and anything attached, about a change. */
   publish(event: ChangeEvent): void {
+    this.usage.changed();
     this.hub.publish(event);
     for (const listener of this.listeners) {
       try {
@@ -246,6 +258,16 @@ export class Notebook {
     this.services.push(service);
   }
 
+  /** Routes something attached adds to this notebook's API (Google Drive's), while it runs. */
+  addRoutes(router: Router): void {
+    this.extraRoutes.push(router);
+  }
+
+  /** The routes attached services added (see notebookApi). */
+  get routes(): readonly Router[] {
+    return this.extraRoutes;
+  }
+
   /** Whether its folder can be used now: config.json's rule, and for the others the checks in roots.ts too. */
   notesState(): NotesState {
     const state = notesState(this.config);
@@ -254,7 +276,7 @@ export class Notebook {
 
   info(home?: string): NotebookInfo {
     const root = this.config.notesRoot ? displayPath(this.config.notesRoot, home) : null;
-    return { id: this.id, name: this.name, isDefault: this.isDefault, root, notes: this.notesState(), history: this.historyEnabled };
+    return { id: this.id, name: this.name, isDefault: this.isDefault, root, notes: this.notesState(), history: this.historyEnabled, usage: this.usage.latest() };
   }
 
   /** Stop everything it runs; versions not saved yet are saved first. */

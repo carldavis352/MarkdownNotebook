@@ -26,7 +26,13 @@ export interface DriveFile {
   size?: string;
   parents?: string[];
   trashed?: boolean;
+  /** Asked for only by the folder chooser. */
+  shortcutDetails?: { targetId?: string; targetMimeType?: string };
+  capabilities?: { canAddChildren?: boolean };
 }
+
+/** A shortcut in Drive: the chooser follows one to the folder it points at. */
+export const SHORTCUT = 'application/vnd.google-apps.shortcut';
 
 export interface Change {
   fileId: string;
@@ -158,6 +164,33 @@ export class DriveClient {
   async getFile(id: string): Promise<DriveFile | null> {
     const res = await this.request(`${this.api}/files/${encodeURIComponent(id)}?fields=${FIELDS}`, {}, (s) => s === 404 || (s >= 200 && s < 300));
     return res.status === 404 ? null : ((await res.json()) as DriveFile);
+  }
+
+  /**
+   * A file with what the folder chooser needs to know (whether it is a folder or a shortcut to one,
+   * where it is, whether the app may add files to it), or null when it isn't there or can't be seen.
+   */
+  async folderInfo(id: string): Promise<DriveFile | null> {
+    const fields = `${FIELDS},shortcutDetails(targetId,targetMimeType),capabilities(canAddChildren)`;
+    const res = await this.request(`${this.api}/files/${encodeURIComponent(id)}?${new URLSearchParams({ fields })}`, {}, (s) => s === 404 || (s >= 200 && s < 300));
+    return res.status === 404 ? null : ((await res.json()) as DriveFile);
+  }
+
+  /**
+   * Folders (and shortcuts to folders) for the chooser: in a folder (`'root'` is My Drive), shared
+   * with the person, or whose names contain some text (anywhere, Computers included). At most 200.
+   */
+  async folders(where: { parent: string } | { shared: true } | { search: string }): Promise<DriveFile[]> {
+    const kinds = `(mimeType = '${FOLDER}' or mimeType = '${SHORTCUT}')`;
+    const q =
+      'parent' in where
+        ? `'${escapeQuery(where.parent)}' in parents and ${kinds} and trashed = false`
+        : 'shared' in where
+          ? `sharedWithMe = true and ${kinds} and trashed = false`
+          : `name contains '${escapeQuery(where.search)}' and mimeType = '${FOLDER}' and trashed = false`;
+    const params = new URLSearchParams({ q, fields: `files(${FIELDS},shortcutDetails(targetId,targetMimeType))`, pageSize: '200', orderBy: 'name' });
+    const res = await this.json<{ files?: DriveFile[] }>(`${this.api}/files?${params}`);
+    return (res.files ?? []).filter((f) => f.mimeType === FOLDER || f.shortcutDetails?.targetMimeType === FOLDER);
   }
 
   /** What is in a folder, page by page (trashed files left out). */

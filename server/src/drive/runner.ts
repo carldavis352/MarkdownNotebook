@@ -1,5 +1,6 @@
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { notesState, type Config } from '../config.js';
+import { FolderChooser, type ChosenFolder, type FolderChoice } from './chooser.js';
 import { DriveClient, type ClientOptions } from './client.js';
 import type { DriveConnection } from './connection.js';
 import { defaultLog, DriveProblem, type Log } from './google.js';
@@ -33,6 +34,19 @@ export interface SyncStatus {
 }
 
 export interface RunnerOptions {
+  /** This notebook's own folder for Drive's records: its sync state and its local trash. */
+  dir: string;
+  /**
+   * The notebook's folder in Google Drive: the app's own by name (made in My Drive when it is not
+   * there), or, with full access, the one the person chose.
+   */
+  choice: FolderChoice;
+  /** Remember a newly chosen folder. */
+  saveChoice?: (choice: FolderChoice) => void;
+  /** Whether another notebook already syncs with this Drive folder (by id): then it is not used. */
+  taken?: (folderId: string) => boolean;
+  /** The Drive folders the other notebooks sync with, or were set to (the chooser refuses them). */
+  others?: () => string[];
   log?: Log;
   /** Told the notebook paths a sync changed here. */
   onLocalChange?: (paths: string[]) => void;
@@ -43,6 +57,8 @@ export interface RunnerOptions {
 }
 
 const MAX_BACKOFF_MS = 30 * 60_000;
+/** The folder choice being checked and saved now, in any notebook (see chooseFolder). */
+let choosing: Promise<unknown> = Promise.resolve();
 /** "Sync now" no more often than this. */
 const MANUAL_GAP_MS = 10_000;
 const LIST_LIMIT = 100;
@@ -69,15 +85,69 @@ export class DriveSync {
   constructor(
     private readonly config: Config,
     private readonly connection: DriveConnection,
-    private readonly options: RunnerOptions = {},
+    private readonly options: RunnerOptions,
   ) {
     this.log = options.log ?? defaultLog;
-    // `notebook-state/default`: one notebook now; one folder each when there are several.
-    this.trash = new LocalTrash(join(dirname(config.drive.tokenPath), 'notebook-state', 'default', 'drive-trash'), options.now);
-    connection.onChange = async (connected) => {
-      if (connected) this.start();
-      else await this.halt();
-    };
+    this.trash = new LocalTrash(join(options.dir, 'trash'), options.now);
+    this.choice = options.choice;
+  }
+
+  private choice: FolderChoice;
+
+  /** The name of the Drive folder it syncs with. */
+  get folderName(): string {
+    return this.chosen()?.name ?? this.choice.name;
+  }
+
+  /** The folder the person chose, while the app has full access to use it. */
+  private chosen(): ChosenFolder | null {
+    return this.choice.chosen && this.connection.fullAccess() ? this.choice.chosen : null;
+  }
+
+  /** For the panel: the folder's name, where it is, and whether the person chose it. */
+  folder(): { name: string; location: string | null; chosen: boolean } {
+    const chosen = this.chosen();
+    return chosen ? { name: chosen.name, location: chosen.location, chosen: true } : { name: this.choice.name, location: null, chosen: false };
+  }
+
+  /** Browse and search the Drive's folders (full access only). */
+  chooser(): FolderChooser {
+    const tokens = this.connection.tokens();
+    if (!tokens || !this.connection.fullAccess()) throw new DriveProblem('Choosing a folder needs full access to your Google Drive. Turn it on in this panel first.', 409);
+    return new FolderChooser(new DriveClient(tokens, { fetcher: this.connection.fetcher, endpoints: this.connection.endpoints, ...this.options.client }));
+  }
+
+  /**
+   * Sync with another folder from now on (checked by the chooser). What was agreed with the old one
+   * is set aside: the first sync compares both sides afresh, and deletes nothing either way.
+   */
+  async chooseFolder(id: unknown): Promise<ChosenFolder> {
+    // One choice at a time, app-wide: the check sees every choice made before it, so two notebooks
+    // choosing the same folder at once can't both pass.
+    const turn = choosing.then(async () => {
+      const picked = await this.chooser().check(id, this.options.others?.() ?? []);
+      this.choice = { ...this.choice, chosen: picked };
+      this.options.saveChoice?.(this.choice);
+      return picked;
+    });
+    choosing = turn.catch(() => undefined);
+    const chosen = await turn;
+    await this.halt();
+    this.log(`syncing with the chosen Drive folder "${chosen.name}" from now on`);
+    this.lastError = null;
+    this.last = null;
+    this.start();
+    return chosen;
+  }
+
+  /** The folders this notebook has been set to sync with (for the other notebooks' chooser). */
+  folderIds(): string[] {
+    return [...new Set([this.engine?.state.folderId, this.choice.chosen?.id].filter((id): id is string => !!id))];
+  }
+
+  /** The Drive id of the folder it syncs with, once it has found or made it. */
+  folderId(): string | null {
+    return this.engine?.state.folderId ?? null;
   }
 
   /** Stop, and wait for a sync that is running to give up (it stops at its next request to Google). */
@@ -269,8 +339,10 @@ export class DriveSync {
     const client = new DriveClient(tokens, { fetcher: this.connection.fetcher, endpoints: this.connection.endpoints, ...this.options.client });
     return new SyncEngine(client, {
       root,
-      folderName: drive.folderName,
-      statePath: join(dirname(drive.tokenPath), 'drive-sync.json'),
+      folderName: this.folderName,
+      ...(this.chosen() ? { folderId: this.chosen()!.id } : {}),
+      statePath: join(this.options.dir, 'sync.json'),
+      ...(this.options.taken ? { taken: this.options.taken } : {}),
       exclusions: new Exclusions(drive.exclude, root, [this.config.historyGitDir, this.config.historyBackupPath]),
       trash: this.trash,
       maxDeletes: drive.maxDeletesPerPass,

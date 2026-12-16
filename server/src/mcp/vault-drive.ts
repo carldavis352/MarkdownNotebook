@@ -36,7 +36,7 @@ const FIELDS = 'id,name,mimeType,size,parents,trashed,modifiedTime,capabilities(
 
 interface DriveItem extends DriveFile {
   modifiedTime?: string;
-  capabilities?: { canEdit?: boolean };
+  capabilities?: { canEdit?: boolean; canAddChildren?: boolean };
 }
 
 /** The most parents walked to find where a search hit is. */

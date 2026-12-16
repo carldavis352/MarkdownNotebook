@@ -17,7 +17,6 @@
   "notebooksDir": "C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\notebooks",
   "drive": {
     "enabled": false,
-    "//scope": "file: only what the app made (drive.file). full: the whole Drive, if you opt in. The MCP server's Drive mode follows it too.",
     "scope": "file",
     "secretsPath": "C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\secrets.json",
     "tokenPath": "C:\\Users\\you\\AppData\\Local\\Markdown Notebook\\drive-token.json",

@@ -10,8 +10,8 @@ name: Release
 #   installer  the Windows installer, installed and started once
 #   archive    the built app for Linux and macOS, and the sync client for laptops
 #   release    checksums, attestations, the tag and the release (not waiting for a Mac)
-#   mac        then the Mac app's disk image, opened and started once on a Mac, added to the release
-#              (release-mac.yml)
+#              then starts release-mac.yml, which adds the Mac app's disk image, built and started
+#              once on a Mac, in a run of its own
 #
 # semantic-release is installed from the lockfile in .github/release-tools (npm ci, no install
 # scripts), so every package under it is pinned, and is not a dependency of the app.
@@ -148,7 +148,7 @@ jobs:
           if-no-files-found: error
 
   # The Mac disk image is not waited for: GitHub's Mac machines can be hours in coming. The release
-  # goes out with the other files, says the image follows, and the mac job below adds it.
+  # goes out with the other files, says the image follows, and starts release-mac.yml to add it.
   release:
     needs: [version, installer, archive]
     runs-on: ubuntu-latest
@@ -158,6 +158,7 @@ jobs:
       pull-requests: write
       id-token: write # attestations are signed with this run's identity
       attestations: write
+      actions: write # starts release-mac.yml for the Mac disk image
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -200,17 +201,10 @@ jobs:
           gh release view "v$VERSION" --json body --jq .body > notes.md
           { echo "$MAC_PENDING"; echo; cat notes.md; } > notes-with-mac.md
           gh release edit "v$VERSION" --notes-file notes-with-mac.md
-
-  # After the release: the Mac disk image, built from the tag and checked on a Mac, uploaded with
-  # its line in SHA256SUMS and its attestation (see release-mac.yml). If GitHub never gives it a
-  # Mac, "Re-run failed jobs" tries again (the release itself is not run again), or run
-  # release-mac.yml by hand for the tag.
-  mac:
-    needs: [version, release]
-    uses: ./.github/workflows/release-mac.yml
-    with:
-      tag: v${{ needs.version.outputs.version }}
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      # The Mac disk image, in a run of its own (release-mac.yml), so the next release never waits
+      # for a Mac: built from the tag, checked on a Mac, and added to this release.
+      - name: Start the Mac disk image's build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: gh workflow run release-mac.yml --ref master -f tag="v$VERSION"

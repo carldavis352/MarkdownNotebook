@@ -84,8 +84,8 @@ describe('the Mac app', () => {
     const release = read('.github/workflows/release.yml');
     const late = read('.github/workflows/release-mac.yml');
     assert.match(late, /runs-on: macos-latest[\s\S]*uses: \.\/\.github\/actions\/build-mac-app/);
-    assert.match(late, /gh release upload "\$TAG" --repo "\$REPO" "\$dmg#Mac app/);
-    assert.match(release, /uses: \.\/\.github\/workflows\/release-mac\.yml/);
+    assert.match(late, /gh release upload "\$TAG" --repo "\$REPO" --clobber "\$dmg#Mac app/);
+    assert.match(release, /gh workflow run release-mac\.yml/);
     const assets = JSON.parse(read('.releaserc.json')).plugins.find((p: unknown[]) => p[0] === '@semantic-release/github')[1].assets;
     assert.ok(assets.some((a: { path: string }) => a.path === 'release-assets/markdown-notebook-*-macos.dmg'));
   });

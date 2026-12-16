@@ -194,10 +194,14 @@ describe('the repository setup', () => {
   it('releases without waiting for a Mac, and adds the disk image after', () => {
     const release = read('.github/workflows/release.yml');
     assert.match(release, /\n {2}release:\n {4}needs: \[version, installer, archive\]\n/);
-    assert.match(release, /\n {2}mac:\n {4}needs: \[version, release\]\n {4}uses: \.\/\.github\/workflows\/release-mac\.yml\n/);
+    assert.match(release, /run: gh workflow run release-mac\.yml --ref master -f tag="v\$VERSION"/);
+    assert.match(release, /actions: write # starts release-mac\.yml/);
     assert.match(release, /gh release edit "v\$VERSION" --notes-file notes-with-mac\.md/);
     const late = read('.github/workflows/release-mac.yml');
-    assert.match(late, /workflow_call:/);
+    assert.doesNotMatch(late, /workflow_call:/, 'a run of its own, so a release never waits for a Mac');
+    assert.match(late, /group: release-mac-/);
+    assert.match(late, /ref: refs\/tags\/\$\{\{ needs\.check\.outputs\.tag \}\}/);
+    assert.ok(late.indexOf('--clobber "SHA256SUMS#SHA256SUMS"') < late.indexOf('--clobber "$dmg#'), 'SHA256SUMS first, both replaceable');
     assert.match(late, /workflow_dispatch:/);
     assert.match(late, /\[\[ "\$TAG" =~ \^v\[0-9\]\+\\\.\[0-9\]\+\\\.\[0-9\]\+\$ \]\]/, 'the tag is checked before it is used');
     assert.doesNotMatch(late, /run: [^\n]*\$\{\{/, 'inputs reach scripts only through env');

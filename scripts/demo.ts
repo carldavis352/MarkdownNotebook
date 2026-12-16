@@ -21,9 +21,9 @@ export const DEMO_NOTEBOOK = 'Demo Notebook';
 
 /**
  * `drive` turns Google Drive sync on with an invented OAuth client (it can't sign in to Google), for
- * pictures of the Google Drive panel.
+ * pictures of the Google Drive panel. `share` shares the history in the notebook (`historyShare`).
  */
-export async function startDemo({ port = Number(process.env.DEMO_PORT) || 8871, drive = false } = {}): Promise<Demo> {
+export async function startDemo({ port = Number(process.env.DEMO_PORT) || 8871, drive = false, share = false } = {}): Promise<Demo> {
   if (!existsSync(join(root, 'server/dist/server.js'))) throw new Error('Run npm run build first.');
   const folder = mkdtempSync(join(tmpdir(), 'markdown-notebook-demo-'));
   const notes = join(folder, DEMO_NOTEBOOK);
@@ -31,6 +31,7 @@ export async function startDemo({ port = Number(process.env.DEMO_PORT) || 8871, 
   mkdirSync(join(folder, 'settings'));
   const config = join(folder, 'settings', 'config.json');
   const settings: Record<string, unknown> = { notesRoot: notes, historyGitDir: join(folder, 'settings', 'history.git') };
+  if (share) settings['historyShare'] = '.history/notebook.bundle';
   if (drive) {
     const client = { client_id: 'demo-client.apps.googleusercontent.com', client_secret: 'demo-not-a-secret', redirect_uris: ['http://127.0.0.1'] };
     writeFileSync(join(folder, 'settings', 'secrets.json'), JSON.stringify({ installed: client }));

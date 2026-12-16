@@ -134,7 +134,8 @@ sealed class Tray : IDisposable
 
     /// <summary>
     /// The first loopback address in "bind" (127.x, ::1 or localhost); else 127.0.0.1 for one that
-    /// means every address (0.0.0.0, ::); else the first one, such as a Tailscale address.
+    /// means every address (0.0.0.0, ::); else the first one, such as a Tailscale address. Only IP
+    /// addresses and localhost are taken from it; with none of those, 127.0.0.1.
     /// </summary>
     static string Host(Dictionary<string, object> settings)
     {
@@ -150,13 +151,33 @@ sealed class Tray : IDisposable
         foreach (string given in bind)
         {
             string a = given.Trim().TrimStart('[').TrimEnd(']').ToLowerInvariant();
-            if (a.Length == 0) continue;
-            string host = a.Contains(":") ? "[" + a + "]" : a;
-            if (a == "localhost" || a == "::1" || a.StartsWith("127.")) return host;
-            if (a == "0.0.0.0" || a == "::") every = true;
+            if (a == "localhost") return a;
+            IPAddress ip;
+            string host = UrlHost(a, out ip);
+            if (host == null) continue;
+            if (IPAddress.IsLoopback(ip)) return host;
+            if (ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any)) every = true;
             if (first == null) first = host;
         }
         return every || first == null ? "127.0.0.1" : first;
+    }
+
+    /// <summary>An IP address as the host of a URL (IPv6 in brackets, a zone id's % encoded), or null for anything else.</summary>
+    internal static string UrlHost(string text, out IPAddress ip)
+    {
+        ip = null;
+        int cut = text.IndexOf('%');
+        string address = cut < 0 ? text : text.Substring(0, cut);
+        string zone = cut < 0 ? null : text.Substring(cut + 1);
+        if (address.IndexOf(':') >= 0)
+        {
+            if (zone != null && !System.Text.RegularExpressions.Regex.IsMatch(zone, "^[a-z0-9._-]{1,64}\\z")) return null;
+            if (!IPAddress.TryParse(address, out ip) || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6) return null;
+            return "[" + address + (zone == null ? "" : "%25" + zone) + "]";
+        }
+        if (zone != null || !System.Text.RegularExpressions.Regex.IsMatch(address, "^[0-9]{1,3}[.][0-9]{1,3}[.][0-9]{1,3}[.][0-9]{1,3}\\z")) return null;
+        if (!IPAddress.TryParse(address, out ip)) return null;
+        return address;
     }
 
     string Node { get { return Path.Combine(home, @"node\node.exe"); } }

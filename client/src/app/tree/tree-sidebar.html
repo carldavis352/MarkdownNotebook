@@ -91,10 +91,12 @@
         tabindex="0"
         [attr.aria-expanded]="isOpen(node.path)"
         [class.actions-open]="actionsFor() === node.path"
+        [class.virtual]="node.virtual"
+        [attr.title]="node.virtual ? 'Only on another device: this computer has none of it' : null"
         [class.drop-target]="dropTarget() === node.path"
         [class.dragging]="dragging()?.path === node.path"
         [style.padding-left.px]="indent(depth)"
-        draggable="true"
+        [attr.draggable]="node.virtual ? null : 'true'"
         data-testid="tree-folder"
         [attr.data-path]="node.path"
         (click)="toggle(node.path)"
@@ -107,6 +109,7 @@
       >
         <span class="caret" aria-hidden="true">{{ isOpen(node.path) ? '▾' : '▸' }}</span>
         <span class="label">{{ node.name }}</span>
+        @if (!node.virtual) {
         <button type="button" class="row-more" title="Actions" [attr.aria-label]="'Actions for ' + node.name" [attr.aria-expanded]="actionsFor() === node.path" data-testid="row-actions-toggle" (click)="toggleActions(node.path, $event)">⋯</button>
         <span class="row-actions">
           <button type="button" class="row-btn" title="Rename this folder" data-testid="rename-folder" (click)="startRename(node, $event)">✎</button>
@@ -125,6 +128,7 @@
             (click)="askDeleteFolder(node.path, $event)"
           >🗑</button>
         </span>
+        }
       </div>
 
       <!-- A folder's delete can take far more than the row clicked, so it says how much first. -->
@@ -145,7 +149,7 @@
       @if (isOpen(node.path)) {
         <ng-container *ngTemplateOutlet="nodes; context: { $implicit: node.children, depth: depth + 1 }" />
       }
-    } @else {
+    } @else if (node.type === 'note') {
       <div
         class="row note"
         tabindex="0"
@@ -184,6 +188,29 @@
         </span>
       </div>
       <ng-container *ngTemplateOutlet="asks; context: { $implicit: node, depth }" />
+    } @else {
+      <!-- Not a note: a PDF, a picture, text. One only another device has is listed, dimmed. -->
+      <div
+        class="row file"
+        tabindex="0"
+        role="link"
+        [class.away]="node.onServer === false"
+        [class.active]="node.path === openPath()"
+        [attr.aria-current]="node.path === openPath() ? 'page' : null"
+        [style.padding-left.px]="indent(depth) + 14"
+        [title]="fileTitle(node)"
+        data-testid="tree-file"
+        [attr.data-path]="node.path"
+        (click)="openFile(node, $event)"
+        (auxclick)="openFile(node, $event)"
+        (keydown.enter)="openFile(node)"
+      >
+        <span class="file-icon" aria-hidden="true">{{ fileIcon(node) }}</span>
+        <span class="label">{{ node.name }}</span>
+        @if (node.onServer === false) {
+          <span class="where">{{ node.device }}</span>
+        }
+      </div>
     }
   }
 </ng-template>

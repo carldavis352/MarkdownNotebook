@@ -12,10 +12,10 @@ import { nameProblem } from './paths.js';
  * these types are shown in the page; anything else is offered as a download.
  */
 
-export type FileKind = 'image' | 'audio' | 'video' | 'pdf' | 'other';
+export type FileKind = 'image' | 'audio' | 'video' | 'pdf' | 'text' | 'other';
 
 interface FileType {
-  kind: Exclude<FileKind, 'other'>;
+  kind: Exclude<FileKind, 'other' | 'text'>;
   mime: string;
 }
 
@@ -48,7 +48,28 @@ export function fileType(name: string): FileType | null {
   return Object.hasOwn(FILE_TYPES, extensionOf(name)) ? FILE_TYPES[extensionOf(name)]! : null;
 }
 
-export const kindOf = (name: string): FileKind => fileType(name)?.kind ?? 'other';
+/**
+ * Text a person reads: code, data, settings, logs. Known by its name, not by sniffing its bytes. A
+ * name without an extension (LICENSE, Makefile) is text far more often than not. The app shows
+ * these as plain text; they are never attachments.
+ */
+export const TEXT_EXTENSIONS: ReadonlySet<string> = new Set([
+  'txt', 'text', 'markdown', 'canvas', 'base',
+  'json', 'jsonc', 'jsonl', 'ndjson', 'csv', 'tsv',
+  'yml', 'yaml', 'toml', 'ini', 'cfg', 'conf', 'properties',
+  'xml', 'html', 'htm', 'css', 'scss', 'less',
+  'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'vue', 'py', 'ipynb', 'r', 'rb', 'go', 'rs', 'java', 'kt',
+  'c', 'h', 'cpp', 'hpp', 'cs', 'swift', 'php', 'lua', 'pl',
+  'ps1', 'psm1', 'psd1', 'bat', 'cmd', 'sh', 'bash', 'zsh', 'sql', 'graphql', 'proto',
+  'tex', 'bib', 'rst', 'adoc', 'org', 'ics', 'vcf', 'srt', 'vtt', 'diff', 'patch', 'log',
+]);
+
+export function kindOf(name: string): FileKind {
+  const type = fileType(name);
+  if (type) return type.kind;
+  const ext = extensionOf(name);
+  return !ext || TEXT_EXTENSIONS.has(ext) ? 'text' : 'other';
+}
 
 /** How many bytes from the start of a file {@link sniffed} needs. */
 export const SNIFF_BYTES = 4096;
@@ -124,6 +145,8 @@ export interface Serving {
 export function serving(name: string, download = false): Serving {
   const type = fileType(name);
   const sandboxed = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+  // Text is only ever text: a page of HTML in the notebook shows as its source, and runs nothing.
+  if (!type && kindOf(name) === 'text') return { contentType: 'text/plain; charset=utf-8', inline: !download, policy: sandboxed };
   if (!type) return { contentType: 'application/octet-stream', inline: false, policy: sandboxed };
   if (type.mime === 'image/svg+xml') return { contentType: type.mime, inline: !download, policy: sandboxed };
   if (type.kind === 'pdf') {
@@ -139,6 +162,9 @@ export interface NotebookFile {
   path: string;
   size: number;
   kind: FileKind;
+  /** When it last changed and when it was made (ms), for sorting the tree. */
+  modifiedMs?: number;
+  createdMs?: number;
 }
 
 /**
@@ -161,7 +187,11 @@ export function listFiles(dir: string, folder: string): NotebookFile[] {
       if (entry.isDirectory()) walk(join(at, entry.name), child);
       else if (entry.isFile() && !/\.md$/i.test(entry.name)) {
         const stat = statSync(join(at, entry.name), { throwIfNoEntry: false });
-        if (stat) out.push({ path: child, size: stat.size, kind: kindOf(entry.name) });
+        if (!stat) continue;
+        const modifiedMs = Math.round(stat.mtimeMs);
+        // Some disks don't record when a file was made; then the older time is the honest one.
+        const createdMs = Math.round(Math.min(stat.birthtimeMs || stat.mtimeMs, stat.mtimeMs));
+        out.push({ path: child, size: stat.size, kind: kindOf(entry.name), modifiedMs, createdMs });
       }
     }
   };

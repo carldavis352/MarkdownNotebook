@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { mentioned, nameTrie, uploadName } from '../src/notes/attachments.js';
 import { normalisedText, percentDecoded, rawReferences } from '../src/notes/file-refs.js';
 import { decodeEntities } from '../src/notes/html-entities.js';
-import { serving, sniffed } from '../src/notes/files.js';
+import { kindOf, serving, sniffed } from '../src/notes/files.js';
 import { bestTime, timeLimit } from './timing.js';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 1)]);
@@ -98,11 +98,11 @@ describe('uploading attachments', () => {
     await request(server).post('/api/attachments').set('Host', HOST).attach('file', PNG, 'a.png').attach('file', PNG, 'b.png').expect(400);
   });
 
-  it('keeps the attachments folder out of the tree', async () => {
+  it('lists the attachments folder in the tree, as a folder like any other', async () => {
     const server = app();
     await upload(server, PNG, 'a.png').expect(201);
     const tree = await request(server).get('/api/tree').set('Host', HOST).expect(200);
-    expect(JSON.stringify(tree.body)).not.toContain('attachments');
+    expect(tree.body.children).toContainEqual(expect.objectContaining({ type: 'folder', path: 'attachments' }));
   });
 });
 
@@ -132,11 +132,18 @@ describe('serving files', () => {
     expect(res.headers['content-security-policy']).toBe("default-src 'none'; style-src 'unsafe-inline'; sandbox");
   });
 
-  it('sends other files as downloads, sandboxed', async () => {
+  it('sends text as plain text, never as a page, and other files as downloads, sandboxed', async () => {
     const res = await request(app()).get('/api/files/attachments/page.html').set('Host', HOST).expect(200);
-    expect(res.headers['content-type']).toBe('application/octet-stream');
-    expect(res.headers['content-disposition']).toMatch(/^attachment; filename="?page.html"?$/);
+    expect(res.headers['content-type']).toBe('text/plain; charset=utf-8');
+    expect(res.headers['content-disposition']).toBeUndefined();
     expect(res.headers['content-security-policy']).toContain('sandbox');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.text).toBe('<script>alert(1)</script>');
+    writeFileSync(join(root, 'attachments', 'report.docx'), 'PK');
+    const other = await request(app()).get('/api/files/attachments/report.docx').set('Host', HOST).expect(200);
+    expect(other.headers['content-type']).toBe('application/octet-stream');
+    expect(other.headers['content-disposition']).toMatch(/^attachment; filename="?report.docx"?$/);
+    expect(other.headers['content-security-policy']).toContain('sandbox');
     const down = await request(app()).get('/api/files/attachments/a.png?download=1').set('Host', HOST).expect(200);
     expect(down.headers['content-disposition']).toMatch(/^attachment; filename="?a.png"?$/);
     expect(down.headers['content-type']).toBe('image/png');
@@ -165,9 +172,14 @@ describe('serving files', () => {
 
   it('lists the files that are not notes', async () => {
     const res = await request(app()).get('/api/files').set('Host', HOST).expect(200);
-    expect(res.body).toEqual([
+    const files = res.body as { path: string; size: number; kind: string; modifiedMs: number; createdMs: number }[];
+    for (const f of files) {
+      expect(f.modifiedMs).toBeGreaterThan(0);
+      expect(f.createdMs).toBeLessThanOrEqual(f.modifiedMs);
+    }
+    expect(files.map(({ path, size, kind }) => ({ path, size, kind }))).toEqual([
       { path: 'attachments/a.png', size: PNG.length, kind: 'image' },
-      { path: 'attachments/page.html', size: 25, kind: 'other' },
+      { path: 'attachments/page.html', size: 25, kind: 'text' },
       { path: 'attachments/sketch.svg', size: SVG.length, kind: 'image' },
       { path: 'attachments/song.mp3', size: MP3.length, kind: 'audio' },
     ]);
@@ -195,6 +207,10 @@ describe('serving files', () => {
     expect(sniffed('exe', Buffer.from('MZ'))).toBe(false);
     expect(serving('x.pdf').inline).toBe(true);
     expect(serving('x.docx')).toMatchObject({ inline: false, contentType: 'application/octet-stream' });
+    expect(serving('data.csv')).toMatchObject({ inline: true, contentType: 'text/plain; charset=utf-8' });
+    expect(serving('LICENSE')).toMatchObject({ inline: true, contentType: 'text/plain; charset=utf-8' });
+    expect(serving('data.csv', true).inline).toBe(false);
+    expect([kindOf('a.CSV'), kindOf('Makefile'), kindOf('x.py'), kindOf('x.png'), kindOf('x.docx')]).toEqual(['text', 'text', 'text', 'image', 'other']);
   });
 });
 

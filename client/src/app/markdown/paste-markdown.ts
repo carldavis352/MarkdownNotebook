@@ -153,12 +153,19 @@ export function htmlToMarkdown(html: string): string {
   return container(body).replace(/\n{3,}/g, '\n\n').trim();
 }
 
-export function tidyPlainText(text: string): string {
+/**
+ * `fromWord`: the clipboard's HTML is Word's (its lists are marked `MsoList`, its styles `mso-`).
+ * Word writes a sub-item's bullet as the letter `o`, so a line starting `o ` is one only when it is
+ * indented under another item, or came from Word: anywhere else it is a word ("o dear").
+ */
+export function tidyPlainText(text: string, fromWord = false): string {
   return text
     .split(/\r?\n/)
     .map((line) => {
-      const bullet = /^(\s*)[•◦▪▫‣·∙o]\s+(.*)$/s.exec(line);
+      const bullet = /^(\s*)[•◦▪▫‣·∙]\s+(.*)$/s.exec(line);
       if (bullet) return `${bullet[1]}- ${bullet[2]}`;
+      const sub = /^(\s*)o[ \t]+(.*)$/s.exec(line);
+      if (sub && (fromWord || sub[1]!.length > 0)) return `${sub[1]}- ${sub[2]}`;
       const numbered = /^(\s*)(\d+)[.)]\s+(.*)$/s.exec(line);
       return numbered ? `${numbered[1]}${numbered[2]}. ${numbered[3]}` : line;
     })
@@ -176,7 +183,7 @@ const STRUCTURE = /<(h[1-6]|ul|ol|table|strong|b|em|i|u|a|blockquote|s|del|strik
 export function pasteAsMarkdown(html: string, text: string): string | null {
   const rich = html.trim() && STRUCTURE.test(html) && !/white-space\s*:\s*pre/i.test(html);
   const md = rich ? htmlToMarkdown(html) : '';
-  const result = md || tidyPlainText(text);
+  const result = md || tidyPlainText(text, /MsoList|mso-/i.test(html));
   return result && result !== text ? result : null;
 }
 

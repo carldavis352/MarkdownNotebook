@@ -40,6 +40,12 @@ describe('smart paste', () => {
   it("tidies Word's o sub-bullets and extra spaces after a number", () => {
     expect(tidyPlainText('• Beds\n  o North\n1.   Dig\n2.\tSow')).toBe('- Beds\n  - North\n1. Dig\n2. Sow');
     expect(tidyPlainText('oak trees')).toBe('oak trees');
+    // A line starting "o " is a bullet only when indented, or pasted from Word.
+    expect(tidyPlainText('o item')).toBe('o item');
+    expect(tidyPlainText('o dear, the frost')).toBe('o dear, the frost');
+    expect(pasteAsMarkdown('', 'o item')).toBeNull();
+    expect(tidyPlainText('o item', true)).toBe('- item');
+    expect(pasteAsMarkdown('<p class="MsoListParagraph" style="mso-list:l0 level2 lfo1">o item</p>', 'o item')).toBe('- item');
     expect(pasteAsMarkdown('', '1. Dig')).toBeNull();
   });
 

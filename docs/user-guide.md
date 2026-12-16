@@ -177,7 +177,7 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 - **Tasks:** `- [ ] Something to do` is a checkbox. Click it, in Preview or in Live mode, to tick it off; the note is saved straight away.
 - **Code:** a fenced code block that names its language (` ```ts `, ` ```python `, ` ```powershell ` and about twenty more) is coloured, with the language's name above it. **Copy** puts the code on the clipboard.
 - **Keys:** Ctrl+B for bold and Ctrl+I for italic (Cmd on a Mac), Tab to indent, Ctrl+Z to undo.
-- **Smart paste:** text copied from a web page, Word or Google Docs arrives as Markdown: headings, lists, bold, underline, links and tables keep their shape. Plain-text lists are tidied too: `•` bullets and Word's `o` sub-bullets become `- `, and `1)` becomes `1.`. In a block card, a pasted list or heading starts on a line of its own, so it shows as one. Code copied from a code editor, and anything pasted into a code block, arrives exactly as it was.
+- **Smart paste:** text copied from a web page, Word or Google Docs arrives as Markdown: headings, lists, bold, underline, links and tables keep their shape. Plain-text lists are tidied too: `•` bullets and Word's `o` sub-bullets (indented, or pasted from Word) become `- `, and `1)` becomes `1.`. In a block card, a pasted list or heading starts on a line of its own, so it shows as one. Code copied from a code editor, and anything pasted into a code block, arrives exactly as it was.
 
 ![Ticking off tasks in Preview](images/task-list.png)
 

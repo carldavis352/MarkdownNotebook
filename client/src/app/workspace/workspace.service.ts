@@ -157,15 +157,18 @@ function savedLayout(key: string): L.Layout | null {
 
 /** The tabs an older install kept, in this window's storage first and then the browser's, as it did. */
 function olderLayout(): L.Layout | null {
-  for (const store of STORES) {
+  const [windowStore, browserStore] = STORES.map((store) => {
     try {
-      const layout = L.parseLayout(olderTabs(store(), CURRENT_NOTEBOOK, localStorage));
-      if (layout) return layout;
+      return store();
     } catch {
-      // Storage turned off: try the next.
+      return null; // Storage turned off.
     }
+  });
+  try {
+    return L.parseLayout(olderTabs(windowStore ?? null, CURRENT_NOTEBOOK, browserStore ?? null));
+  } catch {
+    return null;
   }
-  return null;
 }
 
 function store(key: string, text: string): void {

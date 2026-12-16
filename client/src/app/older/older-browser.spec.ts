@@ -146,5 +146,9 @@ describe('tabs from an older install', () => {
     const windowTabs = new MemoryStore({ 'ui.tabs': JSON.stringify(old) });
     const browser = new MemoryStore({ 'ui.lastPage': 'Plans/Spring planting' });
     expect(parseLayout(olderTabs(windowTabs, 'default', browser))!.panes[0]!.tabs.map((t) => t.path)).toContain('Plans/Spring planting.md');
+    // And the tabs from the browser's storage when the window has none.
+    const fromBrowser = new MemoryStore({ notebook: 'default', 'ui.tabs@default': JSON.stringify(old), 'ui.lastPage@default': 'Plans/Spring planting' });
+    const both = parseLayout(olderTabs(new MemoryStore({}), 'default', fromBrowser))!;
+    expect(both.panes.map((p) => p.tabs.map((t) => t.path))).toEqual([['Welcome.md', 'Plans/Spring planting.md'], ['Garden Journal/Seed swap.md']]);
   });
 });

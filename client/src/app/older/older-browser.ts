@@ -156,11 +156,14 @@ interface OldPane {
  * Its notes were named without `.md`; its other files (`file: true`) with their own names. The note
  * it had open last (`ui.lastPage`) is shown on top, as that app did: in the pane that has it, else
  * in a new tab in the focused pane (not when a file is shown there, which that app kept in front).
- * That app kept the last note in the browser's storage (`browser`), the tabs maybe in the window's.
+ * It kept the tabs in the window's storage (`store`) or else the browser's (`browser`), and the last
+ * note in the browser's.
  */
-export function olderTabs(store: Pick<Store, 'getItem'>, notebook: string, browser: Pick<Store, 'getItem'> = store): string | null {
-  const raw = perNotebook(store, 'ui.tabs', notebook, browser);
-  const lastRaw = perNotebook(browser, 'ui.lastPage', notebook, browser);
+export function olderTabs(store: Pick<Store, 'getItem'> | null, notebook: string, browser: Pick<Store, 'getItem'> | null = store): string | null {
+  const none: Pick<Store, 'getItem'> = { getItem: () => null };
+  const b = browser ?? none;
+  const raw = perNotebook(store ?? none, 'ui.tabs', notebook, b) ?? perNotebook(b, 'ui.tabs', notebook, b);
+  const lastRaw = perNotebook(b, 'ui.lastPage', notebook, b);
   const last = lastRaw !== null && goodTabPath(lastRaw) ? asNote(lastRaw) : null;
   let panes: OldPane[] = [];
   let focus = 0;

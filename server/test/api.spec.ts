@@ -137,6 +137,23 @@ describe('the web app', () => {
     expect(page.headers['content-security-policy']).toBe(CONTENT_SECURITY_POLICY);
   });
 
+  it('is served from a folder whose path has dots in it, and still refuses dot files inside it', async () => {
+    const client = join(folder, 'a.b', '.hidden', 'Markdown Notebook', 'client');
+    mkdirSync(join(client, '.secret'), { recursive: true });
+    writeFileSync(join(client, 'index.html'), '<app-root></app-root>');
+    writeFileSync(join(client, '.env'), 'NOT-SERVED');
+    writeFileSync(join(client, '.secret', 'x.txt'), 'NOT-SERVED');
+    const server = app({ clientDir: client });
+    for (const page of ['/', '/notes/Garden', '/n/Folder/Note', '/?note=Garden/Beans.md']) {
+      const res = await request(server).get(page).expect(200);
+      expect(res.text).toContain('<app-root>');
+      expect(res.headers['content-security-policy']).toBe(CONTENT_SECURITY_POLICY);
+    }
+    for (const hidden of ['/.env', '/.secret/x.txt', '/.secret/']) {
+      expect((await request(server).get(hidden)).text).not.toContain('NOT-SERVED');
+    }
+  });
+
   it('answers bad JSON with 400', async () => {
     await request(app()).post('/api/health').set('Content-Type', 'application/json').send('{ nope').expect(400);
   });

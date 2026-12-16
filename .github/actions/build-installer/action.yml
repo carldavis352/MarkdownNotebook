@@ -57,3 +57,19 @@ runs:
         if ($health.version -ne $expected) { throw "Markdown Notebook says version $($health.version), not $expected" }
         $q = Start-Process (Join-Path $app 'MarkdownNotebook.exe') '--quit' -Wait -PassThru
         if ($q.ExitCode -ne 0) { throw 'Markdown Notebook did not quit' }
+    - name: Check the Windows service step (without installing the service or elevating)
+      shell: pwsh
+      run: |
+        $app = Join-Path $env:RUNNER_TEMP 'app'
+        if (Test-Path (Join-Path $app 'service')) { throw 'WinSW must not be installed in the app folder' }
+        if (-not (Test-Path (Join-Path $app 'app\licenses\winsw.txt'))) { throw 'The WinSW licence is missing' }
+        # The definition the elevated step writes, read by the pinned WinSW the installer carries.
+        $dir = Join-Path $env:RUNNER_TEMP 'winsw-check'
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        Copy-Item (Get-Item installer/output/cache/WinSW-x64-*.exe) (Join-Path $dir 'MarkdownNotebookService.exe')
+        $state = Join-Path $env:RUNNER_TEMP 'winsw-state'
+        node -e "import('./scripts/service-command.ts').then(m => process.stdout.write(m.serviceXml(process.argv[1], process.argv[2], process.argv[3])))" $app (Join-Path $state 'config.json') $state | Set-Content -Encoding utf8 (Join-Path $dir 'MarkdownNotebookService.xml')
+        $definition = [xml](Get-Content (Join-Path $dir 'MarkdownNotebookService.xml') -Raw)
+        if (-not (Test-Path $definition.service.executable)) { throw 'The service definition names a node.exe that is not there' }
+        $status = & (Join-Path $dir 'MarkdownNotebookService.exe') status
+        if ($LASTEXITCODE -ne 0 -or "$status" -notmatch 'NonExistent') { throw "WinSW did not read the service definition: $status" }

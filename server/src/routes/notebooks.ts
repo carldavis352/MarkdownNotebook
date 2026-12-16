@@ -7,7 +7,9 @@ import type { Notebooks } from '../notebooks/runtime.js';
 /**
  * The list of notebooks, and each one's API.
  *
- *   GET    /api/notebooks                 { notebooks: [{ id, name, isDefault, root, notes, history }],
+ *   GET    /api/notebooks                 { notebooks: [{ id, name, isDefault, root, notes, history,
+ *                                         usage }], where usage is { files, bytes, historyBytes,
+ *                                         elsewhere, partial, measuredAt } or null (see usage.ts),
  *                                         max, canAdd }. `root` is for showing: `~/…` or the
  *                                         folder's own name, never the whole path.
  *   POST   /api/notebooks/check           { name, root? }: what adding would do, changing nothing:
@@ -17,6 +19,11 @@ import type { Notebooks } from '../notebooks/runtime.js';
  *                                         made for it (in `notebooksDir`). 201 { notebook }
  *   PATCH  /api/notebooks/<id>            { name }: rename. 200 { notebook }
  *   DELETE /api/notebooks/<id>            take it off the list. Its files are never deleted.
+ *   GET    /api/notebooks/<id>/config     its settings: { settings, defaults, editable }, where
+ *                                         settings and defaults are { history, dailyFolder,
+ *                                         templatesFolder, attachmentsDir, syncExclude }
+ *   POST   /api/notebooks/<id>/config     change any of those (JSON), checked as config.json's are;
+ *                                         saved in notebooks.json and used at once. 200 as GET
  *   *      /api/notebooks/<id>/…          that notebook's API: the same routes as /api/… (which is
  *                                         config.json's notebook, id "default")
  *
@@ -24,6 +31,9 @@ import type { Notebooks } from '../notebooks/runtime.js';
  * JSON (a form on another site can't send JSON without asking first, and the guard refuses other
  * sites anyway), and the folder must pass every rule in notebooks/roots.ts.
  */
+/** How long the list waits for sizes being measured before it answers without them. */
+const USAGE_WAIT_MS = 300;
+
 export function notebooksRouter(notebooks: Notebooks): Router {
   const router = Router({ caseSensitive: true, strict: true });
 
@@ -50,9 +60,12 @@ export function notebooksRouter(notebooks: Notebooks): Router {
       }
     };
 
-  router.get('/notebooks', (_req, res) => {
+  router.get('/notebooks', (_req, res, next) => {
     const all = notebooks.all();
-    res.json({ notebooks: all.map((nb) => notebooks.info(nb)), max: MAX_NOTEBOOKS, canAdd: notebooks.enabled && all.length < MAX_NOTEBOOKS });
+    // Sizes are measured in the background; a measurement under way is waited for only briefly.
+    Promise.all(all.map((nb) => nb.usage.settle(USAGE_WAIT_MS)))
+      .then(() => res.json({ notebooks: all.map((nb) => notebooks.info(nb)), max: MAX_NOTEBOOKS, canAdd: notebooks.enabled && all.length < MAX_NOTEBOOKS }))
+      .catch(next);
   });
 
   router.post(
@@ -86,6 +99,23 @@ export function notebooksRouter(notebooks: Notebooks): Router {
     run(async (req, res) => {
       await notebooks.remove(id(req));
       res.status(204).end();
+    }),
+  );
+
+  router.get('/notebooks/:id/config', (req, res, next) => {
+    try {
+      res.json(notebooks.settings(id(req)));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post(
+    '/notebooks/:id/config',
+    json,
+    run(async (req, res) => {
+      const nb = await notebooks.updateSettings(id(req), body(req));
+      res.json(notebooks.settings(nb.id));
     }),
   );
 

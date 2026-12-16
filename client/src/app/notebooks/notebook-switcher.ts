@@ -1,7 +1,17 @@
 import { Component, computed, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
-import { CURRENT_NOTEBOOK, DEFAULT_NOTEBOOK, NotebooksApi, notebookHome, rememberNotebook, type NotebookInfo, type NotebookPlan } from '../api/notebooks';
+import { CURRENT_NOTEBOOK, DEFAULT_NOTEBOOK, NotebooksApi, notebookHome, rememberNotebook, type NotebookInfo, type NotebookPlan, type NotebookUsage } from '../api/notebooks';
+import { formatSize } from '../files/files';
+
+/** "1.2 MB in 34 files, plus 400 KB of version history", and what only other computers keep. */
+export function usageLine(u: NotebookUsage): string {
+  const files = `${u.partial ? 'over ' : ''}${u.files} file${u.files === 1 ? '' : 's'}`;
+  const parts = [`${formatSize(u.bytes)} in ${files}${u.historyBytes ? `, plus ${formatSize(u.historyBytes)} of version history` : ''}`];
+  for (const d of u.elsewhere) if (d.files) parts.push(`${formatSize(d.bytes)} only on ${d.device}`);
+  return parts.join(' · ');
+}
 import { NotebookService } from '../notebook.service';
 import { DialogService } from '../shared/dialog';
+import { NotebookSettingsComponent } from './notebook-settings';
 
 /**
  * The notebook menu in the header: which notebook this is, the others to switch to, and adding,
@@ -14,6 +24,7 @@ import { DialogService } from '../shared/dialog';
  */
 @Component({
   selector: 'app-notebook-switcher',
+  imports: [NotebookSettingsComponent],
   host: { '(document:click)': 'menuOpen.set(false)', '(document:keydown.escape)': 'menuOpen.set(false)' },
   template: `
     <div class="switcher">
@@ -32,7 +43,7 @@ import { DialogService } from '../shared/dialog';
           @for (nb of notebooks(); track nb.id) {
             <button type="button" role="menuitemradio" [attr.aria-checked]="nb.id === current" (click)="switchTo(nb.id)">
               <span class="tick" aria-hidden="true">{{ nb.id === current ? '✓' : '' }}</span>
-              <span class="label">{{ nb.name }}</span>
+              <span class="label">{{ nb.name }}@if (nb.usage; as u) {<span class="size" data-testid="notebook-size">{{ usageLine(u) }}</span>}</span>
               @if (nb.notes !== 'ready') {
                 <span class="state">{{ nb.notes === 'missing' ? 'folder not found' : 'no folder' }}</span>
               }
@@ -42,6 +53,7 @@ import { DialogService } from '../shared/dialog';
           @if (canAdd()) {
             <button type="button" role="menuitem" (click)="startAdd()">New notebook…</button>
           }
+          <button type="button" role="menuitem" (click)="openSettings()" data-testid="notebook-settings-open">Settings for “{{ currentName() }}”…</button>
           <button type="button" role="menuitem" (click)="rename()">Rename “{{ currentName() }}”…</button>
           @if (current !== defaultId) {
             <button type="button" role="menuitem" class="danger" (click)="remove()">Remove “{{ currentName() }}” from the list…</button>
@@ -49,6 +61,8 @@ import { DialogService } from '../shared/dialog';
         </div>
       }
     </div>
+
+    <app-notebook-settings #settings />
 
     <dialog #addBox class="add" aria-labelledby="add-title" (cancel)="closeAdd($event)">
       <form method="dialog" (submit)="submitAdd($event)">
@@ -101,6 +115,7 @@ import { DialogService } from '../shared/dialog';
     .menu .danger { color: var(--danger); }
     .tick { width: 0.9rem; flex: none; color: var(--accent); }
     .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .size { display: block; color: var(--text-secondary); font-size: 0.78rem; white-space: normal; }
     .state { margin-left: auto; color: var(--text-secondary); font-size: 0.8rem; white-space: nowrap; }
     hr { border: 0; border-top: 1px solid var(--border); margin: 0.25rem 0; width: 100%; }
     dialog {
@@ -127,6 +142,7 @@ export class NotebookSwitcherComponent {
   private readonly dialogs = inject(DialogService);
   readonly current = CURRENT_NOTEBOOK;
   readonly defaultId = DEFAULT_NOTEBOOK;
+  readonly usageLine = usageLine;
   readonly notebooks = signal<NotebookInfo[]>([]);
   readonly canAdd = signal(false);
   readonly menuOpen = signal(false);
@@ -140,6 +156,7 @@ export class NotebookSwitcherComponent {
   readonly busy = signal(false);
   private readonly addBox = viewChild.required<ElementRef<HTMLDialogElement>>('addBox');
   private readonly nameField = viewChild<ElementRef<HTMLInputElement>>('nameField');
+  private readonly settingsDialog = viewChild.required<NotebookSettingsComponent>('settings');
 
   constructor() {
     void this.load();
@@ -163,7 +180,15 @@ export class NotebookSwitcherComponent {
   toggle(ev: Event): void {
     ev.stopPropagation();
     this.menuOpen.set(!this.menuOpen());
-    if (this.menuOpen()) void this.load();
+    if (this.menuOpen()) void this.load().then(() => this.loadSizesLater());
+  }
+
+  /** Sizes are measured in the background: ask again once, shortly, for any not there yet. */
+  private loadSizesLater(): void {
+    if (this.notebooks().every((nb) => nb.usage)) return;
+    setTimeout(() => {
+      if (this.menuOpen()) void this.load();
+    }, 1500);
   }
 
   /** Open another notebook: save what is open, then load the page for it. */
@@ -217,6 +242,11 @@ export class NotebookSwitcherComponent {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  openSettings(): void {
+    this.menuOpen.set(false);
+    void this.settingsDialog().open(this.current, this.currentName());
   }
 
   async rename(): Promise<void> {

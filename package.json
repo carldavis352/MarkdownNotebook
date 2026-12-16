@@ -22,6 +22,7 @@
     "demo": "node scripts/demo.ts",
     "mcp": "node server/dist/mcp/server.js",
     "export": "node server/dist/export-cli.js",
+    "drive:connect": "node server/dist/drive/connect-cli.js",
     "build": "npm run build -w server && npm run build -w client",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w client && tsc -p scripts/tsconfig.json",
     "test": "npm test -w server && npm test -w client && npm run test:scripts",

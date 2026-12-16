@@ -24,4 +24,11 @@ describe('task lists', () => {
     expect(splitFrontmatter(crlf).frontmatter).toBe('---\r\ntitle: x\r\n---\r\n');
     expect(splitFrontmatter('# No frontmatter\n---\n').frontmatter).toBe('');
   });
+
+  it('stays quick on long lines of spaces, tabs and quote marks', () => {
+    const lines = [' \t'.repeat(60_000), '> \t'.repeat(40_000) + 'x', ' '.repeat(100_000) + '- [ ]'];
+    const started = performance.now();
+    for (const line of lines) toggleTask(`${line}\n- [ ] One`, 0);
+    expect(performance.now() - started).toBeLessThan(1500);
+  });
 });

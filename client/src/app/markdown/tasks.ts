@@ -15,7 +15,8 @@ export function splitFrontmatter(text: string): { frontmatter: string; body: str
 
 /** A task line, also inside a `>` quote, with text after the box (as GFM requires). */
 const TASK_LINE = /^((?:[ \t]*>)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[)([ xX])(\](?=[ \t]+\S))/;
-const FENCE = /^[ \t]{0,3}(`{3,}|~{3,})/;
+/** A code fence, also inside a `>` quote or indented in a list item (which marked reads as code too). */
+const FENCE = /^(?:[ \t]*>)*[ \t]*(`{3,}|~{3,})/;
 
 /**
  * Tick or untick the `index`-th task in the note (counting from 0, as the preview numbers its

@@ -198,10 +198,11 @@ if (only !== 'drive') {
     await page.getByTestId('pane-divider').blur();
     await shot(page, 'tabs-split');
 
-    // The sidebar's Insights tab: recently edited notes and attachments.
+    // The sidebar's Insights tab: the filter chips, attachments and recently edited notes.
     page = await openNote(demo.base, 'Welcome.md', 'Preview');
     await page.getByTestId('tab-insights').click();
     await page.getByTestId('recent').locator('li').first().waitFor();
+    await page.getByTestId('tag-chip').first().waitFor();
     await shot(page, 'sidebar-insights');
 
     // The Appearance panel: theme, text size, note width and the sidebar.

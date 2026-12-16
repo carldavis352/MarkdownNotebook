@@ -13,7 +13,7 @@ export function queryTerms(query: string): string[] {
   const out: string[] = [];
   for (const m of query.toLowerCase().matchAll(/"([^"]*)"?|(\S+)/g)) {
     const t = (m[1] ?? m[2] ?? '').trim().replace(/\s+/g, ' ');
-    if (t && !/^(?:tag:|#)/.test(t)) out.push(t);
+    if (t && !/^(?:tag:|#)/.test(t) && t !== 'is:starred') out.push(t);
   }
   return out;
 }

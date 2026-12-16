@@ -1,6 +1,7 @@
 ---
 title: Spring planting
 tags: [garden, plans]
+starred: true
 date: 2026-03-02
 ---
 

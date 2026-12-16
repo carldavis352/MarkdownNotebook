@@ -12,6 +12,7 @@ import { bodyOf, propertyText, readProperties, tagsOf } from './frontmatter.js';
  *
  *   "exact phrase"   these words, together
  *   tag:garden       only notes tagged `garden` (or `garden/...`); `#garden` works too
+ *   is:starred       only notes with `starred: true` in their properties
  *
  * Best matches first: a note whose name is what was typed, then one whose name or title holds
  * it, then one whose name or title has every word, then matches in tags, and then notes that
@@ -44,6 +45,8 @@ export interface Query {
   terms: string[];
   /** Lower-case tags the note must have. */
   tags: string[];
+  /** Only notes with `starred: true` (`is:starred`). Left out when not asked for. */
+  starred?: true;
 }
 
 /** What search keeps of one note. */
@@ -53,6 +56,7 @@ interface Entry {
   title: string | null;
   tags: string[];
   lowerTags: string[];
+  starred: boolean;
   /** The text below the frontmatter, and in lower case for matching. */
   body: string;
   lower: string;
@@ -80,6 +84,7 @@ export const MAX_NOTE_BYTES = 5 * 1024 * 1024;
 export function parseQuery(q: string): Query {
   const terms: string[] = [];
   const tags: string[] = [];
+  let starred = false;
   for (const m of q.toLowerCase().matchAll(/"([^"]*)"?|(\S+)/g)) {
     const phrase = m[1];
     if (phrase !== undefined) {
@@ -89,15 +94,16 @@ export function parseQuery(q: string): Query {
     }
     const word = m[2] ?? '';
     const tag = /^(?:tag:|#)(.+)$/.exec(word);
-    if (tag?.[1]) tags.push(tag[1].replace(/^#/, ''));
+    if (word === 'is:starred') starred = true;
+    else if (tag?.[1]) tags.push(tag[1].replace(/^#/, ''));
     else if (word !== 'tag:') terms.push(word);
   }
-  return { terms, tags };
+  return starred ? { terms, tags, starred } : { terms, tags };
 }
 
 function read(full: string, modifiedMs: number, size: number, known: Entry | undefined): Entry | null {
   if (known && known.modifiedMs === modifiedMs && known.size === size) return known;
-  if (size > MAX_NOTE_BYTES) return { modifiedMs, size, title: null, tags: [], lowerTags: [], body: '', lower: '' };
+  if (size > MAX_NOTE_BYTES) return { modifiedMs, size, title: null, tags: [], lowerTags: [], starred: false, body: '', lower: '' };
   let text: string;
   try {
     text = readFileSync(full, 'utf8');
@@ -107,7 +113,8 @@ function read(full: string, modifiedMs: number, size: number, known: Entry | und
   const properties = readProperties(text);
   const tags = tagsOf(properties);
   const body = bodyOf(text);
-  return { modifiedMs, size, title: propertyText(properties, 'title') || null, tags, lowerTags: tags.map((t) => t.toLowerCase()), body, lower: body.toLowerCase() };
+  const starred = (propertyText(properties, 'starred') ?? '').trim().toLowerCase() === 'true';
+  return { modifiedMs, size, title: propertyText(properties, 'title') || null, tags, lowerTags: tags.map((t) => t.toLowerCase()), starred, body, lower: body.toLowerCase() };
 }
 
 /**
@@ -204,13 +211,14 @@ function nameRank(text: string, phrase: string, terms: readonly string[]): numbe
 }
 
 export function searchNotes(root: string, q: string, { hidden = [] as string[], limit = DEFAULT_LIMIT, freshMs = 0 } = {}): SearchResult {
-  const { terms, tags } = parseQuery(q);
-  if (terms.length === 0 && tags.length === 0) return { hits: [], total: 0 };
+  const { terms, tags, starred } = parseQuery(q);
+  if (terms.length === 0 && tags.length === 0 && !starred) return { hits: [], total: 0 };
   const phrase = terms.join(' ');
   const scored: { rank: number; mentions: number; hit: SearchHit; body: string; lower: string }[] = [];
 
   for (const [path, e] of entries(root, hidden, freshMs)) {
     if (!tags.every((t) => hasTag(e.lowerTags, t))) continue;
+    if (starred && !e.starred) continue;
     const name = path.slice(path.lastIndexOf('/') + 1, -3);
     const where = path.toLowerCase();
     const title = (e.title ?? '').toLowerCase();
@@ -223,7 +231,7 @@ export function searchNotes(root: string, q: string, { hidden = [] as string[], 
     const best = Math.max(byName, byTitle);
     // A name beats a title that matches as well; any of them beats a tag, which beats the text.
     const rank = best > 0 ? best * 2 + (byName >= byTitle ? 1 : 0) + 1 : byTag;
-    const match: SearchHit['match'] = byName > 0 && byName >= byTitle ? 'name' : byTitle > 0 ? 'title' : byTag || (terms.length === 0 && tags.length > 0) ? 'tag' : 'text';
+    const match: SearchHit['match'] = byName > 0 && byName >= byTitle ? 'name' : byTitle > 0 ? 'title' : byTag || (terms.length === 0 && (tags.length > 0 || starred)) ? 'tag' : 'text';
     scored.push({
       rank,
       mentions: terms.reduce((n, t) => n + count(e.lower, t), 0),

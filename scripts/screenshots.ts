@@ -22,10 +22,10 @@ async function fresh(): Promise<Page> {
   return context.newPage();
 }
 
-async function shot(page: Page, name: string): Promise<void> {
+async function shot(page: Page, name: string, { hover = false } = {}): Promise<void> {
   if (wanted && !wanted.has(name)) return;
-  // No hover highlight in the tree, and fonts settled.
-  await page.mouse.move(1270, 790);
+  // No hover highlight in the tree (unless the picture is of what hovering shows), and fonts settled.
+  if (!hover) await page.mouse.move(1270, 790);
   await page.waitForTimeout(250);
   await page.screenshot({ path: join(out, `${name}.png`) });
   console.log(`docs/images/${name}.png`);
@@ -197,6 +197,18 @@ if (only !== 'drive') {
     await page.keyboard.press('ArrowRight');
     await page.getByTestId('pane-divider').blur();
     await shot(page, 'tabs-split');
+
+    // A note dragged from the tree to a pane's right edge, to open it in a new pane there.
+    page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
+    await page.getByRole('button', { name: 'Garden Journal', exact: true }).click();
+    await page.locator('a.note', { hasText: 'Seed swap' }).hover();
+    await page.mouse.down();
+    const pane = (await page.getByTestId('pane').boundingBox())!;
+    await page.mouse.move(pane.x + pane.width / 2, pane.y + 200, { steps: 5 });
+    await page.mouse.move(pane.x + pane.width - 60, pane.y + 220, { steps: 5 });
+    await page.locator('[data-testid=pane-drop][data-zone=right]').waitFor();
+    await shot(page, 'tabs-drop', { hover: true });
+    await page.mouse.up();
 
     // The sidebar's Insights tab: recently edited notes and attachments.
     page = await openNote(demo.base, 'Welcome.md', 'Preview');

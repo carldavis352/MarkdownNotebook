@@ -125,7 +125,7 @@ Each note you open has a tab above it, so you can keep several notes to hand and
 - **Drag to split:** drag a tab, or a note from the folder tree, onto a pane. The pane shows where it will land: near its left or right edge, in a new pane on that side; in the middle, in that pane. A note dragged onto a tab strip opens in a new tab there.
 - **The same note in two panes** stays in step: what you type in one appears in the other once it is saved. Changes from other programs, renames and moves reach every tab.
 - **With the keyboard:** Tab moves onto a pane's tab strip; the arrow keys, Home and End go along it, Shift with an arrow moves the tab, and Delete closes it. The bars between the panes take the arrow keys too.
-- **Remembered:** the tabs, the panes and their sizes are kept in this browser for each notebook, and come back when you open the app again. Tabs of notes deleted meanwhile are left out. The address bar names the note in front, so a link to a note still opens that note.
+- **Remembered:** the tabs, the panes and their sizes are kept in this browser for each notebook, and come back when you open the app again. Each browser window keeps its own: reloading a window brings back its tabs, two windows on the same notebook don't change each other's, and a new window starts with the tabs last used. Tabs of notes deleted meanwhile are left out. The address bar names the note in front, so a link to a note still opens that note.
 
 On a narrow screen such as a phone the panes are stacked one above the other, and with a single tab the strip is not shown.
 
@@ -154,7 +154,7 @@ If version history stops working (the disk is full, say, or git can't be found),
 
 The **Appearance** button at the top right opens a small panel. Changes apply at once and are remembered in this browser (each browser, and each computer, keeps its own).
 
-- **Theme:** **System** follows your computer's light or dark setting (the default); **Light** or **Dark** keeps that one whatever the system says. The chosen theme is in place before the page is drawn, so it doesn't flash the other.
+- **Theme:** **System** follows your computer's light or dark setting (the default); **Light** or **Dark** keeps that one whatever the system says. The chosen theme is in place before the page is drawn, so it doesn't flash the other. On a phone, the status bar takes the colour of the theme and colours chosen here.
 - **Colours:** **Classic** (the default: greys with an indigo accent) or **Sage** (warm greys with a green accent). Each has a light and a dark version, so the theme above still chooses between them.
 - **Text size:** **A−** and **A+** make the notes' text smaller or larger (13 to 22 pixels; 16 is usual), in every view. The rest of the app stays the same size; your browser's zoom (Ctrl and + or −) changes everything.
 - **Note width:** how wide a line of a note can be: **Narrow**, **Medium** (the usual), **Wide**, or **Full width** to use the whole pane.
@@ -176,7 +176,7 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 - **Saving:** click **Save** at the right of the header, or press **Ctrl+S** (Cmd+S on a Mac). **Save** is lit while there is something to save. Tick **Auto-save** in the header to save a moment after you stop typing instead (no Save button then); the app remembers the choice, for every note. It starts off. *Not saved* shows beside the note's name if a save failed. A note with Windows line endings keeps them. See [Saving and unsaved changes](#saving-and-unsaved-changes).
 - **Tasks:** `- [ ] Something to do` is a checkbox. Click it, in Preview or in Live mode, to tick it off; the note is saved straight away.
 - **Code:** a fenced code block that names its language (` ```ts `, ` ```python `, ` ```powershell ` and about twenty more) is coloured, with the language's name above it. **Copy** puts the code on the clipboard.
-- **Keys:** Ctrl+B for bold and Ctrl+I for italic (Cmd on a Mac), Tab to indent, Ctrl+Z to undo.
+- **Keys:** Ctrl+B for bold and Ctrl+I for italic (Cmd on a Mac), Tab to indent, Ctrl+Z to undo. **Ctrl+click** (Cmd+click) adds another cursor, to type in several places at once; a click without it goes back to one.
 - **Smart paste:** text copied from a web page, Word or Google Docs arrives as Markdown: headings, lists, bold, links and tables keep their shape. Code copied from a code editor, and anything pasted into a code block, arrives exactly as it was.
 
 ![Ticking off tasks in Preview](images/task-list.png)

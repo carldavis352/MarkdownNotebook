@@ -159,7 +159,7 @@ function savedLayout(key: string): L.Layout | null {
 function olderLayout(): L.Layout | null {
   for (const store of STORES) {
     try {
-      const layout = L.parseLayout(olderTabs(store(), CURRENT_NOTEBOOK));
+      const layout = L.parseLayout(olderTabs(store(), CURRENT_NOTEBOOK, localStorage));
       if (layout) return layout;
     } catch {
       // Storage turned off: try the next.

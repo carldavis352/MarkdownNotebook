@@ -113,4 +113,38 @@ describe('tabs from an older install', () => {
     const kept = parseLayout(olderTabs(new MemoryStore({ 'ui.tabs': JSON.stringify(bad) }), 'default'))!;
     expect(kept.panes[0]!.tabs.map((t) => t.path)).toEqual(['Welcome.md']);
   });
+
+  it('are the default notebook’s also when it was chosen by name', () => {
+    const tabs = (path: string) => JSON.stringify({ focused: 0, panes: [{ active: 0, grow: 1, tabs: [{ path }] }] });
+    const paths = (raw: string | null) => parseLayout(raw)!.panes.map((p) => p.tabs.map((t) => t.path));
+    expect(paths(olderTabs(new MemoryStore({ 'ui.tabs@default': tabs('Welcome') }), 'default'))).toEqual([['Welcome.md']]);
+    const both = { 'ui.tabs': tabs('Old'), 'ui.tabs@default': tabs('Newer') };
+    expect(paths(olderTabs(new MemoryStore(both), 'default'))).toEqual([['Old.md']]);
+    expect(paths(olderTabs(new MemoryStore({ ...both, notebook: 'default' }), 'default'))).toEqual([['Newer.md']]);
+    expect(olderTabs(new MemoryStore({ 'ui.tabs@default': tabs('Welcome') }), 'acme-co')).toBeNull();
+  });
+
+  it('show the note open last on top, as that app did', () => {
+    const old = { focused: 0, panes: [{ active: 0, grow: 1, tabs: [{ path: 'Welcome' }] }, { active: 0, grow: 1, tabs: [{ path: 'Garden Journal/Seed swap' }] }] };
+    const read = (items: Record<string, string>, notebook = 'default') => parseLayout(olderTabs(new MemoryStore(items), notebook))!;
+    // In the pane that has it, which comes to the front.
+    const held = read({ 'ui.tabs': JSON.stringify(old), 'ui.lastPage': 'Garden Journal/Seed swap' });
+    expect(held.focus).toBe(1);
+    // Else a new tab in the focused pane.
+    const added = read({ 'ui.tabs': JSON.stringify(old), 'ui.lastPage': 'Plans/Spring planting' });
+    expect(added.panes[0]!.tabs.map((t) => t.path)).toEqual(['Welcome.md', 'Plans/Spring planting.md']);
+    expect(added.panes[0]!.active).toBe(1);
+    // With no tabs kept, it is the one tab; per notebook as the tabs are.
+    expect(read({ 'ui.lastPage@acme-co': 'Kickoff' }, 'acme-co').panes[0]!.tabs.map((t) => t.path)).toEqual(['Kickoff.md']);
+    expect(read({ 'ui.lastPage@default': 'Welcome', notebook: 'default' }).panes[0]!.tabs.map((t) => t.path)).toEqual(['Welcome.md']);
+    // A file in front stays in front.
+    const file = { focused: 0, panes: [{ active: 0, grow: 1, tabs: [{ path: 'attachments/Seed list.pdf', file: true }] }] };
+    expect(read({ 'ui.tabs': JSON.stringify(file), 'ui.lastPage': 'Welcome' }).panes[0]!.tabs.map((t) => t.path)).toEqual(['attachments/Seed list.pdf']);
+    // Checked like every path: one that could leave the notebook is not used.
+    for (const bad of ['../secret', '/etc/passwd', 'C:/x', 'a\\b', 'ok\u0001']) expect(olderTabs(new MemoryStore({ 'ui.lastPage': bad }), 'default')).toBeNull();
+    // Read from the browser's storage when the tabs were the window's.
+    const windowTabs = new MemoryStore({ 'ui.tabs': JSON.stringify(old) });
+    const browser = new MemoryStore({ 'ui.lastPage': 'Plans/Spring planting' });
+    expect(parseLayout(olderTabs(windowTabs, 'default', browser))!.panes[0]!.tabs.map((t) => t.path)).toContain('Plans/Spring planting.md');
+  });
 });

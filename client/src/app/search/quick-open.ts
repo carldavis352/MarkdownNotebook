@@ -1,7 +1,8 @@
 import { Component, computed, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
 import { NotebookService } from '../notebook.service';
 import { parentOf } from '../tree/tree-model';
-import { allNotes, createPath, rank, score, type Findable } from './finder';
+import { KIND_ICON } from '../files/files';
+import { allFiles, allNotes, createPath, rank, score, type Findable } from './finder';
 import { markTerms, type Part } from './marks';
 
 const LIMIT = 12;
@@ -9,7 +10,8 @@ const LIMIT = 12;
 /**
  * Find or create a note by name (Ctrl+O or Ctrl+P). Type part of a name: the best matches are
  * listed, and Enter opens the one chosen. When no note has exactly that name, the last choice
- * makes it (Shift+Enter makes it at once); a name with a slash, such as `Recipes/Bread`, is a
+ * makes it (Shift+Enter makes it at once; Ctrl+Enter opens the choice in a new tab). Files that
+ * are not notes (PDFs, pictures, text) are found by name too, and open in a tab of their own; a name with a slash, such as `Recipes/Bread`, is a
  * path from the top of the notebook, and a bare name goes in the open note's folder.
  */
 @Component({
@@ -31,10 +33,10 @@ const LIMIT = 12;
       />
       <ul id="finder-list" role="listbox" data-testid="quick-open">
         @for (n of results(); track n.path; let i = $index) {
-          <li [id]="'finder-' + i" role="option" [attr.aria-selected]="i === active()" [class.on]="i === active()" (mousemove)="active.set(i)" (click)="choose(i)">
-            <span class="icon" aria-hidden="true">📝</span>
+          <li [id]="'finder-' + i" role="option" [attr.aria-selected]="i === active()" [class.on]="i === active()" (mousemove)="active.set(i)" (click)="choose(i, $event.ctrlKey || $event.metaKey)">
+            <span class="icon" aria-hidden="true">{{ icon(n) }}</span>
             <span class="name">
-              @for (part of marks(n.name); track $index) {@if (part.hit) {<mark>{{ part.text }}</mark>} @else {<span>{{ part.text }}</span>}}
+              @for (part of marks(n.title || n.name); track $index) {@if (part.hit) {<mark>{{ part.text }}</mark>} @else {<span>{{ part.text }}</span>}}
             </span>
             <span class="where">{{ folder(n.path) }}</span>
           </li>
@@ -51,7 +53,7 @@ const LIMIT = 12;
         }
       </ul>
       <p class="hint">
-        <span><kbd>↑</kbd><kbd>↓</kbd> choose</span><span><kbd>Enter</kbd> open</span><span><kbd>Shift</kbd>+<kbd>Enter</kbd> create</span><span><kbd>Esc</kbd> close</span>
+        <span><kbd>↑</kbd><kbd>↓</kbd> choose</span><span><kbd>Enter</kbd> open</span><span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> new tab</span><span><kbd>Shift</kbd>+<kbd>Enter</kbd> create</span><span><kbd>Esc</kbd> close</span>
       </p>
     </dialog>
   `,
@@ -64,16 +66,17 @@ export class QuickOpenComponent {
 
   readonly query = signal('');
   readonly active = signal(0);
-  private readonly notes = computed(() => allNotes(this.notebook.tree()));
+  private readonly notes = computed(() => [...allNotes(this.notebook.tree()), ...allFiles(this.notebook.files())]);
   readonly results = computed(() => rank(this.notes(), this.query(), LIMIT));
   /** Where a new note would be made, unless a note already has exactly that name. */
   readonly target = computed(() => {
     const q = this.query();
     const open = this.notebook.openPath();
-    const path = createPath(q, open ? parentOf(open) : '');
+    // Beside the note in front; a file in front (a PDF, say) is no place for notes.
+    const path = createPath(q, open && /\.md$/i.test(open) ? parentOf(open) : '');
     if (!path) return null;
     const lower = path.toLowerCase();
-    const exact = this.results().some((n: Findable) => n.path.toLowerCase() === lower || (!q.includes('/') && score(n, q) === 100));
+    const exact = this.results().some((n: Findable) => !n.file && (n.path.toLowerCase() === lower || (!q.includes('/') && score(n, q) === 100)));
     return exact ? null : path;
   });
 
@@ -105,14 +108,14 @@ export class QuickOpenComponent {
     } else if (ev.key === 'Enter') {
       ev.preventDefault();
       if (ev.shiftKey) void this.create();
-      else this.choose(this.active());
+      else this.choose(this.active(), ev.ctrlKey || ev.metaKey);
     }
   }
 
-  choose(i: number): void {
+  choose(i: number, newTab = false): void {
     const note = this.results()[i];
     if (note) {
-      this.notebook.open(note.path);
+      this.notebook.open(note.path, { newTab });
       this.close();
     } else if (i === this.results().length) void this.create();
   }
@@ -142,6 +145,10 @@ export class QuickOpenComponent {
 
   marks(name: string): Part[] {
     return markTerms(name, this.query().trim() ? [this.query().trim().toLowerCase()] : []);
+  }
+
+  icon(item: Findable): string {
+    return item.file ? KIND_ICON[item.file] : '📝';
   }
 
   folder(path: string): string {

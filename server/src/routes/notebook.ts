@@ -3,7 +3,8 @@ import { basename } from 'node:path';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { notesState, type Config } from '../config.js';
 import type { Changed } from '../live/events.js';
-import { createFolder, deleteFolder, moveFolder, readTree } from '../notes/folders.js';
+import { createFolder, deleteFolder, moveFolder } from '../notes/folders.js';
+import { readTreeWithMeta } from '../notes/note-meta.js';
 import { moveFolderKeepingLinks, moveNoteKeepingLinks } from '../notes/link-updates.js';
 import { createNote, deleteNote, freeNoteName, moveNote, readNote, saveNote } from '../notes/notes.js';
 import { deleteLayout, deleteLayoutFolder, moveLayout, moveLayoutFolder, readLayout, writeLayout } from '../notes/layouts.js';
@@ -87,7 +88,7 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
   router.get(
     '/tree',
     withRoot((_req, res, root) => {
-      res.json(readTree(root, basename(root), [config.attachmentsDir]));
+      res.json(readTreeWithMeta(root, basename(root)));
     }),
   );
 

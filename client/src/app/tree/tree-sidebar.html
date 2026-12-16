@@ -1,76 +1,257 @@
-<div class="actions">
-  <button type="button" (click)="newNote()">+ Note</button>
-  <button type="button" (click)="newFolder()">+ Folder</button>
-  <label class="sort">
-    <span class="visually-hidden">Sort by</span>
-    <select #sortBox (change)="setSort(sortBox.value)" title="Sort the notes">
-      @for (s of sorts; track s.id) {
-        <option [value]="s.id" [selected]="s.id === sort()">{{ s.label }}</option>
-      }
-    </select>
-  </label>
-</div>
-
-<nav
+<div
   class="tree"
-  aria-label="Notes"
+  data-testid="tree"
   [class.drop]="dropTarget() === ''"
-  (dragover)="dragOver($event, '')"
-  (dragleave)="dropTarget.set(null)"
+  (dragover)="treeDragOver($event)"
+  (dragleave)="dragLeave($event, '')"
   (drop)="drop($event, '')"
 >
-  @if (root(); as r) {
-    @if (r.children.length === 0) {
-      <p class="empty">No notes yet. Make one with + Note.</p>
-    }
-    <ul>
-      <ng-container *ngTemplateOutlet="list; context: { $implicit: r.children, depth: 0 }" />
-    </ul>
-  }
-</nav>
+  <!-- Things done once in a while, quiet above a list read all the time. -->
+  <div class="root-tools">
+    <button type="button" class="root-btn" title="New folder at the top level" data-testid="new-root-folder" (click)="startCreate('', 'folder', $event)">🗀 New folder</button>
+    <span class="sort">
+      <button
+        type="button"
+        class="root-btn"
+        [class.on]="sort() !== 'default'"
+        title="Change the sort order"
+        aria-haspopup="menu"
+        [attr.aria-expanded]="sorting()"
+        data-testid="sort-button"
+        (click)="sorting.set(!sorting())"
+      >⇅ Sort</button>
+      @if (sorting()) {
+        <div class="sort-shade" (click)="sorting.set(false)"></div>
+        <div class="sort-menu" role="menu" data-testid="sort-menu">
+          @for (s of sorts; track s.id; let i = $index) {
+            <button
+              type="button"
+              role="menuitemradio"
+              [class.first]="i > 0 && sorts[i - 1].group !== s.group"
+              [attr.aria-checked]="sort() === s.id"
+              [attr.data-sort]="s.id"
+              (click)="setSort(s.id)"
+            ><span>{{ s.label }}</span><span aria-hidden="true">{{ sort() === s.id ? '✓' : '' }}</span></button>
+          }
+        </div>
+      }
+    </span>
+    <button type="button" class="root-btn" title="Close every open folder" data-testid="collapse-all" [disabled]="!expanded().size" (click)="collapseAll()">⊟ Collapse</button>
+  </div>
 
-<ng-template #list let-nodes let-depth="depth">
-  @for (node of nodes; track node.path) {
-    <li>
+  @if (isCreating('', 'folder')) {
+    <ng-container *ngTemplateOutlet="nameBox; context: { depth: 0, rename: false }" />
+  }
+
+  @if (root(); as r) {
+    <ng-container *ngTemplateOutlet="nodes; context: { $implicit: r.children, depth: 0 }" />
+    @if (r.children.length === 0) {
+      <p class="empty">No notes yet. Click “Today” to begin.</p>
+    }
+  }
+</div>
+
+<!-- The box for a new name, and for a new note the template to start from. -->
+<ng-template #nameBox let-depth="depth" let-rename="rename">
+  <input
+    class="new-name"
+    appFocus
+    [style.margin-left.px]="indent(depth)"
+    [style.width]="boxWidth(depth)"
+    [placeholder]="rename ? (renaming()?.kind === 'folder' ? 'Folder name…' : 'File name…') : creating()?.kind === 'folder' ? 'Folder name…' : 'Note title…'"
+    [attr.aria-label]="rename ? 'New name' : creating()?.kind === 'folder' ? 'Folder name' : 'Note title'"
+    [attr.data-testid]="rename ? 'rename-input' : creating()?.kind === 'folder' ? 'new-folder-input' : 'new-note-input'"
+    [value]="newTitle()"
+    (input)="newTitle.set($any($event.target).value)"
+    (keydown.enter)="rename ? commitRename() : commitCreate()"
+    (keydown.escape)="rename ? renaming.set(null) : creating.set(null)"
+    (blur)="rename ? renaming.set(null) : createBlur($event)"
+  />
+  @if (!rename && creating()?.kind === 'note' && notebook.templates().length) {
+    <div class="from-template" [style.margin-left.px]="indent(depth)" [style.width]="boxWidth(depth)">
+      <span class="from-label">From</span>
+      <select aria-label="Start from" data-testid="template-picker" (change)="newTemplate.set($any($event.target).value)" (blur)="createBlur($event)">
+        <option value="" [selected]="newTemplate() === ''">Blank note</option>
+        @for (t of notebook.templates(); track t.path) {
+          <option [value]="t.name" [selected]="newTemplate() === t.name">{{ t.name }}</option>
+        }
+      </select>
+      <!-- Never takes the focus: that would leave the name box, which stops. -->
+      <button type="button" class="create-go" data-testid="create-go" (mousedown)="$event.preventDefault()" (click)="commitCreate()">Create</button>
+    </div>
+  }
+</ng-template>
+
+<ng-template #nodes let-list let-depth="depth">
+  @for (node of list; track node.path) {
+    @if (node.type === 'folder') {
       <div
-        class="row"
-        [class.current]="node.path === openPath()"
-        [class.drop]="dropTarget() === node.path"
-        [style.padding-left.px]="10 + depth * 10"
-        draggable="true"
+        class="row folder"
+        role="button"
+        tabindex="0"
+        [attr.aria-expanded]="isOpen(node.path)"
+        [class.actions-open]="actionsFor() === node.path"
+        [class.virtual]="node.virtual"
+        [attr.title]="node.virtual ? 'Only on another device: this computer has none of it' : null"
+        [class.drop-target]="dropTarget() === node.path"
+        [class.dragging]="dragging()?.path === node.path"
+        [style.padding-left.px]="indent(depth)"
+        [attr.draggable]="node.virtual ? null : 'true'"
+        data-testid="tree-folder"
+        [attr.data-path]="node.path"
+        (click)="toggle(node.path)"
+        (keydown.enter)="toggle(node.path)"
         (dragstart)="dragStart($event, node)"
         (dragend)="dragEnd()"
-        (dragover)="node.type === 'folder' && dragOver($event, node.path)"
-        (drop)="node.type === 'folder' && drop($event, node.path)"
+        (dragover)="dragOver($event, node.path)"
+        (dragleave)="dragLeave($event, node.path)"
+        (drop)="drop($event, node.path)"
       >
-        @if (node.type === 'folder') {
-          <button type="button" class="name folder" [attr.aria-expanded]="isOpen(node)" (click)="toggle(node)">
-            <span class="chevron" aria-hidden="true">{{ isOpen(node) ? '▾' : '▸' }}</span>{{ node.name }}
-          </button>
-        } @else {
-          <a class="name note" [href]="href(node.path)" [attr.aria-current]="node.path === openPath() ? 'page' : null" (click)="$event.preventDefault(); openNote(node.path, $event)" (auxclick)="openNote(node.path, $event)">{{ node.name }}</a>
-        }
-        <button type="button" class="more" [attr.aria-label]="'Actions for ' + node.name" aria-haspopup="menu" [attr.aria-expanded]="menu() === node.path" (click)="toggleMenu($event, node.path)">⋯</button>
-        @if (menu() === node.path) {
-          <div class="menu" role="menu" (click)="$event.stopPropagation()">
-            @if (node.type === 'folder') {
-              <button type="button" role="menuitem" (click)="newNote(node.path)">New note here</button>
-              <button type="button" role="menuitem" (click)="newFolder(node.path)">New folder here</button>
-            }
-            <button type="button" role="menuitem" (click)="rename(node)">Rename…</button>
-            <button type="button" role="menuitem" (click)="move(node)">Move to…</button>
-            @if (!isPrivate(node.path)) {
-              <button type="button" role="menuitem" (click)="makePrivate(node)" title="Move into the private folder, which AI tools skip">Make private…</button>
-            }
-            <button type="button" role="menuitem" class="danger" (click)="remove(node)">Delete…</button>
-          </div>
+        <span class="caret" aria-hidden="true">{{ isOpen(node.path) ? '▾' : '▸' }}</span>
+        <span class="label">{{ node.name }}</span>
+        @if (!node.virtual) {
+        <button type="button" class="row-more" title="Actions" [attr.aria-label]="'Actions for ' + node.name" [attr.aria-expanded]="actionsFor() === node.path" data-testid="row-actions-toggle" (click)="toggleActions(node.path, $event)">⋯</button>
+        <span class="row-actions">
+          <button type="button" class="row-btn" [title]="copiedPath() === node.path ? 'Copied' : 'Copy the full path on the server'" data-testid="copy-folder-path" (click)="copyPath(node.path, 'folder', $event)">{{ copiedPath() === node.path ? '✓' : '⧉' }}</button>
+          <button type="button" class="row-btn" title="Rename this folder" data-testid="rename-folder" (click)="startRename(node, $event)">✎</button>
+          <button type="button" class="row-btn" title="New folder inside this one" data-testid="new-folder" (click)="startCreate(node.path, 'folder', $event)">🗀</button>
+          <button type="button" class="row-btn" title="New note in this folder" data-testid="new-note" (click)="startCreate(node.path, 'note', $event)">＋</button>
+          <button type="button" class="row-btn" title="Move this folder to another folder" data-testid="move-folder" (click)="startMove(node, $event)">➦</button>
+          @if (!isPrivate(node.path)) {
+            <button type="button" class="row-btn" [class.danger]="confirmPrivate() === node.path" title="Make private: hide from AI tools" data-testid="make-private" (click)="askMakePrivate(node.path, $event)">🔒</button>
+          }
+          <button
+            type="button"
+            class="row-btn"
+            [class.danger]="confirmFolder() === node.path"
+            [title]="confirmFolder() === node.path ? 'Cancel' : 'Delete this folder and everything in it'"
+            data-testid="delete-folder"
+            (click)="askDeleteFolder(node.path, $event)"
+          >🗑</button>
+        </span>
         }
       </div>
-      @if (node.type === 'folder' && isOpen(node)) {
-        <ul>
-          <ng-container *ngTemplateOutlet="list; context: { $implicit: node.children, depth: depth + 1 }" />
-        </ul>
+
+      <!-- A folder's delete can take far more than the row clicked, so it says how much first. -->
+      @if (confirmFolder() === node.path) {
+        <div class="confirm" role="alertdialog" [attr.aria-label]="'Delete ' + node.name" [style.margin-left.px]="indent(depth)" data-testid="delete-folder-confirm">
+          <span class="what">Delete <strong>{{ node.name }}</strong>{{ folderQuestion(node) }}</span>
+          <span class="how">{{ historyOn() ? 'Version history keeps a copy you can restore.' : 'This can’t be undone.' }}</span>
+          <span class="actions">
+            <button type="button" class="danger-btn" data-testid="delete-folder-yes" (click)="confirmDeleteFolder(node.path, $event)">Delete</button>
+            <button type="button" class="plain-btn" data-testid="delete-folder-no" (click)="confirmFolder.set(null)">Cancel</button>
+          </span>
+        </div>
       }
-    </li>
+      <ng-container *ngTemplateOutlet="asks; context: { $implicit: node, depth }" />
+      @if (creating()?.dir === node.path) {
+        <ng-container *ngTemplateOutlet="nameBox; context: { depth: depth + 1, rename: false }" />
+      }
+      @if (isOpen(node.path)) {
+        <ng-container *ngTemplateOutlet="nodes; context: { $implicit: node.children, depth: depth + 1 }" />
+      }
+    } @else if (node.type === 'note') {
+      <div
+        class="row note"
+        tabindex="0"
+        role="link"
+        [attr.aria-current]="node.path === openPath() ? 'page' : null"
+        [class.active]="node.path === openPath()"
+        [class.actions-open]="actionsFor() === node.path"
+        [class.dragging]="dragging()?.path === node.path"
+        [style.padding-left.px]="indent(depth) + 14"
+        draggable="true"
+        data-testid="tree-note"
+        [attr.data-path]="node.path"
+        (click)="openNote(node.path, $event)"
+        (auxclick)="openNote(node.path, $event)"
+        (keydown.enter)="openNote(node.path)"
+        (dragstart)="dragStart($event, node)"
+        (dragend)="dragEnd()"
+      >
+        <span class="label">{{ label(node) }}</span>
+        @if (node.starred) {
+          <span class="star" title="Starred">★</span>
+        }
+        <button type="button" class="row-more" title="Actions" [attr.aria-label]="'Actions for ' + label(node)" [attr.aria-expanded]="actionsFor() === node.path" data-testid="row-actions-toggle" (click)="toggleActions(node.path, $event)">⋯</button>
+        <span class="row-actions">
+          <button type="button" class="row-btn touch-only" title="Open in a new tab" data-testid="open-new-tab" (click)="openInNewTab(node.path, $event)">⊞</button>
+          <button type="button" class="row-btn" [title]="copiedPath() === node.path ? 'Copied' : 'Copy the full path on the server'" data-testid="copy-note-path" (click)="copyPath(node.path, 'note', $event)">{{ copiedPath() === node.path ? '✓' : '⧉' }}</button>
+          <button type="button" class="row-btn" title="Rename this note's file" data-testid="rename-note" (click)="startRename(node, $event)">✎</button>
+          <button type="button" class="row-btn" title="Move this note to another folder" data-testid="move-note" (click)="startMove(node, $event)">➦</button>
+          @if (!isPrivate(node.path)) {
+            <button type="button" class="row-btn" [class.danger]="confirmPrivate() === node.path" title="Make private: hide from AI tools" data-testid="make-private" (click)="askMakePrivate(node.path, $event)">🔒</button>
+          }
+          @if (confirmPath() === node.path) {
+            <button type="button" class="row-btn danger" title="Confirm delete" data-testid="delete-note-confirm" (click)="remove(node.path, $event)">✓</button>
+          } @else {
+            <button type="button" class="row-btn" title="Delete note" data-testid="delete-note" (click)="askDelete(node.path, $event)">🗑</button>
+          }
+        </span>
+      </div>
+      <ng-container *ngTemplateOutlet="asks; context: { $implicit: node, depth }" />
+    } @else {
+      <!-- Not a note: a PDF, a picture, text. One only another device has is listed, dimmed. -->
+      <div
+        class="row file"
+        tabindex="0"
+        role="link"
+        [class.away]="node.onServer === false"
+        [class.active]="node.path === openPath()"
+        [attr.aria-current]="node.path === openPath() ? 'page' : null"
+        [style.padding-left.px]="indent(depth) + 14"
+        [title]="fileTitle(node)"
+        data-testid="tree-file"
+        [attr.data-path]="node.path"
+        (click)="openFile(node, $event)"
+        (auxclick)="openFile(node, $event)"
+        (keydown.enter)="openFile(node)"
+      >
+        <span class="file-icon" aria-hidden="true">{{ fileIcon(node) }}</span>
+        <span class="label">{{ node.name }}</span>
+        @if (node.onServer === false) {
+          <span class="where">{{ node.device }}</span>
+        } @else {
+          <span class="row-actions">
+            <button type="button" class="row-btn" [title]="copiedPath() === node.path ? 'Copied' : 'Copy the full path on the server'" data-testid="copy-file-path" (click)="copyPath(node.path, 'file', $event)">{{ copiedPath() === node.path ? '✓' : '⧉' }}</button>
+          </span>
+        }
+      </div>
+    }
+  }
+</ng-template>
+
+<!-- Under a row: its rename box, its move picker, or the make-private question. -->
+<ng-template #asks let-node let-depth="depth">
+  @if (renaming()?.path === node.path) {
+    <ng-container *ngTemplateOutlet="nameBox; context: { depth: depth + 1, rename: true }" />
+  }
+  @if (moving() === node.path) {
+    <div class="move-picker" [style.margin-left.px]="indent(depth + 1)" data-testid="move-picker">
+      <select class="move-target" aria-label="Move to folder" data-testid="move-target" (change)="moveTarget.set($any($event.target).value)">
+        <option value="" [selected]="moveTarget() === ''">— notebook root —</option>
+        @for (dir of moveOptions(node); track dir) {
+          <option [value]="dir" [selected]="moveTarget() === dir">{{ dir }}</option>
+        }
+      </select>
+      <span class="actions">
+        <button type="button" class="go-btn" data-testid="move-go" [disabled]="moveTarget() === parentOf(node.path)" (click)="commitMove(node, $event)">Move</button>
+        <button type="button" class="plain-btn" data-testid="move-cancel" (click)="moving.set(null)">Cancel</button>
+      </span>
+    </div>
+  }
+  <!-- It says what will happen: the note stays here and editable; AI tools stop reading it. -->
+  @if (confirmPrivate() === node.path) {
+    <div class="confirm" role="alertdialog" [attr.aria-label]="'Make ' + label(node) + ' private'" [style.margin-left.px]="indent(depth)" data-testid="make-private-confirm">
+      <span class="what"><strong>{{ label(node) }}</strong> will be hidden from AI assistants.</span>
+      <span class="how">
+        It moves to <code>private/{{ node.path }}</code>: still here, still yours to read and edit. Tools that read your notes on an
+        AI’s behalf skip that folder. Move it back out to undo.
+      </span>
+      <span class="actions">
+        <button type="button" class="danger-btn" data-testid="make-private-yes" (click)="confirmMakePrivate(node, $event)">Hide from AI</button>
+        <button type="button" class="plain-btn" data-testid="make-private-no" (click)="confirmPrivate.set(null)">Cancel</button>
+      </span>
+    </div>
   }
 </ng-template>

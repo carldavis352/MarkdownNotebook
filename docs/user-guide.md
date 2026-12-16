@@ -21,6 +21,7 @@ On a Windows PC or Mac, or on your own always-on Linux server that all your devi
 
 - **Any cloud folder (simplest):** choose a notes folder inside OneDrive, Dropbox or Google Drive for desktop, and that program syncs it. See [Syncing with OneDrive, Dropbox and others](cloud-folder-sync.md).
 - **Google Drive, built in:** the app syncs with Google Drive itself, through the Drive API. It's how a Linux server gets your notes into Drive. See [Google Drive sync](#google-drive-sync).
+- **Your own computers, no cloud:** laptops keep a full copy of a notebook in step with your server over Tailscale, with a small sync client, and keep working offline. Edits on both sides are merged, or kept side by side when they clash. See [Peer sync](peer-sync.md).
 
 ## Features
 
@@ -41,8 +42,9 @@ A note is a Markdown file (`.md`) in the notebook. The folder tree on the left l
 - **Properties** (YAML frontmatter, between `---` lines at the top) are shown in the header as written, and **Edit properties** opens a panel to change them. See [Properties and tags](#properties-and-tags).
 - **Links** to web pages open in a new tab. A link to another note, such as `[[Tomato soup]]` or `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here (with Ctrl, in a new tab: see [Tabs and split panes](#tabs-and-split-panes)), and a link to a picture or PDF in the notebook opens that file. See [Links and backlinks](#links-and-backlinks) and [Attachments](#attachments).
 - **Pictures from other websites** (`![](https://…)`) are not shown, so opening a note never tells someone else's server that you read it.
-- **New note:** click **+ Note**, type a name and press Enter. It is made in the folder of the note you have open (or at the top of the notebook). To make one in a particular folder, use **New note here** in that folder's **⋯** menu.
-- **Rename, move or delete** a note from its **⋯** menu in the tree (the menu appears when you point at the row). Renaming or moving a note keeps it open, with anything you were typing. Deleting asks first, and can't be undone.
+- **In the tree** a note is shown by its title (the `title` property) when it has one, and by its file name otherwise. A note with `starred: true` in its properties has a **★** beside it.
+- **New note:** point at a folder and click its **＋**, type a name and press **Enter** (**Esc**, or clicking somewhere else, stops). Today's note, the date picker and **Ctrl+O** (see [Find or create a note](#find-or-create-a-note)) make notes too.
+- **A note's buttons** show when you point at its row: **⧉** copies where the note is on the computer running Markdown Notebook (its full path, for a terminal or an AI session there; it shows **✓** once copied), **✎** renames its file (type the new name in the box that opens, then **Enter**), **➦** moves it to another folder (pick one and click **Move**), **🔒** makes it private (see [Private notes](#private-notes)) and **🗑** deletes it: click **🗑**, then the **✓** that takes its place. Renaming or moving a note keeps it open, with anything you were typing. A deleted note can be brought back from [version history](#history) while that is on.
 
 The app writes every change as a whole new file and then swaps it in, so a crash or a sync program never sees half a note. It never overwrites a change made somewhere else, and a note changed in another program refreshes by itself: see [Changes from other programs](#changes-from-other-programs).
 
@@ -67,22 +69,34 @@ The header above a note says what it is and holds the note's tools:
 
 Folders in the tree are the folders in your notebook, so a folder made in Explorer, Finder or another editor simply appears. Click a folder to open or close it; the app remembers which are open.
 
-- **New folder:** click **+ Folder** for one at the top of the notebook, or **New folder here** in a folder's **⋯** menu for one inside it.
-- **Rename, move or delete** a folder from its **⋯** menu. **Move to…** offers every folder it can go into. You can also drag a note or a folder onto another folder, or onto the empty space below the tree to move it to the top.
-- **Deleting a folder** deletes everything in it. The app says first how many notes, folders and other files that is, and asks you to confirm. It can't be undone.
-- **Sorting:** the box beside the buttons orders each folder by name (A to Z or Z to A), by when notes were last changed, or by when they were made. Folders always come first. Sorted A to Z, notes named by date (`2026-03-14`) come newest first, like a journal.
+- **New folder:** click **🗀 New folder** above the tree for one at the top of the notebook, or a folder's **🗀** for one inside it, then type its name and press **Enter**.
+- **A folder's buttons** show when you point at its row: **⧉** copy its full path, **✎** rename, **🗀** new folder inside, **＋** new note inside, **➦** move, **🔒** make private and **🗑** delete. You can also drag a note or a folder onto another folder, or onto the empty space below the tree to move it to the top.
+- **Deleting a folder** deletes everything in it, so the app first says how many notes that is and waits for **Delete** (or **Cancel**, or **🗑** again).
+- **⊟ Collapse** closes every open folder.
+- **⇅ Sort** chooses the order of each folder: **Journal first, then name** (the usual one: notes named by date, such as `2026-03-14`, newest first, then the rest A to Z), by file name A to Z or Z to A, by when notes were last changed, or by when they were made. Folders always come first, by name. **⇅ Sort** is highlighted while the order is not the usual one.
+- **On a touch screen** the buttons are behind each row's **⋯**, and a note has one more, **⊞**, to open it in a new tab.
 
-Folders starting with a dot (such as `.git` or `.obsidian`) belong to other programs and are not shown, nor is the attachments folder. Files that are not notes are not listed; notes show them (see [Attachments](#attachments)).
+Folders starting with a dot (such as `.git` or `.obsidian`) belong to other programs and are not shown.
+
+#### Files in the tree
+
+Files that are not notes are listed too, after the notes in their folder, each with an icon for what it is: 🖼 a picture, 📕 a PDF, 🎵 a recording, 🎬 a video, 📄 text (code, CSV, settings, logs and other plain text) and 📦 anything else. The attachments folder is listed like any other. Click a file to open it in a tab (with Ctrl, in a new tab), or point at it and click **⧉** to copy its full path: a picture, recording or video shows in the app; text is shown as plain text (up to 2 MB; a bigger file is offered as a download); a PDF or anything else gets buttons to open it in the browser's own viewer or download it. Files are shown read-only, and text is only ever shown as text: an HTML page in the notebook shows its source and runs nothing. With **Journal first, then name** the files come after the notes; every other order mixes notes and files together.
+
+![Files beside the notes, and a CSV file open as text](images/files-in-tree.png)
 
 Note and folder names must work the same on Windows, macOS and Linux, so a name can't contain `\ / : * ? " < > |`, start with a dot, or end with a dot or a space. It can't be a name Windows keeps for devices (`CON`, `NUL`, `COM1`, `LPT1`, `CONIN$` and the like), or end in `~` and a number (`Draft~1`), which Windows uses for short names. Notes and folders already named like that stay on disk but are not listed.
 
-![A folder's menu](images/folder-menu.png)
+![A folder's buttons, and a starred note](images/tree-row-actions.png)
+
+![The sort orders](images/tree-sort.png)
+
+![A new folder's name, typed in the tree](images/tree-new-folder.png)
 
 ![Deleting a folder says what it holds first](images/delete-folder.png)
 
 #### Private notes
 
-**Make private…** in a note's or folder's **⋯** menu hides it from AI tools. It moves to a folder named `private` at the top of the notebook, keeping its own path inside it (`Recipes/Tomato soup.md` becomes `private/Recipes/Tomato soup.md`), and the app asks first. It is still yours: the app shows, searches and edits it like any other note, version history keeps it, and sync (Google Drive, OneDrive and the like) carries it as before. What skips the `private` folder is everything that hands notes to an AI: the [export for AI tools](#export-for-ai-tools), and the [MCP server](mcp-server.md). To undo, move it back out of `private`.
+**🔒** on a note's or folder's row hides it from AI tools. It moves to a folder named `private` at the top of the notebook, keeping its own path inside it (`Recipes/Tomato soup.md` becomes `private/Recipes/Tomato soup.md`), and the app asks first (**Hide from AI**, or **Cancel**). It is still yours: the app shows, searches and edits it like any other note, version history keeps it, and sync (Google Drive, OneDrive and the like) carries it as before. What skips the `private` folder is everything that hands notes to an AI: the [export for AI tools](#export-for-ai-tools), and the [MCP server](mcp-server.md). To undo, move it back out of `private`.
 
 Private is a place, not a mark in the note, so nothing has to read a note to know to leave it out. Any folder named `private` at the top of the notebook counts, in any letter case.
 
@@ -114,7 +128,7 @@ On a narrow screen such as a phone the panes are stacked one above the other, an
 The sidebar has the notebook's name at the top, then two tabs and a row of small buttons:
 
 - **Notes** shows **Today**, the calendar, the search box and the folder tree.
-- **Insights** shows the notes you edited most recently, and **Attachments**, where you can find and delete attachments no note uses (see [Attachments](#attachments)).
+- **Insights** has: chips that pick notes out, **★ Starred** (notes with `starred: true` in their properties) and one for each tag (the 100 most used, with **Show all** for the rest), which go back to **Notes** with the search box showing them (`is:starred`, or `tag:garden`); **Attachments**, where you can find and delete attachments no note uses (see [Unused attachments](#unused-attachments)); and **Recently edited**, the notes you changed last, each with its place in the notebook.
 - **«** hides the sidebar, so the notes have the whole window. A thin bar with **»** stays at the edge to bring it back; **Ctrl+\** does both.
 - **⇄** moves the sidebar to the other side of the window. The app remembers which.
 - **☾** or **☀** switches between dark and light (the same choice as **Theme** under [Appearance](#appearance)).
@@ -264,7 +278,7 @@ A template is an ordinary note in the `Templates` folder (or the folder `templat
 In the template's properties (its frontmatter), a placeholder is written as YAML, in quotes where needed, so a note named `Robin: plans` still has a valid `title`. In a block of text (a property written `summary: |` with the text on the lines below), the name goes in as it is.
 
 - **A new daily note** starts from the template called `Daily`, when there is one. Without it, a daily note starts empty.
-- **A new note** (**+ Note**) can start from any template: once the `Templates` folder holds one, the dialog asks what to start from, a blank note or a template.
+- **A new note** (a folder's **＋**) can start from any template: once the `Templates` folder holds one, a **From** list under the name box offers a blank note or a template. Pick one and press **Enter** or click **Create**.
 
 The demo notebook's `Templates/Daily.md`, for example:
 
@@ -303,7 +317,7 @@ Pictures, recordings, videos and PDFs can go in a note. They are saved as ordina
 - **Obsidian's embeds work too:** `![[seedlings.png]]` shows the picture, found by its name anywhere in the notebook, and `![[seedlings.png|300]]` shows it 300 pixels wide (`|300x200` sets the height as well). An embed that names no file is marked *Missing*.
 - **In the note:** pictures show as pictures, in Preview and in Live (the line the cursor is on shows its Markdown). Recordings and videos get a player. Click a link to a PDF or another file to open it in the app, with buttons to open it in the browser's own viewer or download it.
 
-The app only shows files from the notebook; a picture from another website still isn't loaded. Files are shown read-only, and an SVG picture can't run anything in the app. The tree doesn't list the attachments folder.
+The app only shows files from the notebook; a picture from another website still isn't loaded. Files are shown read-only, and an SVG picture can't run anything in the app. The tree lists the attachments folder and its files (see [Files in the tree](#files-in-the-tree)).
 
 ![A note with a picture, a recording and a PDF attached](images/attachments.png)
 
@@ -359,8 +373,10 @@ The box at the top of the folder tree searches every note: its name, its title, 
 
 - **Matches don't care about capital letters.** Every word you type must be in the note, somewhere. Put words in quotes, such as `"seed potatoes"`, to find them together.
 - **Best matches first:** notes whose name is what you typed, then names and titles that hold it, then notes that only mention it, those that mention it most first. Each result shows its folder and a line of the text around the match, with the words you searched for marked.
-- **Tags:** `tag:garden` (or `#garden`) finds notes tagged `garden`, and `garden/…` tags under it. Add words to narrow it down: `tag:recipe soup`. Click a tag under a result to search for it.
-- **Left out:** folders starting with a dot (such as `.obsidian`) and the attachments folder.
+- **Tags:** `tag:garden` (or `#garden`) finds notes tagged `garden`, and `garden/…` tags under it. A tag with spaces goes in quotes: `tag:"seed swap"`. Add words to narrow it down: `tag:recipe soup`. Click a tag under a result to search for it.
+- **Starred:** `is:starred` finds notes with `starred: true` in their properties (the **★ Starred** chip under Insights puts it in the box).
+- **Files:** below the notes, the files that are not notes (PDFs, pictures, text) whose path holds every word you typed. A file is found by its name and folder, not by what is in it, and a `tag:` or `is:starred` search finds none.
+- **Left out:** folders starting with a dot (such as `.obsidian`), and notes in the attachments folder.
 - **Very large notes:** a note over 5 MB is found by its name only; its text, title and tags are not searched.
 
 The first search reads the whole notebook; later ones read only notes that changed, so search stays quick with thousands of notes. A note changed in another program is found within a few seconds.
@@ -369,9 +385,9 @@ The first search reads the whole notebook; later ones read only notes that chang
 
 #### Find or create a note
 
-Press **Ctrl+O** or **Ctrl+P** (Cmd on a Mac), or click **Find or create a note…** at the top of the window. Type part of a note's name: the closest names are listed, best first, and **Enter** opens the one chosen (**↑** and **↓** move through them). With nothing typed it lists the notes you changed last.
+Press **Ctrl+O** or **Ctrl+P** (Cmd on a Mac), or click **Find or create a note…** at the top of the window. Type part of a note's name or title: the closest are listed, best first, and **Enter** opens the one chosen (**↑** and **↓** move through them); **Ctrl+Enter**, or Ctrl+click, opens it in a new tab. Files that are not notes (PDFs, pictures, text) are found by their name too. With nothing typed it lists the notes and files you changed last.
 
-If no note has the name you typed, the last line offers to make it: choose it, or press **Shift+Enter**. A plain name is made in the folder of the note you have open; a name with a slash, such as `Recipes/Bread`, is a path from the top of the notebook, and any folders in it that aren't there yet are made too.
+If no note has the name you typed, the last line offers to make it: choose it, or press **Shift+Enter**. A plain name is made in the folder of the note you have open (at the top of the notebook when a file is open); a name with a slash, such as `Recipes/Bread`, is a path from the top of the notebook, and any folders in it that aren't there yet are made too.
 
 ![Find or create a note](images/quick-open.png)
 
@@ -445,6 +461,8 @@ Markdown Notebook can be installed from the browser as an app of its own: it get
 - **On a computer (Chrome or Edge):** open the app, then choose the **Install** icon at the right of the address bar, or **⋮ → Cast, save and share → Install page as app** (Edge: **⋯ → Apps → Install this site as an app**).
 - **On Android (Chrome):** **⋮ → Add to Home screen → Install**.
 - **On iPhone or iPad (Safari):** **Share → Add to Home Screen**.
+
+The installed app has a **Find or create a note** shortcut: right-click its icon (on Windows or a Mac), or press and hold it (on Android), to open the app with [Find or create a note](#find-or-create-a-note) ready. The address `/?find=1` does the same in a browser.
 
 Browsers offer this only for a secure address: `http://127.0.0.1:8870` on the computer running Markdown Notebook, or an `https://` address. Over plain `http://` to another device, such as a [Linux server](#linux-server) on Tailscale (`http://100.64.0.10:8870`), the app works the same but can't be installed. Give it an HTTPS address on your tailnet with `tailscale serve`, as [Running on a Linux server](server-setup.md#https-on-your-tailnet-to-install-the-app) explains.
 

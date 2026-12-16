@@ -8,6 +8,10 @@ export interface TreeNote {
   name: string;
   modifiedMs: number;
   createdMs: number;
+  /** The note's `title` property, shown in the tree instead of the file name. */
+  title?: string;
+  /** `starred: true` in its properties: a ★ in the tree. */
+  starred?: boolean;
 }
 
 export interface TreeFolder {
@@ -76,7 +80,10 @@ export interface Settings {
 export interface NotebookFile {
   path: string;
   size: number;
-  kind: 'image' | 'audio' | 'video' | 'pdf' | 'other';
+  kind: 'image' | 'audio' | 'video' | 'pdf' | 'text' | 'other';
+  /** When it last changed and when it was made (ms). */
+  modifiedMs?: number;
+  createdMs?: number;
 }
 
 export interface Template {

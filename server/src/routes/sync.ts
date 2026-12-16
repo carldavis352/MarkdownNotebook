@@ -1,4 +1,4 @@
-import { createReadStream, mkdirSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync, type Stats } from 'node:fs';
+import { createReadStream, mkdirSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync, type BigIntStats } from 'node:fs';
 import { statfs } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { Router, type NextFunction, type Request, type Response } from 'express';
@@ -168,8 +168,9 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
    * (`confirm`, called right before acting on it). Hashing a file is asynchronous, and the app's own
    * saves (a note, a block) are not: one that lands while the bytes are read would otherwise be
    * replaced or deleted by a sync that never saw it. `confirm` looks at the file again; if it is not
-   * the one that was hashed, it is hashed again there and then, synchronously, so nothing can come
-   * between that answer and the caller's rename or delete.
+   * the one that was hashed, or can't be told apart from it by its details (see `trustworthy`), it
+   * is hashed again there and then, synchronously, so nothing can come between that answer and the
+   * caller's rename or delete.
    */
   const settledHash = async (hub: SyncHub, t: Target): Promise<{ confirm: () => string | null }> => {
     const before = statOrNull(t.abs);
@@ -177,7 +178,7 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
     return {
       confirm: () => {
         const now = statOrNull(t.abs);
-        if (sameFile(before, now)) return hash;
+        if (sameFile(before, now) && trustworthy(now)) return hash;
         if (!now) return null;
         if (!now.isFile()) throw new NotebookError('CONFLICT', `"${t.rel}" is a folder here.`);
         try {
@@ -497,16 +498,32 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
   return router;
 }
 
-function statOrNull(abs: string): Stats | null {
+/** With `bigint`, so a Windows file ID above 2^53 keeps every digit, and times keep nanoseconds. */
+function statOrNull(abs: string): BigIntStats | null {
   try {
-    return statSync(abs);
+    return statSync(abs, { bigint: true });
   } catch {
     return null;
   }
 }
 
 /** Still the same file, unchanged: what an atomic save (a new file renamed in) or an edit changes. */
-function sameFile(a: Stats | null, b: Stats | null): boolean {
+function sameFile(a: BigIntStats | null, b: BigIntStats | null): boolean {
   if (!a || !b) return a === b;
-  return a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs;
+  return a.ino === b.ino && a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
+}
+
+/** Changes this recent may not have moved a coarse clock: FAT and exFAT keep 2 s, some network and cloud drives 1 s. */
+export const COARSE_CLOCK_MS = 3000;
+
+/**
+ * Whether a file's details can be trusted to show a change since it was hashed. Not when it has no
+ * file ID (`ino` 0: some network and cloud-drive mounts) or it changed so recently that a same-size
+ * edit might leave its times as they were on a coarse clock; then it is hashed again.
+ */
+export function trustworthy(stats: BigIntStats | null, now = Date.now()): boolean {
+  if (!stats) return true;
+  if (stats.ino === 0n) return false;
+  const newest = stats.mtimeMs > stats.ctimeMs ? stats.mtimeMs : stats.ctimeMs;
+  return BigInt(now) - newest >= BigInt(COARSE_CLOCK_MS);
 }

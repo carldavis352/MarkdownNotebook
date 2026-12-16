@@ -96,7 +96,9 @@ import { DialogService } from '../shared/dialog';
     </dialog>
   `,
   styles: `
-    :host { position: relative; display: flex; align-items: center; align-self: center; }
+    :host { position: relative; z-index: 30; display: flex; align-items: center; align-self: center; }
+    /* (z-index: the menu opens over the sidebar's tabs below it. The sidebar's notebook row is bold; the menu and the dialog are not.) */
+    .menu, dialog { font-weight: 400; }
     .current { display: flex; align-items: baseline; gap: 0.4rem; border: 0; background: none; font: inherit; color: var(--text); padding: 0.15rem 0.45rem; border-radius: 4px; cursor: pointer; }
     .current:hover, .current:focus-visible { background: var(--hover); }
     .name { font-size: 0.95rem; max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { readPin, versionInfo } from '../scripts/build-installer.ts';
 import { problems, slug } from '../scripts/check-docs.ts';
+import { conflictLines } from '../scripts/check-conflicts.ts';
 import { decode, fileId, findHits, isNoreply, parseDenylist, scanFiles } from '../scripts/check-private.ts';
 import { licenceText, packagesIn, SERVER_SCRIPTS, START } from '../scripts/package.ts';
 import { cleanVersion, stampVersion } from '../scripts/stamp-version.ts';
@@ -288,5 +289,13 @@ describe('the documentation check', () => {
     writeFileSync(join(dir, 'c.md'), '![Shot](images/missing.png)\n');
     assert.deepEqual(problems(dir, ['c.md']), ['c.md: images/missing.png does not exist']);
     assert.equal(slug('"Why?" and `code`'), 'why-and-code');
+  });
+});
+
+describe('the conflict-marker check', () => {
+  it('finds leftover markers and nothing else', () => {
+    const m = (c: string) => c.repeat(7);
+    assert.deepEqual(conflictLines(['a', `${m('<')} HEAD`, 'b', m('='), 'c', `${m('>')} origin/master`, 'd'].join('\n')), [2, 4, 6]);
+    assert.deepEqual(conflictLines(['# Title', '=====', '========', '| a | b |', '<<< not one'].join('\n')), []);
   });
 });

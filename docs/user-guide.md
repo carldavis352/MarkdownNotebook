@@ -80,13 +80,13 @@ Folders starting with a dot (such as `.git` or `.obsidian`) belong to other prog
 
 #### Files in the tree
 
-Files that are not notes are listed too, after the notes in their folder, each with an icon for what it is: 🖼 a picture, 📕 a PDF, 🎵 a recording, 🎬 a video, 📄 text (code, CSV, settings, logs and other plain text) and 📦 anything else. The attachments folder is listed like any other. Click a file to open it in a tab (with Ctrl, in a new tab), or point at it and click **⧉** to copy its full path: a picture, recording or video shows in the app; a PDF shows in the page, in the browser's own PDF viewer (see [PDFs](#pdfs)); text is shown as plain text (up to 2 MB; a bigger file is offered as a download); anything else gets a button to download it. Every file has **Download**, and every file the app can show also has **Open in a new tab**. Files are shown read-only, and text is only ever shown as text: an HTML page in the notebook shows its source and runs nothing. With **Journal first, then name** the files come after the notes; every other order mixes notes and files together.
+Files that are not notes are listed too, after the notes in their folder, each with an icon for what it is: 🖼 a picture, 📕 a PDF, 🎵 a recording, 🎬 a video, 📄 text (code, CSV, settings, logs and other plain text) and 📦 anything else. The attachments folder is listed like any other. Click a file to open it in a tab (with Ctrl, in a new tab), or point at it and click **⧉** to copy its full path: a picture, recording or video shows in the app; a PDF shows in the page, in the browser's own PDF viewer (see [PDFs](#pdfs)); text is shown as plain text (up to 2 MB; a bigger file is offered as a download); anything else gets a button to download it. At the top of an open file are its icon, name, size and when it last changed, its place in the notebook below them, and buttons: **Copy path** (its full path on the computer running the app, as **⧉** gives), **Open in new tab** (for every file the app can show), **Download**, and **✕** to close the tab. Files are shown read-only, and text is only ever shown as text: an HTML page in the notebook shows its source and runs nothing. With **Journal first, then name** the files come after the notes; every other order mixes notes and files together.
 
 ![Files beside the notes, and a CSV file open as text](images/files-in-tree.png)
 
 #### PDFs
 
-A PDF opens in the page, in your browser's own PDF viewer, with its pages, zoom, search and printing: click it in the tree, find it with **Ctrl+O**, or click a link to it in a note. **Open in a new tab** shows it on its own, and **Download** saves a copy.
+A PDF opens in the page, in your browser's own PDF viewer, with its pages, zoom, search and printing: click it in the tree, find it with **Ctrl+O**, or click a link to it in a note. **Open in new tab** shows it on its own, and **Download** saves a copy.
 
 The PDF is shown read-only from the notebook, and no other website can show the notebook's PDFs in its pages. A file is shown as a PDF only if it really is one (it starts with `%PDF-`): anything else named `.pdf` is offered as a download, with the 📦 icon.
 

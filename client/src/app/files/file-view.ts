@@ -1,37 +1,43 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
+import { copyText } from '../markdown/clipboard';
 import { NotebookService } from '../notebook.service';
-import { fileName, fileUrl, formatSize, kindOf } from './files';
+import { fileMeta, fileName, fileUrl, formatSize, KIND_ICON, kindOf } from './files';
 import { trustedPdfFrame } from './pdf-frame';
 
 /** Text bigger than this is offered as a download, not drawn in the page. */
 export const TEXT_PREVIEW_MAX = 2 * 1024 * 1024;
-
-const KIND_LABEL = { image: 'Picture', audio: 'Recording', video: 'Video', pdf: 'PDF', text: 'Text', other: 'File' } as const;
 
 /**
  * A file that is not a note, open in place of a note (`?file=attachments/Seed+list.pdf`): a
  * picture, a player for sound or film, a PDF in the browser's own viewer, text (code, CSV, plain
  * text) as text, or, for anything else, a button to download it. Text is drawn as
  * text only, never as a page, and only up to TEXT_PREVIEW_MAX. The file is served read-only; nothing here changes it.
+ *
+ * As in the original, the head shows the file's icon, name, size and when it changed, with Copy path
+ * (its full path on the computer running the app, asked for only when clicked), Open in new tab,
+ * Download and ✕ to close the tab; below it, where the file is in the notebook.
  */
 @Component({
   selector: 'app-file-view',
   template: `
     @if (path(); as p) {
-      <header class="note-head">
-        <div class="place">
-          @for (f of folders(); track $index) {
-            <span class="crumb">{{ f }}</span><span class="sep" aria-hidden="true">/</span>
-          }
+      <header class="file-head">
+        <span class="icon" aria-hidden="true">{{ icon() }}</span>
+        <div class="title">
           <h1>{{ name() }}</h1>
+          @if (meta()) {
+            <div class="meta" data-testid="file-meta">{{ meta() }}</div>
+          }
         </div>
-        <span class="meta">{{ meta() }}</span>
+        <button type="button" class="button" (click)="copyPath()" data-testid="file-copy-path">{{ copied() ? 'Copied' : 'Copy path' }}</button>
         @if (kind() !== 'other') {
-          <a class="button" [href]="url()" target="_blank" rel="noopener">Open in a new tab</a>
+          <a class="button" [href]="url()" target="_blank" rel="noopener">Open in new tab</a>
         }
         <a class="button" [href]="download()" download>Download</a>
+        <button type="button" class="close" title="Close" aria-label="Close" (click)="closed.emit()" data-testid="file-close">✕</button>
       </header>
+      <div class="where" [title]="p">{{ p }}</div>
       <div class="page" data-testid="file-view">
         @if (!info()) {
           <p class="muted">{{ notebook.files().length ? 'This file is not in the notebook.' : 'Loading…' }}</p>
@@ -68,15 +74,18 @@ const KIND_LABEL = { image: 'Picture', audio: 'Recording', video: 'Video', pdf: 
   `,
   styles: `
     :host { display: flex; flex-direction: column; min-height: 0; height: 100%; }
-    .note-head { display: flex; align-items: center; gap: 1rem; padding: 0.55rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--toolbar-bg); }
-    .place { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 0.35rem; white-space: nowrap; overflow: hidden; }
-    .crumb, .sep, .meta { color: var(--text-secondary); font-size: 0.9rem; }
-    h1 { margin: 0; font-size: 1.05rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+    .file-head { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding: 0.9rem 1.1rem 0; }
+    .icon { font-size: 1.6rem; }
+    .title { flex: 1 1 12rem; min-width: 0; }
+    h1 { font-size: 1.15rem; margin: 0; overflow-wrap: anywhere; }
+    .meta { font-size: 0.8rem; color: var(--text-muted); }
     .button {
-      font-size: 0.85rem; padding: 0.25rem 0.75rem; border: 1px solid var(--border); border-radius: 6px;
+      font: inherit; font-size: 0.85rem; padding: 0.3rem 0.6rem; border: 1px solid var(--border); border-radius: 6px; cursor: pointer;
       color: var(--text); background: var(--surface); text-decoration: none;
     }
     .button:hover { border-color: var(--accent); }
+    .close { border: 0; background: none; color: var(--text); font-size: 1rem; cursor: pointer; padding: 0.3rem 0.4rem; }
+    .where { padding: 0.5rem 1.1rem 0; font-family: ui-monospace, Consolas, monospace; font-size: 0.78rem; color: var(--text-muted); overflow-wrap: anywhere; }
     .page { flex: 1; overflow: auto; padding: 1.5rem 2rem; display: flex; flex-direction: column; align-items: center; gap: 1rem; }
     img, video { max-width: 100%; max-height: 75vh; border-radius: 6px; }
     .doc { flex: 1 1 auto; align-self: stretch; box-sizing: border-box; min-height: 70vh; width: 100%; border: 1px solid var(--border); border-radius: 6px; }
@@ -94,11 +103,15 @@ export class FileViewComponent {
   private readonly sanitizer = inject(DomSanitizer);
   /** The file shown (the tab's path). */
   readonly path = input<string | null>(null);
+  /** ✕: close the tab. */
+  readonly closed = output<void>();
+  /** Copy path was clicked a moment ago. */
+  readonly copied = signal(false);
   readonly info = computed(() => this.notebook.fileIndex().get(this.path() ?? ''));
   readonly name = computed(() => fileName(this.path() ?? ''));
-  readonly folders = computed(() => (this.path() ?? '').split('/').slice(0, -1));
   /** What the server's listing says it is (a `.pdf` that doesn't start as one is `other`), else its name. */
   readonly kind = computed(() => this.info()?.kind ?? kindOf(this.path() ?? ''));
+  readonly icon = computed(() => KIND_ICON[this.kind()]);
   readonly url = computed(() => fileUrl(this.info()?.path ?? this.path() ?? ''));
   readonly download = computed(() => fileUrl(this.info()?.path ?? this.path() ?? '', true));
   /** A listed PDF's path alone, so a refreshed file list does not reload the PDF being read. */
@@ -149,6 +162,25 @@ export class FileViewComponent {
 
   readonly meta = computed(() => {
     const info = this.info();
-    return info ? `${KIND_LABEL[this.kind()]} · ${formatSize(info.size)}` : '';
+    return info ? fileMeta(info) : '';
   });
+
+  /** Copy the file's full path on the computer running the app: asked for only now, when wanted. */
+  async copyPath(): Promise<void> {
+    const path = this.info()?.path ?? this.path();
+    if (!path) return;
+    let full: string;
+    try {
+      full = (await this.notebook.api.fullPath(path, 'file')).path;
+    } catch (err) {
+      this.notebook.fail(err);
+      return;
+    }
+    if (!(await copyText(full))) {
+      this.notebook.fail(new Error('Could not copy the path.'));
+      return;
+    }
+    this.copied.set(true);
+    setTimeout(() => this.copied.set(false), 1500);
+  }
 }

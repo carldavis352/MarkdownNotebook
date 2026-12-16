@@ -1,4 +1,4 @@
-import { closeSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync } from 'node:fs';
 import { registerArrival, registerGone } from '../live/writeRegistry.js';
 import { join, relative, sep } from 'node:path';
 import { normalisedText, referencedPaths } from './file-refs.js';
@@ -291,15 +291,20 @@ export function attachmentUsage(root: string, folder: string): { files: Attachme
   const notes = scannedFiles(root);
   for (const note of notes) {
     const notePath = relative(root, note).split(sep).join('/');
-    let text: string;
+    let text: string | null;
+    let fd: number | null = null;
     try {
-      if (statSync(note).size > USAGE_MAX_NOTE_BYTES) {
-        skipped.push(notePath);
-        continue;
-      }
-      text = readFileSync(note, 'utf8');
+      // Its size and its text from the one open file, so a note can't grow between the two.
+      fd = openSync(note, 'r');
+      text = fstatSync(fd).size > USAGE_MAX_NOTE_BYTES ? null : readFileSync(fd, 'utf8');
     } catch {
       throw new NotebookError('CONFLICT', 'A note could not be read, so it can’t be said which notes use each attachment. Try again.');
+    } finally {
+      if (fd !== null) closeSync(fd);
+    }
+    if (text === null) {
+      skipped.push(notePath);
+      continue;
     }
     const used = new Set<number>();
     mentioned(text, trie, used);

@@ -119,11 +119,15 @@ export class NoteSession {
 
   private async send(text: string, baseHash: string, keepalive: boolean): Promise<void> {
     this.set('saving');
+    // Another tab may rename the note while this save is on its way (`moved`): the answer then
+    // names the old path, or the old path is gone. Either way the note is at its new path.
+    const path = this.saved.path;
+    const here = (note: Note): Note => (this.saved.path === path ? note : { ...note, path: this.saved.path });
     try {
       const change = !this.wholeNext && this.blockSaves() && this.api.saveBlock ? blockChange(this.saved.content, text) : null;
       this.wholeNext = false;
       if (change) {
-        const note = await this.api.saveBlock!(this.saved.path, change.index, change.content, change.base, keepalive);
+        const note = here(await this.api.saveBlock!(path, change.index, change.content, change.base, keepalive));
         // The file may have more than this block's edit: changes made elsewhere to other blocks.
         // Typing done meanwhile goes on top, if it is still in one block; else it is a conflict.
         const next = note.content === text ? this.current : rebaseBlock(text, this.current, note.content);
@@ -135,7 +139,7 @@ export class NoteSession {
         }
         if (next !== this.current) this.merge(next);
       } else {
-        this.saved = await this.api.save(this.saved.path, text, baseHash, keepalive);
+        this.saved = here(await this.api.save(path, text, baseHash, keepalive));
       }
       if (!this.dirty) this.dropDraft();
       this.set(this.dirty ? 'unsaved' : 'saved');
@@ -143,6 +147,8 @@ export class NoteSession {
       if (err instanceof ApiError && err.code === 'CONFLICT') {
         this.theirHash = typeof err.body['hash'] === 'string' ? err.body['hash'] : '';
         this.set('conflict');
+      } else if (err instanceof ApiError && err.code === 'NOT_FOUND' && this.saved.path !== path) {
+        await this.send(this.current, baseHash, keepalive); // renamed meanwhile: saved at its new path
       } else if (err instanceof ApiError && err.code === 'NOT_FOUND') {
         this.set('gone', 'This note was deleted or moved outside the app.');
       } else {
@@ -219,10 +225,12 @@ export class NoteSession {
    */
   async check(): Promise<void> {
     while (this.inFlight) await this.inFlight;
+    const path = this.saved.path;
     let note: Note;
     try {
-      note = await this.api.read(this.saved.path);
+      note = await this.api.read(path);
     } catch (err) {
+      if (this.saved.path !== path) return this.check(); // renamed meanwhile: read it at its new path
       if (err instanceof ApiError && err.code === 'NOT_FOUND') {
         if (this.timer) clearTimeout(this.timer);
         this.timer = null;
@@ -231,6 +239,7 @@ export class NoteSession {
       return;
     }
     if (this.inFlight) return; // a save started meanwhile; its answer is newer than this read
+    if (this.saved.path !== path) return this.check(); // renamed meanwhile
     if (note.hash === this.saved.hash && this.status !== 'gone') return;
     // Blocks: a change elsewhere to other blocks goes under the edit here, and the editors stay open.
     const merged = this.blockSaves() && this.status !== 'conflict' && this.status !== 'gone' ? rebaseBlock(this.saved.content, this.current, note.content) : null;

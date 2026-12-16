@@ -1,6 +1,7 @@
 import { closeSync, openSync, readSync } from 'node:fs';
 import { readTree, type TreeFolder, type TreeNote } from './folders.js';
-import { propertyText, readProperties } from './frontmatter.js';
+import { propertyText, readProperties, type Property } from './frontmatter.js';
+import { migratedMetaLookup, resolveMeta, type MigratedMeta } from './migration-meta.js';
 import { isDay } from './templates.js';
 
 /**
@@ -8,7 +9,8 @@ import { isDay } from './templates.js';
  * name), `starred: true` (a ★ beside it) and the `theme` property (shown in Insights' recently
  * edited list), and the `date` property (for the streak, see journal-stats.ts). Only the top of each note is read, and what was read
  * is kept while the file's time and size stay the same, so drawing the tree again costs a look at
- * each file's time and size.
+ * each file's time and size. A property a note doesn't have can come from the notebook's
+ * `migration-meta.json`, left by older installs (see migration-meta.ts).
  */
 
 export interface NoteMeta {
@@ -25,10 +27,15 @@ export const THEME_CHARS = 200;
 /** Frontmatter longer than this is not read for the tree (the note still opens). */
 export const META_BYTES = 64 * 1024;
 
-interface Known extends NoteMeta {
+interface Known {
+  /** The note's own properties that the tree uses. */
+  own: Property[];
   modifiedMs: number;
   size: number;
 }
+
+/** The properties the tree (and migration-meta.json) cares about. */
+const TREE_KEYS = /^(title|theme|starred|date)$/i;
 
 /** Per notebook folder: what is known of each note, by path. */
 const cache = new Map<string, Map<string, Known>>();
@@ -65,15 +72,18 @@ export function head(full: string, size: number): string {
   }
 }
 
-/** A note's title, star and theme, from its frontmatter text. */
-export function metaOf(text: string): NoteMeta {
-  if (!text.startsWith('---')) return { title: null, starred: false, theme: null, date: null };
-  const properties = readProperties(text);
-  const title = propertyText(properties, 'title')?.trim() || null;
-  const starred = (propertyText(properties, 'starred') ?? '').trim().toLowerCase() === 'true';
-  const theme = [...(propertyText(properties, 'theme')?.trim() ?? '')].slice(0, THEME_CHARS).join('') || null;
-  const day = propertyText(properties, 'date')?.trim() ?? '';
-  return { title, starred, theme, date: isDay(day) ? day : null };
+const ownProperties = (text: string): Property[] => (text.startsWith('---') ? readProperties(text).filter((p) => TREE_KEYS.test(p.key)) : []);
+
+function metaFrom(own: readonly Property[], migrated: MigratedMeta | null): NoteMeta {
+  const { title, starred, theme } = resolveMeta(own, migrated);
+  const ownDay = propertyText(own, 'date');
+  const day = (ownDay !== null ? ownDay : (migrated?.date ?? '')).trim();
+  return { title, starred, theme: [...(theme ?? '')].slice(0, THEME_CHARS).join('') || null, date: isDay(day) ? day : null };
+}
+
+/** A note's title, star, theme and date, from its frontmatter text (and its migration-meta.json entry, when given). */
+export function metaOf(text: string, migrated: MigratedMeta | null = null): NoteMeta {
+  return metaFrom(ownProperties(text), migrated);
 }
 
 /**
@@ -112,13 +122,15 @@ export function datedNotes(root: string, hidden: string[] = []): { path: string;
 function scan(root: string, name: string, hidden: string[], use: (note: TreeNote, meta: NoteMeta) => void): TreeFolder {
   const known = cache.get(root);
   const seen = new Map<string, Known>();
+  const migrated = migratedMetaLookup(root);
   const tree = readTree(root, name, hidden, (note, size, full) => {
-    let meta = known?.get(note.path);
-    if (!meta || meta.modifiedMs !== note.modifiedMs || meta.size !== size) {
-      meta = { ...metaOf(head(full, size)), modifiedMs: note.modifiedMs, size };
+    let read = known?.get(note.path);
+    if (!read || read.modifiedMs !== note.modifiedMs || read.size !== size) {
+      read = { own: ownProperties(head(full, size)), modifiedMs: note.modifiedMs, size };
     }
-    seen.set(note.path, meta);
-    use(note, meta);
+    seen.set(note.path, read);
+    // Looked up each time (in a parsed copy of the file), so an edit to that file shows at once.
+    use(note, metaFrom(read.own, migrated(note.path)));
   });
   // Rebuilt each time, so deleted notes are let go.
   cache.set(root, seen);

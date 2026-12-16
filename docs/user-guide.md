@@ -610,6 +610,12 @@ Your laptops can keep a full copy of a notebook in step with your server over Ta
 
 ![Comparing a note with its conflict copy](images/sync-conflicts.png)
 
+### Moving from an older install
+
+Markdown Notebook replaces an earlier app that kept its notes the same way, as Markdown files in a folder. Point Markdown Notebook at that folder (`notesRoot` in `config.json`, or **New notebook…**) and the notes open as they are. What that app kept beside the notes comes along too:
+
+- **Titles.** Notes the older app showed under a title, without a `title` property in the note, keep that title: it is read from the notebook's `migration-meta.json` (with the star, theme and tags kept there), wherever the tree, tabs, search, Insights and the export show a title. A note's own properties always win, and the notes themselves are never rewritten. Renaming or moving a note keeps its title. The file itself is not listed among the notebook's files. See [Titles kept by an older install](note-format.md#titles-kept-by-an-older-install).
+
 ### AI apps (MCP server)
 
 AI apps such as Claude Desktop and Claude Code can list, read, search and add to your notes through Markdown Notebook's MCP server, a separate program the AI app starts (`markdown-notebook-mcp`, installed with the app). It reads the notebook folder on this computer, or a folder in Google Drive. It never shows an AI app the [private folder](#private-notes), and writing can be limited to a few folders. There is nothing to see in the app itself: [Using your notes from AI apps](mcp-server.md) says how to set it up.

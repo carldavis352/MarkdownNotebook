@@ -1,0 +1,125 @@
+name: Release Mac app
+
+# Adds the Mac disk image to a release, which goes out without waiting for it: GitHub's Mac
+# machines can be hours in coming. release.yml runs this after each release. If GitHub never gave
+# it a Mac, re-run its failed jobs there, or run it by hand for the release's tag:
+#
+#   gh workflow run release-mac.yml -f tag=v1.2.3
+#
+#   check    the tag is a release's, and that release has no disk image yet
+#   build    the disk image from the tag, opened and started once on a Mac, as a release does
+#   publish  its line added to SHA256SUMS, attestations for both, uploaded, and the release
+#            notes' "will be added" line taken out
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: 'The release to add the Mac disk image to, like v1.2.3'
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The release to add the Mac disk image to, like v1.2.3'
+        required: true
+
+# One at a time for a release (release.yml's own group is held while it calls this).
+concurrency:
+  group: release-mac-${{ inputs.tag }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # As in release.yml: the line a release without its disk image starts its notes with.
+  MAC_PENDING: The Mac disk image will be added when GitHub's Mac build finishes.
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Give a release's tag, like v1.2.3."; exit 1; }
+          assets=$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name')
+          if grep -q -- '-macos\.dmg$' <<<"$assets"; then echo "::error::$TAG has a Mac disk image already."; exit 1; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    runs-on: macos-latest
+    # Once it has a Mac, a build takes a few minutes; one that hangs fails, and can be run again.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.check.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false # release builds use no cache
+      - run: npm ci
+      - run: npm run build
+      - uses: ./.github/actions/build-mac-app
+        with:
+          version: ${{ needs.check.outputs.tag }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: asset-mac
+          path: installer/output/markdown-notebook-*-macos.dmg
+          if-no-files-found: error
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # upload to the release, and change its notes
+      id-token: write # attestations are signed with this run's identity
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: asset-mac
+          path: release-assets
+      - name: SHA256SUMS, with the disk image's line
+        working-directory: release-assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$REPO" --pattern SHA256SUMS --output released-sums
+          grep -v -- '-macos\.dmg$' released-sums > SHA256SUMS || true
+          rm released-sums
+          sha256sum -- *-macos.dmg | tee -a SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release-assets/*
+      - name: Upload, and take the "will be added" line out of the notes
+        working-directory: release-assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          dmg=$(ls -- *-macos.dmg)
+          gh release upload "$TAG" --repo "$REPO" "$dmg#Mac app (unsigned, Apple silicon and Intel)"
+          gh release upload "$TAG" --repo "$REPO" --clobber "SHA256SUMS#SHA256SUMS"
+          gh release view "$TAG" --repo "$REPO" --json body --jq .body > notes.md
+          grep -vxF -- "$MAC_PENDING" notes.md > notes-now.md || true
+          gh release edit "$TAG" --repo "$REPO" --notes-file notes-now.md

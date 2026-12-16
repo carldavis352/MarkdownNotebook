@@ -175,7 +175,7 @@ describe('the repository setup', () => {
   });
 
   it('pins every action to a commit, and semantic-release to versions', () => {
-    for (const file of ['.github/workflows/ci.yml', '.github/workflows/codeql.yml', '.github/workflows/installer.yml', '.github/workflows/release.yml', '.github/actions/build-installer/action.yml', '.github/workflows/mac-app.yml', '.github/actions/build-mac-app/action.yml']) {
+    for (const file of ['.github/workflows/ci.yml', '.github/workflows/codeql.yml', '.github/workflows/installer.yml', '.github/workflows/release.yml', '.github/actions/build-installer/action.yml', '.github/workflows/mac-app.yml', '.github/workflows/release-mac.yml', '.github/actions/build-mac-app/action.yml']) {
       for (const [, uses] of read(file).matchAll(/uses: (\S+)/g)) {
         assert.ok(uses!.startsWith('./') || /@[0-9a-f]{40}$/.test(uses!), `${file}: ${uses}`);
       }
@@ -191,6 +191,21 @@ describe('the repository setup', () => {
     assert.match(read('.github/actions/build-installer/action.yml'), /INNO_SHA256: [0-9a-f]{64}/);
   });
 
+  it('releases without waiting for a Mac, and adds the disk image after', () => {
+    const release = read('.github/workflows/release.yml');
+    assert.match(release, /\n {2}release:\n {4}needs: \[version, installer, archive\]\n/);
+    assert.match(release, /\n {2}mac:\n {4}needs: \[version, release\]\n {4}uses: \.\/\.github\/workflows\/release-mac\.yml\n/);
+    assert.match(release, /gh release edit "v\$VERSION" --notes-file notes-with-mac\.md/);
+    const late = read('.github/workflows/release-mac.yml');
+    assert.match(late, /workflow_call:/);
+    assert.match(late, /workflow_dispatch:/);
+    assert.match(late, /\[\[ "\$TAG" =~ \^v\[0-9\]\+\\\.\[0-9\]\+\\\.\[0-9\]\+\$ \]\]/, 'the tag is checked before it is used');
+    assert.doesNotMatch(late, /run: [^\n]*\$\{\{/, 'inputs reach scripts only through env');
+    assert.match(late, /runs-on: macos-latest[\s\S]*uses: \.\/\.github\/actions\/build-mac-app/);
+    assert.match(late, /actions\/attest-build-provenance@/);
+    assert.match(late, /sha256sum -- \*-macos\.dmg \| tee -a SHA256SUMS/);
+    for (const text of [release, late]) assert.ok(text.includes("MAC_PENDING: The Mac disk image will be added when GitHub's Mac build finishes."));
+  });
   it('builds and uploads the files the release names', () => {
     const release = read('.github/workflows/release.yml');
     assert.match(release, /installer\/output\/markdown-notebook-setup-\$\{\{ needs\.version\.outputs\.version \}\}\.exe/);
@@ -199,7 +214,7 @@ describe('the repository setup', () => {
     // The sync client: built for the release, its zip uploaded and summed; built and run in CI.
     assert.match(release, /npm run package:sync-client -- "v\$VERSION"/);
     assert.match(release, /release-assets\/\*\.zip/);
-    assert.match(release, /sha256sum -- \*\.exe \*\.dmg \*\.tar\.gz \*\.zip/);
+    assert.match(release, /sha256sum -- \*\.exe \*\.tar\.gz \*\.zip/);
     const ci = read('.github/workflows/ci.yml');
     assert.match(ci, /npm run package:sync-client -- v0\.0\.1/);
     assert.match(ci, /markdown-notebook-sync-client-v0\.0\.1\.zip/);

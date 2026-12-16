@@ -63,12 +63,21 @@ const NEVER_FILES = new Set(['desktop.ini', 'thumbs.db', '.ds_store']);
  * device that can reach the server could make every other computer run its code. So they are left
  * out unless `sync.allowPluginFiles` says otherwise (on every computer that should take them).
  */
-const PLUGIN_DIRS = ['.obsidian/plugins', '.obsidian/snippets', '.vscode'];
-const PLUGIN_FILES = new Set(['.obsidian/community-plugins.json']);
-
+/**
+ * At any depth (a vault inside a folder of the notebook has its own `.obsidian`), in any letter
+ * case: the path, or any folder on the way, is one of these.
+ */
 export function isPluginFile(path: string): boolean {
-  const lower = path.toLowerCase();
-  return PLUGIN_FILES.has(lower) || PLUGIN_DIRS.some((d) => lower === d || lower.startsWith(`${d}/`));
+  const names = path.toLowerCase().split('/');
+  for (let i = 0; i < names.length; i++) {
+    if (names[i] === '.vscode') return true;
+    if (names[i] === '.obsidian' && i + 1 < names.length) {
+      const next = names[i + 1];
+      if (next === 'plugins' || next === 'snippets') return true;
+      if (next === 'community-plugins.json' && i + 2 === names.length) return true;
+    }
+  }
+  return false;
 }
 
 /**

@@ -10,6 +10,7 @@ import { Notebooks } from '../src/notebooks/runtime.js';
 import { checkSyncPath, syncNameProblem } from '../src/notes/paths.js';
 import { HashCache, isSyncExcluded, layoutTooLarge, scanTree, unwritableHere } from '../src/remote/manifest.js';
 import { Exclusions } from '../src/drive/local.js';
+import { SyncHub } from '../src/remote/hub.js';
 import { RateLimit } from '../src/remote/rate.js';
 import { fileKind, isStoredOnHub } from '../src/remote/storage.js';
 
@@ -230,6 +231,19 @@ describe('what could harm other computers or the server', () => {
     await put('.obsidian/plugins/p/data.json', '{}', null).expect(200);
     // Google Drive sync leaves every dot folder out.
     expect(new Exclusions([], root).excluded('.obsidian/plugins/p/main.js')).toBe(true);
+    expect(new Exclusions([], root).excluded('Work/.obsidian/plugins/p/main.js')).toBe(true);
+  });
+
+  it('finds plugin files at any depth and in any letter case', async () => {
+    for (const path of ['Work/.obsidian/plugins/x/main.js', 'a/b/.OBSIDIAN/Snippets/s.css', 'Work/.obsidian/community-plugins.json', 'sub/.vscode/tasks.json', 'sub/.VSCode/settings.json']) {
+      expect(isSyncExcluded(path), path).toBe(true);
+      await put(path, 'run me', null).expect(403);
+    }
+    for (const path of ['Work/.obsidian/app.json', 'Notes/plugins/list.md', 'Work/.obsidian/themes/t.css']) expect(isSyncExcluded(path), path).toBe(false);
+    mkdirSync(join(root, 'Work', '.obsidian', 'plugins', 'e'), { recursive: true });
+    writeFileSync(join(root, 'Work', '.obsidian', 'plugins', 'e', 'main.js'), 'x');
+    const manifest = (await request(server).get('/api/sync/manifest').set(DEVICE).expect(200)).body;
+    expect(JSON.stringify(manifest)).not.toContain('plugins');
   });
 
   it('keeps the canvas layout folder to small .json files, both ways', async () => {
@@ -256,6 +270,23 @@ describe('what could harm other computers or the server', () => {
     expect(existsSync(join(root, 'Big.md'))).toBe(false);
     server = app({ sync: { minFreeMB: 1e12 } });
     await put('Small.md', 'x', null).expect(507);
+  });
+
+  it('lets no one address push out other devices’ listings by naming itself many times', async () => {
+    const entry = (i: number) => ({ path: `Big/file-${i}.zip`, size: 1, mtimeMs: 1, hash: 'a'.repeat(64) });
+    const hub = new SyncHub(root, null);
+    await hub.setListing('Kit desktop', '', [entry(1)], 'device-address-2');
+    for (const name of ['devA', 'devB', 'devC', 'devD', 'devE', 'devF']) {
+      await hub.setListing(name, '', Array.from({ length: 20_000 }, (_, i) => entry(i)), 'device-address-1');
+    }
+    const devices = hub.listings().map((l) => l.device);
+    expect(devices).toContain('Kit desktop');
+    expect(devices.filter((d) => d.startsWith('dev'))).toEqual(['devE', 'devF']);
+    // Many addresses: the listings updated longest ago make room, never refusing the newest.
+    const many = new SyncHub(root, null);
+    for (let n = 0; n < 8; n++) await many.setListing(`Laptop ${n}`, '', Array.from({ length: 20_000 }, (_, i) => entry(i)), `addr-${n}`);
+    expect(many.listings().reduce((s, l) => s + l.files.length, 0)).toBeLessThanOrEqual(100_000);
+    expect(many.listings().map((l) => l.device)).toContain('Laptop 7');
   });
 
   it('checks the device name before writing anything', async () => {

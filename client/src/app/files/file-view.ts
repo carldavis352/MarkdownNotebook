@@ -110,7 +110,8 @@ export class FileViewComponent {
       this.textNote.set('Loading…');
       const stop = new AbortController();
       onCleanup(() => stop.abort());
-      fetch(fileUrl(info.path), { signal: stop.signal })
+      // Only as much as is shown: the file may have grown since it was listed.
+      fetch(fileUrl(info.path), { signal: stop.signal, headers: { Range: `bytes=0-${TEXT_PREVIEW_MAX - 1}` } })
         .then((res) => (res.ok ? res.text() : Promise.reject(new Error(String(res.status)))))
         .then((text) => this.text.set(text.slice(0, TEXT_PREVIEW_MAX)))
         .catch(() => {

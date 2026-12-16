@@ -75,7 +75,7 @@ export class DriveApiError extends DriveProblem {}
 /** Bytes as a request body, without copying them. */
 const bodyOf = (bytes: Buffer): Uint8Array<ArrayBuffer> => new Uint8Array(bytes.buffer as ArrayBuffer, bytes.byteOffset, bytes.length);
 
-const escapeQuery = (value: string): string => value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+export const escapeQuery = (value: string): string => value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
 export class DriveClient {
   private readonly fetcher: FetchLike;
@@ -269,6 +269,27 @@ export class DriveClient {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ trashed: true }),
     });
+  }
+
+  /**
+   * One page of files matching a Drive query, with the given fields of each (the MCP server asks
+   * for `capabilities` and `modifiedTime` too). `q` is built by the caller, its values escaped.
+   */
+  async query<T extends DriveFile = DriveFile>(q: string, fields: string, pageSize = 100): Promise<T[]> {
+    const params = new URLSearchParams({ q, fields: `files(${fields})`, pageSize: String(Math.min(Math.max(pageSize, 1), 1000)) });
+    return (await this.json<{ files?: T[] }>(`${this.api}/files?${params}`)).files ?? [];
+  }
+
+  /** One file with the given fields, or null when there is none (or it can't be seen). */
+  async fileWith<T extends DriveFile = DriveFile>(id: string, fields: string): Promise<T | null> {
+    const res = await this.request(`${this.api}/files/${encodeURIComponent(id)}?${new URLSearchParams({ fields })}`, {}, (s) => s === 404 || (s >= 200 && s < 300));
+    return res.status === 404 ? null : ((await res.json()) as T);
+  }
+
+  /** The signed-in account's address. */
+  async account(): Promise<string | null> {
+    const about = await this.json<{ user?: { emailAddress?: string } }>(`${this.api}/about?fields=user(emailAddress)`);
+    return about.user?.emailAddress ?? null;
   }
 
   async startPageToken(): Promise<string> {

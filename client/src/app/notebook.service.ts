@@ -70,6 +70,8 @@ export class NotebookService {
   private replaceUrl = true;
 
   constructor() {
+    // A note, or another file in the notebook, dragged from the tree can be dropped on a pane.
+    this.workspace.isOpenable = (path) => /\.md$/i.test(path) || this.fileIndex().get(path) !== undefined;
     if (typeof window === 'undefined') return;
     const fromUrl = () => openFromSearch(window.location.search);
     const first = fromUrl();

@@ -25,13 +25,30 @@ interface Known extends NoteMeta {
 /** Per notebook folder: what is known of each note, by path. */
 const cache = new Map<string, Map<string, Known>>();
 
-/** The top of a file, as text; '' when it can't be read (gone since it was listed). */
+/** How much of a note is read first; more (up to META_BYTES) only while its frontmatter goes on. */
+export const FIRST_BYTES = 4 * 1024;
+
+/** Whether `text` (the top of a note) has frontmatter still open: `---` first, and no closing `---` yet. */
+function frontmatterOpen(text: string): boolean {
+  if (!text.startsWith('---')) return false;
+  const lines = text.split('\n');
+  // The last line may be cut short, so it can't close the frontmatter.
+  return !lines.slice(1, -1).some((line) => /^---[ \t]*\r?$/.test(line));
+}
+
+/** The top of a file, as text: what holds its frontmatter. '' when it can't be read (gone since it was listed). */
 function head(full: string, size: number): string {
   let fd: number | null = null;
   try {
     fd = openSync(full, 'r');
-    const buf = Buffer.alloc(Math.min(size, META_BYTES));
-    const read = readSync(fd, buf, 0, buf.length, 0);
+    let buf = Buffer.alloc(Math.min(size, FIRST_BYTES));
+    let read = readSync(fd, buf, 0, buf.length, 0);
+    if (read === buf.length && size > read && frontmatterOpen(buf.toString('utf8'))) {
+      const more = Buffer.alloc(Math.min(size, META_BYTES));
+      buf.copy(more);
+      read += readSync(fd, more, read, more.length - read, read);
+      buf = more;
+    }
     return buf.subarray(0, read).toString('utf8');
   } catch {
     return '';

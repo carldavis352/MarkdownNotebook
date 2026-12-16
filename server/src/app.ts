@@ -10,6 +10,7 @@ import type { ChangeHub } from './live/events.js';
 import { Notebooks } from './notebooks/runtime.js';
 import { NotebookError } from './notes/paths.js';
 import { guard } from './platform/guard.js';
+import { NONCE, proofOf } from './platform/localKey.js';
 import { notebooksRouter } from './routes/notebooks.js';
 
 /** The release's version (its tag), or the development placeholder. */
@@ -38,6 +39,8 @@ export interface AppServices {
    * `notebooks`, their services attach it.
    */
   driveHub?: DriveHub;
+  /** This run's local key (platform/localKey.ts), for programs on this computer to check it is this app. */
+  localKey?: string;
 }
 
 /**
@@ -47,7 +50,7 @@ export interface AppServices {
 export function createApp(
   config: Config,
   version = appVersion(),
-  { history = null, hub, notebooks, drive = new DriveConnection(config.drive), driveHub }: AppServices = {},
+  { history = null, hub, notebooks, drive = new DriveConnection(config.drive), driveHub, localKey }: AppServices = {},
 ): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -71,6 +74,17 @@ export function createApp(
     });
   served.default.start();
   // The list of notebooks, and /api/notebooks/<id>/… for each; then /api/… is config.json's.
+  // POST /api/local-proof { nonce }: { proof }, an HMAC of the challenge under this run's key.
+  if (localKey) {
+    app.post('/api/local-proof', (req: Request, res: Response) => {
+      const nonce = (req.body as { nonce?: unknown } | undefined)?.nonce;
+      if (!req.is('application/json') || typeof nonce !== 'string' || !NONCE.test(nonce)) {
+        res.status(400).json({ error: 'Send { nonce }.' });
+        return;
+      }
+      res.json({ proof: proofOf(localKey, nonce, req.socket.localAddress ?? '', req.socket.localPort ?? 0) });
+    });
+  }
   app.use('/api', notebooksRouter(served));
   app.use('/api', (req, res, next) => served.default.router(req, res, next));
 

@@ -73,8 +73,23 @@ export interface Config {
   notebookRootsSet: boolean;
   /** Where a new notebook's folder is made when none is chosen. Null: `notebooks` in the state folder. */
   notebooksDir: string | null;
+  /** Peer sync with the app's other copies (remote/): see docs/peer-sync.md. */
+  sync: SyncConfig;
   /** The built web app to serve. Found beside the server when not set. */
   clientDir?: string;
+}
+
+export interface SyncConfig {
+  /** Folders or files (notebook-relative) that devices may never read or write through peer sync. */
+  exclude: string[];
+  /** The largest file a device may send, in megabytes. */
+  maxFileMB: number;
+  /** Also sync files other programs run (Obsidian plugins and snippets, .vscode). Off: see remote/manifest.ts. */
+  allowPluginFiles: boolean;
+  /** The most the notebook may hold, in megabytes, after a device's file is written. */
+  maxNotebookMB: number;
+  /** Space that must stay free on the disk, in megabytes, after a device's file is written. */
+  minFreeMB: number;
 }
 
 export interface DriveConfig {
@@ -209,6 +224,7 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
     notebookRoots: (rawRoots as string[]).map((r) => absolute(r.trim(), baseDir)),
     notebookRootsSet: Array.isArray(o.notebookRoots),
     notebooksDir: optionalPath(o, 'notebooksDir', baseDir),
+    sync: syncConfig(o.sync),
   };
   const within = (inner: string | null, outer: string | null): boolean => {
     if (!inner || !outer) return false;
@@ -296,6 +312,33 @@ function driveConfig(raw: unknown, baseDir: string, notesRoot: string | null): D
     exclude: (exclude as string[]).map((e) => e.trim()),
     maxFileMB: maxFileMB as number,
     maxDeletesPerPass: maxDeletesPerPass as number,
+  };
+}
+
+/** The `sync` block: what peer sync leaves out, and how big a file a device may send. */
+function syncConfig(raw: unknown): SyncConfig {
+  if (raw !== undefined && (typeof raw !== 'object' || raw === null || Array.isArray(raw))) fail('"sync" must be an object');
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const exclude = o.exclude ?? [];
+  if (!Array.isArray(exclude) || exclude.length > 200 || exclude.some((e) => typeof e !== 'string' || e.trim() === '' || e.length > 200 || e.includes('\\'))) {
+    fail('"sync.exclude" must be a list of folders or files in the notebook, such as "Private"');
+  }
+  const maxFileMB = o.maxFileMB ?? 512;
+  if (typeof maxFileMB !== 'number' || !Number.isFinite(maxFileMB) || maxFileMB <= 0 || maxFileMB > 4096) {
+    fail('"sync.maxFileMB" must be a number of megabytes from 1 to 4096');
+  }
+  const allowPluginFiles = o.allowPluginFiles ?? false;
+  if (typeof allowPluginFiles !== 'boolean') fail('"sync.allowPluginFiles" must be true or false');
+  const maxNotebookMB = o.maxNotebookMB ?? 20_480;
+  if (typeof maxNotebookMB !== 'number' || !Number.isFinite(maxNotebookMB) || maxNotebookMB <= 0) fail('"sync.maxNotebookMB" must be a number of megabytes');
+  const minFreeMB = o.minFreeMB ?? 1024;
+  if (typeof minFreeMB !== 'number' || !Number.isFinite(minFreeMB) || minFreeMB < 0) fail('"sync.minFreeMB" must be a number of megabytes');
+  return {
+    exclude: (exclude as string[]).map((e) => e.trim()),
+    maxFileMB: maxFileMB as number,
+    allowPluginFiles: allowPluginFiles as boolean,
+    maxNotebookMB: maxNotebookMB as number,
+    minFreeMB: minFreeMB as number,
   };
 }
 

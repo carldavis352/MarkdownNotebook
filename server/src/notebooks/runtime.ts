@@ -8,6 +8,8 @@ import { readHistoryChoice, writeHistoryChoice } from '../history/switch.js';
 import { ChangeHub, type ChangeEvent } from '../live/events.js';
 import { NotebookError, requireExactRoot } from '../notes/paths.js';
 import { notesChanged } from '../notes/search.js';
+import { SyncHub } from '../remote/hub.js';
+import type { SyncRules } from '../remote/manifest.js';
 import { notebookApi } from './api.js';
 import { UsageMeter, type NotebookUsage } from './usage.js';
 import {
@@ -91,6 +93,7 @@ export class Notebook {
   private readonly services: Closable[] = [];
   private readonly extraRoutes: Router[] = [];
   private readonly listeners = new Set<(event: ChangeEvent) => void>();
+  private syncHubRef: SyncHub | null = null;
   /** Whether this computer keeps its history, as chosen in the app (see history/switch.ts); null: the settings decide. */
   private historyChoice: boolean | null;
   /** One switch of history at a time. */
@@ -113,6 +116,9 @@ export class Notebook {
     this.usage = new UsageMeter({
       root: () => (this.notesState() === 'ready' ? this.config.notesRoot : null),
       history: () => [this.config.historyGitDir ?? (stateDir ? join(stateDir, 'history.git') : null)],
+      // What the computers that sync with it keep and this one only lists (peer sync, remote/hub.ts).
+      elsewhere: () =>
+        (this.syncHubRef?.listings() ?? []).map((l) => ({ device: l.device, files: l.files.length, bytes: l.files.reduce((n, f) => n + f.size, 0) })),
     });
     this.historyChoice = readHistoryChoice(stateDir);
   }
@@ -252,8 +258,36 @@ export class Notebook {
     return (this.api ??= notebookApi(this));
   }
 
-  /** Tell its open pages, and anything attached, about a change. */
-  publish(event: ChangeEvent): void {
+  /**
+   * The side of peer sync that other computers' copies talk to (see remote/hub.ts), made the first
+   * time a device asks. Null while the notebook has no folder.
+   */
+  get syncHub(): SyncHub | null {
+    if (!this.config.notesRoot) return null;
+    return (this.syncHubRef ??= new SyncHub(this.config.notesRoot, this.stateDir ? join(this.stateDir, 'sync') : null, this.syncRules()));
+  }
+
+  /**
+   * What peer sync leaves out here: config.json's `sync` block, and the notebook's own
+   * `syncExclude` (its settings), read each time so a change there applies at once.
+   */
+  syncRules(): SyncRules {
+    const config = this.config;
+    return {
+      exclude: config.sync.exclude,
+      allowPluginFiles: config.sync.allowPluginFiles,
+      get patterns() {
+        return config.syncExclude;
+      },
+    };
+  }
+
+  /**
+   * Tell its open pages, and anything attached, about a change. Peer sync's own writes say
+   * `bump: false`: they have already moved the sync hub's counter themselves.
+   */
+  publish(event: ChangeEvent, { bump = true }: { bump?: boolean } = {}): void {
+    if (bump) this.syncHubRef?.bump();
     this.usage.changed();
     this.hub.publish(event);
     for (const listener of this.listeners) {
@@ -287,7 +321,8 @@ export class Notebook {
   }
 
   /** The API changed something (see api.ts). */
-  appWrote(paths: string[] | null): void {
+  appWrote(paths: string[] | null, { bump = true }: { bump?: boolean } = {}): void {
+    if (bump) this.syncHubRef?.bump();
     for (const listener of this.writeListeners) listener(paths);
   }
 

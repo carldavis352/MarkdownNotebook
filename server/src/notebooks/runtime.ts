@@ -114,6 +114,9 @@ export class Notebook {
     this.usage = new UsageMeter({
       root: () => (this.notesState() === 'ready' ? this.config.notesRoot : null),
       history: () => [this.config.historyGitDir ?? (stateDir ? join(stateDir, 'history.git') : null)],
+      // What the computers that sync with it keep and this one only lists (peer sync, remote/hub.ts).
+      elsewhere: () =>
+        (this.syncHubRef?.listings() ?? []).map((l) => ({ device: l.device, files: l.files.length, bytes: l.files.reduce((n, f) => n + f.size, 0) })),
     });
     this.historyChoice = readHistoryChoice(stateDir);
   }

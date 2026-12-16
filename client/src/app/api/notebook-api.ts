@@ -97,8 +97,19 @@ export interface DriveStatus {
   detail: string | null;
   account: string | null;
   folderName: string;
+  /** What the app can reach: only the files it makes, or the whole Drive (then a folder can be chosen). */
+  scope: 'file' | 'full';
+  /** This notebook's Drive folder: chosen by the person (full access), or the app's own. */
+  folder: { name: string; location: string | null; chosen: boolean };
   /** The sync, once connected. */
   sync: DriveSync | null;
+}
+
+/** A Drive folder in the chooser, and where it is. */
+export interface DriveFolder {
+  id: string;
+  name: string;
+  where: string;
 }
 
 export interface DriveSync {
@@ -129,6 +140,8 @@ export interface HistoryStatus {
   enabled?: boolean;
   /** Whether that can be changed from the app here. */
   switchable?: boolean;
+  /** The history another computer shares through the notebook, read when this one keeps none. */
+  shared?: { available: boolean; fetched: string | null; problem: string | null; reading?: boolean } | null;
 }
 
 /** One saved version of a note (see server/src/history/versions.ts). */
@@ -359,6 +372,25 @@ export class NotebookApi {
   /** Put a file the sync removed back in the notebook. */
   driveRestore(id: string): Promise<DriveStatus & { restored: string }> {
     return this.call('POST', `${this.base}/drive/restore`, { id });
+  }
+
+  /** Choose what the app may reach in the Drive; changing it while connected disconnects. */
+  driveScope(scope: 'file' | 'full'): Promise<DriveStatus> {
+    return this.call('POST', `${this.base}/drive/scope`, { scope });
+  }
+
+  /** Folders to choose from: in a folder, or the top of My Drive and Shared with me; or by name. */
+  driveFolders(where: { parent?: string; q?: string } = {}): Promise<{ folders: DriveFolder[] }> {
+    const params = new URLSearchParams();
+    if (where.q !== undefined) params.set('q', where.q);
+    else if (where.parent) params.set('parent', where.parent);
+    const query = params.toString();
+    return this.call('GET', `${this.base}/drive/folders${query ? `?${query}` : ''}`);
+  }
+
+  /** Sync this notebook with a folder already in the Drive (full access). */
+  driveChooseFolder(id: string): Promise<DriveStatus> {
+    return this.call('POST', `${this.base}/drive/folder`, { id });
   }
 
   /** Sync now; answers when it is done. */

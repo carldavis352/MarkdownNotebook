@@ -19,6 +19,11 @@ import type { DriveSync } from '../drive/runner.js';
  *   POST /api/drive/sync         sync now; answers when it is done (429 if asked again too soon)
  *   POST /api/drive/deletes      { direction: 'local' | 'remote', allow: boolean }: held deletes
  *   POST /api/drive/restore      { id }: put a file the sync removed back in the notebook
+ *   POST /api/drive/scope        { scope: 'file' | 'full' }: what the app may reach in the Drive;
+ *                                changing it while connected disconnects (revoked at Google)
+ *   GET  /api/drive/folders      ?parent=<id> or ?q=<text>: folders to choose from (full access)
+ *   POST /api/drive/folder       { id }: sync this notebook with that folder (full access; checked
+ *                                against Drive: see drive/chooser.ts)
  */
 
 type Handler = (req: Request, res: Response) => Promise<void> | void;
@@ -42,7 +47,12 @@ export function driveRouter(drive: DriveConnection, syncOf: () => DriveSync | nu
   const status = () => {
     const s = drive.status();
     const sync = syncOf();
-    return { ...s, folderName: sync?.folderName ?? s.folderName, sync: sync && (s.state === 'connected' || s.state === 'error') ? sync.status() : null };
+    return {
+      ...s,
+      folderName: sync?.folderName ?? s.folderName,
+      folder: sync?.folder() ?? { name: s.folderName, location: null, chosen: false },
+      sync: sync && (s.state === 'connected' || s.state === 'error') ? sync.status() : null,
+    };
   };
   /** This notebook's sync: there is none when Drive is off or the notebook has no folder. */
   const need = (): DriveSync => {
@@ -84,6 +94,31 @@ export function driveRouter(drive: DriveConnection, syncOf: () => DriveSync | nu
     handle((req, res) => {
       const path = need().restore(((req.body ?? {}) as Record<string, unknown>)['id']);
       res.json({ ...status(), restored: path });
+    }),
+  );
+
+  router.post(
+    '/drive/scope',
+    handle(async (req, res) => {
+      await drive.setScope(((req.body ?? {}) as Record<string, unknown>)['scope']);
+      res.json(status());
+    }),
+  );
+
+  router.get(
+    '/drive/folders',
+    handle(async (req, res) => {
+      const { parent, q } = req.query;
+      const chooser = need().chooser();
+      res.json({ folders: q !== undefined ? await chooser.search(q) : await chooser.list(parent) });
+    }),
+  );
+
+  router.post(
+    '/drive/folder',
+    handle(async (req, res) => {
+      await need().chooseFolder(((req.body ?? {}) as Record<string, unknown>)['id']);
+      res.json(status());
     }),
   );
 

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { FULL_DRIVE_SCOPE } from '../src/drive/google.js';
 import { FAKE, FakeGoogle, json } from './fake-google.js';
 
 /**
@@ -22,7 +23,15 @@ interface Item {
   content: Buffer | null;
   /** Made through this OAuth client, so `drive.file` shows it. */
   mine: boolean;
+  /** Shared with the person by someone else (in "Shared with me"). */
+  shared?: boolean;
+  /** The person may only view it. */
+  readOnly?: boolean;
+  /** A shortcut: what it points at. */
+  target?: string;
 }
+
+const SHORTCUT = 'application/vnd.google-apps.shortcut';
 
 export class FakeDrive extends FakeGoogle {
   readonly items = new Map<string, Item>();
@@ -63,6 +72,8 @@ export class FakeDrive extends FakeGoogle {
 
   private meta(item: Item): Record<string, unknown> {
     return {
+      ...(item.target ? { shortcutDetails: { targetId: item.target, targetMimeType: this.items.get(item.target)?.mimeType } } : {}),
+      ...(item.mimeType === FOLDER ? { capabilities: { canAddChildren: !item.readOnly } } : {}),
       id: item.id,
       name: item.name,
       mimeType: item.mimeType,
@@ -140,6 +151,50 @@ export class FakeDrive extends FakeGoogle {
     this.add(path.slice(slash + 1), 'application/vnd.google-apps.document', this.folderFor(slash < 0 ? '' : path.slice(0, slash)).id, null);
   }
 
+  // ---- the person's own Drive, which only full access (`drive`) shows ----
+
+  /** My Drive itself. */
+  readonly root: Item = (() => {
+    const root: Item = { id: 'root', name: 'My Drive', mimeType: FOLDER, parents: [], trashed: false, content: null, mine: false };
+    this.items.set('root', root);
+    return root;
+  })();
+
+  /** A folder the person made in Drive themselves (`parent` is an id; none for a Computers backup's top). */
+  userFolder(name: string, parent: string | null = 'root', extra: Partial<Item> = {}): Item {
+    const item = this.add(name, FOLDER, parent ?? '', null, false);
+    if (parent === null) item.parents = [];
+    Object.assign(item, extra);
+    return item;
+  }
+
+  /** A file the person made in a folder (a Google Doc, by its type). */
+  userFile(name: string, parent: string, content: string | null = 'notes', mimeType = 'text/markdown'): Item {
+    return this.add(name, mimeType, parent, content === null ? null : Buffer.from(content), false);
+  }
+
+  /** A shortcut to something. */
+  shortcut(name: string, parent: string, target: string): Item {
+    const item = this.add(name, SHORTCUT, parent, null, false);
+    item.target = target;
+    return item;
+  }
+
+  /** Every file path in a folder, by id (not folders, not the trash), sorted. */
+  pathsIn(folderId: string): string[] {
+    const out: string[] = [];
+    const walk = (id: string, prefix: string) => {
+      for (const i of this.items.values()) {
+        if (i.parents[0] !== id || i.trashed) continue;
+        const path = prefix ? `${prefix}/${i.name}` : i.name;
+        if (i.mimeType === FOLDER) walk(i.id, path);
+        else out.push(path);
+      }
+    };
+    walk(folderId, '');
+    return out.sort();
+  }
+
   /** A file someone made in Drive outside this app: `drive.file` never shows it. */
   foreign(name: string, parent = 'root'): Item {
     return this.add(name, 'text/markdown', parent, Buffer.from('not the app’s'), false);
@@ -182,12 +237,19 @@ export class FakeDrive extends FakeGoogle {
     }
   }
 
+  /** The request's token has full access to the Drive. */
+  private full = false;
+
   private visible(id: string): Item | undefined {
     const item = this.items.get(id);
-    return item?.mine ? item : undefined;
+    return item && (item.mine || this.full) ? item : undefined;
   }
 
   private async route(req: Request, url: URL): Promise<Response | null> {
+    // Whole scopes compared, never a part of one (`drive.file` is not `drive`).
+    this.full = this.scopeOf(req)
+      .split(' ')
+      .some((scope) => scope === FULL_DRIVE_SCOPE);
     const path = url.href.startsWith(FAKE.upload) ? `upload:${url.pathname.slice(new URL(FAKE.upload).pathname.length)}` : url.pathname.slice(new URL(FAKE.api).pathname.length);
     const p = url.searchParams;
     if (path === '/changes/startPageToken') return json(200, { startPageToken: String(this.log.length) });
@@ -205,6 +267,7 @@ export class FakeDrive extends FakeGoogle {
       if (req.method === 'PATCH') {
         const body = (await req.json()) as { name?: string; trashed?: boolean };
         if (body.name) item.name = body.name;
+        if (item.readOnly || (item.parents[0] && this.items.get(item.parents[0])?.readOnly)) return json(403, { error: { code: 403, message: 'Read only (fake)', errors: [{ reason: 'insufficientFilePermissions' }] } });
         if (body.trashed) item.trashed = true;
         if (p.get('addParents')) item.parents = [p.get('addParents')!];
         this.touch(item.id);
@@ -248,9 +311,19 @@ export class FakeDrive extends FakeGoogle {
   private list(q: string, offset: number): Response {
     const parent = /'([^']+)' in parents/.exec(q)?.[1];
     const name = /name = '((?:[^'\\]|\\.)*)'/.exec(q)?.[1]?.replace(/\\(.)/g, '$1');
-    const mime = /mimeType = '([^']+)'/.exec(q)?.[1];
+    const contains = /name contains '((?:[^'\\]|\\.)*)'/.exec(q)?.[1]?.replace(/\\(.)/g, '$1').toLowerCase();
+    const mimes = [...q.matchAll(/mimeType = '([^']+)'/g)].map((m) => m[1]);
+    const shared = q.includes('sharedWithMe = true');
     const all = [...this.items.values()].filter(
-      (i) => i.mine && !i.trashed && (!parent || i.parents[0] === parent) && (!name || i.name === name) && (!mime || i.mimeType === mime),
+      (i) =>
+        (i.mine || this.full) &&
+        i.id !== 'root' &&
+        !i.trashed &&
+        (!parent || i.parents[0] === parent) &&
+        (!name || i.name === name) &&
+        (contains === undefined || i.name.toLowerCase().includes(contains)) &&
+        (!shared || i.shared) &&
+        (!mimes.length || mimes.includes(i.mimeType)),
     );
     const page = all.slice(offset, offset + this.pageSize);
     const next = offset + this.pageSize < all.length ? { nextPageToken: String(offset + this.pageSize) } : {};
@@ -262,7 +335,7 @@ export class FakeDrive extends FakeGoogle {
     const end = from + ids.length;
     const changes = [...new Set(ids)]
       .map((id) => this.items.get(id)!)
-      .filter((i) => i.mine)
+      .filter((i) => i.mine || this.full)
       // Like Drive: a file in the trash is a change with trashed: true; its folder's trash says nothing of it.
       .map((i) => ({ fileId: i.id, removed: false, file: this.meta(i) }));
     return json(200, { changes, ...(end < this.log.length ? { nextPageToken: String(end) } : { newStartPageToken: String(end) }) });

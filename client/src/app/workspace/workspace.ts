@@ -80,7 +80,7 @@ type Zone = 'left' | 'middle' | 'right';
           (focusin)="b.front && ws.focus(b.pane)"
         >
           @if (b.tab.path !== null && !isNote(b.tab.path)) {
-            <app-file-view class="view" [path]="b.tab.path" />
+            <app-file-view class="view" [path]="b.tab.path" (closed)="closeTab(b.tab.id)" />
           } @else {
             <app-note-view class="view" [note]="b.tab.path" [tab]="b.tab.id" [focused]="b.front && b.pane === layout().focus" />
           }
@@ -146,6 +146,14 @@ export class WorkspaceComponent {
     );
     return out;
   });
+
+  /** Close a tab by its id (the file view's ✕). */
+  closeTab(id: number): void {
+    this.layout().panes.forEach((pane, p) => {
+      const t = pane.tabs.findIndex((tab) => tab.id === id);
+      if (t >= 0) this.ws.close(p, t);
+    });
+  }
 
   constructor() {
     // Remember the tabs that have come to the front; forget the ones closed.

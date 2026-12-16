@@ -1,13 +1,15 @@
 import type { TokenizerAndRendererExtension, Tokens } from 'marked';
 import { fileName, fileUrl, isNotePath, kindOf, type FileIndex } from '../files/files';
 import { noteHref } from '../note-link';
+import { splitEmbedLabel } from './picture-size';
 
 /**
  * Files shown in a note: pictures, recordings and films, and Obsidian's embeds.
  *
  *   ![Seed tray](../attachments/seed-tray.svg)    a picture, from the note's folder
  *   ![[seed-tray.svg]]                            an embed, found by name
- *   ![[seed-tray.svg|300]]                        300 pixels wide (`|300x200`: and high)
+ *   ![[seed-tray.svg|300]]                        300 pixels wide (`|300x200`: and high;
+ *                                                 `|Seed tray|300`: with alt text; see picture-size.ts)
  *   ![[Robin's voice note.m4a]]                   a player, for sound or film
  *
  * Embeds are drawn by marked as stamped `<img>`s, sanitized with everything else, and then pointed
@@ -34,7 +36,6 @@ interface EmbedToken extends Tokens.Generic {
  * the match takes time in proportion to the text.
  */
 const EMBED = /^!\[\[([^[\]\n|#]{1,500})(?:#[^[\]\n|]{0,200})?(?:\|([^[\]\n]{0,200}))?\]\]/;
-const SIZE = /^(\d{1,5})(?:x(\d{1,5}))?$/;
 
 const escapeHtml = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -56,9 +57,9 @@ export function embedExtension(stamp: () => string): TokenizerAndRendererExtensi
     },
     renderer(token: Tokens.Generic): string {
       const { target, label } = token as EmbedToken;
-      const size = SIZE.exec(label);
-      const alt = size ? fileName(target) : label || fileName(target);
-      const dims = size ? ` width="${size[1]}"${size[2] ? ` height="${size[2]}"` : ''}` : '';
+      const { alt: text, width, height } = splitEmbedLabel(label);
+      const alt = text || fileName(target);
+      const dims = width ? ` width="${width}"${height ? ` height="${height}"` : ''}` : '';
       return `<img src="${escapeHtml(target)}" alt="${escapeHtml(alt)}"${dims} data-embed="${stamp()}">`;
     },
   };

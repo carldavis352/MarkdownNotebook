@@ -80,13 +80,13 @@ Folders starting with a dot (such as `.git` or `.obsidian`) belong to other prog
 
 #### Files in the tree
 
-Files that are not notes are listed too, after the notes in their folder, each with an icon for what it is: 🖼 a picture, 📕 a PDF, 🎵 a recording, 🎬 a video, 📄 text (code, CSV, settings, logs and other plain text) and 📦 anything else. The attachments folder is listed like any other. Click a file to open it in a tab (with Ctrl, in a new tab), or point at it and click **⧉** to copy its full path: a picture, recording or video shows in the app; a PDF shows in the page, in the browser's own PDF viewer (see [PDFs](#pdfs)); text is shown as plain text (up to 2 MB; a bigger file is offered as a download); anything else gets a button to download it. Every file has **Download**, and every file the app can show also has **Open in a new tab**. Files are shown read-only, and text is only ever shown as text: an HTML page in the notebook shows its source and runs nothing. With **Journal first, then name** the files come after the notes; every other order mixes notes and files together.
+Files that are not notes are listed too, after the notes in their folder, each with an icon for what it is: 🖼 a picture, 📕 a PDF, 🎵 a recording, 🎬 a video, 📄 text (code, CSV, settings, logs and other plain text) and 📦 anything else. The attachments folder is listed like any other. Click a file to open it in a tab (with Ctrl, in a new tab), or point at it and click **⧉** to copy its full path: a picture, recording or video shows in the app; a PDF shows in the page, in the browser's own PDF viewer (see [PDFs](#pdfs)); text is shown as plain text (up to 2 MB; a bigger file is offered as a download); anything else gets a button to download it. At the top of an open file are its icon, name, size and when it last changed, its place in the notebook below them, and buttons: **Copy path** (its full path on the computer running the app, as **⧉** gives), **Open in new tab** (for every file the app can show), **Download**, and **✕** to close the tab. Files are shown read-only, and text is only ever shown as text: an HTML page in the notebook shows its source and runs nothing. With **Journal first, then name** the files come after the notes; every other order mixes notes and files together.
 
 ![Files beside the notes, and a CSV file open as text](images/files-in-tree.png)
 
 #### PDFs
 
-A PDF opens in the page, in your browser's own PDF viewer, with its pages, zoom, search and printing: click it in the tree, find it with **Ctrl+O**, or click a link to it in a note. **Open in a new tab** shows it on its own, and **Download** saves a copy.
+A PDF opens in the page, in your browser's own PDF viewer, with its pages, zoom, search and printing: click it in the tree, find it with **Ctrl+O**, or click a link to it in a note. **Open in new tab** shows it on its own, and **Download** saves a copy.
 
 The PDF is shown read-only from the notebook, and no other website can show the notebook's PDFs in its pages. A file is shown as a PDF only if it really is one (it starts with `%PDF-`): anything else named `.pdf` is offered as a download, with the 📦 icon.
 
@@ -338,12 +338,15 @@ Pictures, recordings, videos and PDFs can go in a note. They are saved as ordina
 - **Attach a file:** click **Attach** above the note and pick one or more files, drag files from Explorer or Finder onto the note, or paste a picture (a screenshot, say) with **Ctrl+V**. In Live and Source the link goes where the cursor is (where you drop the file, when you drop one); in Preview it goes at the end of the note.
 - **What can be attached:** pictures (PNG, JPEG, GIF, WebP, AVIF, SVG), sound (MP3, M4A, Ogg, WAV), video (MP4, WebM) and PDFs, up to 50 MB each (`maxUploadMB` in `config.json` changes the limit). The app checks that a file really is what its name says. A file never replaces another: a second `photo.png` is saved as `photo 2.png`. A pasted picture is named by when it was pasted, such as `Pasted image 20260314090507.png`.
 - **What goes in the note:** a picture, recording or video is embedded, `![Seedlings](../attachments/seedlings.png)`, so it shows in place; a PDF is a link, `[Seed list.pdf](../attachments/Seed%20list.pdf)`. Links are written from the note's own folder, which is what most Markdown editors expect.
-- **Obsidian's embeds work too:** `![[seedlings.png]]` shows the picture, found by its name anywhere in the notebook, and `![[seedlings.png|300]]` shows it 300 pixels wide (`|300x200` sets the height as well). An embed that names no file is marked *Missing*.
-- **In the note:** pictures show as pictures, in Preview and in Live (the line the cursor is on shows its Markdown). Recordings and videos get a player. Click a link to a PDF or another file to open it in the app: a PDF shows in the page (see [PDFs](#pdfs)); any file can be downloaded.
+- **Obsidian's embeds work too:** `![[seedlings.png]]` shows the picture, found by its name anywhere in the notebook, and `![[seedlings.png|300]]` shows it 300 pixels wide (`|300x200` sets the height as well, and `|Seedlings|300` gives it alt text too). An embed that names no file is marked *Missing*.
+- **Picture sizes:** `{width=300}` straight after a picture, as in `![Seedlings](../attachments/seedlings.png){width=300}`, shows it 300 pixels wide, in Preview, Blocks and Live. A width is a whole number of pixels, kept between 16 and 4000; anything else (`{width=50%}`, say) is left as text. Other editors show the picture at its own size, with `{width=300}` after it as text.
+- **In the note:** pictures show as pictures, in Preview, Blocks and Live. In Live, the line the cursor is on shows its Markdown, to edit, with the picture still drawn below it. Recordings and videos get a player. Click a link to a PDF or another file to open it in the app: a PDF shows in the page (see [PDFs](#pdfs)); any file can be downloaded.
 
 The app only shows files from the notebook; a picture from another website still isn't loaded. Files are shown read-only, and an SVG picture can't run anything in the app. The tree lists the attachments folder and its files (see [Files in the tree](#files-in-the-tree)).
 
 ![A note with a picture, a recording and a PDF attached](images/attachments.png)
+
+![Live mode: a picture's Markdown with its size, and the picture below it](images/picture-sizes.png)
 
 #### Unused attachments
 
@@ -501,6 +504,7 @@ The app can keep a copy of each notebook in your Google Drive, each in its own f
 - **Connect:** with `"drive": { "enabled": true }` in `config.json`, **◈** appears in the sidebar's tab row (pointing at it says how sync is going). Choose it, then **Connect…**. Google's sign-in page opens in a new tab: choose your account and allow access.
 - **On this computer** Google then sends the browser back to the app, which finishes connecting by itself.
 - **On a server** the browser ends on a page that can't be reached, at an address starting `http://127.0.0.1:`. Copy the whole address from the address bar, paste it into the box in the panel, and choose **Finish connecting**. The app accepts only that kind of address, from the sign-in it started.
+- **From a terminal:** `npm run drive:connect` connects the same way without the app's page, and then checks the connection with one request to Google Drive (see [Or connect from a terminal](google-drive-setup.md#or-connect-from-a-terminal)).
 - **Disconnect…** forgets the app's access to your Drive, here and at Google. Your notes stay on the computer and in Drive.
 - **Every notebook:** you connect once, for the whole app. Then every notebook syncs with its own Drive folder, and the panel shows the notebook that is open: its folder, its last sync, its conflicts, and the deletes it is waiting to ask about. Nothing in one notebook's folder ever reaches another's. A notebook keeps the Drive folder it first synced with when you rename it. Notebooks that have synced before keep syncing while the app runs, even when they aren't open; a new notebook starts syncing when it is first opened.
 

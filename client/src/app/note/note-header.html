@@ -29,8 +29,12 @@
     @if (theme()) {
       <span class="theme" title="The note’s theme property" data-testid="page-theme">{{ theme() }}</span>
     }
-    @if (folded() && mode() === 'blocks') {
-      <button type="button" class="add" title="Add a block at the end of the note" (click)="addBlock.emit()" data-testid="add-block">＋ Add block</button>
+    @if (folded()) {
+      @if (mode() === 'blocks') {
+        <button type="button" class="add" title="Add a block at the end of the note" (click)="addBlock.emit()" data-testid="add-block">＋ Add block</button>
+      } @else if (!prefs.autoSave()) {
+        <button type="button" class="add" [disabled]="!dirty()" title="Save (Ctrl+S)" (click)="save.emit()" data-testid="save">Save</button>
+      }
     }
   </div>
 
@@ -65,7 +69,30 @@
         data-testid="properties-toggle"
       >{{ prefs.propertiesOpen() ? 'Hide properties' : 'Edit properties' }}</button>
       <span class="spacer"></span>
-      <ng-content select="[tools]" />
+      <label class="autosave" title="Save changes automatically while typing">
+        <input type="checkbox" [checked]="prefs.autoSave()" (change)="setAutoSave($event)" data-testid="autosave-toggle" />
+        Auto-save
+      </label>
+      @if (mode() === 'blocks' || mode() === 'preview') {
+        <button
+          type="button"
+          class="icon"
+          [disabled]="!canUndo() || stepping()"
+          title="Undo — step back to this note's previous saved version (Ctrl+Z)"
+          aria-label="Undo"
+          (click)="undo.emit()"
+          data-testid="undo"
+        >↶</button>
+        <button
+          type="button"
+          class="icon"
+          [disabled]="!canRedo() || stepping()"
+          title="Redo — step forward again (Ctrl+Shift+Z)"
+          aria-label="Redo"
+          (click)="redo.emit()"
+          data-testid="redo"
+        >↷</button>
+      }
       @if (mode() === 'blocks') {
         <button
           type="button"
@@ -81,6 +108,17 @@
           <button type="button" [attr.aria-pressed]="mode() === m.id" [title]="m.hint" (click)="modeChange.emit(m.id)" [attr.data-testid]="'view-' + m.id">{{ m.label }}</button>
         }
       </span>
+      @if (templates().length) {
+        <button
+          type="button"
+          class="icon"
+          [attr.aria-pressed]="templateOpen()"
+          [disabled]="dirty()"
+          [title]="dirty() ? 'Save this note first' : 'Add one of your templates to this note'"
+          (click)="toggleTemplates()"
+          data-testid="template-toggle"
+        >⧉ Template</button>
+      }
       @if (mode() === 'blocks') {
         <button type="button" class="add" title="Add a block at the end of the note" (click)="addBlock.emit()" data-testid="add-block">＋ Add block</button>
       } @else {
@@ -92,7 +130,45 @@
           (click)="attach.emit()"
           data-testid="attach"
         >{{ uploading() ? 'Attaching…' : '📎 Attach' }}</button>
+        @if (!prefs.autoSave()) {
+          <button type="button" class="add" [disabled]="!dirty()" title="Save (Ctrl+S)" (click)="save.emit()" data-testid="save">Save</button>
+        }
       }
     </div>
+    @if (templateOpen()) {
+      <div class="template-bar" data-testid="template-bar">
+        <label class="from-label" for="template-pick">Template</label>
+        <select id="template-pick" [value]="chosen()" (change)="pickTemplate($any($event.target).value)" data-testid="template-select">
+          <option value="">Choose a template…</option>
+          @for (t of templates(); track t.path) {
+            <option [value]="t.name">{{ t.name }}</option>
+          }
+        </select>
+        @if (confirmingReplace()) {
+          <span class="template-warn" data-testid="template-replace-warning">
+            Replace everything in this note?{{ undoable() ? ' The undo arrow brings it back.' : ' Without version history it can’t be undone.' }}
+          </span>
+          <button type="button" class="danger" [disabled]="templateBusy()" (click)="apply('replace')" data-testid="template-replace-confirm">Replace</button>
+          <button type="button" (click)="confirmingReplace.set(false)" data-testid="template-replace-cancel">Keep what’s here</button>
+        } @else {
+          <button
+            type="button"
+            class="primary"
+            [disabled]="!chosen() || templateBusy()"
+            title="Add the template’s properties and text below what is already written"
+            (click)="apply('append')"
+            data-testid="template-append"
+          >Append</button>
+          <button
+            type="button"
+            [disabled]="!chosen() || templateBusy()"
+            title="Write the template over this note"
+            (click)="confirmingReplace.set(true)"
+            data-testid="template-replace"
+          >Replace…</button>
+          <button type="button" (click)="closeTemplates()" data-testid="template-close">Cancel</button>
+        }
+      </div>
+    }
   }
 </header>

@@ -21,12 +21,12 @@ function server(initial: string) {
   return { disk, saves, api };
 }
 
-function open(initial = '# Soup\n', drafts?: DraftStore) {
+function open(initial = '# Soup\n', drafts?: DraftStore, autoSave = () => true) {
   const s = server(initial);
   const states: SaveState[] = [];
   const replaced: string[] = [];
   const note: Note = { path: 'Recipes/Soup.md', content: initial, hash: hash(initial), modifiedMs: 0 };
-  const session = new NoteSession(note, s.api, { state: (st) => states.push(st), replaced: (t) => replaced.push(t) }, 500, drafts);
+  const session = new NoteSession(note, s.api, { state: (st) => states.push(st), replaced: (t) => replaced.push(t) }, 500, drafts, autoSave);
   return { ...s, session, states, replaced };
 }
 
@@ -205,5 +205,72 @@ describe('drafts', () => {
     t.session.writeDraft();
     t.session.moved('Recipes/Tomato soup.md');
     expect([...drafts.all.keys()]).toEqual(['Recipes/Tomato soup.md']);
+  });
+});
+
+describe('with Auto-save off', () => {
+  it('waits for Save, keeping the typing as a draft meanwhile', async () => {
+    const drafts = memoryDrafts();
+    const t = open('# Soup\n', drafts, () => false);
+    t.session.edit('# Soup\nServes 4');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(t.saves).toHaveLength(0);
+    expect(t.session.state).toBe('unsaved');
+    expect(drafts.get('Recipes/Soup.md')?.text).toBe('# Soup\nServes 4');
+    await t.session.saveNow();
+    expect(t.disk.content).toBe('# Soup\nServes 4');
+    expect(drafts.get('Recipes/Soup.md')).toBeNull();
+  });
+
+  it('saves while typing again as soon as it is turned on', async () => {
+    let auto = false;
+    const t = open('# Soup\n', undefined, () => auto);
+    t.session.edit('a');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(t.saves).toHaveLength(0);
+    auto = true;
+    t.session.edit('ab');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(t.disk.content).toBe('ab');
+  });
+
+  it('does not try a failed save again by itself', async () => {
+    const t = open('# Soup\n', undefined, () => false);
+    t.api.save.mockRejectedValueOnce(new Error('offline'));
+    t.session.edit('a');
+    await t.session.saveNow();
+    expect(t.session.state).toBe('error');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(t.api.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('discards the typing: the note is as last saved', async () => {
+    const drafts = memoryDrafts();
+    const t = open('# Soup\n', drafts, () => false);
+    t.session.edit('# Soup\nOops');
+    await vi.advanceTimersByTimeAsync(300);
+    t.session.discard();
+    expect(t.session.text).toBe('# Soup\n');
+    expect(t.session.dirty).toBe(false);
+    expect(t.replaced.at(-1)).toBe('# Soup\n');
+    expect(drafts.get('Recipes/Soup.md')).toBeNull();
+    expect(t.saves).toHaveLength(0);
+  });
+});
+
+describe('replacing the text with a saved version', () => {
+  it('shows it and saves it at once, even with Auto-save off', async () => {
+    const t = open('# Soup\nv2\n', undefined, () => false);
+    expect(await t.session.replaceAndSave('# Soup\nv1\n')).toBe(true);
+    expect(t.replaced.at(-1)).toBe('# Soup\nv1\n');
+    expect(t.disk.content).toBe('# Soup\nv1\n');
+  });
+
+  it('is stopped, like typing, when the file changed elsewhere', async () => {
+    const t = open('# Soup\nv2\n');
+    t.disk.content = '# Soup\nchanged in another program\n';
+    expect(await t.session.replaceAndSave('# Soup\nv1\n')).toBe(false);
+    expect(t.session.state).toBe('conflict');
+    expect(t.disk.content).toBe('# Soup\nchanged in another program\n');
   });
 });

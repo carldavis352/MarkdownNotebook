@@ -128,7 +128,7 @@ On a narrow screen such as a phone the panes are stacked one above the other, an
 The sidebar has the notebook's name at the top, then two tabs and a row of small buttons:
 
 - **Notes** shows **Today**, the calendar, the search box and the folder tree.
-- **Insights** shows the notes you edited most recently, and **Attachments**, where you can find and delete attachments no note uses (see [Attachments](#attachments)).
+- **Insights** has: chips that pick notes out, **★ Starred** (notes with `starred: true` in their properties) and one for each tag (the 100 most used, with **Show all** for the rest), which go back to **Notes** with the search box showing them (`is:starred`, or `tag:garden`); **Attachments**, where you can find and delete attachments no note uses (see [Unused attachments](#unused-attachments)); and **Recently edited**, the notes you changed last, each with its place in the notebook.
 - **«** hides the sidebar, so the notes have the whole window. A thin bar with **»** stays at the edge to bring it back; **Ctrl+\** does both.
 - **⇄** moves the sidebar to the other side of the window. The app remembers which.
 - **☾** or **☀** switches between dark and light (the same choice as **Theme** under [Appearance](#appearance)).
@@ -161,7 +161,7 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 
 ![Source mode: the file as it is](images/editor-source.png)
 
-- **Saving is automatic,** a moment after you stop typing; **Ctrl+S** (Cmd+S on a Mac) saves at once. *Not saved* shows beside the note's name if it could not be saved. A note with Windows line endings keeps them.
+- **Saving:** click **Save** at the right of the header, or press **Ctrl+S** (Cmd+S on a Mac). **Save** is lit while there is something to save. Tick **Auto-save** in the header to save a moment after you stop typing instead (no Save button then); the app remembers the choice, for every note. It starts off. *Not saved* shows beside the note's name if a save failed. A note with Windows line endings keeps them. See [Saving and unsaved changes](#saving-and-unsaved-changes).
 - **Tasks:** `- [ ] Something to do` is a checkbox. Click it, in Preview or in Live mode, to tick it off; the note is saved straight away.
 - **Code:** a fenced code block that names its language (` ```ts `, ` ```python `, ` ```powershell ` and about twenty more) is coloured, with the language's name above it. **Copy** puts the code on the clipboard.
 - **Keys:** Ctrl+B for bold and Ctrl+I for italic (Cmd on a Mac), Tab to indent, Ctrl+Z to undo.
@@ -176,7 +176,7 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 **Blocks** shows a note as a column of cards, one card per block. A block is a part of the note: everything up to the first `<!-- block 2 -->` line is the first block, and each `<!-- block N -->` line starts the next. The lines are ordinary Markdown comments, so the note is still one plain `.md` file that reads top to bottom in any editor, Obsidian included, which hides them. A note without such lines is one block, and its file is not changed by looking at it here. [Note format](note-format.md#blocks) has the details.
 
 - **Edit a block:** double-click it, or press **✎ Edit** on its card. The card becomes a text editor with buttons for bold (**B**), underline (**U**), highlight (**H**, written `==like this==`), larger (**A+**) and smaller (**A−**) selected text, a link, a heading, bullet, numbered and checkbox lists, and **📎** to attach a file where the cursor is. Typing `[[` offers the notes it could link to (↑ ↓ to choose, Enter or Tab to take one, Esc to close the list).
-- **Saving is automatic,** a moment after you stop typing, as everywhere in the app. **Done**, **Esc** or **Ctrl+Enter** closes the editor; Ctrl+Z inside it undoes typing. A note with Windows line endings keeps them.
+- **Saving:** **Save** (or **Ctrl+Enter**) saves the note and closes the editor; **Cancel** (or **Esc**) puts the block back as it was. With **Auto-save** ticked, typing is saved a moment after you stop, and **Done**, **Esc** or **Ctrl+Enter** closes the editor. Ctrl+Z inside it undoes typing. A note with Windows line endings keeps them.
 - **Add a block:** **＋ Add block** at the top adds an empty one at the end of the note; double-click it to write in it. In an empty note it fills the first block instead.
 - **Delete a block:** **✕** on its card. The `<!-- block N -->` lines that are left are numbered 2, 3, 4… again. Version history keeps the old note, if you change your mind.
 - **Split or join blocks:** type a `<!-- block N -->` line (on its own, with a blank line before and after) in a block, or in Source mode, to split it; delete one in Source mode to join two blocks. The number in the line doesn't matter: blocks go in the order of the file, and the app numbers them again the next time it adds or removes one. Such a line inside a fenced code block is just code.
@@ -201,6 +201,18 @@ Properties are not part of any block: the properties panel above the cards shows
 Where the cards are is kept beside the note, never in it: in a `.layout` folder at the top of the notebook, which other editors don't show (see [Note format](note-format.md#layouts)). The note itself still reads top to bottom, in the column's order, in any editor. The layout goes with the note when you rename, move or delete it (or its folder) in the app, version history keeps it, and Google Drive sync copies it to your other computers. A block added in another editor appears below the arranged cards; deleting the `.layout` folder only puts every board back to a column.
 
 ![A note as a freeform board](images/blocks-freeform.png)
+
+### Saving and unsaved changes
+
+With **Auto-save** off (as it starts), what you type waits for **Save**:
+
+- **Leaving a note with unsaved changes** (opening another note in its tab) asks first: **Save** saves and goes on, **Discard** drops the changes and goes on, **Keep editing** stays. Switching to another tab and back keeps them, unsaved.
+- **Closing its tab** asks the same: **Save**, **Close without saving** or **Keep editing**.
+- **Closing or reloading the page** has the browser ask whether to leave. Either way, what you typed is kept in this browser and offered again when you open the note (see [Changes from other programs](#changes-from-other-programs)).
+- **Switching notebooks** (or removing one from the list) asks first: **Leave without saving** goes, keeping your typing in this browser as a draft; or stay.
+- Renaming or moving the note, or restoring a version, saves it first, as before.
+
+![Leaving a note with unsaved changes asks first](images/unsaved-prompt.png)
 
 ### Changes from other programs
 
@@ -286,6 +298,15 @@ weather:
 
 ![Choosing a template for a new note](images/new-from-template.png)
 
+**Applying a template to a note you already have:** **⧉ Template** in the note's header (there once the `Templates` folder holds a template) opens a bar under the tools. Choose a template, then:
+
+- **Append** keeps everything in the note. Properties the template has and the note doesn't are added to its frontmatter (a property the note already has keeps its own value), and the template's text goes below the note's. A template that brings nothing new changes nothing.
+- **Replace…** writes the template over the note, as a new note made from it would be. It asks first, in the bar; **Keep what's here** goes back. With version history on, **↶** brings the note back (see [History](#history)).
+
+Placeholders are filled in as for a new note, with this note's name, and a daily note's own day. The note is saved at once, with the same check as any save that it hasn't changed somewhere else meanwhile. **⧉ Template** waits while the note has unsaved changes: save them first.
+
+![Applying a template to a note that already exists](images/apply-template.png)
+
 ### Attachments
 
 Pictures, recordings, videos and PDFs can go in a note. They are saved as ordinary files in the notebook's `attachments` folder (or the folder `attachmentsDir` in `config.json` names), and the note links to them with plain Markdown, so they show in other editors too.
@@ -350,8 +371,9 @@ The box at the top of the folder tree searches every note: its name, its title, 
 
 - **Matches don't care about capital letters.** Every word you type must be in the note, somewhere. Put words in quotes, such as `"seed potatoes"`, to find them together.
 - **Best matches first:** notes whose name is what you typed, then names and titles that hold it, then notes that only mention it, those that mention it most first. Each result shows its folder and a line of the text around the match, with the words you searched for marked.
-- **Tags:** `tag:garden` (or `#garden`) finds notes tagged `garden`, and `garden/…` tags under it. Add words to narrow it down: `tag:recipe soup`. Click a tag under a result to search for it.
-- **Files:** below the notes, the files that are not notes (PDFs, pictures, text) whose path holds every word you typed. A file is found by its name and folder, not by what is in it, and a `tag:` search finds none.
+- **Tags:** `tag:garden` (or `#garden`) finds notes tagged `garden`, and `garden/…` tags under it. A tag with spaces goes in quotes: `tag:"seed swap"`. Add words to narrow it down: `tag:recipe soup`. Click a tag under a result to search for it.
+- **Starred:** `is:starred` finds notes with `starred: true` in their properties (the **★ Starred** chip under Insights puts it in the box).
+- **Files:** below the notes, the files that are not notes (PDFs, pictures, text) whose path holds every word you typed. A file is found by its name and folder, not by what is in it, and a `tag:` or `is:starred` search finds none.
 - **Left out:** folders starting with a dot (such as `.obsidian`), and notes in the attachments folder.
 - **Very large notes:** a note over 5 MB is found by its name only; its text, title and tags are not searched.
 
@@ -374,6 +396,7 @@ The app keeps earlier versions of your notes, so a change you regret, or a note 
 - **Versions are saved by themselves.** Half a minute after notes stop changing, a version of everything that changed is saved, whether the change was made in the app or in another program (an editor, or a sync program bringing in your other computer's changes); while changes keep coming, at least every five minutes. **Save a version now** in the History panel saves one at once, before a big change say.
 - **See a note's versions:** click **History** at the top right. The panel lists the open note's versions, newest first, and follows the note through renames and moves. Click one to see what changed in it: lines added are green, lines removed are red.
 - **Restore a version:** select it and click **Restore this version**. What the note says now is saved as a version first, so restoring can itself be undone. Restoring is an ordinary save: if the note was changed somewhere else meanwhile, the app asks which to keep, as it does for any save.
+- **Undo and redo whole versions:** **↶** and **↷** in the note's header (in Blocks and Preview), or **Ctrl+Z** and **Ctrl+Shift+Z** / **Ctrl+Y** when the note itself has the keyboard (not a field, a button or a menu, and with no dialog or History panel open), step the open note back and forward through its saved versions, one at a time. Each step is an ordinary save of that version, so a change made somewhere else in the meantime is never overwritten: you get the usual choice instead. If the note has changed since its newest version, the first step back saves it as a version first, so **↷** can come back to it. Any other change to the note starts again from there. They are greyed out while there is unsaved typing, and when history is off.
 - **Bring back a deleted note:** the **Deleted notes** tab lists notes that were deleted (and aren't back), newest first. **Restore** puts the note back where it was, with its last saved text, and opens it.
 
 ![A note's versions, and what changed in one](images/history.png)

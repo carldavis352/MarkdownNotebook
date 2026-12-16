@@ -82,7 +82,7 @@ type Zone = 'left' | 'middle' | 'right';
           @if (b.tab.path !== null && !isNote(b.tab.path)) {
             <app-file-view class="view" [path]="b.tab.path" />
           } @else {
-            <app-note-view class="view" [note]="b.tab.path" [focused]="b.front && b.pane === layout().focus" />
+            <app-note-view class="view" [note]="b.tab.path" [tab]="b.tab.id" [focused]="b.front && b.pane === layout().focus" />
           }
         </section>
       }

@@ -74,7 +74,7 @@ import { TreeSidebarComponent } from '../tree/tree-sidebar';
       <app-tree-sidebar class="grow" [hidden]="searching()" />
     </div>
     @if (view() === 'insights') {
-      <app-insights class="grow" />
+      <app-insights class="grow" (filter)="filterNotes($event)" />
     }
     <app-drive-panel class="drive" />
   `,
@@ -146,6 +146,12 @@ export class SidebarComponent {
 
   constructor() {
     this.history.start();
+  }
+
+  /** A chip in Insights: back to the Notes tab, showing the notes it picks. */
+  filterNotes(query: string): void {
+    this.view.set('tree');
+    this.search().searchFor(query);
   }
 
   focusSearch(): void {

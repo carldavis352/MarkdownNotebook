@@ -278,6 +278,21 @@ describe('changes after that', () => {
     expect(drive.find('Garden')).toBeUndefined();
   });
 
+  it('follows a rename made here when Drive is listed in full (after the app was closed a while)', async () => {
+    const pc = computer('pc');
+    pc.write('Inbox/Seed swap.md', 'swap');
+    await pc.sync();
+    const id = drive.find('Inbox/Seed swap.md')!.id;
+    pc.rename('Inbox/Seed swap.md', 'Inbox/Seed swap 2026.md');
+    const result = await pc.sync(true);
+    expect(result).toMatchObject({ full: true, moved: 1, downloaded: 0, uploaded: 0, deletedLocal: 0 });
+    expect(pc.files()).toEqual(['Inbox/Seed swap 2026.md']);
+    expect(drive.remotePaths()).toEqual(['Inbox/Seed swap 2026.md']);
+    expect(drive.find('Inbox/Seed swap 2026.md')!.id).toBe(id);
+    await pc.sync();
+    expect(pc.files()).toEqual(['Inbox/Seed swap 2026.md']);
+  });
+
   it('never syncs excluded paths either way', async () => {
     const pc = computer('pc', { exclude: ['Private/**', 'Scratch.md'] });
     await pc.sync();

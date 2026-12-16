@@ -176,3 +176,18 @@ describe('nothing in the frontmatter is out of sight', () => {
     expect(readProperties(text)[0]?.items).toEqual(items);
   });
 });
+
+describe('a note that starts with a byte order mark (as some Windows programs write it)', () => {
+  const BOM = String.fromCharCode(0xfeff);
+  const note = `${BOM}---\r\ntitle: Seeds\r\ntags: [garden]\r\n---\r\n# Seeds\r\n`;
+
+  it('reads its frontmatter, and changes a property in place, keeping the mark first', () => {
+    expect(readProperties(note).map((p) => p.key)).toEqual(['title', 'tags']);
+    expect(bodyOf(note)).toBe('# Seeds\r\n');
+    expect(setProperty(note, 'status', 'sown')).toBe(`${BOM}---\r\ntitle: Seeds\r\ntags: [garden]\r\nstatus: sown\r\n---\r\n# Seeds\r\n`);
+  });
+
+  it('gets new frontmatter below the mark', () => {
+    expect(setProperty(`${BOM}# Seeds\n`, 'status', 'sown')).toBe(`${BOM}---\nstatus: sown\n---\n# Seeds\n`);
+  });
+});

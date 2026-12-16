@@ -67,6 +67,14 @@ export interface Backlink {
   snippet: string;
 }
 
+/** What the daily notes add up to (server/src/notes/journal-stats.ts). */
+export interface JournalStats {
+  today: string;
+  totalDays: number;
+  streak: { current: number; longest: number };
+  thisDayLastYear: { date: string; exists: boolean; path: string };
+}
+
 export interface Settings {
   dailyFolder: string;
   templatesFolder: string;
@@ -311,6 +319,11 @@ export class NotebookApi {
   /** The daily note for a day (`YYYY-MM-DD`), made if it isn't there yet. */
   daily(date: string): Promise<{ note: Note; created: boolean }> {
     return this.call('POST', `${this.base}/daily`, { date });
+  }
+
+  /** The daily notes' streak and this day last year, for `today` (`YYYY-MM-DD`, the browser's day). */
+  dailyStats(today: string): Promise<JournalStats> {
+    return this.call('GET', `${this.base}/daily/stats?today=${encodeURIComponent(today)}`);
   }
 
   /** Every file in the notebook that is not a note. */

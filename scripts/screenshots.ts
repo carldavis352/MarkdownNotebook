@@ -266,9 +266,14 @@ if (only !== 'drive') {
     await page.waitForTimeout(300);
     await shot(page, 'phone-drawer');
 
-    // The sidebar's Insights tab: recently edited notes and attachments.
-    page = await openNote(demo.base, 'Welcome.md', 'Preview');
+    // The sidebar's Insights tab: the daily-note streak, this day last year, recently edited notes
+    // and attachments. The browser's clock says 14 March 2026.
+    page = await fresh();
+    await page.clock.setFixedTime(new Date(2026, 2, 14, 9, 0));
+    await page.goto(`${demo.base}/?note=${encodeURIComponent('Welcome.md')}`);
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
     await page.getByTestId('tab-insights').click();
+    await page.getByTestId('recall').waitFor();
     await page.getByTestId('recent').locator('li').first().waitFor();
     await shot(page, 'sidebar-insights');
 

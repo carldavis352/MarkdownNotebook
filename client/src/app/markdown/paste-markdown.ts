@@ -1,7 +1,7 @@
 /**
  * Smart paste: rich text copied from a web page, Word or Google Docs arrives as Markdown (headings,
- * lists, bold, links, tables, code) instead of losing its shape. Plain text gets a light tidy:
- * bullet characters become `- `, and `1)` becomes `1.`.
+ * lists, bold, underline, links, tables, code) instead of losing its shape. Plain text gets a light
+ * tidy: bullet characters (and Word's `o` sub-bullet) become `- `, and `1)` or `1.  ` becomes `1. `.
  */
 import DOMPurify from 'dompurify';
 
@@ -30,6 +30,9 @@ function inline(node: Node): string {
     case 'EM':
     case 'I':
       return wrapCore(inner(), (t) => `*${t}*`);
+    case 'U':
+      // Markdown has no underline; the note view shows `<u>`, as it did in the original app.
+      return wrapCore(inner(), (t) => `<u>${t}</u>`);
     case 'S':
     case 'STRIKE':
     case 'DEL':
@@ -49,7 +52,8 @@ function inline(node: Node): string {
       // A pasted picture's data: URL would be megabytes of text in the note; keep its description.
       return /^https?:/i.test(src) ? `![${alt}](${src})` : alt;
     }
-    case 'SPAN': {
+    case 'SPAN':
+    case 'FONT': {
       // Google Docs marks bold and italic with styles rather than tags.
       const style = (el.getAttribute('style') ?? '').toLowerCase();
       let t = inner();
@@ -149,20 +153,27 @@ export function htmlToMarkdown(html: string): string {
   return container(body).replace(/\n{3,}/g, '\n\n').trim();
 }
 
-export function tidyPlainText(text: string): string {
+/**
+ * `fromWord`: the clipboard's HTML is Word's (its lists are marked `MsoList`, its styles `mso-`).
+ * Word writes a sub-item's bullet as the letter `o`, so a line starting `o ` is one only when it is
+ * indented under another item, or came from Word: anywhere else it is a word ("o dear").
+ */
+export function tidyPlainText(text: string, fromWord = false): string {
   return text
     .split(/\r?\n/)
     .map((line) => {
-      const bullet = /^(\s*)[•◦▪▫‣·∙]\s+(.*)$/.exec(line);
+      const bullet = /^(\s*)[•◦▪▫‣·∙]\s+(.*)$/s.exec(line);
       if (bullet) return `${bullet[1]}- ${bullet[2]}`;
-      const numbered = /^(\s*)(\d+)\)\s+(.*)$/.exec(line);
+      const sub = /^(\s*)o[ \t]+(.*)$/s.exec(line);
+      if (sub && (fromWord || sub[1]!.length > 0)) return `${sub[1]}- ${sub[2]}`;
+      const numbered = /^(\s*)(\d+)[.)]\s+(.*)$/s.exec(line);
       return numbered ? `${numbered[1]}${numbered[2]}. ${numbered[3]}` : line;
     })
     .join('\n');
 }
 
 /** HTML with some shape worth keeping. */
-const STRUCTURE = /<(h[1-6]|ul|ol|table|strong|b|em|i|a|blockquote|s|del|strike)[\s>]|font-weight\s*:\s*(bold|[6-9]00)|font-style\s*:\s*italic/i;
+const STRUCTURE = /<(h[1-6]|ul|ol|table|strong|b|em|i|u|a|blockquote|s|del|strike)[\s>]|font-weight\s*:\s*(bold|[6-9]00)|font-style\s*:\s*italic/i;
 
 /**
  * What to paste for clipboard contents, or null to let the editor paste the plain text as usual.
@@ -172,6 +183,33 @@ const STRUCTURE = /<(h[1-6]|ul|ol|table|strong|b|em|i|a|blockquote|s|del|strike)
 export function pasteAsMarkdown(html: string, text: string): string | null {
   const rich = html.trim() && STRUCTURE.test(html) && !/white-space\s*:\s*pre/i.test(html);
   const md = rich ? htmlToMarkdown(html) : '';
-  const result = md || tidyPlainText(text);
+  const result = md || tidyPlainText(text, /MsoList|mso-/i.test(html));
   return result && result !== text ? result : null;
+}
+
+/** Pasted Markdown that only works at the start of a line: a list, heading, quote, table or code. */
+const LINE_START = /^(?:[-*+] |\d+[.)] |#{1,6} |> |\||```)/;
+
+/**
+ * Pasted Markdown as it goes in after `before` (the text up to the cursor): anything that has to
+ * start a line, or runs over several, starts a new one, or a list pasted mid-sentence would not be
+ * a list.
+ */
+export function onItsOwnLine(md: string, before: string): string {
+  const atLineStart = before === '' || before.endsWith('\n');
+  return !atLineStart && (md.includes('\n') || LINE_START.test(md)) ? `\n${md}` : md;
+}
+
+/**
+ * The files on a clipboard: `files`, or, from some sources (a photo copied on a phone), only its
+ * items. When there is one it is what gets pasted, even with text beside it: that text is often a
+ * placeholder such as `<img src="blob:…">`, a link that dies with the tab.
+ */
+export function clipboardFiles(data: DataTransfer): File[] {
+  const direct = Array.from(data.files ?? []);
+  if (direct.length) return direct;
+  return Array.from(data.items ?? [])
+    .filter((item) => item.kind === 'file')
+    .map((item) => item.getAsFile())
+    .filter((f): f is File => f !== null);
 }

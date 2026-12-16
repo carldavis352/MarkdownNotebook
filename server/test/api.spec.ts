@@ -126,6 +126,12 @@ describe('the web app', () => {
     await request(server).get('/main-OLDHASH1.js').expect(404);
     await request(server).get('/icons/missing.png').expect(404);
     expect((await request(server).get('/?note=Garden/Beans.md').expect(200)).text).toContain('<app-root>');
+    // An older install's note links, even for a note whose name looks like a file's.
+    for (const old of ['/n/Garden/Beans', '/n/Meetings/Plan%20v1.2', '/n/Garden/../../etc/passwd.txt']) {
+      const page = await request(server).get(old).expect(200);
+      expect(page.text).toContain('<app-root>');
+      expect(page.headers['content-security-policy']).toBe(CONTENT_SECURITY_POLICY);
+    }
     expect((await request(server).get('/api/nothing').expect(404)).body.code).toBe('NOT_FOUND');
     const page = await request(server).get('/').expect(200);
     expect(page.headers['content-security-policy']).toBe(CONTENT_SECURITY_POLICY);

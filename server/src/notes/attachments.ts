@@ -4,6 +4,7 @@ import { join, relative, sep } from 'node:path';
 import { normalisedText, referencedPaths } from './file-refs.js';
 import { extensionOf, fileType, kindOf, listFiles, sniffed, SNIFF_BYTES, type NotebookFile } from './files.js';
 import { checkPath, locate, nameProblem, NotebookError, recheck } from './paths.js';
+import { isPrivate } from './private.js';
 
 /**
  * Attachments: files put in the notebook from the app (dropped, pasted or chosen), all in one
@@ -251,4 +252,109 @@ export function deleteUnused(root: string, folder: string, paths: unknown): { de
     deleted.push(path);
   }
   return { deleted, kept };
+}
+
+/** A note larger than this is not read for the attachments list (as in the original); it is listed in `skipped`. */
+export const USAGE_MAX_NOTE_BYTES = 4 * 1024 * 1024;
+
+export interface AttachmentUsage {
+  /** Its name inside the attachments folder (`seed-tray.svg`, or `2026/seed-tray.svg`). */
+  file: string;
+  /** Notebook-relative, for `GET /api/files/<path>`. */
+  path: string;
+  size: number;
+  /** The notes and canvases that mention it, by path, outside the private folder. */
+  referencedBy: string[];
+  /** How many notes in the private folder mention it: counted, never named. */
+  privateRefs: number;
+}
+
+export interface AttachmentUsageList {
+  files: AttachmentUsage[];
+  scanned: number;
+  /** Notes too large to read (outside the private folder), so the list may miss what they mention. */
+  skipped: string[];
+  /** How many such notes are in the private folder. */
+  privateSkipped: number;
+}
+
+/**
+ * A note's text, or null when it holds more than `buf.length - 1` bytes: never more than
+ * `buf.length` bytes are read, however much the note grows meanwhile. `buf` is reused note to note.
+ */
+function readAtMost(file: string, buf: Buffer): string | null {
+  const max = buf.length - 1;
+  const fd = openSync(file, 'r');
+  try {
+    let got = 0;
+    for (let n = 1; n > 0 && got < buf.length; got += n) n = readSync(fd, buf, got, buf.length - got, got);
+    return got > max ? null : buf.subarray(0, got).toString('utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Every attachment with the notes that mention it, as the original app's `GET /api/attachments`
+ * gave it, for callers outside the app. "Mention" is the same cautious test as for unused
+ * attachments: the name anywhere in the note, or a link that finds it. Read-only. Notes in the
+ * private folder count, so an attachment only they use never looks unused, but are never named:
+ * only how many there are. Notes over USAGE_MAX_NOTE_BYTES are not read and are listed in
+ * `skipped` (private ones counted), so a caller knows the list may miss what they mention.
+ */
+export function attachmentUsage(root: string, folder: string): AttachmentUsageList {
+  const dir = locate(root, folder, 'folder');
+  if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return { files: [], scanned: 0, skipped: [], privateSkipped: 0 };
+  const files = listFiles(dir, folder);
+  const names = files.map((f) => f.path.slice(f.path.lastIndexOf('/') + 1));
+  const byPath = new Map(files.map((f, i) => [f.path.toLowerCase(), i]));
+  const byName = new Map<string, number[]>();
+  names.forEach((n, i) => {
+    const list = byName.get(n.toLowerCase());
+    if (list) list.push(i);
+    else byName.set(n.toLowerCase(), [i]);
+  });
+  const trie = nameTrie(names);
+  const referencedBy = files.map((): string[] => []);
+  const privateRefs = files.map(() => 0);
+  const buf = Buffer.allocUnsafe(USAGE_MAX_NOTE_BYTES + 1);
+  const skipped: string[] = [];
+  let privateSkipped = 0;
+  const notes = scannedFiles(root);
+  for (const note of notes) {
+    const notePath = relative(root, note).split(sep).join('/');
+    const hidden = isPrivate(notePath);
+    let text: string | null;
+    try {
+      text = readAtMost(note, buf);
+    } catch {
+      throw new NotebookError('CONFLICT', 'A note could not be read, so it can’t be said which notes use each attachment. Try again.');
+    }
+    if (text === null) {
+      if (hidden) privateSkipped++;
+      else skipped.push(notePath);
+      continue;
+    }
+    const used = new Set<number>();
+    mentioned(text, trie, used);
+    const plain = normalisedText(text);
+    mentioned(plain.normalize('NFC'), trie, used);
+    mentioned(plain.normalize('NFD'), trie, used);
+    const refs = referencedPaths(text, notePath);
+    for (const p of refs.paths) {
+      const i = byPath.get(p);
+      if (i !== undefined) used.add(i);
+    }
+    for (const n of refs.names) for (const i of byName.get(n) ?? []) used.add(i);
+    for (const i of used) {
+      if (hidden) privateRefs[i]!++;
+      else referencedBy[i]!.push(notePath);
+    }
+  }
+  return {
+    files: files.map((f, i) => ({ file: f.path.slice(folder.length + 1), path: f.path, size: f.size, referencedBy: referencedBy[i]!.sort(), privateRefs: privateRefs[i]! })),
+    scanned: notes.length - skipped.length - privateSkipped,
+    skipped: skipped.sort(),
+    privateSkipped,
+  };
 }

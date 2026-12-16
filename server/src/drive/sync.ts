@@ -13,8 +13,10 @@ import { stampOf, type LocalTrash } from './trash.js';
  * For each file, both sides are compared with what they last agreed on (see `syncState.ts`):
  *
  *   - Changed on one side only: the change is copied to the other.
- *   - Changed on both: **nothing is lost.** The local file keeps its name and goes to Drive; the
- *     Drive version is saved beside it as `Name (conflict from Drive YYYY-MM-DD HH-mm).md`.
+ *   - Changed on both: **nothing is lost.** As in the original app, Google Drive's version keeps the
+ *     name, and this computer's is saved beside it as `Name (conflict YYYY-MM-DD HH-mm).md` (and
+ *     goes to Drive too). It is read at the moment the note is replaced, with nothing awaited in
+ *     between, so a save made in the app is either in the copy or not yet made.
  *   - Deleted on one side: the delete is copied only if the other side hasn't changed since; if it
  *     has, the file is brought back. Drive deletes go to Drive's trash, never for good.
  *   - Renamed or moved: followed on the other side (by Drive id one way, by content the other), so
@@ -83,6 +85,8 @@ export class SyncEngine {
   private lastLocalScan = 0;
   /** This sync's deletes, done only at its end, and only if not too many. */
   private plan: Record<Direction, DeleteItem[]> = { local: [], remote: [] };
+  /** A file was left this sync because it changed here meanwhile: the next sync lists Drive in full. */
+  private lookAgain = false;
 
   constructor(
     private readonly client: DriveClient,
@@ -104,6 +108,7 @@ export class SyncEngine {
     this.client.signal = signal;
     this.result = { full: false, uploaded: 0, downloaded: 0, deletedLocal: 0, trashedRemote: 0, moved: 0, conflicts: [], changedLocal: [] };
     this.plan = { local: [], remote: [] };
+    this.lookAgain = false;
     try {
       const dropped = this.o.trash.prune();
       if (dropped) this.log(`the local trash of removed notes is full: the oldest ${dropped} files in it were deleted for good`);
@@ -115,6 +120,9 @@ export class SyncEngine {
     } finally {
       // An "Allow" is for one sync only: what it didn't cover asks again.
       this.state.approved = {};
+      // A file left because it changed here while Drive's version came down: Drive's list of
+      // changes has moved past that change, so the next sync lists Drive in full to see it again.
+      if (this.lookAgain) this.state.lastFull = 0;
       this.state.save(); // what was agreed so far is kept, even when the pass stops part way
     }
     return this.result;
@@ -434,30 +442,48 @@ export class SyncEngine {
     const bytes = await this.client.download(remote, local.sizeLimit(path, this.o.maxBytes));
     // Changed here while it downloaded (someone typing): leave it for the next sync to compare.
     const now = local.localStat(this.o.root, path);
-    if ((now === null) !== (mine === null) || (now && mine && (now.size !== mine.size || now.mtimeMs !== mine.mtimeMs))) return;
+    if ((now === null) !== (mine === null) || (now && mine && (now.size !== mine.size || now.mtimeMs !== mine.mtimeMs))) {
+      this.lookAgain = true;
+      return;
+    }
     const stat = local.writeLocal(this.o.root, path, bytes);
     this.state.files.set(path, { id: remote.id, md5: local.md5Of(bytes), size: stat.size, mtimeMs: stat.mtimeMs });
     this.result.downloaded++;
     this.result.changedLocal.push(path);
   }
 
-  /** Changed on both sides: this computer's version keeps the name; Drive's is saved beside it. */
+  /**
+   * Changed on both sides: as in the original app, Google Drive's version keeps the name, and this
+   * computer's is saved beside it (and goes to Drive). Obsidian's settings (`.obsidian/*.json`)
+   * the same, but their copy stays here: only settings files with their own names sync.
+   */
   private async conflict(path: string, remote: DriveFile, mine: local.LocalFile): Promise<void> {
-    const bytes = await this.client.download(remote, local.sizeLimit(path, this.o.maxBytes));
+    const theirs = await this.client.download(remote, local.sizeLimit(path, this.o.maxBytes));
     const here = existsIn((p) => local.fileAt(this.o.root, p));
     const copy = await conflictPathFree(path, this.now(), async (p) => {
       if (here(p) || this.state.files.has(p)) return true;
       const folder = this.state.folders.get(parentOf(p));
       return folder ? this.client.hasChild(folder, posix.basename(p)) : false;
     });
-    const stat = local.writeLocal(this.o.root, copy, bytes);
-    this.result.changedLocal.push(copy);
-    await this.upload(copy, stat, null);
-    await this.upload(path, mine, remote.id);
-    const record = { path, copy, at: this.now().toISOString() };
+    // From here to the note being replaced nothing is awaited: an app save (synchronous) lands
+    // either before, and is in the copy, or after, on top of Drive's version. Changed meanwhile by
+    // another program (someone typing in it): the next sync compares again.
+    const now = local.localStat(this.o.root, path);
+    if (!now || now.size !== mine.size || now.mtimeMs !== mine.mtimeMs) {
+      this.lookAgain = true;
+      return;
+    }
+    const ours = local.readLocal(this.o.root, path);
+    const copied = local.writeLocal(this.o.root, copy, ours);
+    const written = local.writeLocal(this.o.root, path, theirs);
+    this.state.files.set(path, { id: remote.id, md5: local.md5Of(theirs), size: written.size, mtimeMs: written.mtimeMs });
+    this.result.downloaded++;
+    this.result.changedLocal.push(path, copy);
+    const record: ConflictRecord = { path, copy, at: this.now().toISOString(), kept: 'drive' };
     this.state.addConflict(record);
     this.result.conflicts.push(record);
-    this.log(`changed on both sides: ${path}. This computer's version kept the name; Google Drive's is saved as ${copy}`);
+    this.log(`changed on both sides: ${path}. Google Drive's version kept the name; this computer's is saved as ${copy}`);
+    if (!local.isObsidianPath(path)) await this.upload(copy, copied, null);
   }
 
   /**
@@ -467,13 +493,13 @@ export class SyncEngine {
   private async readOnlyConflict(path: string, remote: DriveFile, mine: local.LocalFile, md5: string): Promise<void> {
     const bytes = await this.client.download(remote, local.sizeLimit(path, this.o.maxBytes));
     const here = existsIn((p) => local.fileAt(this.o.root, p));
-    const copy = await conflictPathFree(path, this.now(), async (p) => here(p) || this.state.files.has(p));
+    const copy = await conflictPathFree(path, this.now(), async (p) => here(p) || this.state.files.has(p), 'drive');
     local.writeLocal(this.o.root, copy, bytes);
     this.state.localOnly.set(copy, local.md5Of(bytes));
     this.result.changedLocal.push(copy);
     // Agreed: Drive's version as it is now, this computer's as it is now. Only new changes count next time.
     this.state.files.set(path, { id: remote.id, md5: remote.md5Checksum ?? md5, size: mine.size, mtimeMs: mine.mtimeMs });
-    const record = { path, copy, at: this.now().toISOString() };
+    const record: ConflictRecord = { path, copy, at: this.now().toISOString(), kept: 'here' };
     this.state.addConflict(record);
     this.result.conflicts.push(record);
     this.log(`changed on both sides, and read-only in Google Drive: ${path}. Your version stays here; Drive's is saved beside it as ${copy}`);

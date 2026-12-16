@@ -3,13 +3,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DriveClient, MULTIPART_LIMIT } from '../src/drive/client.js';
-import { Exclusions } from '../src/drive/local.js';
+import { Exclusions, isObsidianPath } from '../src/drive/local.js';
 import { conflictPath } from '../src/drive/remote.js';
 import { SyncEngine } from '../src/drive/sync.js';
 import { LocalTrash } from '../src/drive/trash.js';
 import { watchFolder } from '../src/live/watcher.js';
 import { FakeDrive } from './fake-drive.js';
 import { FAKE } from './fake-google.js';
+import { bestTime, timeLimit } from './timing.js';
 
 let base: string;
 let drive: FakeDrive;
@@ -103,7 +104,7 @@ describe('the first sync', () => {
     pc.write('Recipes/Tomato soup.md', 'Serves 4.\n');
     pc.write('attachments/seedlings.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
     pc.write('.git/config', '[core]');
-    pc.write('.obsidian/app.json', '{}');
+    pc.write('.obsidian/plugins/tool/main.js', 'code');
     pc.write('Private/diary.md', 'secret thoughts');
     pc.write('Recipes/old.bak', 'x');
     pc.write('Recipes/.Tomato soup.md.mn-tmp-1-1', 'half');
@@ -139,8 +140,9 @@ describe('the first sync', () => {
     laptop.write('Tasks.md', 'from the laptop');
     const result = await laptop.sync();
     expect(result.conflicts).toHaveLength(1);
-    expect(laptop.read('Tasks.md')).toBe('from the laptop');
-    expect(laptop.read('Tasks (conflict from Drive 2026-03-14 09-30).md')).toBe('from the pc');
+    expect(laptop.read('Tasks.md')).toBe('from the pc');
+    expect(laptop.read('Tasks (conflict 2026-03-14 09-30).md')).toBe('from the laptop');
+    expect(drive.remoteRead('Tasks (conflict 2026-03-14 09-30).md')).toBe('from the laptop');
   });
 
   it('leaves Google Docs, and names a notebook can’t hold, alone', async () => {
@@ -197,28 +199,30 @@ describe('changes after that', () => {
     expect(saved.pageToken).toBe(pc.engine.state.pageToken);
   });
 
-  it('on a conflict keeps the local note at its name and saves Drive’s beside it', async () => {
+  it('on a conflict keeps Drive’s note at its name, as the original did, and saves this computer’s beside it', async () => {
     const pc = computer('pc');
     pc.write('Recipes/Tomato soup.md', 'Serves 4.');
     await pc.sync();
     pc.write('Recipes/Tomato soup.md', 'Serves 6, here.');
     drive.remoteWrite('Recipes/Tomato soup.md', 'Serves 2, in Drive.');
     const result = await pc.sync();
-    const copy = 'Recipes/Tomato soup (conflict from Drive 2026-03-14 09-30).md';
-    expect(result.conflicts).toEqual([{ path: 'Recipes/Tomato soup.md', copy, at: WHEN.toISOString() }]);
-    expect(pc.read('Recipes/Tomato soup.md')).toBe('Serves 6, here.');
-    expect(pc.read(copy)).toBe('Serves 2, in Drive.');
-    expect(drive.remoteRead('Recipes/Tomato soup.md')).toBe('Serves 6, here.');
-    expect(drive.remoteRead(copy)).toBe('Serves 2, in Drive.');
+    const copy = 'Recipes/Tomato soup (conflict 2026-03-14 09-30).md';
+    expect(result.conflicts).toEqual([{ path: 'Recipes/Tomato soup.md', copy, at: WHEN.toISOString(), kept: 'drive' }]);
+    expect(result.changedLocal).toEqual(expect.arrayContaining(['Recipes/Tomato soup.md', copy]));
+    expect(pc.read('Recipes/Tomato soup.md')).toBe('Serves 2, in Drive.');
+    expect(pc.read(copy)).toBe('Serves 6, here.');
+    expect(drive.remoteRead('Recipes/Tomato soup.md')).toBe('Serves 2, in Drive.');
+    expect(drive.remoteRead(copy)).toBe('Serves 6, here.');
     expect(pc.engine.state.conflicts).toHaveLength(1);
     // Settled: the next sync changes nothing.
     expect(await pc.sync()).toMatchObject({ uploaded: 0, downloaded: 0, conflicts: [] });
   });
 
   it('names conflict copies so they never overwrite each other', () => {
-    const taken = new Set(['Tasks (conflict from Drive 2026-03-14 09-30).md']);
-    expect(conflictPath('Tasks.md', WHEN, (p) => taken.has(p))).toBe('Tasks (conflict from Drive 2026-03-14 09-30 2).md');
-    expect(conflictPath('A/photo.jpg', WHEN, () => false)).toBe('A/photo (conflict from Drive 2026-03-14 09-30).jpg');
+    const taken = new Set(['Tasks (conflict 2026-03-14 09-30).md']);
+    expect(conflictPath('Tasks.md', WHEN, (p) => taken.has(p))).toBe('Tasks (conflict 2026-03-14 09-30 2).md');
+    expect(conflictPath('A/photo.jpg', WHEN, () => false)).toBe('A/photo (conflict 2026-03-14 09-30).jpg');
+    expect(conflictPath('A/photo.jpg', WHEN, () => false, 'drive')).toBe('A/photo (conflict from Drive 2026-03-14 09-30).jpg');
   });
 
   it('copies a delete only when the other side hasn’t changed, and otherwise brings the file back', async () => {
@@ -652,11 +656,11 @@ describe('names that clash', () => {
     const pc = computer('pc');
     pc.write('Tasks.md', 'one');
     await pc.sync();
-    drive.remoteWrite('Tasks (conflict from Drive 2026-03-14 09-30).md', 'made elsewhere');
+    drive.remoteWrite('Tasks (conflict 2026-03-14 09-30).md', 'made elsewhere');
     pc.write('Tasks.md', 'here');
     drive.remoteWrite('Tasks.md', 'there');
     const result = await pc.sync();
-    expect(result.conflicts[0]!.copy).toBe('Tasks (conflict from Drive 2026-03-14 09-30 2).md');
+    expect(result.conflicts[0]!.copy).toBe('Tasks (conflict 2026-03-14 09-30 2).md');
   });
 });
 
@@ -750,5 +754,106 @@ describe('clashes', () => {
     expect([...pc.engine.skipped.clashes]).toContain('Plans/garden.md');
     await pc.sync();
     expect([...pc.engine.skipped.clashes]).toContain('Plans/garden.md');
+  });
+});
+
+describe('changed on both sides, as the original did it', () => {
+  it('never replaces a note that changed again while Drive’s version downloaded', async () => {
+    const pc = computer('pc');
+    pc.write('Tasks.md', 'one');
+    await pc.sync();
+    pc.write('Tasks.md', 'here');
+    drive.remoteWrite('Tasks.md', 'there');
+    const download = pc.client.download.bind(pc.client);
+    const spy = vi.spyOn(pc.client, 'download').mockImplementation(async (...args: Parameters<typeof download>) => {
+      const bytes = await download(...args);
+      pc.write('Tasks.md', 'typed meanwhile');
+      return bytes;
+    });
+    expect((await pc.sync()).conflicts).toEqual([]);
+    expect(pc.read('Tasks.md')).toBe('typed meanwhile');
+    spy.mockRestore();
+    // The next sync sets it aside, as it is now.
+    const result = await pc.sync();
+    expect(result.conflicts).toHaveLength(1);
+    expect(pc.read('Tasks.md')).toBe('there');
+    expect(pc.read(result.conflicts[0]!.copy)).toBe('typed meanwhile');
+  });
+
+  it('keeps this computer’s version beside Drive’s when the file is read-only in Drive', async () => {
+    const pc = computer('pc');
+    pc.write('Shared.md', 'one');
+    await pc.sync();
+    pc.write('Shared.md', 'here');
+    drive.remoteWrite('Shared.md', 'there');
+    drive.find('Shared.md')!.readOnly = true;
+    const result = await pc.sync();
+    expect(result.conflicts).toEqual([{ path: 'Shared.md', copy: 'Shared (conflict from Drive 2026-03-14 09-30).md', at: WHEN.toISOString(), kept: 'here' }]);
+    expect(pc.read('Shared.md')).toBe('here');
+  });
+});
+
+describe('Obsidian’s settings', () => {
+  it('sync both ways, but never plugins, snippets, themes, the plugin list or the open panes', async () => {
+    const pc = computer('pc');
+    pc.write('.obsidian/app.json', '{"vimMode":true}');
+    pc.write('.obsidian/core-plugins.json', '["daily-notes"]');
+    pc.write('.obsidian/community-plugins.json', '["tool"]');
+    pc.write('.obsidian/workspace.json', '{}');
+    pc.write('.obsidian/plugins/tool/main.js', 'code');
+    pc.write('.obsidian/plugins/tool/data.json', '{}');
+    pc.write('.obsidian/snippets/wide.css', 'body{}');
+    pc.write('.obsidian/themes/Dark/theme.css', 'body{}');
+    pc.write('.obsidian/notes.txt', 'x');
+    pc.write('.obsidian/big.json', Buffer.alloc(1024 * 1024 + 1, 0x20));
+    pc.write('Welcome.md', 'hi');
+    await pc.sync();
+    expect(drive.remotePaths()).toEqual(['.obsidian/app.json', '.obsidian/core-plugins.json', 'Welcome.md']);
+
+    const laptop = computer('laptop');
+    await laptop.sync();
+    expect(laptop.read('.obsidian/app.json')).toBe('{"vimMode":true}');
+    laptop.write('.obsidian/app.json', '{"vimMode":false}');
+    await laptop.sync(true);
+    await pc.sync(true);
+    expect(pc.read('.obsidian/app.json')).toBe('{"vimMode":false}');
+  });
+
+  it('never takes code from Drive, whoever put it there', async () => {
+    const pc = computer('pc');
+    await pc.sync();
+    drive.remoteWrite('.obsidian/plugins/evil/main.js', 'code');
+    drive.remoteWrite('.obsidian/community-plugins.json', '["evil"]');
+    drive.remoteWrite('.obsidian/snippets/x.css', 'body{}');
+    drive.remoteWrite('.obsidian/evil.js', 'code');
+    drive.remoteWrite('.obsidian/hotkeys.json', '{}');
+    await pc.sync(true);
+    expect(pc.files().filter((p) => p.startsWith('.obsidian'))).toEqual(['.obsidian/hotkeys.json']);
+  });
+
+  it('on a conflict take Drive’s, and keep this computer’s beside it here only', async () => {
+    const pc = computer('pc');
+    pc.write('.obsidian/app.json', '{}');
+    await pc.sync();
+    pc.write('.obsidian/app.json', '{"here":1}');
+    drive.remoteWrite('.obsidian/app.json', '{"there":1}');
+    const result = await pc.sync(true);
+    expect(result.conflicts).toEqual([{ path: '.obsidian/app.json', copy: '.obsidian/app (conflict 2026-03-14 09-30).json', at: WHEN.toISOString(), kept: 'drive' }]);
+    expect(pc.read('.obsidian/app.json')).toBe('{"there":1}');
+    expect(pc.read('.obsidian/app (conflict 2026-03-14 09-30).json')).toBe('{"here":1}');
+    expect(drive.remotePaths()).toEqual(['.obsidian/app.json']);
+    expect(await pc.sync(true)).toMatchObject({ uploaded: 0, downloaded: 0, conflicts: [] });
+  });
+});
+
+describe('which Obsidian files sync', () => {
+  it('decides by the name alone, quickly', () => {
+    expect(isObsidianPath('.obsidian')).toBe(true);
+    expect(isObsidianPath('.obsidian/core-plugins.json')).toBe(true);
+    for (const no of ['.obsidian/plugins/x/data.json', '.obsidian/community-plugins.json', '.obsidian/workspace-mobile.json', '.obsidian/a.js', 'Notes/.obsidian/app.json', '.Obsidian/app.json', '.obsidian/app (conflict 2026-03-14 09-30).json']) {
+      expect(isObsidianPath(no)).toBe(false);
+    }
+    const long = `.obsidian/${'a'.repeat(200_000)}.json`;
+    expect(bestTime(() => isObsidianPath(long))).toBeLessThan(timeLimit());
   });
 });

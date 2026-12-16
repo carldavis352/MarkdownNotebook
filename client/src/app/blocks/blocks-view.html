@@ -19,6 +19,8 @@
         />
         <span class="resize-handle" title="Resize" data-testid="resize-handle" (pointerdown)="grab($event, block, 'resize')" (mousedown)="$event.preventDefault()"></span>
       </div>
+    } @empty {
+      <p class="empty" data-testid="blocks-empty">No blocks yet. Click “＋ Add block” — or right-click the surface — to start writing.</p>
     }
   </div>
   @if (menu(); as m) {
@@ -40,6 +42,8 @@
         (remove)="remove(block.index)"
         (follow)="follow.emit($event)"
       />
+    } @empty {
+      <p class="empty" data-testid="blocks-empty">No blocks yet. Click “＋ Add block” to start writing.</p>
     }
   </div>
 }

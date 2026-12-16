@@ -79,6 +79,12 @@ describe('smart paste', () => {
     for (const line of lines) expect(bestTime(() => tidyPlainText(line))).toBeLessThan(timeLimit());
   });
 
+  it('takes a Word list level of 0 as the first level', () => {
+    for (const level of ['0', '00']) {
+      expect(pasteAsMarkdown(`<p style="mso-list:l0 level${level} lfo1"><span style="mso-list:Ignore">·</span><b>Peas</b></p>`, '· Peas')).toBe('- **Peas**');
+    }
+  });
+
   it('reads long, hostile Word list styles quickly', () => {
     const styles = [`mso-list:${' '.repeat(100_000)}l1`, `mso-list:l${'1'.repeat(100_000)} levelx`, 'mso-list: '.repeat(10_000)];
     for (const style of styles) {

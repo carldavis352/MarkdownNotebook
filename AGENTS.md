@@ -8,7 +8,7 @@ Markdown Notebook is a note-taking app that runs on your own computer. Notes are
 
 It runs on a Windows or Mac computer (installer, tray icon; notes in a OneDrive or Google Drive for desktop folder) or, as designed, on an always-on Linux server such as an Oracle Cloud VM, reached from every device over Tailscale. A server has no Google Drive desktop app, so there the app syncs through the Google Drive API. Both must keep working: see [docs/choosing-a-setup.md](docs/choosing-a-setup.md).
 
-The app is being built piece by piece; [docs/roadmap.md](docs/roadmap.md) lists the pieces and which are done. Build one piece per pull request, in order, and tick it off there.
+The app is being built piece by piece; [docs/roadmap.md](docs/roadmap.md) lists the pieces and which are done. Build the pieces in order, one pull request each, and tick them off there.
 
 ## Commands
 
@@ -52,10 +52,11 @@ This repository is public. Nothing personal may appear in tracked files, file na
 
 - Conventional commits; they decide version numbers and release notes, which are public. Write them for someone who hasn't seen the code.
 - AI-written commits end with a `Co-Authored-By: … <noreply@…>` line, and nothing that links to a private conversation.
-- One branch and pull request per roadmap piece, or smaller: split a big piece into several pull requests (say the server, then the interface), each leaving a working app. Never bundle pieces. Each is squash-merged, so it becomes one commit on `master`.
+- One branch and pull request per piece of work. Inside it, make small, focused commits, each one change a reader can follow (the server, then the interface, then the docs), rather than one commit of many unrelated file changes. Pull requests are rebase-merged, so those commits land on `master` as they are; every `feat`/`fix` commit is in the next release's notes.
+- Don't open a pull request per fix: fixes from a review, and small related fixes, go into the open pull request or one grouped pull request. Every merge to `master` can publish a release, so fewer, fuller pull requests keep the releases meaningful.
 - `master` takes no direct pushes, and every CI check must pass.
 - Before a pull request is merged, someone other than its author (a person, or a separate agent given the diff, not the author's conclusions) reviews it for security: paths, the host and origin guard, HTML from notes, credentials, the installer and the workflows. Fix what it finds, or say in the pull request why not. CodeQL runs on every pull request. Dependabot only opens pull requests for published security problems; routine upgrades are done by hand in a maintenance pull request.
-- Pull requests from anyone but the maintainer need the maintainer's review. The maintainer's own pull requests, including ones an agent opens on the maintainer's account, may be merged without one (`gh pr merge --squash --admin`), but an agent merges only when the maintainer asks it to.
+- Pull requests from anyone but the maintainer need the maintainer's review. The maintainer's own pull requests, including ones an agent opens on the maintainer's account, may be merged without one (`gh pr merge --rebase --admin`), but an agent merges only when the maintainer asks it to.
 
 ## Documentation
 

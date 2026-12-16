@@ -165,6 +165,15 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 
 ![The same, in the Sage colours](images/appearance-sage.png)
 
+#### Links and settings from an older install
+
+Markdown Notebook replaces an earlier app that kept notes the same way. If you used it in this browser, at the same address:
+
+- **Its note links still work.** That app's address for a note was `/n/<Folder>/<Note>`, such as `http://127.0.0.1:8870/n/Garden%20Journal/Seed%20swap`. Opening one, from a bookmark or another note, opens that note here; the address then changes to this app's own (`?note=Garden+Journal/Seed+swap.md`). A link whose path could reach outside the notebook (a `..` in it, say) opens the app as its plain address does, without that note.
+- **Its settings in this browser come along, once.** The first time Markdown Notebook opens, it copies the theme, the sidebar's width, side and whether it was hidden, the folder sort, Auto-save, the folded note header, the live view, the notebook used last, the open folders and the open tabs, each where this app has no choice of its own yet. Each value is checked first; one this app doesn't know is left out. That app's own copies stay as they were.
+
+A browser keeps settings per address: at a different port than that app's, there is nothing to bring over, and the settings start fresh.
+
 ### Editing
 
 **Live** mode shows the note as it will read while you type: headings are large, **bold** is bold, lists have bullets, tasks are checkboxes, and tables and code blocks are drawn whole. The line the cursor is on shows its Markdown, so you can see and change it. **Source** mode shows the file's text exactly, in a fixed-width font. Both edit the same text, so you can switch at any time.
@@ -177,7 +186,7 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 - **Tasks:** `- [ ] Something to do` is a checkbox. Click it, in Preview or in Live mode, to tick it off; the note is saved straight away.
 - **Code:** a fenced code block that names its language (` ```ts `, ` ```python `, ` ```powershell ` and about twenty more) is coloured, with the language's name above it. **Copy** puts the code on the clipboard.
 - **Keys:** Ctrl+B for bold and Ctrl+I for italic (Cmd on a Mac), Tab to indent, Ctrl+Z to undo. **Ctrl+click** (Cmd+click) adds another cursor, to type in several places at once; a click without it goes back to one.
-- **Smart paste:** text copied from a web page, Word or Google Docs arrives as Markdown: headings, lists, bold, links and tables keep their shape. Code copied from a code editor, and anything pasted into a code block, arrives exactly as it was.
+- **Smart paste:** text copied from a web page, Word or Google Docs arrives as Markdown: headings, lists, bold, underline, links and tables keep their shape. Plain-text lists are tidied too: `•` bullets and Word's `o` sub-bullets (indented, or pasted from Word) become `- `, and `1)` becomes `1.`. In a block card, a pasted list or heading starts on a line of its own, so it shows as one. Code copied from a code editor, and anything pasted into a code block, arrives exactly as it was.
 
 ![Ticking off tasks in Preview](images/task-list.png)
 
@@ -338,7 +347,7 @@ Placeholders are filled in as for a new note, with this note's name, and a daily
 
 Any file can go in a note: pictures, recordings, videos and PDFs show in it, and anything else (a Word document, a spreadsheet, a zip) is a link to the file. They are saved as ordinary files in the notebook's `attachments` folder (or the folder `attachmentsDir` in `config.json` names), and the note links to them with plain Markdown, so they show in other editors too.
 
-- **Attach a file:** click **Attach** above the note and pick one or more files, drag files from Explorer or Finder onto the note, or paste a picture (a screenshot, say) with **Ctrl+V**. In Live and Source the link goes where the cursor is (where you drop the file, when you drop one); in Preview it goes at the end of the note.
+- **Attach a file:** click **Attach** above the note and pick one or more files, drag files from Explorer or Finder onto the note, or paste a picture (a screenshot, say) with **Ctrl+V**, in the editor or in a block card. When the clipboard holds a picture and text together, the picture is what gets pasted. In Live and Source the link goes where the cursor is (where you drop the file, when you drop one); in Preview it goes at the end of the note.
 - **What can be attached:** any file but a note, up to 50 MB each (`maxUploadMB` in `config.json` changes the limit). Pictures (PNG, JPEG, GIF, WebP, AVIF, SVG), sound (MP3, M4A, Ogg, WAV), video (MP4, WebM) and PDFs show in the app, and for these the app checks that a file really is what its name says. Programs, scripts and shortcuts (such as `.exe`, `.msi`, `.bat`, `.ps1`, `.js`, `.sh`, `.lnk`, `.url`) can be attached too, but the app never opens them: they are only ever downloaded, as plain files, for you to decide what to do with. A file never replaces another: a second `photo.png` is saved as `photo 2.png`. A pasted picture is named by when it was pasted, such as `Pasted image 20260314090507.png`.
 - **What goes in the note:** a picture, recording or video is embedded, `![Seedlings](../attachments/seedlings.png)`, so it shows in place; anything else is a link with a paperclip, its name and its size, `[📎 Seed list.pdf (923 bytes)](../attachments/Seed%20list.pdf)`. Links are written from the note's own folder, which is what most Markdown editors expect.
 - **Obsidian's embeds work too:** `![[seedlings.png]]` shows the picture, found by its name anywhere in the notebook, and `![[seedlings.png|300]]` shows it 300 pixels wide (`|300x200` sets the height as well, and `|Seedlings|300` gives it alt text too). An embed that names no file is marked *Missing*.
@@ -601,9 +610,28 @@ Your laptops can keep a full copy of a notebook in step with your server over Ta
 
 ![Comparing a note with its conflict copy](images/sync-conflicts.png)
 
+### Moving from an older install
+
+Markdown Notebook replaces an earlier app that kept its notes the same way, as Markdown files in a folder. Point Markdown Notebook at that folder (`notesRoot` in `config.json`, or **New notebook…**) and the notes open as they are. What that app kept beside the notes comes along too:
+
+- **Titles.** Notes the older app showed under a title, without a `title` property in the note, keep that title: it is read from the notebook's `migration-meta.json` (with the star, theme and tags kept there), wherever the tree, tabs, search, Insights and the export show a title. A note's own properties always win, and the notes themselves are never rewritten. Renaming or moving a note keeps its title. The file itself is not listed among the notebook's files. See [Titles kept by an older install](note-format.md#titles-kept-by-an-older-install).
+
 ### AI apps (MCP server)
 
 AI apps such as Claude Desktop and Claude Code can list, read, search and add to your notes through Markdown Notebook's MCP server, a separate program the AI app starts (`markdown-notebook-mcp`, installed with the app). It reads the notebook folder on this computer, or a folder in Google Drive. It never shows an AI app the [private folder](#private-notes), and writing can be limited to a few folders. There is nothing to see in the app itself: [Using your notes from AI apps](mcp-server.md) says how to set it up.
+
+### Read-only API for scripts
+
+Besides the MCP server, a script or an AI tool on the same computer (or on your Tailscale network, if the app listens there) can ask the app a few questions over HTTP. These only read; nothing is changed. They answer for the notebook in `config.json`; for another notebook put `/api/notebooks/<id>` in place of `/api`. Like every request to the app, they are refused from a web page on another site, and from an address the app doesn't listen on. Paths are relative to the notebook, with `.md`. The [private folder](#private-notes) is left out: a link to a private note reads as a link to no note, and private notes are never named.
+
+| Request | Answer |
+|---|---|
+| `GET /api/resolve?name=Soup%23Method` | Which note a wikilink target finds (`%23` is the `#` of `Soup#Method`), as the app does: `{ "target": "Soup", "heading": "Method", "path": "Recipes/Soup.md", "alternatives": ["Old/Soup.md"], "resolved": true, "ambiguous": true }`. `alternatives` are the other notes it could have meant; `path` is `null` when no note has that name. |
+| `GET /api/resolve/suggest?q=sou&limit=5` | Notes for a half-typed `[[`, best first: `[{ "name": "Soup", "path": "Recipes/Soup.md", "unique": true }]`. `unique` is false when another note has the same name, so a link needs the path. Up to 20. |
+| `GET /api/stats/recent?limit=20` | The notes changed last, newest first: `[{ "path", "name", "meta": { "title", "date", "theme", "tags", "starred" }, "mtime" }]`, from each note's properties (`date` also from a name such as `2026-03-14.md`). Up to 200; 20 when left out. Only the top of each note is read. |
+| `GET /api/attachments` | Every file in the attachments folder with the notes that mention it: `{ "files": [{ "file": "seed-tray.svg", "path": "attachments/seed-tray.svg", "size": 2048, "referencedBy": ["Garden Journal/Seedlings.md"], "privateRefs": 0 }], "scanned": 42, "skipped": [], "privateSkipped": 0 }`. A file with an empty `referencedBy` and `privateRefs` of 0 is used by no note. Notes in the private folder count but are never named: `privateRefs` says how many use the file. Notes over 4 MB are not read; they are listed in `skipped` (private ones only counted, in `privateSkipped`). |
+
+For a note's backlinks, `GET /api/backlinks?path=<note>` gives `[{ "path", "count", "snippet" }]`.
 
 ### Windows installer
 

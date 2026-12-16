@@ -95,8 +95,10 @@ export function createApp(
     app.use((req: Request, res: Response, next: NextFunction) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return next();
       // A file that isn't there (a script from an older release, say) is not found, rather than
-      // answered with the page: the app's own addresses never end in a file extension.
-      if (/\.[A-Za-z0-9]{1,12}$/.test(req.path)) {
+      // answered with the page: the app's own addresses never end in a file extension. A link from
+      // an older install, `/n/<Folder>/<Note>`, is the page whatever the note's name looks like: its
+      // script reads it as the note's address (client/src/app/older/), checked there and by the API.
+      if (!req.path.startsWith('/n/') && /\.[A-Za-z0-9]{1,12}$/.test(req.path)) {
         res.status(404).type('text/plain').send('Not found');
         return;
       }

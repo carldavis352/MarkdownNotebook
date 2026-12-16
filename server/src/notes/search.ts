@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { readTree } from './folders.js';
-import { bodyOf, propertyText, readProperties, tagsOf } from './frontmatter.js';
+import { bodyOf, propertyText, readProperties, tagsOf, type Property } from './frontmatter.js';
+import { migratedMetaLookup, resolveMeta, type MigratedMeta } from './migration-meta.js';
 
 /**
  * Search across every note: names, titles, tags and text. There is no database: notes are read
@@ -61,6 +62,10 @@ interface Entry {
   /** The text below the frontmatter, and in lower case for matching. */
   body: string;
   lower: string;
+  /** The note's own title, tags and star properties, for filling in from migration-meta.json. */
+  own: Property[];
+  /** For an entry filled in from migration-meta.json: the note's own, as read from the file. */
+  base?: Entry;
 }
 
 /** Per notebook folder: each note by path, and when the folder was last looked through. */
@@ -110,7 +115,7 @@ export function parseQuery(q: string): Query {
 
 function read(full: string, modifiedMs: number, size: number, known: Entry | undefined): Entry | null {
   if (known && known.modifiedMs === modifiedMs && known.size === size) return known;
-  if (size > MAX_NOTE_BYTES) return { modifiedMs, size, title: null, tags: [], lowerTags: [], starred: false, body: '', lower: '' };
+  if (size > MAX_NOTE_BYTES) return { modifiedMs, size, title: null, tags: [], lowerTags: [], starred: false, body: '', lower: '', own: [] };
   let text: string;
   try {
     text = readFileSync(full, 'utf8');
@@ -121,7 +126,15 @@ function read(full: string, modifiedMs: number, size: number, known: Entry | und
   const tags = tagsOf(properties);
   const body = bodyOf(text);
   const starred = (propertyText(properties, 'starred') ?? '').trim().toLowerCase() === 'true';
-  return { modifiedMs, size, title: propertyText(properties, 'title') || null, tags, lowerTags: tags.map((t) => t.toLowerCase()), starred, body, lower: body.toLowerCase() };
+  const own = properties.filter((p) => /^(title|tags?|starred|theme)$/i.test(p.key));
+  return { modifiedMs, size, title: propertyText(properties, 'title') || null, tags, lowerTags: tags.map((t) => t.toLowerCase()), starred, body, lower: body.toLowerCase(), own };
+}
+
+/** An entry with what the note's own properties leave out filled in from migration-meta.json. */
+function withMigrated(entry: Entry, migrated: MigratedMeta | null): Entry {
+  if (!migrated) return entry;
+  const { title, tags, starred } = resolveMeta(entry.own, migrated);
+  return { ...entry, title, tags, lowerTags: tags.map((t) => t.toLowerCase()), starred, base: entry };
 }
 
 /**
@@ -133,9 +146,11 @@ function entries(root: string, hidden: string[], freshMs = 0): Map<string, Entry
   const known = cache.get(root);
   if (known && Date.now() - known.listedAt < freshMs) return known.notes;
   const notes = new Map<string, Entry>();
+  const migrated = migratedMetaLookup(root);
   readTree(root, '', hidden, (note, size, full) => {
-    const entry = read(full, note.modifiedMs, size, known?.notes.get(note.path));
-    if (entry) notes.set(note.path, entry);
+    const before = known?.notes.get(note.path);
+    const entry = read(full, note.modifiedMs, size, before?.base ?? before);
+    if (entry) notes.set(note.path, withMigrated(entry, migrated(note.path)));
   });
   // Rebuilt each time, so deleted notes are let go.
   cache.set(root, { notes, listedAt: Date.now() });

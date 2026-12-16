@@ -1,3 +1,5 @@
+// First: an older install's links and settings, before the app reads the address or the settings.
+import './app/older/start';
 import { isDevMode } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { App } from './app/app';

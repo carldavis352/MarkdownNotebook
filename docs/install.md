@@ -11,6 +11,28 @@ The settings are saved in `%LOCALAPPDATA%\Markdown Notebook\config.json`. To sta
 
 Uninstalling keeps your notes, and the settings and history in `%LOCALAPPDATA%\Markdown Notebook`.
 
+### As a Windows service
+
+Normally Markdown Notebook runs from its tray icon while you are signed in. To have it running from the moment Windows starts, signed in or not (to reach it from your phone over Tailscale, say), tick **Run it as a Windows service** in the installer. It is off by default, and it is the only part of the installer that needs an administrator.
+
+**Think about who else uses this computer first.** The app has no sign-in: whoever can reach its port can read and change your notes. While it runs only from your tray icon, it runs only while you are signed in. As a service it runs from start-up, so other people with an account on this computer can open it too, while you are signed out or signed in alongside them. On a computer only you use, that changes nothing. Otherwise, keep the default.
+
+1. Windows asks for an administrator (User Account Control, for "Windows PowerShell") once the files are installed.
+2. A window asks which Windows account runs the service. Type the account it names (your own, such as `.\yourname`, or `MicrosoftAccount\you@example.com` if you sign in with a Microsoft account) and its password, then `Y` to let it run as a service. Windows keeps the password for the service; it is not written to any file.
+3. The service starts. The tray icon no longer starts a server of its own: its menu says whether the service is running, and **Open Services** is where to stop or start it. **Show log** opens the service's logs (`%LOCALAPPDATA%\Markdown Notebook\service-logs`).
+
+**How it is kept safe.** The step that runs as administrator is Windows' own PowerShell, given a script that is built into the installer, never a file from your folders: anything running as you could change those while Windows waits for an administrator. It copies [WinSW](https://github.com/winsw/winsw) 2.12.0 (the program that runs the app as a service) into `C:\Program Files\Markdown Notebook Service`, which only administrators can change, and checks it there against the SHA-256 the installer was built with (`installer/winsw.json`); it writes the service's definition there too, and starts, stops and removes the service with Windows' `sc.exe`. The service's path is quoted.
+
+WinSW and `sc.exe` are started without the .NET settings in your environment (`DOTNET_…`, `COMPlus_…`, `CORECLR_…`, `COR_…`), and WinSW unpacks its runtime in that administrators-only folder, not your temporary folder. One thing remains that no installer can close: Windows hands the elevated PowerShell your environment, and .NET settings in it (such as a `COR_PROFILER`) could act on PowerShell itself before the script starts. That needs a program already running as you, on an account that can approve administrator prompts; such a program has other ways past those prompts too (Windows does not treat User Account Control as a security boundary).
+
+**Why it runs as you, and only as you.** The service runs the app from your own folder (`%LOCALAPPDATA%\Programs\Markdown Notebook`), which you can change. Running as you, that gives nothing anyone could not already do as you, and the service reads and writes exactly what you can: notes in OneDrive or Documents, your settings, files that stay yours. As any other account (LocalSystem, LocalService, someone else's), changing those files would let whoever can change them act as that account, so the installer refuses: the account typed must be the one installing.
+
+**One per computer.** The service has one name on the computer. If someone else on it already runs Markdown Notebook as a service, the option leaves theirs alone and says so; your tray icon and uninstall leave theirs alone too.
+
+The service runs with Windows' own settings, not yours: version history needs Git for Windows installed for all users (its installer's default), so that `git` is on the system's `PATH`.
+
+An update stops the service while it replaces the files, and sets it up and starts it again (each asks for an administrator). Unticking the option in an update, or uninstalling, removes the service and its folder in Program Files. A silent install (`/SILENT`) leaves the option off: it asks for an account, so it needs someone there. To stop or start it by hand, use Services, or `sc.exe stop MarkdownNotebook` as administrator.
+
 For an install without questions, for example on a new computer:
 
 ```powershell

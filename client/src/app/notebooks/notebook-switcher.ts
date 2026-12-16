@@ -11,6 +11,7 @@ export function usageLine(u: NotebookUsage): string {
 }
 import { NotebookService } from '../notebook.service';
 import { DialogService } from '../shared/dialog';
+import { NotebookSettingsComponent } from './notebook-settings';
 
 /**
  * The notebook menu in the header: which notebook this is, the others to switch to, and adding,
@@ -23,6 +24,7 @@ import { DialogService } from '../shared/dialog';
  */
 @Component({
   selector: 'app-notebook-switcher',
+  imports: [NotebookSettingsComponent],
   host: { '(document:click)': 'menuOpen.set(false)', '(document:keydown.escape)': 'menuOpen.set(false)' },
   template: `
     <div class="switcher">
@@ -51,6 +53,7 @@ import { DialogService } from '../shared/dialog';
           @if (canAdd()) {
             <button type="button" role="menuitem" (click)="startAdd()">New notebook…</button>
           }
+          <button type="button" role="menuitem" (click)="openSettings()" data-testid="notebook-settings-open">Settings for “{{ currentName() }}”…</button>
           <button type="button" role="menuitem" (click)="rename()">Rename “{{ currentName() }}”…</button>
           @if (current !== defaultId) {
             <button type="button" role="menuitem" class="danger" (click)="remove()">Remove “{{ currentName() }}” from the list…</button>
@@ -58,6 +61,8 @@ import { DialogService } from '../shared/dialog';
         </div>
       }
     </div>
+
+    <app-notebook-settings #settings />
 
     <dialog #addBox class="add" aria-labelledby="add-title" (cancel)="closeAdd($event)">
       <form method="dialog" (submit)="submitAdd($event)">
@@ -96,7 +101,9 @@ import { DialogService } from '../shared/dialog';
     </dialog>
   `,
   styles: `
-    :host { position: relative; display: flex; align-items: center; align-self: center; }
+    :host { position: relative; z-index: 30; display: flex; align-items: center; align-self: center; }
+    /* (z-index: the menu opens over the sidebar's tabs below it. The sidebar's notebook row is bold; the menu and the dialog are not.) */
+    .menu, dialog { font-weight: 400; }
     .current { display: flex; align-items: baseline; gap: 0.4rem; border: 0; background: none; font: inherit; color: var(--text); padding: 0.15rem 0.45rem; border-radius: 4px; cursor: pointer; }
     .current:hover, .current:focus-visible { background: var(--hover); }
     .name { font-size: 0.95rem; max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -151,6 +158,7 @@ export class NotebookSwitcherComponent {
   readonly busy = signal(false);
   private readonly addBox = viewChild.required<ElementRef<HTMLDialogElement>>('addBox');
   private readonly nameField = viewChild<ElementRef<HTMLInputElement>>('nameField');
+  private readonly settingsDialog = viewChild.required<NotebookSettingsComponent>('settings');
 
   constructor() {
     void this.load();
@@ -236,6 +244,11 @@ export class NotebookSwitcherComponent {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  openSettings(): void {
+    this.menuOpen.set(false);
+    void this.settingsDialog().open(this.current, this.currentName());
   }
 
   async rename(): Promise<void> {

@@ -133,6 +133,8 @@ export interface HistoryStatus {
   enabled?: boolean;
   /** Whether that can be changed from the app here. */
   switchable?: boolean;
+  /** The history another computer shares through the notebook, read when this one keeps none. */
+  shared?: { available: boolean; fetched: string | null; problem: string | null; reading?: boolean } | null;
 }
 
 /** One saved version of a note (see server/src/history/versions.ts). */
@@ -270,6 +272,11 @@ export class NotebookApi {
   /** The notes whose links a rename or move would change (asked before making it). */
   linkChanges(from: string, to: string, folder = false): Promise<{ path: string; links: number }[]> {
     return this.call('GET', `${this.base}/link-changes?${new URLSearchParams({ from, to, ...(folder ? { folder: '1' } : {}) }).toString()}`);
+  }
+
+  /** Where a note, folder or file is on the server's disk (for Copy path). */
+  fullPath(path: string, kind: 'note' | 'folder' | 'file'): Promise<{ path: string }> {
+    return this.call('GET', `${this.base}/full-path?${new URLSearchParams({ path, kind }).toString()}`);
   }
 
   /** The notes that link to a note. */

@@ -343,7 +343,8 @@ export class DriveSync {
       ...(this.chosen() ? { folderId: this.chosen()!.id } : {}),
       statePath: join(this.options.dir, 'sync.json'),
       ...(this.options.taken ? { taken: this.options.taken } : {}),
-      exclusions: new Exclusions(drive.exclude, root, [this.config.historyGitDir, this.config.historyBackupPath]),
+      // The notebook's own "not synced" list is read each time: its settings can change it.
+      exclusions: new Exclusions(drive.exclude, root, [this.config.historyGitDir, this.config.historyBackupPath], () => this.config.syncExclude),
       trash: this.trash,
       maxDeletes: drive.maxDeletesPerPass,
       maxBytes: drive.maxFileMB * 1024 * 1024,

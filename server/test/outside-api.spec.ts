@@ -113,22 +113,41 @@ describe('GET /api/attachments', () => {
     const res = await get('/api/attachments').expect(200);
     expect(res.body).toEqual({
       files: [
-        { file: '2026/bed plan.png', path: 'attachments/2026/bed plan.png', size: 3, referencedBy: ['Board.canvas', 'Spring planting.md'] },
-        { file: 'seed-tray.svg', path: 'attachments/seed-tray.svg', size: 6, referencedBy: ['Garden/Seedlings.md', 'Spring planting.md'] },
-        { file: 'unused.pdf', path: 'attachments/unused.pdf', size: 8, referencedBy: [] },
+        { file: '2026/bed plan.png', path: 'attachments/2026/bed plan.png', size: 3, referencedBy: ['Board.canvas', 'Spring planting.md'], privateRefs: 0 },
+        { file: 'seed-tray.svg', path: 'attachments/seed-tray.svg', size: 6, referencedBy: ['Garden/Seedlings.md', 'Spring planting.md'], privateRefs: 0 },
+        { file: 'unused.pdf', path: 'attachments/unused.pdf', size: 8, referencedBy: [], privateRefs: 0 },
       ],
       scanned: 3,
       skipped: [],
+      privateSkipped: 0,
     });
   });
 
+  it('counts private notes that use an attachment without naming them', async () => {
+    put('attachments/diary.png', 'png');
+    put('attachments/both.png', 'png');
+    put('private/Secret/Diary.md', '![[diary.png]] ![[both.png]]');
+    put('Private/Other.md', '![](../attachments/both.png)');
+    put('Public.md', '![[both.png]]');
+    put('private/Huge.md', 'x'.repeat(4 * 1024 * 1024 + 1));
+    const res = await get('/api/attachments').expect(200);
+    expect(res.body.files).toEqual([
+      { file: 'both.png', path: 'attachments/both.png', size: 3, referencedBy: ['Public.md'], privateRefs: 2 },
+      { file: 'diary.png', path: 'attachments/diary.png', size: 3, referencedBy: [], privateRefs: 1 },
+    ]);
+    expect(res.body).toMatchObject({ scanned: 3, skipped: [], privateSkipped: 1 });
+    expect(JSON.stringify(res.body)).not.toMatch(/Secret|Diary|Other|Huge/);
+  });
+
   it('names notes too large to read instead of guessing, and answers with no attachments folder', async () => {
-    expect((await get('/api/attachments').expect(200)).body).toEqual({ files: [], scanned: 0, skipped: [] });
+    expect((await get('/api/attachments').expect(200)).body).toEqual({ files: [], scanned: 0, skipped: [], privateSkipped: 0 });
     put('attachments/a.png', 'png');
-    put('Huge.md', `${'x'.repeat(4 * 1024 * 1024)}a.png`);
+    // One byte over the limit: never read, whatever it says.
+    put('Huge.md', `${'x'.repeat(4 * 1024 * 1024 - 4)}a.png`);
+    put('Just fits.md', `${'x'.repeat(4 * 1024 * 1024 - 5)}a.png`);
     const res = await get('/api/attachments').expect(200);
     expect(res.body.skipped).toEqual(['Huge.md']);
-    expect(res.body.files[0].referencedBy).toEqual([]);
+    expect(res.body.files[0].referencedBy).toEqual(['Just fits.md']);
   });
 
   it('is refused from another website, like every route', async () => {

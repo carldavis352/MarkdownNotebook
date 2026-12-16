@@ -20,9 +20,10 @@ import { changed, rootHandler } from './notebook.js';
  *   POST /api/attachments                  multipart/form-data with one file, field "file": saved
  *                                          in the attachments folder under a free name.
  *                                          201 { path, size, kind }
- *   GET  /api/attachments                  { files: [{ file, path, size, referencedBy }], scanned,
- *                                          skipped }: every attachment with the notes that mention
- *                                          it (the original app's list, for callers outside the app)
+ *   GET  /api/attachments                  { files: [{ file, path, size, referencedBy, privateRefs }],
+ *                                          scanned, skipped, privateSkipped }: every attachment with
+ *                                          the notes that mention it (the original app's list, for
+ *                                          callers outside the app); private notes counted, not named
  *   GET  /api/attachments/unused           { files, scanned }: attachments no note mentions
  *   POST /api/attachments/delete           { paths }: delete those of them still unused now.
  *                                          { deleted, kept }

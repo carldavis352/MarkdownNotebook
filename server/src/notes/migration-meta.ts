@@ -1,4 +1,4 @@
-import { closeSync, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeFileAtomic } from './atomicWrite.js';
 import { propertyText, tagsOf, type Property } from './frontmatter.js';
@@ -86,14 +86,16 @@ function usableKey(key: string): boolean {
 
 /** The file's bytes, or null when it is missing, not a plain file, too big or unreadable. */
 function readCapped(full: string): Buffer | null {
-  // Not a link: a synced folder could carry one that points anywhere.
-  const link = lstatSync(full, { throwIfNoEntry: false });
-  if (!link?.isFile() || link.size > MIGRATION_META_MAX_BYTES) return null;
   let fd: number | null = null;
   try {
-    fd = openSync(full, 'r');
-    const size = fstatSync(fd).size;
-    if (size > MIGRATION_META_MAX_BYTES) return null;
+    // Not a link: a synced folder could carry one that points anywhere. Opened first, then
+    // checked, so what is read is what was checked.
+    fd = openSync(full, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.size > MIGRATION_META_MAX_BYTES) return null;
+    // Where there is no O_NOFOLLOW (Windows), the name must not be a link either.
+    if (lstatSync(full).isSymbolicLink()) return null;
+    const size = stat.size;
     const buf = Buffer.alloc(size);
     let read = 0;
     while (read < size) {

@@ -365,7 +365,7 @@ Without npm, `node server/dist/export-cli.js` takes the same options. It uses th
 
 ### On a phone
 
-On a narrow screen, such as a phone, the app rearranges itself as the original does, so the note has the whole screen:
+On a narrow screen, such as a phone, the app rearranges itself so the note has the whole screen:
 
 - **A bar at the top** holds **☰**, the name of the note in front, and **⌕** (Find or create a note), with History and Appearance beside them.
 - **The sidebar is a drawer.** **☰**, or a swipe from the left edge of the screen, pulls it out over the note, whichever side it is on on a computer; a swipe to the left, a tap on the dimmed note beside it, or opening a note, a file or today's note puts it away. Making a folder or opening one leaves it out, so you can carry on.

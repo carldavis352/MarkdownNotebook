@@ -39,6 +39,12 @@ const SETTLE_MS = 250;
 export const POLL_MS = 5_000;
 /** How often to check that the folder being watched is still the notebook folder. */
 const ROOT_CHECK_MS = 2_000;
+/**
+ * How long after the platform's watch starts to look at the whole folder once more. On macOS the
+ * watch only begins a moment after it is asked for (on another thread), and a change made in
+ * between is never reported; this look catches it.
+ */
+const RECHECK_MS = 1_500;
 
 export interface WatcherOptions {
   /** Called once per burst with notebook-relative paths (forward slashes), sorted. */
@@ -87,6 +93,7 @@ export function watchFolder(root: string, opts: WatcherOptions): FolderWatcher {
   let burst: ReturnType<typeof setTimeout> | null = null;
   let fsw: FSWatcher | null = null;
   let poller: ReturnType<typeof setInterval> | null = null;
+  let recheck: ReturnType<typeof setTimeout> | null = null;
   let rootId: string | null = null;
   let mode: FolderWatcher['mode'] = 'waiting';
   let usePoll = opts.mode === 'poll';
@@ -221,7 +228,20 @@ export function watchFolder(root: string, opts: WatcherOptions): FolderWatcher {
     poller.unref?.();
   }
 
+  /** Once the platform's watch is surely running, catch anything it missed while it started. */
+  function recheckSoon(): void {
+    if (mode !== 'native') return;
+    if (recheck) clearTimeout(recheck);
+    recheck = setTimeout(() => {
+      recheck = null;
+      void reconcile(root).catch((err: Error) => log(err.message));
+    }, RECHECK_MS);
+    recheck.unref?.();
+  }
+
   function stopWatching(): void {
+    if (recheck) clearTimeout(recheck);
+    recheck = null;
     fsw?.close();
     fsw = null;
     if (poller) clearInterval(poller);
@@ -270,7 +290,10 @@ export function watchFolder(root: string, opts: WatcherOptions): FolderWatcher {
       log('the notes folder went away or was replaced; watching again when it is back');
       stopWatching();
     }
-    if (id && attach()) void reconcile(root).catch((err: Error) => log(err.message));
+    if (id && attach()) {
+      void reconcile(root).catch((err: Error) => log(err.message));
+      recheckSoon();
+    }
   }, ROOT_CHECK_MS);
   rootCheck.unref?.();
 
@@ -280,6 +303,7 @@ export function watchFolder(root: string, opts: WatcherOptions): FolderWatcher {
       for (const [abs, stamp] of files) known.set(abs, stamp);
       ready = true;
       opts.onReady?.();
+      recheckSoon();
     });
   } else {
     ready = true;

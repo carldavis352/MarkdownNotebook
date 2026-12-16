@@ -318,3 +318,8 @@ describe('a template filled in for a note that already exists', () => {
     await fill(server, '../Welcome', 'Welcome.md').expect(404);
   });
 });
+
+it('refuses a note path given twice (an array, not text)', async () => {
+  await request(server).get('/api/templates/fill?name=Meeting&note=a.md&note=b.md').expect(400);
+  await request(server).get('/api/templates/fill?name=Meeting&name=Daily&note=a.md').expect(400);
+});

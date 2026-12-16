@@ -64,8 +64,9 @@ export function journalRouter(config: Config, now: () => Date = () => new Date()
       const name = req.query['name'];
       const note = req.query['note'];
       if (typeof name !== 'string' || !name) throw new NotebookError('BAD_REQUEST', '"name" is required, as text.');
+      if (typeof note !== 'string') throw new NotebookError('BAD_REQUEST', '"note" is required, as text.');
       checkPath(note, 'note');
-      const path = note as string;
+      const path: string = note;
       const day = nameOf(path).replace(/\.md$/i, '');
       const daily = parentOf(path) === config.dailyFolder && isDay(day) ? day : undefined;
       res.json({ content: fromTemplate(root, config.templatesFolder, name, path, now(), daily) });

@@ -100,7 +100,9 @@ export function createApp(
         res.status(404).type('text/plain').send('Not found');
         return;
       }
-      res.sendFile(join(clientDir, 'index.html'));
+      // From `root`: only the part below it is checked for dot names, so a dot in the app's own
+      // folder path (a hidden folder such as ~/.local, say) doesn't hide the page.
+      res.sendFile('index.html', { root: clientDir });
     });
   }
 

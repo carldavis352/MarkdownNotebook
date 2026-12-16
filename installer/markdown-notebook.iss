@@ -61,8 +61,10 @@ Type: filesandordirs; Name: "{app}\node"
 Source: "{#StageDir}\node\*"; DestDir: "{app}\node"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#StageDir}\app\*"; DestDir: "{app}\app"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#StageDir}\MarkdownNotebook.exe"; DestDir: "{app}"; Flags: ignoreversion
-; WinSW and its helper, for the Windows service option (docs/install.md).
-Source: "{#StageDir}\service\*"; DestDir: "{app}\service"; Flags: ignoreversion
+; WinSW, for the Windows service option (docs/install.md): never installed in the app's folder. The
+; service step copies it from the installer's temporary folder into an administrators-only folder.
+Source: "{#StageDir}\service\MarkdownNotebookService.exe"; Flags: dontcopy
+Source: "{#StageDir}\service\WinSW-LICENSE.txt"; DestDir: "{app}\app\licenses"; DestName: "winsw.txt"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Markdown Notebook"; Filename: "{app}\MarkdownNotebook.exe"
@@ -82,8 +84,6 @@ Filename: "{app}\MarkdownNotebook.exe"; Parameters: "--quit"; Flags: runhidden w
 ; Only the server's log. Never the notes, the settings or the version history.
 Type: files; Name: "{localappdata}\Markdown Notebook\server.log"
 Type: filesandordirs; Name: "{localappdata}\Markdown Notebook\service-logs"
-Type: files; Name: "{app}\service\MarkdownNotebookService.xml"
-Type: files; Name: "{app}\service\*.log"
 
 [Code]
 var
@@ -94,22 +94,6 @@ var
 const
   ServiceId = 'MarkdownNotebook';
 
-{ Whether the Windows service is installed. Asking needs no administrator. }
-function ServiceInstalled: Boolean;
-var
-  Code: Integer;
-begin
-  Result := Exec(ExpandConstant('{sys}\sc.exe'), 'query ' + ServiceId, '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
-end;
-
-{ service.cmd, as administrator: Windows asks for one. Its window shows what it asks and does. }
-function RunServiceStep(Step: String): Boolean;
-var
-  Code: Integer;
-begin
-  Result := ShellExec('runas', ExpandConstant('{app}\service\service.cmd'), Step, ExpandConstant('{app}\service'), SW_SHOW, ewWaitUntilTerminated, Code) and (Code = 0);
-end;
-
 function SettingsDir: String;
 begin
   Result := ExpandConstant('{localappdata}\Markdown Notebook');
@@ -118,6 +102,61 @@ end;
 function ConfigPath: String;
 begin
   Result := SettingsDir + '\config.json';
+end;
+
+{ The elevated step's script, built into this installer (scripts/service-command.ts). }
+#include AddBackslash(StageDir) + "service-command.iss"
+
+{ Whether a Windows service of this name is installed. Asking needs no administrator. }
+function ServiceInstalled: Boolean;
+var
+  Code: Integer;
+begin
+  Result := Exec(ExpandConstant('{sys}\sc.exe'), 'query ' + ServiceId, '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+end;
+
+{ Whether the service is this install's: it runs the node.exe in this app folder. (Another person's
+  install on this computer may have one; it is left alone. The elevated step checks the account too.) }
+function ServiceIsOurs: Boolean;
+var
+  Xml: AnsiString;
+begin
+  Result := ServiceInstalled and
+    LoadStringFromFile(ExpandConstant('{commonpf}\Markdown Notebook Service\MarkdownNotebookService.xml'), Xml) and
+    (Pos('<executable>' + RemoveBackslashUnlessRoot(ExpandConstant('{app}')) + '\node\node.exe</executable>', String(Xml)) > 0);
+end;
+
+{ Each UTF-16 unit as four hex digits, so no character in a path can mean anything on the command line. }
+function HexOf(S: String): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 1 to Length(S) do
+    Result := Result + Format('%.4x', [Ord(S[I])]);
+end;
+
+{
+  The service step, as administrator: Windows' own PowerShell, with the script built into this
+  installer and this install's details as hex on its command line. Nothing it runs or reads as
+  administrator comes from a folder this person can change, apart from WinSW, which it checks
+  against its pin after copying it to an administrators-only folder. See installer/service.ps1.
+}
+function RunServiceStep(Step: String): Boolean;
+var
+  Code: Integer;
+  WinSW: String;
+begin
+  WinSW := '-';
+  if Step = 'install' then
+  begin
+    ExtractTemporaryFile('MarkdownNotebookService.exe');
+    WinSW := ExpandConstant('{tmp}\MarkdownNotebookService.exe');
+  end;
+  Result := ShellExec('runas', ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    ServiceCommandHead + HexOf(Step + #10 + GetEnv('USERDOMAIN') + '\' + GetUserNameString + #10 + RemoveBackslashUnlessRoot(ExpandConstant('{app}')) + #10 +
+      ConfigPath + #10 + SettingsDir + #10 + WinSW) + ServiceCommandTail,
+    '', SW_SHOW, ewWaitUntilTerminated, Code) and (Code = 0);
 end;
 
 { An update: a notes folder was chosen before, and stays as it is. }
@@ -195,30 +234,19 @@ begin
     if not Exec(ExpandConstant('{app}\MarkdownNotebook.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
       Result := 'Markdown Notebook is still running. Quit it from its icon in the notification area, then try again.';
   { The service runs the files being replaced: it is stopped first, and started again afterwards. }
-  ServiceWasInstalled := (Result = '') and ServiceInstalled and FileExists(ExpandConstant('{app}\service\service.cmd'));
+  ServiceWasInstalled := (Result = '') and ServiceIsOurs;
   if ServiceWasInstalled and not RunServiceStep('stop') then
     Result := 'The Markdown Notebook service could not be stopped for the update. Stop it in Services (as an administrator), then try again.';
 end;
 
-{ The Windows service option: its definition is written as this person, then it is installed as administrator. }
+{ The Windows service option. Installing again also refreshes WinSW and the definition, and starts it. }
 procedure SetUpService;
-var
-  Code: Integer;
 begin
   if WizardIsTaskSelected('service') then
   begin
     WizardForm.StatusLabel.Caption := 'Setting up the Windows service...';
-    if not Exec(ExpandConstant('{app}\node\node.exe'), '"' + ExpandConstant('{app}\app\server\dist\service.js') + '" --write-xml "' +
-      ExpandConstant('{app}\service\MarkdownNotebookService.xml') + '" --app-dir "' + RemoveBackslashUnlessRoot(ExpandConstant('{app}')) + '"',
-      ExpandConstant('{app}\app'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-      SuppressibleMsgBox('The Windows service could not be set up. Markdown Notebook still works from its icon in the notification area.', mbError, MB_OK, IDOK)
-    else if ServiceWasInstalled then
-    begin
-      if not RunServiceStep('start') then
-        SuppressibleMsgBox('The Markdown Notebook service could not be started again. Start it in Services.', mbError, MB_OK, IDOK);
-    end
-    else if not RunServiceStep('install') then
-      SuppressibleMsgBox('The Windows service was not installed. Markdown Notebook still works from its icon in the notification area.', mbError, MB_OK, IDOK);
+    if not RunServiceStep('install') then
+      SuppressibleMsgBox('The Windows service was not set up. Markdown Notebook still works from its icon in the notification area.', mbError, MB_OK, IDOK);
   end
   else if ServiceWasInstalled then
     RunServiceStep('uninstall');
@@ -246,7 +274,7 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   { The service goes with the app, before its files do. }
-  if (CurUninstallStep = usUninstall) and ServiceInstalled and FileExists(ExpandConstant('{app}\service\service.cmd')) then
+  if (CurUninstallStep = usUninstall) and ServiceIsOurs then
     if not RunServiceStep('uninstall') then
       MsgBox('The Markdown Notebook service could not be removed. Remove it as an administrator: sc.exe delete ' + ServiceId, mbError, MB_OK);
   if (CurUninstallStep = usPostUninstall) and not UninstallSilent then

@@ -8,7 +8,7 @@ on:
       - 'installer/**'
       - 'scripts/build-installer.ts'
       - 'scripts/package.ts'
-      - 'server/src/service.ts'
+      - 'scripts/service-command.ts'
       - '.github/actions/build-installer/**'
       - '.github/workflows/installer.yml'
   workflow_dispatch:

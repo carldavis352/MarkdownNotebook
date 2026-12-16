@@ -4,7 +4,7 @@
 //   2. the app is staged (scripts/package.ts), and the tray program compiled beside it with the
 //      C# compiler that is part of Windows;
 //   3. the pinned WinSW (installer/winsw.json), for the optional Windows service, is downloaded or
-//      taken from the cache and checked the same way;
+//      taken from the cache and checked the same way, and the service step's script is built in;
 //   4. Inno Setup 6 makes installer/output/markdown-notebook-setup-<version>.exe, when it is installed.
 //
 //   node scripts/build-installer.ts [v1.2.3]
@@ -14,6 +14,7 @@ import { cp, mkdir, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { root, run, stageApp } from './package.ts';
+import { commandParts, elevatedScript, pascalInclude } from './service-command.ts';
 import { cleanVersion } from './stamp-version.ts';
 
 export interface NodePin {
@@ -104,13 +105,14 @@ async function build(version: string): Promise<void> {
   for (const file of ['node.exe', 'LICENSE']) await cp(join(unzipped, `node-v${pin.version}-win-x64`, file), join(stage, 'node', file));
   await rm(unzipped, { recursive: true, force: true });
 
-  // WinSW for the optional Windows service, named after its XML (written when it is installed).
+  // WinSW for the optional Windows service, named after its XML (both written by the service step).
   const winsw = readWinswPin(readFileSync(join(root, 'installer/winsw.json'), 'utf8'));
   const winswExe = await pinned('WinSW', winsw, join(out, 'cache', `WinSW-x64-${winsw.version}.exe`));
   await mkdir(join(stage, 'service'), { recursive: true });
   await cp(winswExe, join(stage, 'service', 'MarkdownNotebookService.exe'));
-  await cp(join(root, 'installer/service.cmd'), join(stage, 'service', 'service.cmd'));
   await cp(join(root, 'installer/winsw-LICENSE.txt'), join(stage, 'service', 'WinSW-LICENSE.txt'));
+  // The elevated service step, built into the installer (scripts/service-command.ts).
+  writeFileSync(join(stage, 'service-command.iss'), pascalInclude(commandParts(elevatedScript(root, winsw.sha256))));
 
   const info = join(out, 'version.cs');
   writeFileSync(info, `[assembly: System.Reflection.AssemblyVersion("${versionInfo(version)}")]\n`);

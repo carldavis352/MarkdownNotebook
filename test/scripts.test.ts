@@ -270,8 +270,6 @@ describe('the Windows installer', () => {
     assert.deepEqual([...deleted.matchAll(/Name: "(.*?)"/g)].map(m => m[1]), [
       '{localappdata}\\Markdown Notebook\\server.log',
       '{localappdata}\\Markdown Notebook\\service-logs',
-      '{app}\\service\\MarkdownNotebookService.xml',
-      '{app}\\service\\*.log',
     ]);
     assert.match(deleted, /Type: files;/);
     assert.match(section('UninstallRun'), /--quit/);
@@ -279,18 +277,20 @@ describe('the Windows installer', () => {
 
   it('can also run as a Windows service: off by default, as administrator only for that step, removed on uninstall', () => {
     assert.match(section('Tasks'), /^Name: "service"; .*needs an administrator.*; Flags: unchecked\r?$/m);
-    assert.match(section('Files'), /^Source: "\{#StageDir\}\\service\\\*"; DestDir: "\{app\}\\service"/m);
+    // WinSW is never installed in the person's folder: only extracted for the elevated step.
+    assert.match(section('Files'), /^Source: "\{#StageDir\}\\service\\MarkdownNotebookService\.exe"; Flags: dontcopy\r?$/m);
+    assert.doesNotMatch(iss, /DestDir: "\{app\}\\service"/);
     assert.doesNotMatch(iss, /PrivilegesRequiredOverridesAllowed/);
-    assert.match(iss, /ShellExec\('runas', ExpandConstant\('\{app\}\\service\\service\.cmd'\)/);
+    // The elevated step is Windows' own PowerShell with the built-in script: nothing from {app} or {tmp} runs.
+    const runas = [...iss.matchAll(/ShellExec\('runas', ([^,]+),/g)].map((m) => m[1]);
+    assert.deepEqual(runas, ["ExpandConstant('{sys}\\WindowsPowerShell\\v1.0\\powershell.exe')"]);
+    assert.match(iss, /ServiceCommandHead \+ HexOf\(/);
+    assert.match(iss, /#include AddBackslash\(StageDir\) \+ "service-command\.iss"/);
     assert.match(iss, /WizardIsTaskSelected\('service'\)/);
-    assert.match(iss, /service\.js'\) \+ '" --write-xml "/);
-    assert.match(iss, /\(CurUninstallStep = usUninstall\) and ServiceInstalled/);
+    assert.match(iss, /\(CurUninstallStep = usUninstall\) and ServiceIsOurs/);
     // The settings are written before the service is set up, which starts it.
     assert.ok(iss.indexOf('setup.js') < iss.lastIndexOf('SetUpService;'));
-    const cmd = read('installer/service.cmd');
-    assert.match(cmd, /"%WINSW%" install \/p/);
-    assert.match(cmd, /"%WINSW%" uninstall/);
-    assert.doesNotMatch(cmd + iss, /LocalSystem/i);
+    assert.doesNotMatch(iss, /LocalSystem/i);
   });
 
   it('pins WinSW by its SHA-256, and carries its licence', () => {

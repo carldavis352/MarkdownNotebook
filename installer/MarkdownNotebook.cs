@@ -6,6 +6,8 @@
 //
 // When Markdown Notebook is installed as a Windows service (an installer option), the service runs
 // the server instead: this program then starts none, and shows whether the service is running.
+// Only a service that is this person's own counts: it runs as them, and runs this install's files
+// (another person on the same computer may have installed one).
 //
 //   MarkdownNotebook.exe                start, or if already running just open the browser
 //   MarkdownNotebook.exe --background   start without opening the browser (start at sign-in)
@@ -139,7 +141,7 @@ sealed class Tray : IDisposable
             return false;
         }
         Directory.CreateDirectory(settingsDir);
-        serviceMode = ServiceStatus() != null;
+        serviceMode = ServiceIsOurs();
         if (serviceMode) return StartForService();
         log = new StreamWriter(logPath, false) { AutoFlush = true };
 
@@ -162,6 +164,30 @@ sealed class Tray : IDisposable
         InBackground(delegate { while (open.WaitOne()) Later(OpenApp); });
         InBackground(delegate { stop.WaitOne(); Later(Quit); });
         return true;
+    }
+
+    /// <summary>Whether the Windows service is this person's, running this install (see installer/service.ps1).</summary>
+    bool ServiceIsOurs()
+    {
+        try
+        {
+            using (var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + ServiceId))
+            {
+                if (key == null) return false;
+                string account = key.GetValue("ObjectName") as string;
+                string image = key.GetValue("ImagePath", "", Microsoft.Win32.RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Markdown Notebook Service");
+                if (account == null || image != "\"" + Path.Combine(dir, "MarkdownNotebookService.exe") + "\"") return false;
+                if (account.StartsWith(@".\")) account = Environment.MachineName + account.Substring(1);
+                var sid = new System.Security.Principal.NTAccount(account).Translate(typeof(System.Security.Principal.SecurityIdentifier));
+                if (!sid.Equals(System.Security.Principal.WindowsIdentity.GetCurrent().User)) return false;
+                var xml = new System.Xml.XmlDocument();
+                xml.Load(Path.Combine(dir, "MarkdownNotebookService.xml"));
+                var node = xml.SelectSingleNode("/service/executable");
+                return node != null && string.Equals(node.InnerText, Path.Combine(home, @"node\node.exe"), StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        catch (Exception) { return false; }
     }
 
     /// <summary>The Windows service's state, or null when it is not installed.</summary>

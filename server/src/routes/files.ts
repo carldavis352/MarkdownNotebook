@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import busboy from 'busboy';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { notesState, type Config } from '../config.js';
-import { attachmentsFolder, deleteUnused, keepUpload, NOT_ATTACHABLE, unusedAttachments, uploadName } from '../notes/attachments.js';
+import { attachmentsFolder, attachmentUsage, deleteUnused, keepUpload, NOT_ATTACHABLE, unusedAttachments, uploadName } from '../notes/attachments.js';
 import { TEMP_MARK } from '../notes/atomicWrite.js';
 import { firstBytes, kindOf, listFiles, serving, type NotebookFile } from '../notes/files.js';
 import { isNotePath, locate, nameOf, NotebookError } from '../notes/paths.js';
@@ -20,6 +20,9 @@ import { changed, rootHandler } from './notebook.js';
  *   POST /api/attachments                  multipart/form-data with one file, field "file": saved
  *                                          in the attachments folder under a free name.
  *                                          201 { path, size, kind }
+ *   GET  /api/attachments                  { files: [{ file, path, size, referencedBy }], scanned,
+ *                                          skipped }: every attachment with the notes that mention
+ *                                          it (the original app's list, for callers outside the app)
  *   GET  /api/attachments/unused           { files, scanned }: attachments no note mentions
  *   POST /api/attachments/delete           { paths }: delete those of them still unused now.
  *                                          { deleted, kept }
@@ -163,6 +166,13 @@ export function filesRouter(config: Config): Router {
       next(err);
     });
   });
+
+  router.get(
+    '/attachments',
+    withRoot((_req, res, root) => {
+      res.json(attachmentUsage(root, config.attachmentsDir));
+    }),
+  );
 
   router.get(
     '/attachments/unused',

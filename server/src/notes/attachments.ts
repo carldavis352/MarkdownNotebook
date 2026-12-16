@@ -252,3 +252,71 @@ export function deleteUnused(root: string, folder: string, paths: unknown): { de
   }
   return { deleted, kept };
 }
+
+/** A note larger than this is not read for the attachments list (as in the original); it is named in `skipped`. */
+export const USAGE_MAX_NOTE_BYTES = 4 * 1024 * 1024;
+
+export interface AttachmentUsage {
+  /** Its name inside the attachments folder (`seed-tray.svg`, or `2026/seed-tray.svg`). */
+  file: string;
+  /** Notebook-relative, for `GET /api/files/<path>`. */
+  path: string;
+  size: number;
+  /** The notes and canvases that mention it, by path. Empty: no note uses it. */
+  referencedBy: string[];
+}
+
+/**
+ * Every attachment with the notes that mention it, as the original app's `GET /api/attachments`
+ * gave it, for callers outside the app. "Mention" is the same cautious test as for unused
+ * attachments: the name anywhere in the note, or a link that finds it. Read-only. Notes over
+ * USAGE_MAX_NOTE_BYTES are not read and are listed in `skipped`, so a caller knows the list may
+ * miss what they mention.
+ */
+export function attachmentUsage(root: string, folder: string): { files: AttachmentUsage[]; scanned: number; skipped: string[] } {
+  const dir = locate(root, folder, 'folder');
+  if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return { files: [], scanned: 0, skipped: [] };
+  const files = listFiles(dir, folder);
+  const names = files.map((f) => f.path.slice(f.path.lastIndexOf('/') + 1));
+  const byPath = new Map(files.map((f, i) => [f.path.toLowerCase(), i]));
+  const byName = new Map<string, number[]>();
+  names.forEach((n, i) => {
+    const list = byName.get(n.toLowerCase());
+    if (list) list.push(i);
+    else byName.set(n.toLowerCase(), [i]);
+  });
+  const trie = nameTrie(names);
+  const referencedBy = files.map((): string[] => []);
+  const skipped: string[] = [];
+  const notes = scannedFiles(root);
+  for (const note of notes) {
+    const notePath = relative(root, note).split(sep).join('/');
+    let text: string;
+    try {
+      if (statSync(note).size > USAGE_MAX_NOTE_BYTES) {
+        skipped.push(notePath);
+        continue;
+      }
+      text = readFileSync(note, 'utf8');
+    } catch {
+      throw new NotebookError('CONFLICT', 'A note could not be read, so it can’t be said which notes use each attachment. Try again.');
+    }
+    const used = new Set<number>();
+    mentioned(text, trie, used);
+    const plain = normalisedText(text);
+    mentioned(plain.normalize('NFC'), trie, used);
+    mentioned(plain.normalize('NFD'), trie, used);
+    const refs = referencedPaths(text, notePath);
+    for (const p of refs.paths) {
+      const i = byPath.get(p);
+      if (i !== undefined) used.add(i);
+    }
+    for (const n of refs.names) for (const i of byName.get(n) ?? []) used.add(i);
+    for (const i of used) referencedBy[i]!.push(notePath);
+  }
+  return {
+    files: files.map((f, i) => ({ file: f.path.slice(folder.length + 1), path: f.path, size: f.size, referencedBy: referencedBy[i]!.sort() })),
+    scanned: notes.length - skipped.length,
+    skipped: skipped.sort(),
+  };
+}

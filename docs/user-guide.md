@@ -604,6 +604,19 @@ Your laptops can keep a full copy of a notebook in step with your server over Ta
 
 AI apps such as Claude Desktop and Claude Code can list, read, search and add to your notes through Markdown Notebook's MCP server, a separate program the AI app starts (`markdown-notebook-mcp`, installed with the app). It reads the notebook folder on this computer, or a folder in Google Drive. It never shows an AI app the [private folder](#private-notes), and writing can be limited to a few folders. There is nothing to see in the app itself: [Using your notes from AI apps](mcp-server.md) says how to set it up.
 
+### Read-only API for scripts
+
+Besides the MCP server, a script or an AI tool on the same computer (or on your Tailscale network, if the app listens there) can ask the app a few questions over HTTP. These only read; nothing is changed. They answer for the notebook in `config.json`; for another notebook put `/api/notebooks/<id>` in place of `/api`. Like every request to the app, they are refused from a web page on another site, and from an address the app doesn't listen on. Paths are relative to the notebook, with `.md`. The [private folder](#private-notes) is left out of the first three: a link to a private note reads as a link to no note.
+
+| Request | Answer |
+|---|---|
+| `GET /api/resolve?name=Soup%23Method` | Which note a wikilink target finds (`%23` is the `#` of `Soup#Method`), as the app does: `{ "target": "Soup", "heading": "Method", "path": "Recipes/Soup.md", "alternatives": ["Old/Soup.md"], "resolved": true, "ambiguous": true }`. `alternatives` are the other notes it could have meant; `path` is `null` when no note has that name. |
+| `GET /api/resolve/suggest?q=sou&limit=5` | Notes for a half-typed `[[`, best first: `[{ "name": "Soup", "path": "Recipes/Soup.md", "unique": true }]`. `unique` is false when another note has the same name, so a link needs the path. Up to 20. |
+| `GET /api/stats/recent?limit=20` | The notes changed last, newest first: `[{ "path", "name", "meta": { "title", "date", "theme", "tags", "starred" }, "mtime" }]`, from each note's properties (`date` also from a name such as `2026-03-14.md`). Up to 200; 20 when left out. Only the top of each note is read. |
+| `GET /api/attachments` | Every file in the attachments folder with the notes that mention it: `{ "files": [{ "file": "seed-tray.svg", "path": "attachments/seed-tray.svg", "size": 2048, "referencedBy": ["Garden Journal/Seedlings.md"] }], "scanned": 42, "skipped": [] }`. A file with an empty `referencedBy` is used by no note. Notes over 4 MB are not read; they are listed in `skipped`. Private notes count, so a picture only a private note uses is not shown as unused. |
+
+For a note's backlinks, `GET /api/backlinks?path=<note>` gives `[{ "path", "count", "snippet" }]`.
+
 ### Windows installer
 
 The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in, or, as an option for an administrator, run it as a [Windows service](install.md#as-a-windows-service) from start-up; the tray icon then shows whether the service is running. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).

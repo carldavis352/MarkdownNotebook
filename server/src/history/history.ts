@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } 
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { registerArrival } from '../live/writeRegistry.js';
 import { renameRetrying, TEMP_MARK } from '../notes/atomicWrite.js';
+import { importOlderHistory } from './older.js';
 import { git, gitVersion, type GitPlace } from './git.js';
 import { ignoreLine, scanNotebook } from './scan.js';
 
@@ -110,6 +111,11 @@ export class History {
       backupError: this.backupError,
       warning: this.warning,
     };
+  }
+
+  /** Bring in an older install's versions (older.ts), between the history's own git jobs. */
+  importOlder(source: string): Promise<{ versions: number }> {
+    return this.queue(() => importOlderHistory(this.place, source));
   }
 
   /** Whether history can be read now. */

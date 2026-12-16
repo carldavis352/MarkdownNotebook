@@ -223,6 +223,11 @@ export interface HistoryStatus {
   switchable?: boolean;
   /** The history another computer shares through the notebook, read when this one keeps none. */
   shared?: { available: boolean; fetched: string | null; problem: string | null; reading?: boolean } | null;
+  /**
+   * An older install's history in the notebook: `found` a `.git` folder, `elsewhere` a `.git` file
+   * (kept outside the notebook), `imported` its versions are in this history already.
+   */
+  older?: { found: boolean; elsewhere: boolean; imported: boolean } | null;
 }
 
 /** One saved version of a note (see server/src/history/versions.ts). */
@@ -554,5 +559,10 @@ export class NotebookApi {
   /** Save a version of the whole notebook now. */
   saveVersion(): Promise<{ saved: boolean }> {
     return this.call('POST', `${this.base}/history/save`, {});
+  }
+
+  /** Bring in the versions of an older install's history (the notebook's .git folder): how many. */
+  importOlderHistory(): Promise<{ versions: number }> {
+    return this.call('POST', `${this.base}/history/older`, {});
   }
 }

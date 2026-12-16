@@ -149,7 +149,7 @@ Use `tailscale serve`, never `tailscale funnel`: Funnel puts the address on the 
 
   The folder must not be a link, a dot-folder, a system folder, or inside or holding another notebook or the app's own folders.
 
-Each notebook's version history is in `~/.local/state/markdown-notebook/notebook-state/<id>/history.git`. Removing a notebook from the list never deletes its folder or its history. Back up `~/.local/state/markdown-notebook/notebooks` too if you keep notebooks there.
+Each notebook's version history is in `~/.local/state/markdown-notebook/notebook-state/<id>/history.git`, and its Google Drive records (with Drive sync on) in `notebook-state/<id>/drive` beside it. Removing a notebook from the list never deletes its folder or its history. Back up `~/.local/state/markdown-notebook/notebooks` too if you keep notebooks there.
 
 ## 6. Copy your notes to Google Drive (Drive API)
 

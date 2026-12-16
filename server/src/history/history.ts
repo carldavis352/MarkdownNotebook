@@ -57,8 +57,13 @@ export const MAX_WAIT_MS = 5 * 60_000;
 export const SWEEP_MS = 15 * 60_000;
 export const BACKUP_EVERY_MS = 60 * 60_000;
 
-/** Left out of the history: tool folders and files (dot names), and other programs' temporary files. */
-const EXCLUDES = ['.*', `*${TEMP_MARK}*`, '~$*', '*~', '*.tmp'];
+/**
+ * Left out of the history: tool folders and files (dot names), and other programs' temporary files.
+ * The app's own `.layout` (where the cards of each note's board sit) is kept, so a restored version
+ * of the notebook looks as it did: its `.json` files only, with no dot names inside it, and (from
+ * the scan) none bigger than the app reads.
+ */
+const EXCLUDES = ['.*', '!/.layout/', '/.layout/**', '!/.layout/**/', '!/.layout/**/*.json', '/.layout/**/.*', `*${TEMP_MARK}*`, '~$*', '*~', '*.tmp'];
 
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 

@@ -7,6 +7,7 @@ import { AttachService } from '../files/attach.service';
 import { ACCEPTED, isNotePath } from '../files/files';
 import { BacklinksComponent } from '../links/backlinks-panel';
 import { BlocksViewComponent } from '../blocks/blocks-view';
+import { LayoutSession } from '../blocks/layout-session';
 import { copyCodeBlock } from '../markdown/clipboard';
 import { renderNote } from '../markdown/markdown';
 import { toggleTask } from '../markdown/tasks';
@@ -92,6 +93,9 @@ export class NoteViewComponent {
   );
 
   private session: NoteSession | null = null;
+  /** Where the note's blocks sit on its freeform board (Blocks view). */
+  readonly layout = signal<LayoutSession | null>(null);
+  readonly freeform = computed(() => this.layout()?.layout().view === 'freeform');
   private loads = 0;
 
   constructor() {
@@ -143,6 +147,7 @@ export class NoteViewComponent {
       unregister();
       void this.session?.flush();
       this.session?.dispose();
+      this.layout()?.dispose();
     });
   }
 
@@ -152,6 +157,7 @@ export class NoteViewComponent {
     // Renamed or moved from the sidebar: same note, same editor.
     if (current && path && this.notebook.takeMove(current.path) === path) {
       current.moved(path);
+      this.layout()?.moved(path);
       this.path.set(path);
       return;
     }
@@ -161,6 +167,8 @@ export class NoteViewComponent {
       current.dispose();
       this.session = null;
     }
+    this.layout()?.dispose();
+    this.layout.set(null);
     this.path.set(path);
     this.loadError.set('');
     if (!path) return;
@@ -195,6 +203,9 @@ export class NoteViewComponent {
         undefined,
         notebookId ? localDrafts(notebookId) : undefined,
       );
+      const layout = new LayoutSession(path, api);
+      this.layout.set(layout);
+      void layout.load();
       this.text.set(note.content);
       this.editorText.set(note.content);
       this.state.set('saved');
@@ -303,6 +314,13 @@ export class NoteViewComponent {
     if (!files.length) return;
     ev.preventDefault();
     void this.attachFiles(files);
+  }
+
+  /** ⠿ Freeform / ☰ Column, in the Blocks view: saved at once, for this note only. */
+  toggleFreeform(): void {
+    const layout = this.layout();
+    if (!layout) return;
+    layout.change({ ...layout.layout(), view: this.freeform() ? 'column' : 'freeform' }, true);
   }
 
   /** ＋ Add block, in the Blocks view. */

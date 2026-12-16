@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, renameSync
 import { join, resolve, sep } from 'node:path';
 import { registerArrival, registerGone } from '../live/writeRegistry.js';
 import { checkPath, locate, NotebookError, recheck } from '../notes/paths.js';
+import { deleteLocal, isLayoutPath } from './local.js';
 
 /**
  * Where notes go when Google Drive sync removes them here (because they were deleted or trashed in
@@ -36,6 +37,8 @@ export class LocalTrash {
 
   /** Move a notebook file here, instead of deleting it. `stamp` groups one sync's removals. */
   put(root: string, path: string, stamp = stampOf(this.now())): void {
+    // A board's layout is not a file anyone would want back on its own.
+    if (isLayoutPath(path)) return deleteLocal(root, path);
     const source = locate(root, path, 'file');
     recheck(root, path, source, 'file');
     const target = join(this.dir, stamp, ...checkPath(path, 'file'));

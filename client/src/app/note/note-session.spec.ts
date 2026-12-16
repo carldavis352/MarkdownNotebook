@@ -274,3 +274,4 @@ describe('replacing the text with a saved version', () => {
     expect(t.disk.content).toBe('# Soup\nchanged in another program\n');
   });
 });
+

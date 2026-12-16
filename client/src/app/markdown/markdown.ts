@@ -53,11 +53,11 @@ let stamp = '';
 const checkbox = ({ checked }: Tokens.Checkbox): string => `<input type="checkbox" data-task="${stamp}"${checked ? ' checked' : ''}> `;
 
 /**
- * `![](a YouTube link)` is not a picture: it is written as a link, which becomes a player below.
- * Any other picture is drawn the usual way (`false`).
+ * `![](a YouTube link)` is not a picture: it is written as a link, which becomes a player below,
+ * captioned "Watch on YouTube" as a bare link is (its alt text is not a caption). Any other picture
+ * is drawn the usual way (`false`).
  */
-const image = ({ href, text }: Tokens.Image): string | false =>
-  youTubeId(href) ? `<a href="${escapeHtml(href)}">${escapeHtml(text)}</a>` : false;
+const image = ({ href }: Tokens.Image): string | false => (youTubeId(href) ? `<a href="${escapeHtml(href)}"></a>` : false);
 
 const marked = new Marked({ gfm: true, breaks: true, renderer: { code, checkbox, image }, extensions: [embedExtension(() => stamp), wikilinkExtension(() => stamp), highlightExtension()] });
 

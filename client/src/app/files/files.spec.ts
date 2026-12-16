@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NotebookFile } from '../api/notebook-api';
-import { attachmentMarkdown, FileIndex, fileUrl, isRunnable, kindOf, pastedName, relativeLink } from './files';
+import { attachmentMarkdown, fileMeta, FileIndex, fileUrl, isRunnable, kindOf, pastedName, relativeLink } from './files';
 
 const file = (path: string): NotebookFile => ({ path, size: 1, kind: kindOf(path) });
 const index = new FileIndex(['attachments/seed-tray.svg', 'attachments/Seed list.pdf', 'Recipes/soup.png', 'Recipes/img/soup.png', 'soup.png', 'b/deep/x.mp3'].map(file));
@@ -26,6 +26,12 @@ describe('finding the files a note names', () => {
     expect(index.embed('soup.png', 'Recipes/Tomato soup.md')).toBe('soup.png');
     expect(index.embed('img/soup.png', 'Recipes/Tomato soup.md')).toBe('Recipes/img/soup.png');
     expect(index.embed('missing.png', 'Welcome.md')).toBeNull();
+  });
+
+  it('says a file’s size and when it changed, as the file view shows them', () => {
+    const when = new Date(2026, 2, 14, 9, 30);
+    expect(fileMeta({ size: 923, modifiedMs: when.getTime() })).toBe(`923 bytes · modified ${when.toLocaleString()}`);
+    expect(fileMeta({ size: 12_288 })).toBe('12 KB');
   });
 
   it('writes the Markdown for a new attachment, relative to the note', () => {

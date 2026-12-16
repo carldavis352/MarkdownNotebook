@@ -11,7 +11,8 @@ import { bodyOf, propertyText, readProperties, tagsOf } from './frontmatter.js';
  * A query is words, all of which must be found (in any case), with optional parts:
  *
  *   "exact phrase"   these words, together
- *   tag:garden       only notes tagged `garden` (or `garden/...`); `#garden` works too
+ *   tag:garden       only notes tagged `garden` (or `garden/...`); `#garden` works too;
+ *                    a tag with spaces in quotes: tag:"seed swap"
  *   is:starred       only notes with `starred: true` in their properties
  *
  * Best matches first: a note whose name is what was typed, then one whose name or title holds
@@ -85,14 +86,20 @@ export function parseQuery(q: string): Query {
   const terms: string[] = [];
   const tags: string[] = [];
   let starred = false;
-  for (const m of q.toLowerCase().matchAll(/"([^"]*)"?|(\S+)/g)) {
-    const phrase = m[1];
+  for (const m of q.toLowerCase().matchAll(/(?:tag:|#)"([^"]*)"?|"([^"]*)"?|(\S+)/g)) {
+    // A tag with spaces in it, in quotes: tag:"seed swap".
+    if (m[1] !== undefined) {
+      const t = m[1].trim();
+      if (t) tags.push(t);
+      continue;
+    }
+    const phrase = m[2];
     if (phrase !== undefined) {
       const t = phrase.trim().replace(/\s+/g, ' ');
       if (t) terms.push(t);
       continue;
     }
-    const word = m[2] ?? '';
+    const word = m[3] ?? '';
     const tag = /^(?:tag:|#)(.+)$/.exec(word);
     if (word === 'is:starred') starred = true;
     else if (tag?.[1]) tags.push(tag[1].replace(/^#/, ''));

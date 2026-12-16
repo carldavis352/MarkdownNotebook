@@ -33,6 +33,7 @@ describe('the query', () => {
     expect(parseQuery('Tomato  "Roast the" tag:Recipe #garden')).toEqual({ terms: ['tomato', 'roast the'], tags: ['recipe', 'garden'] });
     expect(parseQuery('   ')).toEqual({ terms: [], tags: [] });
     expect(parseQuery('is:starred seeds')).toEqual({ terms: ['seeds'], tags: [], starred: true });
+    expect(parseQuery('tag:"Seed Swap" beans #"two words" "a phrase"')).toEqual({ terms: ['beans', 'a phrase'], tags: ['seed swap', 'two words'] });
   });
 });
 

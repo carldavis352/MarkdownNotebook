@@ -3,7 +3,7 @@ import { markTerms, queryTerms } from './marks';
 
 describe('marking matches', () => {
   it('takes the words and phrases of a query, not its tags', () => {
-    expect(queryTerms('Tomato "Roast the" tag:recipe #garden is:starred')).toEqual(['tomato', 'roast the']);
+    expect(queryTerms('Tomato "Roast the" tag:recipe #garden is:starred tag:"seed swap"')).toEqual(['tomato', 'roast the']);
   });
 
   it('splits text into plain parts and matches, in any case', () => {

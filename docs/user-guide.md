@@ -407,7 +407,7 @@ The installed app keeps a copy of itself (its page, scripts and icons) so it ope
 
 ### Google Drive sync
 
-The app can keep a copy of each notebook in your Google Drive, each in its own folder that it makes there: `Markdown Notebook` for the notebook in `config.json`, and `Markdown Notebook - <name>` for each other one (`Markdown Notebook - Acme Co`). It is off until you turn it on, and uses an OAuth client you make in your own Google account, so your notes go straight from your computer to your Drive. The app asks only for access to the files it makes itself (`drive.file`), never the rest of your Drive. [Setting up Google Drive sync](google-drive-setup.md) has the ten-minute setup.
+The app can keep a copy of each notebook in your Google Drive, each in its own folder that it makes there: `Markdown Notebook` for the notebook in `config.json`, and `Markdown Notebook - <name>` for each other one (`Markdown Notebook - Acme Co`). It is off until you turn it on, and uses an OAuth client you make in your own Google account, so your notes go straight from your computer to your Drive. The app asks only for access to the files it makes itself (`drive.file`), never the rest of your Drive, unless you turn on full access (below). [Setting up Google Drive sync](google-drive-setup.md) has the ten-minute setup.
 
 - **Connect:** with `"drive": { "enabled": true }` in `config.json`, **◈** appears in the sidebar's tab row (pointing at it says how sync is going). Choose it, then **Connect…**. Google's sign-in page opens in a new tab: choose your account and allow access.
 - **On this computer** Google then sends the browser back to the app, which finishes connecting by itself.
@@ -416,6 +416,18 @@ The app can keep a copy of each notebook in your Google Drive, each in its own f
 - **Every notebook:** you connect once, for the whole app. Then every notebook syncs with its own Drive folder, and the panel shows the notebook that is open: its folder, its last sync, its conflicts, and the deletes it is waiting to ask about. Nothing in one notebook's folder ever reaches another's. A notebook keeps the Drive folder it first synced with when you rename it. Notebooks that have synced before keep syncing while the app runs, even when they aren't open; a new notebook starts syncing when it is first opened.
 
 ![The Google Drive panel of a second notebook, Acme Co, syncing with its own folder](images/drive-notebooks.png)
+
+#### A folder you already have (full access)
+
+To sync a notebook with a folder that is already in your Drive (in My Drive, shared with you, or a Computers backup from Google Drive for desktop), tick **Full access to my Google Drive** in the panel. The app explains what that allows, disconnects, and you connect again, allowing access to your whole Drive on Google's page. Then **Change folder…** opens the chooser for the notebook that is open:
+
+- **Browse all** lists the folders at the top of My Drive and those shared with you; **›** opens a folder.
+- **Search** finds folders by name anywhere, including a Computers backup, which no list shows. Each one says where it is.
+- Choose a folder, and confirm. The first sync copies notes both ways and deletes nothing.
+
+![Choosing a folder in the Google Drive panel](images/drive-folder-picker.png)
+
+Untick it to go back to access to only what the app makes; each notebook then syncs with the folder the app made for it. Full access lets the app (and its saved sign-in) see, change and delete every file in your Drive, and lets anyone who can open the app see your folders' names. [Full access](google-drive-setup.md#full-access-optional) explains the trade-off and what Google shows when you connect. With `"scope": "full"` in the `drive` settings of `config.json`, the app asks for full access from the first sign-in.
 
 ![The Google Drive panel, waiting for the address to be pasted back](images/drive-paste.png)
 
@@ -443,8 +455,10 @@ The panel shows only the account's address and the state of the sync. The sign-i
 
 A *notebook* is one folder of notes. The one in `config.json` (`notesRoot`) is your first; you can add more, say one for a **Garden Journal** and one for work at **Acme Co**, and switch between them. Each keeps its own folders, search, daily notes, attachments and version history, and nothing in one can reach the files of another.
 
+- **Sizes:** under each notebook's name the menu shows how much room it takes on this computer: its files, and its version history apart (kept outside the notebook). They are measured in the background, at most once a minute, so a large notebook never slows the app; a count that stopped at 200,000 files and folders says "over".
 - **Switch:** click the notebook's name at the top left and choose another. The page loads again with that notebook, after saving what you were writing. The address says which notebook is open (`?notebook=acme-co`), so a bookmark or a second tab can keep one open; opening the app without one brings back the notebook you used last.
 - **Add one:** **New notebook…** in the same menu. Give it a name. Leave the folder empty and the app makes a new, empty folder for it, in its own folder (`%LOCALAPPDATA%\Markdown Notebook\notebooks` on Windows, `~/.local/state/markdown-notebook/notebooks` elsewhere). Or type the full path of a folder of notes you already have, on the computer that runs Markdown Notebook. Before anything is added, the app shows the folder's full path and asks you to confirm: the notebook can read and change every file in it.
+- **Settings:** **Settings for …** sets, for the notebook that is open: whether this computer keeps its [version history](#history) (the same switch as **Keep version history on this computer** in the History panel; turning it off keeps the history saved so far), the folders for Today's notes, templates and attachments (folders inside the notebook, such as `Journal/Daily`; notes already made stay where they are), and what is **not synced**: paths or patterns, one a line (`Private/**`, `*.tmp`), never sent to Google Drive or your other computers. The app checks each one as it checks `config.json` at start, and keeps them in `notebooks.json` in its own folder (the history switch in `history-enabled.json`, per computer); they apply at once. Each notebook starts with the settings in `config.json`, including `config.json`'s own notebook.
 - **Rename:** **Rename…** changes only the name the app shows; the folder keeps its name.
 - **Remove from the list:** **Remove … from the list…** forgets the notebook. Its folder, every note in it and its version history stay where they are, and you can add the folder again later. The notebook in `config.json` can't be removed; change `notesRoot` instead.
 
@@ -453,6 +467,8 @@ A *notebook* is one folder of notes. The one in `config.json` (`notesRoot`) is y
 ![Adding a notebook from a folder you already have](images/notebook-new.png)
 
 ![The full path is shown before it is added](images/notebook-confirm.png)
+
+![A notebook's settings](images/notebook-settings.png)
 
 **Which folders can be added.** Adding a folder gives anyone who can open the app that folder, so the app is careful about which ones:
 

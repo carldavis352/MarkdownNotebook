@@ -60,6 +60,14 @@ export class FakeGoogle {
   /** The scopes the next consent grants (people can untick a box). */
   grantScope: string | null = null;
   private readonly codes = new Map<string, Grant>();
+  /** The scope each refresh and access token was granted. */
+  private readonly scopes = new Map<string, string>();
+
+  /** The scope the request's access token was granted (`''` when none). */
+  scopeOf(req: Request): string {
+    const auth = req.headers.get('authorization') ?? '';
+    return this.scopes.get(auth.slice(7)) ?? '';
+  }
 
   /** Extra routes (the Drive API, in the sync tests). */
   protected api(_req: Request, _url: URL): Promise<Response | null> | Response | null {
@@ -115,8 +123,9 @@ export class FakeGoogle {
     return back.toString();
   }
 
-  private issue(): string {
+  private issue(scope = ''): string {
     const access = `ya29.fake-${randomBytes(12).toString('base64url')}`;
+    this.scopes.set(access, scope);
     this.accessTokens.add(access);
     this.secrets.add(access);
     return access;
@@ -134,19 +143,22 @@ export class FakeGoogle {
       if (form.get('redirect_uri') !== grant.redirectUri) return json(400, { error: 'redirect_uri_mismatch' });
       const refresh = `1//fake-refresh-${randomBytes(16).toString('base64url')}`;
       this.refreshTokens.add(refresh);
+      this.scopes.set(refresh, grant.scope);
       this.secrets.add(refresh);
       this.secrets.add(verifier);
-      return json(200, { access_token: this.issue(), refresh_token: refresh, expires_in: 3599, scope: grant.scope, token_type: 'Bearer' });
+      return json(200, { access_token: this.issue(grant.scope), refresh_token: refresh, expires_in: 3599, scope: grant.scope, token_type: 'Bearer' });
     }
     if (form.get('grant_type') === 'refresh_token') {
       const old = form.get('refresh_token') ?? '';
       if (!this.refreshTokens.has(old)) return json(400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' });
-      if (!this.rotateRefresh) return json(200, { access_token: this.issue(), expires_in: 3599, token_type: 'Bearer' });
+      const scope = this.scopes.get(old) ?? '';
+      if (!this.rotateRefresh) return json(200, { access_token: this.issue(scope), expires_in: 3599, token_type: 'Bearer' });
       this.refreshTokens.delete(old);
       const fresh = `1//fake-refresh-${randomBytes(16).toString('base64url')}`;
+      this.scopes.set(fresh, scope);
       this.refreshTokens.add(fresh);
       this.secrets.add(fresh);
-      return json(200, { access_token: this.issue(), refresh_token: fresh, expires_in: 3599, token_type: 'Bearer' });
+      return json(200, { access_token: this.issue(scope), refresh_token: fresh, expires_in: 3599, token_type: 'Bearer' });
     }
     return json(400, { error: 'unsupported_grant_type' });
   }

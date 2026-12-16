@@ -22,6 +22,12 @@ async function fresh(): Promise<Page> {
   return context.newPage();
 }
 
+/** The same, as a phone: a narrow screen that is touched. */
+async function phone(): Promise<Page> {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' });
+  return context.newPage();
+}
+
 async function shot(page: Page, name: string): Promise<void> {
   if (wanted && !wanted.has(name)) return;
   // No hover highlight in the tree, and fonts settled.
@@ -43,7 +49,8 @@ async function openNote(base: string, path: string, mode: 'Blocks' | 'Preview' |
 }
 
 if (only !== 'drive') {
-  const demo = await startDemo();
+  // The history is shared in the notebook, for the picture of reading it with history off.
+  const demo = await startDemo({ share: true });
   try {
     // The start page, as it looks when the notes folder can't be found.
     let page = await fresh();
@@ -182,6 +189,10 @@ if (only !== 'drive') {
     await page.locator('[data-testid=preview] img').evaluate((img: HTMLImageElement) => img.decode());
     await shot(page, 'attachments');
 
+    // A YouTube link, drawn as a player that loads nothing until it is clicked.
+    await page.locator('[data-yt-play]').scrollIntoViewIfNeeded();
+    await shot(page, 'youtube');
+
     // Attachments no note uses, one picked to delete.
     await page.getByTestId('tab-insights').click();
     await page.getByRole('button', { name: 'Find unused attachments…' }).click();
@@ -220,6 +231,17 @@ if (only !== 'drive') {
     await page.keyboard.press('ArrowRight');
     await page.getByTestId('pane-divider').blur();
     await shot(page, 'tabs-split');
+
+    // On a phone: the note with the bar above it, then the tree's drawer pulled out over it.
+    page = await phone();
+    await page.goto(`${demo.base}/?note=${encodeURIComponent('Recipes/Tomato soup.md')}`);
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    await page.getByTestId('preview').waitFor();
+    await shot(page, 'phone-note');
+    await page.getByTestId('drawer-toggle').click();
+    await page.locator('.shell.drawer-open').waitFor();
+    await page.waitForTimeout(300);
+    await shot(page, 'phone-drawer');
 
     // The sidebar's Insights tab: recently edited notes and attachments.
     page = await openNote(demo.base, 'Welcome.md', 'Preview');
@@ -267,6 +289,8 @@ if (only !== 'drive') {
     // Version history: two edits to a note, each saved as a version, then the history beside it.
     const api = (path: string, init?: RequestInit): Promise<Record<string, unknown>> =>
       fetch(`${demo.base}/api/${path}`, { ...init, headers: { 'Content-Type': 'application/json' } }).then((r) => (r.status === 204 ? {} : (r.json() as Promise<Record<string, unknown>>)));
+    // History starts with a first version of everything; the edits below come after it.
+    for (let i = 0; i < 100 && !(await api('history'))['lastCommit']; i++) await new Promise((r) => setTimeout(r, 100));
     const compost = 'Garden Journal/Compost notes.md';
     const url = `notes/${compost.split('/').map(encodeURIComponent).join('/')}`;
     for (const [from, to] of [
@@ -302,8 +326,25 @@ if (only !== 'drive') {
     await page.getByRole('tab', { name: 'This note' }).click();
     await page.getByTestId('history-toggle').click();
     await page.getByRole('button', { name: 'Turn off', exact: true }).click();
-    await page.getByTestId('history-off').waitFor();
+    await page.getByTestId('history-shared').waitFor();
+    await page.getByTestId('versions').waitFor();
+    await page.locator('app-history-panel').evaluate((el) => el.scrollTo(0, el.scrollHeight));
     await shot(page, 'history-switch');
+
+    // With history off here, versions come from the history shared in the notebook, once the
+    // copy written as it stopped has been read (in the background).
+    for (let i = 0; i < 100; i++) {
+      const listed = (await api(url.replace(/^notes\//, 'history/notes/'))) as { versions?: unknown[] };
+      if ((listed.versions?.length ?? 0) >= 3) break;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    page = await openNote(demo.base, compost, 'Preview');
+    await page.getByRole('button', { name: 'History', exact: true }).click();
+    await page.getByTestId('history-shared').waitFor();
+    await page.getByTestId('versions').locator('li').nth(2).waitFor();
+    await page.getByTestId('versions').locator('li').nth(1).locator('button').click();
+    await page.getByTestId('diff').locator('.del').first().waitFor();
+    await shot(page, 'history-shared');
 
     // Notebooks: adding one, with the folder on the server shown before it is added. The folder in
     // the picture is an invented one (the check's answer is replaced), never the demo's real path.

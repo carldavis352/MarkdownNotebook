@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { checkExcludes } from './notebooks/registry.js';
 import { nameProblem } from './notes/paths.js';
+import { readOlderSettings, type OlderSettings } from './older/settings.js';
 
 /**
  * The settings, from `config.json`. Which file is used:
@@ -77,6 +78,8 @@ export interface Config {
   sync: SyncConfig;
   /** The built web app to serve. Found beside the server when not set. */
   clientDir?: string;
+  /** What config.json had from an older install (see older/settings.ts), when it had anything. */
+  older?: OlderSettings;
 }
 
 export interface SyncConfig {
@@ -173,7 +176,8 @@ function folderName(raw: Record<string, unknown>, key: string, dflt: string): st
 /** Validate a raw settings object. Everything has a default; relative paths are from `baseDir`. */
 export function normalizeConfig(raw: unknown, baseDir: string): Config {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new ConfigError('config.json must contain a JSON object');
-  const o = raw as Record<string, unknown>;
+  // Keys from an older install are read as the keys they became; the new ones win.
+  const { raw: o, older } = readOlderSettings(raw as Record<string, unknown>, baseDir);
 
   const port = o.port ?? DEFAULT_PORT;
   if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) fail('"port" must be a whole number from 1 to 65535');
@@ -246,6 +250,7 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
   if (within(config.historyBackupPath, config.historyGitDir)) fail('"historyBackupPath" must be outside "historyGitDir"');
   const clientDir = optionalPath(o, 'clientDir', baseDir);
   if (clientDir) config.clientDir = clientDir;
+  if (older.used.length > 0 || older.warnings.length > 0 || !older.dailyFolderSet) config.older = older;
   return config;
 }
 

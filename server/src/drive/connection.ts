@@ -152,7 +152,7 @@ export class DriveConnection {
     if (this.pending) return { ...base, state: 'connecting', detail: null, account: token?.account ?? null };
     if (token) return { ...base, state: this.problem ? 'error' : 'connected', detail: this.problem, account: token.account, refused: this.problem !== null };
     try {
-      loadClient(this.config.secretsPath);
+      loadClient(this.config.secretsPath, { forSignIn: true });
     } catch (err) {
       return { ...base, state: 'no-client', detail: this.told(err) };
     }
@@ -208,7 +208,7 @@ export class DriveConnection {
   async connect({ again = false }: { again?: boolean } = {}): Promise<{ authUrl: string }> {
     if (!this.config.enabled) throw new DriveProblem('Google Drive sync is off in config.json.', 409);
     if (this.connected() && !again) throw new DriveProblem('Already connected. Disconnect first to use another account.', 409);
-    const client = loadClient(this.config.secretsPath);
+    const client = loadClient(this.config.secretsPath, { forSignIn: true });
     this.cancel();
     const pkce = createPkce();
     const state = newState();

@@ -34,6 +34,12 @@ import { VaultPathError, VaultRules, type Vault } from './vault.js';
  * browser ends on (Google sends it to 127.0.0.1, where nothing listens, so the page fails to load
  * and the code sits in the address bar). It never sees a credential: the refresh token is written
  * by this process to its own file (mode 600) in the app's state folder, and never leaves it.
+ *
+ * **An older install's variables still work** (see olderPlaces): `MCP_DATA_DIR` (the folder of
+ * this server's sign-in and folder choice), `MCP_TOKEN_PATH` (the sign-in file itself) and
+ * `MCP_SECRETS_DIR` (the folder of the OAuth client file, when the app's settings name none that
+ * exists). With either of the first two, the Google Drive permission is the whole Drive, as that
+ * install asked for, unless `MCP_DRIVE_SCOPE` says otherwise.
  */
 
 export const TOKEN_FILE = 'mcp-drive-token.json';
@@ -81,12 +87,14 @@ export class VaultHost {
   readonly rules: VaultRules;
   private readonly scope: DriveScope;
   private readonly state_: string;
+  private readonly older: OlderPlaces;
 
   constructor(options: HostOptions = {}) {
     this.env = options.env ?? process.env;
     this.fetcher = options.fetcher ?? ((url, init) => fetch(url, init));
     this.endpoints = options.endpoints ?? GOOGLE;
     this.state_ = stateDir(this.env);
+    this.older = olderPlaces(this.env);
     this.rules = VaultRules.fromEnv(this.env);
     let configProblem: string | null = null;
     try {
@@ -99,7 +107,8 @@ export class VaultHost {
     const notebookKnown = Boolean(this.env.MCP_NOTEBOOK || this.config?.notesRoot);
     this.mode = wanted === 'drive' || wanted === 'local' ? wanted : notebookKnown ? 'local' : 'drive';
     const envScope = (this.env.MCP_DRIVE_SCOPE ?? '').trim();
-    this.scope = envScope === 'full' || envScope === 'file' ? envScope : (this.config?.drive.scope ?? 'file');
+    this.scope = envScope === 'full' || envScope === 'file' ? envScope : this.older.tokenPath ? 'full' : (this.config?.drive.scope ?? 'file');
+    if (this.older.used.length > 0) console.error(`[markdown-notebook-mcp] read an older install's ${this.older.used.join(', ')} (they keep working)`);
     if (configProblem && !(this.mode === 'local' && this.env.MCP_NOTEBOOK)) this.reason = configProblem;
     else this.rebuild();
   }
@@ -125,11 +134,11 @@ export class VaultHost {
   }
 
   private get tokenStore(): TokenStore {
-    return new TokenStore(join(this.state_, TOKEN_FILE));
+    return new TokenStore(this.older.tokenPath ?? join(this.state_, TOKEN_FILE));
   }
 
   private get folderFile(): string {
-    return join(this.state_, FOLDER_FILE);
+    return this.older.dataDir ? join(this.older.dataDir, FOLDER_FILE) : join(this.state_, FOLDER_FILE);
   }
 
   /** Work out the state from what is on disk. Called at start and after anything that changes it. */
@@ -171,7 +180,8 @@ export class VaultHost {
   }
 
   private client(): OAuthClient | null {
-    const path = this.config?.drive.secretsPath;
+    const given = this.config?.drive.secretsPath;
+    const path = given && existsSync(given) ? given : this.older.secretsPath && existsSync(this.older.secretsPath) ? this.older.secretsPath : given;
     if (!path) return null;
     try {
       return loadClient(path);
@@ -363,4 +373,39 @@ export class VaultHost {
     }
     return this.account;
   }
+}
+
+/** Where an older install's variables put this server's files. Each is used only when set to a full path. */
+interface OlderPlaces {
+  /** `MCP_DATA_DIR`: the folder of the sign-in and the folder choice. */
+  dataDir: string | null;
+  /** `MCP_TOKEN_PATH`, else the sign-in file in `MCP_DATA_DIR`. */
+  tokenPath: string | null;
+  /** `MCP_SECRETS_DIR` (else `MCP_DATA_DIR`), with the OAuth client file in it. */
+  secretsPath: string | null;
+  /** The variables read, by name, for the start-up line. */
+  used: string[];
+}
+
+export function olderPlaces(env: NodeJS.ProcessEnv): OlderPlaces {
+  const used: string[] = [];
+  const full = (name: string): string | null => {
+    const v = env[name]?.trim();
+    if (!v) return null;
+    if (!isAbsolute(v)) {
+      console.error(`[markdown-notebook-mcp] ${name} is not a full path, so it is not used`);
+      return null;
+    }
+    used.push(name);
+    return resolve(v);
+  };
+  const dataDir = full('MCP_DATA_DIR');
+  const tokenFile = full('MCP_TOKEN_PATH');
+  const secretsDir = full('MCP_SECRETS_DIR') ?? dataDir;
+  return {
+    dataDir,
+    tokenPath: tokenFile ?? (dataDir ? join(dataDir, TOKEN_FILE) : null),
+    secretsPath: secretsDir ? join(secretsDir, 'secrets.json') : null,
+    used,
+  };
 }

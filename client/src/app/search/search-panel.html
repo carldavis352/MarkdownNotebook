@@ -25,7 +25,9 @@
       <p class="status error" role="alert">{{ error() }}</p>
     } @else if (result(); as r) {
       <p class="status" role="status">
-        @if (r.total === 0) {
+        @if (r.total === 0 && files().length) {
+          No notes match. {{ files().length }} {{ files().length === 1 ? 'file' : 'files' }}:
+        } @else if (r.total === 0) {
           No notes match.
         } @else if (r.total > r.hits.length) {
           The best {{ r.hits.length }} of {{ r.total }} notes
@@ -61,6 +63,17 @@
                 }
               </span>
             }
+          </li>
+        }
+        @for (file of files(); track file.path) {
+          <li>
+            <a class="hit file" [class.current]="file.path === openPath()" [href]="href(file.path)" data-testid="search-file" (click)="open(file.path, $event)" (auxclick)="open(file.path, $event)">
+              <span class="name">
+                <span class="file-icon" aria-hidden="true">{{ icon(file) }}</span>
+                @for (part of marks(fileName(file.path)); track $index) {@if (part.hit) {<mark>{{ part.text }}</mark>} @else {<span>{{ part.text }}</span>}}
+              </span>
+              <span class="where">{{ file.path }}</span>
+            </a>
           </li>
         }
       </ul>

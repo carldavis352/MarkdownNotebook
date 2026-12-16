@@ -4,6 +4,7 @@ import { fileName, isNotePath } from './files/files';
 import { describe, versionLabel, type Health } from './health';
 import { HistoryPanelComponent } from './history/history-panel';
 import { NotebookService } from './notebook.service';
+import { takeFind } from './note-link';
 import { QuickOpenComponent } from './search/quick-open';
 import { DialogComponent } from './shared/dialog';
 import { SettingsMenuComponent } from './settings/settings-menu';
@@ -248,6 +249,9 @@ export class App implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
+    // The installed app's "Find" shortcut (a long press on its icon) opens at /?find=1.
+    const find = takeFind(window.location.href);
+    if (find !== null) window.history.replaceState(window.history.state, '', find);
     try {
       const res = await fetch(`${API}/health`, { headers: { Accept: 'application/json' } });
       // A notebook that was removed (in another tab, say): back to config.json's.
@@ -260,6 +264,7 @@ export class App implements OnInit {
       rememberNotebook(CURRENT_NOTEBOOK);
       this.health.set((await res.json()) as Health);
       if (this.ready()) await this.notebook.load();
+      if (this.ready() && find !== null) this.notebook.finderOpen.set(true);
       // What version history leaves out (a folder that is a git repository, a huge file).
       const warning = this.health()?.history?.warning;
       if (warning && !this.notebook.notice()) this.notebook.notice.set({ text: warning, tone: 'info' });

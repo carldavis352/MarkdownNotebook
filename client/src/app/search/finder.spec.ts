@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPath, rank, score, type Findable } from './finder';
+import { allFiles, createPath, rank, score, type Findable } from './finder';
 
 const n = (path: string, modifiedMs = 0): Findable => ({ path, name: path.slice(path.lastIndexOf('/') + 1, -3), modifiedMs });
 const notes = [
@@ -38,5 +38,20 @@ describe('find or create', () => {
     expect(createPath('Meetings\\Seed swap', '')).toBe('Meetings/Seed swap.md');
     expect(createPath('   ', 'Recipes')).toBeNull();
     expect(createPath('a//b', '')).toBeNull();
+  });
+});
+
+describe('finding by title, and files', () => {
+  it('finds a note by its title as well as its file name', () => {
+    const titled: Findable = { path: 'Recipes/soup-1.md', name: 'soup-1', title: 'Roast tomato soup', modifiedMs: 0 };
+    expect(score(titled, 'roast tomato soup')).toBe(100);
+    expect(score(titled, 'soup-1')).toBe(100);
+    expect(score(titled, 'beans')).toBe(0);
+  });
+
+  it('lists files by their whole name, with their kind for the icon', () => {
+    const files = allFiles([{ path: 'attachments/Seed list.pdf', size: 1, kind: 'pdf', modifiedMs: 5 }]);
+    expect(files).toEqual([{ path: 'attachments/Seed list.pdf', name: 'Seed list.pdf', modifiedMs: 5, file: 'pdf' }]);
+    expect(rank([...notes, ...files], 'seed list', 5).map((x) => x.path)).toEqual(['attachments/Seed list.pdf']);
   });
 });

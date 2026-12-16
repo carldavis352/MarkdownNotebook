@@ -17,3 +17,14 @@ export function openFromSearch(search: string): string | null {
   const params = new URLSearchParams(search);
   return params.get('note') ?? params.get('file');
 }
+
+/**
+ * `?find=1` (the installed app's "Find" shortcut) asks for the find-or-create box. The address
+ * without it, so a reload doesn't ask again; null when it doesn't ask.
+ */
+export function takeFind(href: string): string | null {
+  const url = new URL(href);
+  if (!url.searchParams.has('find')) return null;
+  url.searchParams.delete('find');
+  return url.pathname + url.search + url.hash;
+}

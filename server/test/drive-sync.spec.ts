@@ -244,6 +244,21 @@ describe('changes after that', () => {
     expect([...drive.items.values()].find((i) => i.name === 'a.md')?.trashed).toBe(true); // in the trash, not gone
   });
 
+  it('takes a file replaced in Drive (a new one made, then the old one trashed) as an edit, not a delete', async () => {
+    const pc = computer('pc');
+    pc.write('Seeds.md', 'old list');
+    await pc.sync();
+    await pc.sync();
+    const old = drive.find('Seeds.md')!;
+    // Some programs save this way: the new file first, then the old one to the trash.
+    (drive as unknown as { add(name: string, mime: string, parent: string, content: Buffer): unknown }).add('Seeds.md', 'text/markdown', old.parents[0]!, Buffer.from('new list'));
+    drive.remoteTrash('Seeds.md');
+    expect(old.trashed).toBe(true);
+    const result = await pc.sync();
+    expect(result).toMatchObject({ full: false, deletedLocal: 0 });
+    expect(pc.read('Seeds.md')).toBe('new list');
+  });
+
   it('follows renames and moves made in Drive without downloading again', async () => {
     const pc = computer('pc');
     pc.write('Inbox/Seed swap.md', 'swap');

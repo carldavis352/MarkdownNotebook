@@ -235,7 +235,9 @@ export class SyncEngine {
       }
       const before = filesById.get(id);
       if (before !== undefined && path !== null && before !== path) return false; // moved in Drive
-      if (before !== undefined && path === null) remoteAt.set(before, null);
+      // Gone from there, unless another file took its place (a program that saves a new file and
+      // then trashes the old one): the list of changes can name the new one first.
+      if (before !== undefined && path === null && !remoteAt.get(before)) remoteAt.set(before, null);
       if (path !== null) remoteAt.set(path, file);
     }
     // Here: only the files hinted at (and those agreed under a hinted folder), unless a walk is due.

@@ -34,10 +34,11 @@ With the notes folder ready, the app opens straight to your notes. When no folde
 
 ### Notes
 
-A note is a Markdown file (`.md`) in the notebook. The folder tree on the left lists them; click one to open it. The note's place in the notebook is shown above it, and the address in the browser names it, so a bookmark or a reload opens the same note, and Back returns to the one before.
+A note is a Markdown file (`.md`) in the notebook. The folder tree on the left lists them; click one to open it. The address in the browser names the open note, so a bookmark or a reload opens the same note, and Back returns to the one before.
 
-- **Four views.** The buttons at the top right switch between **Blocks** (the note as separate cards: see [Blocks](#blocks)), **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). The app remembers your choice. See [Editing](#editing).
-- **Properties** (YAML frontmatter, between `---` lines at the top) are shown in a panel above the note, where you can change them. See [Properties and tags](#properties-and-tags).
+- **Four views.** The buttons in the note's header switch between **Blocks** (the note as separate cards: see [Blocks](#blocks)), **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). Notes open in Blocks at first; the app remembers Blocks, Preview or Live as your choice, while Source is only for the note you opened it on. See [Editing](#editing).
+- **The header** above the note: see [The note header](#the-note-header).
+- **Properties** (YAML frontmatter, between `---` lines at the top) are shown in the header as written, and **Edit properties** opens a panel to change them. See [Properties and tags](#properties-and-tags).
 - **Links** to web pages open in a new tab. A link to another note, such as `[[Tomato soup]]` or `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here (with Ctrl, in a new tab: see [Tabs and split panes](#tabs-and-split-panes)), and a link to a picture or PDF in the notebook opens that file. See [Links and backlinks](#links-and-backlinks) and [Attachments](#attachments).
 - **Pictures from other websites** (`![](https://…)`) are not shown, so opening a note never tells someone else's server that you read it.
 - **In the tree** a note is shown by its title (the `title` property) when it has one, and by its file name otherwise. A note with `starred: true` in its properties has a **★** beside it.
@@ -47,6 +48,21 @@ A note is a Markdown file (`.md`) in the notebook. The folder tree on the left l
 The app writes every change as a whole new file and then swaps it in, so a crash or a sync program never sees half a note. It never overwrites a change made somewhere else, and a note changed in another program refreshes by itself: see [Changes from other programs](#changes-from-other-programs).
 
 ![A note open in Preview, beside the folder tree](images/notes-preview.png)
+
+#### The note header
+
+The header above a note says what it is and holds the note's tools:
+
+- **The first line:** the note's name, its place in the notebook, **⧉ Copy path**, and the note's `title` property when it has one. On a daily note, **‹** and **›** step to the daily notes before and after it. A `theme` property (`theme: Planting out`) is shown at the right, in italics.
+- **⧉ Copy path** copies where the note's file is on the computer running the app, such as `C:\Users\you\Notes\Garden Journal\Spring planting.md`, ready to paste into another program or an AI tool that reads the file itself. On a server it is the path on the server.
+- **The frontmatter,** exactly as the file has it, `---` lines and all, under a line down its left side. A long one shows its first eight lines with **Show all N lines** to see the rest. Clicking it opens **Source**, where it can be changed as written; **Edit properties** opens the panel that changes one property at a time (see [Properties and tags](#properties-and-tags)). It is not shown in Source, which has the file itself.
+- **Linked from:** the notes that link to this one, one chip each. Click one to open it (with Ctrl, in a new tab). The full list, with the line each link is on, is below the note (see [Links and backlinks](#links-and-backlinks)).
+- **The tools:** **⠿ Freeform** (in Blocks), the four views, and **＋ Add block** in Blocks or **📎 Attach** in the other views.
+- **▾** folds the header to its first line, leaving more room for the note; **▸** opens it again. Folded, **＋ Add block** stays. The app remembers it, for every note; on a phone the header starts folded.
+
+![A daily note's header: its place, Copy path, the frontmatter as written, the theme and the notes that link to it](images/note-header.png)
+
+![The header folded to one line](images/note-header-folded.png)
 
 ### Folders
 
@@ -133,7 +149,7 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 
 ![Source mode: the file as it is](images/editor-source.png)
 
-- **Saving is automatic,** a moment after you stop typing; **Ctrl+S** (Cmd+S on a Mac) saves at once. The word beside the view buttons says *Editing…*, *Saving…* or *Saved*. A note with Windows line endings keeps them.
+- **Saving is automatic,** a moment after you stop typing; **Ctrl+S** (Cmd+S on a Mac) saves at once. *Not saved* shows beside the note's name if it could not be saved. A note with Windows line endings keeps them.
 - **Tasks:** `- [ ] Something to do` is a checkbox. Click it, in Preview or in Live mode, to tick it off; the note is saved straight away.
 - **Code:** a fenced code block that names its language (` ```ts `, ` ```python `, ` ```powershell ` and about twenty more) is coloured, with the language's name above it. **Copy** puts the code on the clipboard.
 - **Keys:** Ctrl+B for bold and Ctrl+I for italic (Cmd on a Mac), Tab to indent, Ctrl+Z to undo.
@@ -201,7 +217,7 @@ date: 2026-03-02
 ---
 ```
 
-The panel above each note shows them, one row each, in every view:
+The note's header shows them exactly as written (see [The note header](#the-note-header)); a click there opens Source. **Edit properties**, under them, opens a panel above the note that shows them one row each, in every view, to change them one at a time (**Hide properties** closes it; the app remembers which):
 
 - **Text** (`title`, `status`, anything else): click the value, type, and press **Enter** or click away.
 - **Dates** (a property called `date`, `day` or `due`, holding a date such as `2026-03-02`) get a date picker.
@@ -209,7 +225,7 @@ The panel above each note shows them, one row each, in every view:
 - **+ Add property** adds one by name; the **×** at the end of a row removes it.
 - Anything more complicated (a nested list of settings, several lines of text) is shown as written; change it in **Source** view. So are lines in the frontmatter that aren't a property the panel can show (a comment, a property written twice, a very long line), marked **(as written)**, so nothing in the frontmatter is out of sight.
 
-A change rewrites only that property's own lines and saves at once, like typing does, including the check that the note hasn't changed somewhere else meanwhile. Everything else in the file stays exactly as it was: other properties and their order, comments, quoting, Windows line endings, and the note below. In **Live** view the frontmatter itself is hidden, since the panel shows it; **Source** view shows the file as it is.
+A change rewrites only that property's own lines and saves at once, like typing does, including the check that the note hasn't changed somewhere else meanwhile. Everything else in the file stays exactly as it was: other properties and their order, comments, quoting, Windows line endings, and the note below. In **Live** view the frontmatter itself is hidden from the text, since the header shows it; **Source** view shows the file as it is.
 
 Tags can be searched: `tag:garden` in the search box finds every note tagged `garden` (see [Search](#search)).
 
@@ -292,7 +308,7 @@ Notes can link to each other the way Obsidian's do, with the note's name in doub
 - **Finding the note:** capital letters don't matter. When two notes have the same name, the one nearest the top of the notebook wins; write more of the path to pick the other.
 - **In the note:** links show as links in Preview and in Live (the line the cursor is on shows the brackets). Click one to open its note; a link with a heading opens the note at that heading. A link to a note that doesn't exist yet is shown dashed: clicking it offers to make the note, beside the note you are in (or at the path written, when it has a folder).
 - **Typing `[[`** lists the notebook's notes, closest names first. Keep typing to narrow the list, and press **Enter** to put the link in. If another note has the same name, the path is written instead, so the link finds the right one.
-- **Linked from:** below each note, the notes that link to it, each with the line its link is on. It counts `[[links]]` and Markdown links to the note's file. Click one to go there.
+- **Linked from:** below each note, the notes that link to it, each with the line its link is on (the note's header lists them too, as chips). It counts `[[links]]` and Markdown links to the note's file. Click one to go there.
 
 ![The notes that link to Tomato soup, below it](images/backlinks.png)
 

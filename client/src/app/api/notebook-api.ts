@@ -278,6 +278,11 @@ export class NotebookApi {
     return this.call('GET', `${this.base}/link-changes?${new URLSearchParams({ from, to, ...(folder ? { folder: '1' } : {}) }).toString()}`);
   }
 
+  /** Where a note, folder or file is on the server's disk (for Copy path). */
+  fullPath(path: string, kind: 'note' | 'folder' | 'file'): Promise<{ path: string }> {
+    return this.call('GET', `${this.base}/full-path?${new URLSearchParams({ path, kind }).toString()}`);
+  }
+
   /** The notes that link to a note. */
   backlinks(path: string): Promise<Backlink[]> {
     return this.call('GET', `${this.base}/backlinks?${new URLSearchParams({ path }).toString()}`);

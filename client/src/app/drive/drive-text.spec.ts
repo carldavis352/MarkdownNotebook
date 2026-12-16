@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DriveStatus, DriveSync } from '../api/notebook-api';
-import { ago, driveLabel, lastSyncSummary, scopeQuestion, skippedLines } from './drive-text';
+import { ago, driveLabel, lastSyncSummary, readOnlyLine, scopeQuestion, skippedLines } from './drive-text';
 
 const sync = (over: Partial<DriveSync> = {}): DriveSync => ({
   state: 'idle',
@@ -16,6 +16,11 @@ const sync = (over: Partial<DriveSync> = {}): DriveSync => ({
 const status = (over: Partial<DriveStatus> = {}): DriveStatus => ({ state: 'connected', detail: null, account: 'robin.vale@example.com', folderName: 'Markdown Notebook', sync: sync(), ...over });
 
 describe('the Google Drive panel’s words', () => {
+  it('name the files read-only in Drive, instead of counting them', () => {
+    expect(readOnlyLine(sync())).toBeNull();
+    expect(readOnlyLine(sync({ skipped: { ...sync().skipped, readOnly: ['Acme Co/Plan.md', 'b.md'] } }))).toBe('Acme Co/Plan.md, b.md — these download, but local edits to them stay on this machine.');
+  });
+
   it('label the state at the foot of the sidebar', () => {
     expect(driveLabel(status())).toBe('synced');
     expect(driveLabel(status({ sync: sync({ state: 'syncing' }) }))).toBe('syncing…');

@@ -154,7 +154,7 @@ With access to only what the app makes, none of this reaches beyond the notebook
 | Problem | Fix |
 | --- | --- |
 | `access_denied` or "app is being tested" | Add yourself as a test user, or publish the app (step 3). |
-| Sync stops after about a week | The app is still in *Testing*. Publish it, then connect again. |
+| Sync stops after about a week | The app is still in *Testing*. Publish it, then choose **Sign in again** in the Google Drive panel. |
 | `redirect_uri_mismatch` | The OAuth client isn't a **Desktop app**. Make a new one of that type. |
 | `invalid_client` | `secrets.json` is not the file you downloaded, or the client was deleted. Download it again. |
 | The app can't see an older Drive folder | Expected with `drive.file`: it only sees folders it made. Let it make its own, and put your notes in the notebook folder on your computer; the app uploads them. |

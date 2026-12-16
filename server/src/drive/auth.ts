@@ -66,7 +66,7 @@ function explain(error: string | undefined, description: string | undefined, sta
     case 'invalid_client':
       return 'Google does not know this OAuth client. Download its JSON again, or make a new Desktop app client.';
     case 'invalid_grant':
-      return 'Google refused the sign-in: it has expired or was withdrawn. Connect again.';
+      return 'Google refused the sign-in: it has expired or was withdrawn. Choose Sign in again in the Google Drive panel.';
     case 'redirect_uri_mismatch':
       return 'The OAuth client is not a "Desktop app" client. Make one of that type.';
     case 'access_denied':

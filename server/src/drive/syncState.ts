@@ -52,6 +52,8 @@ interface Stored {
   pending: Partial<Record<Direction, DeleteItem[]>>;
   /** The deletes the person allowed (exactly these), and when: the next sync may do them. */
   approved: Partial<Record<Direction, { at: number; items: DeleteItem[] }>>;
+  /** Files kept here only, never sent to Drive (Drive's version of a read-only file that changed on both sides). */
+  localOnly?: Record<string, string>;
 }
 
 /** How many conflicts the panel lists. */
@@ -68,6 +70,8 @@ export class SyncState {
   lastFull = 0;
   pending: Partial<Record<Direction, DeleteItem[]>> = {};
   approved: Partial<Record<Direction, { at: number; items: DeleteItem[] }>> = {};
+  /** Files kept here only, never sent to Drive: path to the MD5 they were written with. */
+  readonly localOnly = new Map<string, string>();
 
   constructor(
     readonly path: string,
@@ -90,6 +94,9 @@ export class SyncState {
     this.conflicts = Array.isArray(raw.conflicts) ? raw.conflicts.slice(-KEEP_CONFLICTS) : [];
     this.lastSync = typeof raw.lastSync === 'string' ? raw.lastSync : null;
     this.lastFull = Number(raw.lastFull) || 0;
+    if (raw.localOnly && typeof raw.localOnly === 'object' && !Array.isArray(raw.localOnly)) {
+      for (const [k, v] of Object.entries(raw.localOnly)) if (typeof v === 'string') this.localOnly.set(k, v);
+    }
     const items = (list: unknown): DeleteItem[] | null =>
       Array.isArray(list)
         ? list.filter((i): i is DeleteItem => !!i && typeof i.path === 'string' && typeof i.id === 'string' && typeof i.md5 === 'string')
@@ -112,6 +119,7 @@ export class SyncState {
     this.approved = {};
     this.folders.clear();
     this.files.clear();
+    this.localOnly.clear();
   }
 
   addConflict(record: ConflictRecord): void {
@@ -132,6 +140,7 @@ export class SyncState {
       lastFull: this.lastFull,
       pending: this.pending,
       approved: this.approved,
+      localOnly: Object.fromEntries(this.localOnly),
     };
     mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
     writeFileAtomic(this.path, JSON.stringify(stored), { mode: 0o600 });

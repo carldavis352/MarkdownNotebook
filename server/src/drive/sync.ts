@@ -19,6 +19,9 @@ import { stampOf, type LocalTrash } from './trash.js';
  *     has, the file is brought back. Drive deletes go to Drive's trash, never for good.
  *   - Renamed or moved: followed on the other side (by Drive id one way, by content the other), so
  *     a rename is not a delete and a new upload.
+ *   - Read-only in Drive (shared with the person to view only): Drive's changes download; changes
+ *     made here stay here, and the file is listed as read-only rather than retried each time. A
+ *     read-only file deleted here is brought back, since Drive won't let it go.
  *
  * The first sync, and every so often after, lists both sides in full. In between, Drive's list of
  * changes since a saved page token says what changed there (one request when nothing did), and a
@@ -66,6 +69,9 @@ export const APPROVAL_MS = 10 * 60_000;
 const CLASH = new Set(['EEXIST', 'ENOTDIR', 'EISDIR', 'ENAMETOOLONG']);
 const TEN_MINUTES = 10 * 60_000;
 type Remote = DriveFile | null;
+
+/** Drive says the person may only view this file. Only when it says so: silence means they may edit. */
+const readOnly = (file: DriveFile): boolean => file.capabilities?.canEdit === false;
 
 export class SyncEngine {
   readonly state: SyncState;
@@ -350,6 +356,14 @@ export class SyncEngine {
 
   /** Make one path agree on both sides. */
   private async settle(path: string, remote: Remote, mine: local.LocalFile | null): Promise<void> {
+    // Kept here only (Drive's version of a read-only file): never uploaded while it is that file, as
+    // it was written. Gone, changed, replaced by another file of that name, or a file of that name in
+    // Drive: an ordinary file again.
+    const kept = this.state.localOnly.get(path);
+    if (kept !== undefined) {
+      if (mine && !remote && (await local.hashFile(this.o.root, path)) === kept) return;
+      this.state.localOnly.delete(path);
+    }
     if (!this.state.files.has(path) && !remote && !mine) return;
     await this.guard(path, async () => {
       const b = this.state.files.get(path);
@@ -368,7 +382,10 @@ export class SyncEngine {
           await this.upload(path, mine, null);
         }
       } else if (!mine && remote) {
-        if (b && remote.md5Checksum === b.md5) {
+        if (b && remote.md5Checksum === b.md5 && readOnly(remote)) {
+          this.noteReadOnly(path, 'deleted here, but Google Drive won’t let it go: brought back');
+          await this.download(path, remote, null);
+        } else if (b && remote.md5Checksum === b.md5) {
           this.plan.remote.push({ path, id: remote.id, md5: b.md5 });
         } else {
           if (b) this.log(`brought back: ${path} changed in Google Drive after it was deleted here`);
@@ -383,7 +400,10 @@ export class SyncEngine {
         }
         const changedHere = !b || md5 !== b.md5;
         const changedThere = !b || remote.md5Checksum !== b.md5;
-        if (changedHere && !changedThere) await this.upload(path, mine, remote.id);
+        if (changedHere && readOnly(remote)) {
+          this.noteReadOnly(path, 'changed here; the change stays here');
+          if (changedThere) await this.readOnlyConflict(path, remote, mine, md5);
+        } else if (changedHere && !changedThere) await this.upload(path, mine, remote.id);
         else if (!changedHere && changedThere) await this.download(path, remote, mine);
         else await this.conflict(path, remote, mine);
       }
@@ -438,6 +458,30 @@ export class SyncEngine {
     this.state.addConflict(record);
     this.result.conflicts.push(record);
     this.log(`changed on both sides: ${path}. This computer's version kept the name; Google Drive's is saved as ${copy}`);
+  }
+
+  /**
+   * Changed on both sides, and read-only in Drive: Drive's version is saved beside this one, here
+   * only (it can't go back to Drive under its own name), and this one stays as it is.
+   */
+  private async readOnlyConflict(path: string, remote: DriveFile, mine: local.LocalFile, md5: string): Promise<void> {
+    const bytes = await this.client.download(remote, local.sizeLimit(path, this.o.maxBytes));
+    const here = existsIn((p) => local.fileAt(this.o.root, p));
+    const copy = await conflictPathFree(path, this.now(), async (p) => here(p) || this.state.files.has(p));
+    local.writeLocal(this.o.root, copy, bytes);
+    this.state.localOnly.set(copy, local.md5Of(bytes));
+    this.result.changedLocal.push(copy);
+    // Agreed: Drive's version as it is now, this computer's as it is now. Only new changes count next time.
+    this.state.files.set(path, { id: remote.id, md5: remote.md5Checksum ?? md5, size: mine.size, mtimeMs: mine.mtimeMs });
+    const record = { path, copy, at: this.now().toISOString() };
+    this.state.addConflict(record);
+    this.result.conflicts.push(record);
+    this.log(`changed on both sides, and read-only in Google Drive: ${path}. Your version stays here; Drive's is saved beside it as ${copy}`);
+  }
+
+  private noteReadOnly(path: string, what: string): void {
+    if (!this.skipped.readOnly.has(path)) this.log(`read-only in Google Drive: ${path} (${what})`);
+    this.skipped.readOnly.add(path);
   }
 
   /** The Drive id of a notebook folder, making it (and those above it) when needed. */
@@ -549,7 +593,7 @@ export class SyncEngine {
    */
   private async guard(path: string, fn: () => Promise<void>): Promise<void> {
     // Looked at again: listed again only if it is still a problem.
-    for (const list of [this.skipped.badNames, this.skipped.clashes, this.skipped.failed, this.skipped.tooLarge]) list.delete(path);
+    for (const list of [this.skipped.badNames, this.skipped.clashes, this.skipped.failed, this.skipped.tooLarge, this.skipped.readOnly]) list.delete(path);
     try {
       await fn();
     } catch (err) {
@@ -569,6 +613,11 @@ export class SyncEngine {
       }
       if (err instanceof DriveApiError && err.status === 413) {
         this.skipped.tooLarge.add(path);
+        return;
+      }
+      // Drive's capabilities may be out of date: a refusal to write is read-only too.
+      if (err instanceof DriveApiError && err.googleStatus === 403 && err.reason === 'insufficientFilePermissions') {
+        this.noteReadOnly(path, 'Google Drive refused the change');
         return;
       }
       if (err instanceof DriveApiError && (err.googleStatus === 403 || err.googleStatus === 404 || err.googleStatus === 400)) {

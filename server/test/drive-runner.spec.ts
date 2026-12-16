@@ -106,6 +106,95 @@ describe('syncing through the app', () => {
   });
 });
 
+describe('signing in again', () => {
+  it('when Google refuses the sign-in, signs in again without disconnecting, keeping the folder and what was synced', async () => {
+    const { app, sync } = await connected();
+    await sync.syncNow();
+    const records = join(folder, 'state', 'notebook-state', 'default', 'drive', 'sync.json');
+    const folderId = (JSON.parse(readFileSync(records, 'utf8')) as { folderId: string }).folderId;
+    // Google withdraws the sign-in (a client in Testing, after seven days).
+    drive.refreshTokens.clear();
+    drive.accessTokens.clear();
+    await sync.syncNow();
+    const refused = await request(app).get('/api/drive').expect(200);
+    expect(refused.body).toMatchObject({ state: 'error', refused: true, account: 'robin.vale@example.com', sync: { state: 'error' } });
+    expect(refused.body.detail).toMatch(/Sign in again/);
+    // Connect is for when not connected; Sign in again is this.
+    await request(app).post('/api/drive/connect').send({}).expect(409);
+    const { body } = await request(app).post('/api/drive/connect').send({ again: true }).expect(200);
+    expect((await request(app).get('/api/drive').expect(200)).body).toMatchObject({ state: 'connecting', account: 'robin.vale@example.com' });
+    const back = await request(app).post('/api/drive/finish').send({ url: drive.consent(body.authUrl) }).expect(200);
+    expect(back.body).toMatchObject({ state: 'connected', refused: false });
+    // The same folder and records: the next sync carries on, uploading only what changed.
+    sync.stop();
+    writeFileSync(join(folder, 'Garden Journal', 'Welcome.md'), '# Welcome, edited while refused\n');
+    await sync.syncNow();
+    const after = await request(app).get('/api/drive').expect(200);
+    expect(after.body.sync).toMatchObject({ state: 'idle', last: { uploaded: 1, downloaded: 0 } });
+    expect((JSON.parse(readFileSync(records, 'utf8')) as { folderId: string }).folderId).toBe(folderId);
+    expect([...drive.items.values()].filter((i) => i.name === 'Markdown Notebook' && !i.trashed)).toHaveLength(1);
+    expect(drive.remoteRead('Welcome.md')).toBe('# Welcome, edited while refused\n');
+    expect(drive.leaks(logged.join('\n'))).toEqual([]);
+  });
+
+  it('refuses to sign in again as another account, keeping the refused sign-in and revoking the new one', async () => {
+    const { app, sync } = await connected();
+    await sync.syncNow();
+    const before = readFileSync(join(folder, 'state', 'drive-token.json'), 'utf8');
+    drive.refreshTokens.clear();
+    drive.accessTokens.clear();
+    await sync.syncNow();
+    const { body } = await request(app).post('/api/drive/connect').send({ again: true }).expect(200);
+    drive.account = 'kit.harlow@example.com';
+    const res = await request(app).post('/api/drive/finish').send({ url: drive.consent(body.authUrl) }).expect(409);
+    expect(res.body.error).toMatch(/You signed in as kit\.harlow@example\.com, but the app syncs with the Google Drive of robin\.vale@example\.com/);
+    expect(readFileSync(join(folder, 'state', 'drive-token.json'), 'utf8')).toBe(before);
+    expect(drive.revoked).toHaveLength(1);
+    expect((await request(app).get('/api/drive').expect(200)).body).toMatchObject({ state: 'error', refused: true, account: 'robin.vale@example.com' });
+    // The right account is taken.
+    drive.account = 'robin.vale@example.com';
+    const again = await request(app).post('/api/drive/connect').send({ again: true }).expect(200);
+    await request(app).post('/api/drive/finish').send({ url: drive.consent(again.body.authUrl) }).expect(200);
+    expect((await request(app).get('/api/drive').expect(200)).body).toMatchObject({ state: 'connected', refused: false });
+  });
+
+  it('refuses to sign in again when the saved sign-in names no account, pointing to Disconnect and Connect', async () => {
+    const { app, sync } = await connected();
+    await sync.syncNow();
+    const file = join(folder, 'state', 'drive-token.json');
+    const saved = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    writeFileSync(file, JSON.stringify({ ...saved, account: null }));
+    drive.refreshTokens.clear();
+    drive.accessTokens.clear();
+    await sync.syncNow();
+    for (const who of ['kit.harlow@example.com', 'robin.vale@example.com']) {
+      drive.account = who;
+      const { body } = await request(app).post('/api/drive/connect').send({ again: true }).expect(200);
+      const res = await request(app).post('/api/drive/finish').send({ url: drive.consent(body.authUrl) }).expect(409);
+      expect(res.body.error).toMatch(/Disconnect, then Connect/);
+    }
+    expect((JSON.parse(readFileSync(file, 'utf8')) as { refreshToken: string }).refreshToken).toBe(saved['refreshToken']);
+    // Disconnect, then Connect, still works, as anyone.
+    drive.account = 'kit.harlow@example.com';
+    await request(app).post('/api/drive/disconnect').expect(200);
+    const fresh = await request(app).post('/api/drive/connect').send({}).expect(200);
+    await request(app).post('/api/drive/finish').send({ url: drive.consent(fresh.body.authUrl) }).expect(200);
+    expect((await request(app).get('/api/drive').expect(200)).body).toMatchObject({ state: 'connected', account: 'kit.harlow@example.com' });
+  });
+
+  it('can be cancelled, leaving the refused sign-in as it was', async () => {
+    const { app, sync } = await connected();
+    await sync.syncNow();
+    drive.refreshTokens.clear();
+    drive.accessTokens.clear();
+    await sync.syncNow();
+    await request(app).post('/api/drive/connect').send({ again: true }).expect(200);
+    const res = await request(app).post('/api/drive/cancel').expect(200);
+    expect(res.body).toMatchObject({ state: 'error', refused: true });
+    expect(readFileSync(join(folder, 'state', 'drive-token.json'), 'utf8')).toContain('refreshToken');
+  });
+});
+
 describe('the panel’s controls', () => {
   it('limits Sync now to once in ten seconds', async () => {
     const { app } = await connected();

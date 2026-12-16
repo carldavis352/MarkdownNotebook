@@ -12,7 +12,8 @@ import type { DriveSync } from '../drive/runner.js';
  * from `secrets.json`; the one Google address it gives out is the consent page's.
  *
  *   GET  /api/drive              DriveStatus, with the sync's state once connected
- *   POST /api/drive/connect      { authUrl }: open it in a new tab
+ *   POST /api/drive/connect      { authUrl }: open it in a new tab. { again: true }: sign in again
+ *                                while connected (Google refused the sign-in), keeping everything
  *   POST /api/drive/finish       { url }: the address Google sent the browser to (pasted)
  *   POST /api/drive/cancel       abandon the sign-in
  *   POST /api/drive/disconnect   delete the token, and revoke it at Google
@@ -124,8 +125,8 @@ export function driveRouter(drive: DriveConnection, syncOf: () => DriveSync | nu
 
   router.post(
     '/drive/connect',
-    handle(async (_req, res) => {
-      res.json(await drive.connect());
+    handle(async (req, res) => {
+      res.json(await drive.connect({ again: (req.body as Record<string, unknown> | undefined)?.['again'] === true }));
     }),
   );
 

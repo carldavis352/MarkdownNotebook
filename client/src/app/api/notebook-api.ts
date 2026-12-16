@@ -177,6 +177,8 @@ export interface DriveStatus {
   folder: { name: string; location: string | null; chosen: boolean };
   /** The sync, once connected. */
   sync: DriveSync | null;
+  /** Connected, but Google refuses the saved sign-in: Sign in again fixes it. */
+  refused?: boolean;
 }
 
 /** A Drive folder in the chooser, and where it is. */
@@ -193,7 +195,8 @@ export interface DriveSync {
   last: { full: boolean; uploaded: number; downloaded: number; deletedLocal: number; trashedRemote: number; moved: number } | null;
   /** Newest first: the note, and where Drive's version was saved. */
   conflicts: { path: string; copy: string; at: string }[];
-  skipped: { tooLarge: string[]; badNames: string[]; duplicates: string[]; native: number; failed: string[]; clashes: string[] };
+  /** `readOnly`: files the person may only view in Drive (they download; edits made here stay here). */
+  skipped: { tooLarge: string[]; badNames: string[]; duplicates: string[]; native: number; failed: string[]; clashes: string[]; readOnly?: string[] };
   /** Deletes held back for the person: how many, and which. */
   waiting: { direction: 'local' | 'remote'; count: number; paths: string[] }[];
   /** Files the sync removed here (in its local trash), newest first. */
@@ -439,8 +442,9 @@ export class NotebookApi {
   }
 
   /** Begin connecting: the address of Google's consent page. */
-  driveConnect(): Promise<{ authUrl: string }> {
-    return this.call('POST', `${this.base}/drive/connect`, {});
+  /** `again`: sign in again while connected, when Google refuses the saved sign-in. */
+  driveConnect(again = false): Promise<{ authUrl: string }> {
+    return this.call('POST', `${this.base}/drive/connect`, again ? { again: true } : {});
   }
 
   syncStatus(): Promise<SyncStatus> {

@@ -166,6 +166,7 @@ describe('the repository setup', () => {
     const github = config.plugins.find((p: unknown[]) => p[0] === '@semantic-release/github')[1];
     assert.deepEqual(github.assets.map((a: { path: string }) => a.path), [
       'release-assets/markdown-notebook-setup-*.exe',
+      'release-assets/markdown-notebook-*-macos.dmg',
       'release-assets/markdown-notebook-v*.tar.gz',
       'release-assets/markdown-notebook-sync-client-v*.zip',
       'release-assets/SHA256SUMS',
@@ -174,7 +175,7 @@ describe('the repository setup', () => {
   });
 
   it('pins every action to a commit, and semantic-release to versions', () => {
-    for (const file of ['.github/workflows/ci.yml', '.github/workflows/codeql.yml', '.github/workflows/installer.yml', '.github/workflows/release.yml', '.github/actions/build-installer/action.yml']) {
+    for (const file of ['.github/workflows/ci.yml', '.github/workflows/codeql.yml', '.github/workflows/installer.yml', '.github/workflows/release.yml', '.github/actions/build-installer/action.yml', '.github/workflows/mac-app.yml', '.github/actions/build-mac-app/action.yml']) {
       for (const [, uses] of read(file).matchAll(/uses: (\S+)/g)) {
         assert.ok(uses!.startsWith('./') || /@[0-9a-f]{40}$/.test(uses!), `${file}: ${uses}`);
       }
@@ -198,7 +199,7 @@ describe('the repository setup', () => {
     // The sync client: built for the release, its zip uploaded and summed; built and run in CI.
     assert.match(release, /npm run package:sync-client -- "v\$VERSION"/);
     assert.match(release, /release-assets\/\*\.zip/);
-    assert.match(release, /sha256sum -- \*\.exe \*\.tar\.gz \*\.zip/);
+    assert.match(release, /sha256sum -- \*\.exe \*\.dmg \*\.tar\.gz \*\.zip/);
     const ci = read('.github/workflows/ci.yml');
     assert.match(ci, /npm run package:sync-client -- v0\.0\.1/);
     assert.match(ci, /markdown-notebook-sync-client-v0\.0\.1\.zip/);

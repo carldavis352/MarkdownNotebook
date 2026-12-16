@@ -69,7 +69,7 @@ function cached(file: string): Buffer | null {
  * A pinned download, from the cache when it is there and matches. A download is checked in memory
  * against its pin before it is written anywhere, so a file that does not match never reaches disk.
  */
-async function pinned(what: string, pin: { url: string; sha256: string }, file: string): Promise<string> {
+export async function pinned(what: string, pin: { url: string; sha256: string }, file: string): Promise<string> {
   const have = cached(file);
   if (have && sha256Of(have) === pin.sha256) return file;
   await mkdir(dirname(file), { recursive: true });

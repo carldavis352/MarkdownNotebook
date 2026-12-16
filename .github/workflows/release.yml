@@ -7,6 +7,7 @@ name: Release
 #   test       typecheck and tests
 #   version    semantic-release as a dry run: is there a release, and which version
 #   installer  the Windows installer, installed and started once
+#   mac        the Mac app's disk image, opened and started once on a Mac
 #   archive    the built app for Linux and macOS, and the sync client for laptops
 #   release    checksums, attestations, the tag and the release
 #
@@ -35,13 +36,13 @@ env:
 
 jobs:
   # Node.js 24 (the oldest supported, engines.node) keeps the check names "test (<os>)";
-  # Node.js 26 (Active LTS) runs as "test node 26 (<os>)".
+  # Node.js 26 (Active LTS) runs as "test node 26 (<os>)". macos-latest runs the whole suite on a Mac.
   test:
     name: ${{ matrix.node == 24 && format('test ({0})', matrix.os) || format('test node {0} ({1})', matrix.node, matrix.os) }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         node: [24, 26]
     runs-on: ${{ matrix.os }}
     steps:
@@ -111,6 +112,29 @@ jobs:
           path: installer/output/markdown-notebook-setup-${{ needs.version.outputs.version }}.exe
           if-no-files-found: error
 
+  mac:
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false # release builds use no cache
+      - run: npm ci
+      - run: npm run build
+      - uses: ./.github/actions/build-mac-app
+        with:
+          version: v${{ needs.version.outputs.version }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: asset-mac
+          path: installer/output/markdown-notebook-${{ needs.version.outputs.version }}-macos.dmg
+          if-no-files-found: error
+
   archive:
     needs: version
     if: needs.version.outputs.version != ''
@@ -140,7 +164,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [version, installer, archive]
+    needs: [version, installer, mac, archive]
     runs-on: ubuntu-latest
     permissions:
       contents: write # the tag and the release
@@ -167,7 +191,7 @@ jobs:
       - name: SHA256SUMS
         working-directory: release-assets
         run: |
-          sha256sum -- *.exe *.tar.gz *.zip | tee ../SHA256SUMS
+          sha256sum -- *.exe *.dmg *.tar.gz *.zip | tee ../SHA256SUMS
           mv ../SHA256SUMS SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:

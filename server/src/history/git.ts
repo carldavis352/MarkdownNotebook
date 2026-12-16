@@ -19,7 +19,11 @@ import { join } from 'node:path';
  *     notebook could name;
  *   - with a fixed, impersonal author, so no name or email address ends up in the history;
  *   - with `GIT_*` variables from the environment removed, so a `GIT_DIR` set elsewhere can't
- *     redirect it.
+ *     redirect it;
+ *   - with git's own upkeep (`gc --auto`, `maintenance run --auto`) done in the foreground, as part
+ *     of the command that wrote: git otherwise leaves it running in the background (on Linux and
+ *     macOS), where it goes on writing to the repository after the command is done, at the same
+ *     time as the app's next git command.
  */
 
 export const AUTHOR_NAME = 'Markdown Notebook';
@@ -116,6 +120,8 @@ function settings(place: GitPlace): string[] {
     'core.fsmonitor=false',
     'core.longpaths=true',
     'gc.auto=256',
+    'gc.autoDetach=false',
+    'maintenance.autoDetach=false',
     'color.ui=false',
     'i18n.logOutputEncoding=UTF-8',
     // The notebook may belong to another account (a service user on a server).

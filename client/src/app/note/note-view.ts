@@ -21,6 +21,7 @@ import { MODES, NoteHeaderComponent, type ViewMode } from './note-header';
 import { wantsNewTab } from '../workspace/new-tab';
 import { shown } from '../workspace/layout';
 import { VersionSteps } from './version-steps';
+import { applyTemplate, type TemplateMode } from './apply-template';
 import { noteTitle } from '../tree/tree-model';
 
 const MODE_KEY = 'markdown-notebook.view-mode';
@@ -69,6 +70,8 @@ export class NoteViewComponent {
   readonly autoSave = this.prefs.autoSave;
   /** Typing not saved yet. */
   readonly dirty = signal(false);
+  readonly templates = this.notebook.templates;
+  readonly templateBusy = signal(false);
   /** ↶ and ↷: the note's saved versions. */
   readonly steps = new VersionSteps(this.notebook.api);
   /** Showing something else in this pane, or closing it, waits for Save, Discard or Keep editing. */
@@ -305,6 +308,28 @@ export class NoteViewComponent {
     const session = this.session;
     if (!session || session.dirty) return;
     void this.steps.step(delta, (text) => session.replaceAndSave(text)).catch((err: unknown) => this.notebook.fail(err));
+  }
+
+  /**
+   * ⧉ Template: the template, filled in for this note, added to it (`append`) or written over it
+   * (`replace`), and saved at once. Saved like typing, with the hash of the text it replaces, so a
+   * change made elsewhere meanwhile is never overwritten. Not with unsaved typing (the button waits).
+   */
+  async applyTemplate(name: string, mode: TemplateMode): Promise<void> {
+    const session = this.session;
+    if (!session || session.dirty || this.templateBusy()) return;
+    this.templateBusy.set(true);
+    try {
+      const { content: template } = await this.notebook.api.fillTemplate(name, session.path);
+      if (this.session !== session || session.dirty) return;
+      const next = applyTemplate(session.text, template, mode);
+      // A template with nothing the note lacks changes nothing.
+      if (next !== session.text) await session.replaceAndSave(next);
+    } catch (err) {
+      this.notebook.fail(err);
+    } finally {
+      this.templateBusy.set(false);
+    }
   }
 
   /** The unsaved-changes question, answered Save: save, then go where was asked. */

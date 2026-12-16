@@ -25,10 +25,12 @@ const DATED = /^\d{4}-\d{2}-\d{2}$/;
 export interface TreeFile extends NotebookFile {
   type: 'file';
   name: string;
-  /** False for a file only another device has (listed by peer sync): shown dimmed, opens nothing. */
+  /** False for a file only another device has (listed by peer sync): shown dimmed; it opens to say where it is. */
   onServer?: boolean;
   /** Which device has it, when this computer does not. */
   device?: string;
+  /** Its full path on that device, for Copy path. */
+  devicePath?: string;
 }
 
 /** A folder as the tree draws it: its notes and folders, then its files. */
@@ -146,6 +148,17 @@ export function folderContents(folder: TreeFolder): { notes: number; folders: nu
     }
   }
   return { notes, folders, files };
+}
+
+/**
+ * A notebook path as a full path on another device, from the folder that device syncs: with `\\`
+ * when that folder is a Windows one, else `/`. Empty when the device didn't say where its folder is.
+ */
+export function devicePathOf(root: string, path: string): string {
+  const sep = root.includes('\\') && !root.startsWith('/') ? '\\' : '/';
+  let end = root.length;
+  while (end > 0 && (root[end - 1] === '/' || root[end - 1] === '\\')) end--;
+  return root ? `${root.slice(0, end)}${sep}${path.split('/').join(sep)}` : '';
 }
 
 export const parentOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')));

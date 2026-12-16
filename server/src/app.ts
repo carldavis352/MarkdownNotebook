@@ -91,16 +91,22 @@ export function createApp(
   // The built web app, from the same process and port. Its own routes all lead to index.html.
   if (config.clientDir && existsSync(join(config.clientDir, 'index.html'))) {
     const clientDir = config.clientDir;
+    // The page, read once: the app's other addresses are answered from memory. (Sent as a file by
+    // its full path, a dot-named folder anywhere above it, such as ~/.local, hid it: the file
+    // sender refuses any path with a dot name in it.)
+    const page = readFileSync(join(clientDir, 'index.html'));
     app.use(express.static(clientDir, { index: 'index.html' }));
     app.use((req: Request, res: Response, next: NextFunction) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return next();
       // A file that isn't there (a script from an older release, say) is not found, rather than
-      // answered with the page: the app's own addresses never end in a file extension.
-      if (/\.[A-Za-z0-9]{1,12}$/.test(req.path)) {
+      // answered with the page: the app's own addresses never end in a file extension. A link from
+      // an older install, `/n/<Folder>/<Note>`, is the page whatever the note's name looks like: its
+      // script reads it as the note's address (client/src/app/older/), checked there and by the API.
+      if (!req.path.startsWith('/n/') && /\.[A-Za-z0-9]{1,12}$/.test(req.path)) {
         res.status(404).type('text/plain').send('Not found');
         return;
       }
-      res.sendFile(join(clientDir, 'index.html'));
+      res.type('html').set('Cache-Control', 'no-cache').send(page);
     });
   }
 

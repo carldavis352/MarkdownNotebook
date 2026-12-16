@@ -37,3 +37,7 @@ h2 { margin: 0; font-size: 1rem; font-weight: 600; }
 .machine h3 { margin: 0 0 0.4rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); font-weight: 600; }
 .toggle { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-size: 0.9rem; }
 .detail { margin: 0.4rem 0 0; color: var(--text-muted); font-size: 0.8rem; }
+.older { margin: 0.75rem 0.9rem 0; padding: 0.5rem 0.6rem 0.6rem; border: 1px solid var(--border); border-radius: 6px; }
+.older h3 { margin: 0; font-size: 0.9rem; font-weight: 600; }
+.older .bar { padding: 0.5rem 0 0; }
+.older-elsewhere { margin: 0.75rem 0.9rem 0; }

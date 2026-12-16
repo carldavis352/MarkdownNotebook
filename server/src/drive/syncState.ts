@@ -18,11 +18,17 @@ export interface Baseline {
 }
 
 export interface ConflictRecord {
-  /** The note that changed on both sides (the local version kept this name). */
+  /** The note that changed on both sides. */
   path: string;
-  /** Where the Drive version was saved. */
+  /** Where the other version was saved. */
   copy: string;
   at: string;
+  /**
+   * Whose version kept the name: Google Drive's (`drive`, as in the original app; this computer's
+   * is the copy) or this computer's (`here`: a file read-only in Drive, and every conflict from
+   * before this was recorded, when this computer's version always kept it).
+   */
+  kept?: 'drive' | 'here';
 }
 
 /** Which way deletes go: `local` removes files here (as in Drive), `remote` trashes them in Drive. */

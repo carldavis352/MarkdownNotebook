@@ -28,3 +28,5 @@
 }
 .ctx-menu button { display: block; width: 100%; text-align: left; border: 0; background: transparent; font-size: 13px; padding: 6px 10px; border-radius: 4px; }
 .ctx-menu button:hover { background: var(--hover); }
+/* An empty note: what to do, as in the original. */
+.empty { color: var(--text-faint); padding: 24px; margin: 0; }

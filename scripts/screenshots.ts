@@ -3,7 +3,9 @@
 // show the dark theme. The demo runs on port 8871, or DEMO_PORT. SCREENSHOTS_ONLY=drive takes only
 // the Google Drive pictures; SCREENSHOTS_ONLY=blocks,blocks-freeform (picture names) takes only those
 // (sync-conflicts,sync-devices: only peer sync's).
-import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Page } from 'playwright-core';
@@ -36,6 +38,40 @@ async function shot(page: Page, name: string, { hover = false } = {}): Promise<v
   await page.waitForTimeout(250);
   await page.screenshot({ path: join(out, `${name}.png`) });
   console.log(`docs/images/${name}.png`);
+}
+
+/**
+ * A `.git` folder in the notebook with two older versions of `note`, as an older install left it.
+ * Made with a work tree of its own, so nothing in the notebook but `.git` changes; invented author.
+ */
+function olderHistory(notes: string, note: string): void {
+  const work = mkdtempSync(join(tmpdir(), 'markdown-notebook-older-'));
+  const empty = join(work, '.empty-config');
+  writeFileSync(empty, '');
+  const env: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(process.env)) if (!k.toUpperCase().startsWith('GIT_')) env[k] = v;
+  const run = (args: string[], date?: string) =>
+    execFileSync('git', ['-c', 'user.name=Robin Vale', '-c', 'user.email=robin@example.com', '-c', 'commit.gpgsign=false', `--git-dir=${join(notes, '.git')}`, `--work-tree=${work}`, ...args], {
+      env: { ...env, GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: '1', ...(date ? { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } : {}) },
+      stdio: 'ignore',
+    });
+  try {
+    run(['init', '--quiet', '--initial-branch=main']);
+    const file = join(work, ...note.split('/'));
+    mkdirSync(join(file, '..'), { recursive: true });
+    const now = readFileSync(join(notes, ...note.split('/')), 'utf8');
+    const lines = now.split('\n');
+    for (const [text, date] of [
+      [lines.slice(0, 7).join('\n'), '2025-04-02T09:00:00Z'],
+      [lines.slice(0, 9).join('\n'), '2025-05-10T18:30:00Z'],
+    ] as const) {
+      writeFileSync(file, `${text}\n`);
+      run(['add', '--', note]);
+      run(['commit', '--quiet', '-m', 'Saved', '--', note], date);
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 }
 
 /** Open a note in one of the four views. */
@@ -414,6 +450,20 @@ if (only !== 'drive') {
     await page.getByTestId('deleted').locator('li').first().waitFor();
     await shot(page, 'history-deleted');
 
+    // An older install's history in the notebook (its .git folder): offered, then brought in.
+    olderHistory(demo.notes, 'Garden Journal/Seedlings.md');
+    page = await openNote(demo.base, 'Garden Journal/Seedlings.md', 'Preview');
+    await page.getByRole('button', { name: 'History', exact: true }).click();
+    await page.getByTestId('history-older').waitFor();
+    await shot(page, 'history-older');
+    await page.getByTestId('history-older-import').click();
+    // The older versions come after the app's own: the newer of the two, against the first.
+    const older = page.getByTestId('versions').locator('li').filter({ hasText: '2025' });
+    await older.nth(1).waitFor();
+    await older.first().locator('button').click();
+    await page.getByTestId('diff').locator('.add').first().waitFor();
+    await shot(page, 'history-older-versions');
+
     // Turning history off on this computer: it says the history is kept.
     await page.getByRole('tab', { name: 'This note' }).click();
     await page.getByTestId('history-toggle').click();
@@ -480,7 +530,7 @@ if (only !== 'drive') {
 
 // Peer sync: a laptop that synced a minute ago, and a note it changed in the same lines as the
 // server (both invented), with its conflict copy compared side by side.
-if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices') || wanted.has('notebook-copy')) {
+if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices') || wanted.has('sync-file-away') || wanted.has('notebook-copy')) {
   const demo = await startDemo();
   try {
     const note = 'Garden Journal/Spring planting.md';
@@ -511,6 +561,12 @@ if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices') || wan
     await page.locator('app-notebook-switcher .current').click();
     await page.getByTestId('notebook-sync').waitFor();
     await shot(page, 'sync-devices');
+
+    // The laptop's drawing, opened from the tree: where it is, and its path there.
+    page = await openNote(demo.base, note, 'Preview');
+    await page.locator('[data-testid=tree-file][data-path="Garden Journal/Shed plan.dwg"]').click();
+    await page.getByTestId('file-away').waitFor();
+    await shot(page, 'sync-file-away');
 
     // A copy of a notebook on another server: the address is shown, and confirmed, before anything connects.
     await page.keyboard.press('Escape');
@@ -563,7 +619,8 @@ try {
 
   // Connected, with a note that changed on both sides. The account and the sync are invented;
   // the conflict copy is a real note in the demo, so its link opens it.
-  const copy = 'Recipes/Tomato soup (conflict from Drive 2026-03-14 09-30).md';
+  // As in the original, Drive's version kept the name and this computer's is the copy.
+  const copy = 'Recipes/Tomato soup (conflict 2026-03-14 09-30).md';
   const made = await fetch(`${driveDemo.base}/api/notes`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -587,7 +644,7 @@ try {
           lastSync: '2026-03-14T09:30:00Z',
           lastError: null,
           last: { full: false, uploaded: 2, downloaded: 3, deletedLocal: 0, trashedRemote: 0, moved: 1 },
-          conflicts: [{ path: 'Recipes/Tomato soup.md', copy, at: '2026-03-14T09:30:00Z' }],
+          conflicts: [{ path: 'Recipes/Tomato soup.md', copy, at: '2026-03-14T09:30:00Z', kept: 'drive' }],
           skipped: { tooLarge: [], badNames: [], duplicates: [], native: 1, failed: [], clashes: [] },
           waiting: waitingNow,
           removed: [{ id: '2026-03-13T18-02-11-000Z/Garden Journal/Old seed list.md', path: 'Garden Journal/Old seed list.md', removedAt: '2026-03-13T18:02:11Z' }],

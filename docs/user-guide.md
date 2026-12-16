@@ -44,7 +44,7 @@ A note is a Markdown file (`.md`) in the notebook. The folder tree on the left l
 - **Pictures from other websites** (`![](https://…)`) are not shown, so opening a note never tells someone else's server that you read it.
 - **In the tree** a note is shown by its title (the `title` property) when it has one, and by its file name otherwise. A note with `starred: true` in its properties has a **★** beside it.
 - **New note:** point at a folder and click its **＋**, type a name and press **Enter** (**Esc**, or clicking somewhere else, stops). Today's note, the date picker and **Ctrl+O** (see [Find or create a note](#find-or-create-a-note)) make notes too.
-- **A note's buttons** show when you point at its row: **✎** renames its file (type the new name in the box that opens, then **Enter**), **➦** moves it to another folder (pick one and click **Move**), **🔒** makes it private (see [Private notes](#private-notes)) and **🗑** deletes it: click **🗑**, then the **✓** that takes its place. Renaming or moving a note keeps it open, with anything you were typing. A deleted note can be brought back from [version history](#history) while that is on.
+- **A note's buttons** show when you point at its row: **⧉** copies where the note is on the computer running Markdown Notebook (its full path, for a terminal or an AI session there; it shows **✓** once copied), **✎** renames its file (type the new name in the box that opens, then **Enter**), **➦** moves it to another folder (pick one and click **Move**), **🔒** makes it private (see [Private notes](#private-notes)) and **🗑** deletes it: click **🗑**, then the **✓** that takes its place. Renaming or moving a note keeps it open, with anything you were typing. A deleted note can be brought back from [version history](#history) while that is on.
 
 The app writes every change as a whole new file and then swaps it in, so a crash or a sync program never sees half a note. It never overwrites a change made somewhere else, and a note changed in another program refreshes by itself: see [Changes from other programs](#changes-from-other-programs).
 
@@ -70,7 +70,7 @@ The header above a note says what it is and holds the note's tools:
 Folders in the tree are the folders in your notebook, so a folder made in Explorer, Finder or another editor simply appears. Click a folder to open or close it; the app remembers which are open.
 
 - **New folder:** click **🗀 New folder** above the tree for one at the top of the notebook, or a folder's **🗀** for one inside it, then type its name and press **Enter**.
-- **A folder's buttons** show when you point at its row: **✎** rename, **🗀** new folder inside, **＋** new note inside, **➦** move, **🔒** make private and **🗑** delete. You can also drag a note or a folder onto another folder, or onto the empty space below the tree to move it to the top.
+- **A folder's buttons** show when you point at its row: **⧉** copy its full path, **✎** rename, **🗀** new folder inside, **＋** new note inside, **➦** move, **🔒** make private and **🗑** delete. You can also drag a note or a folder onto another folder, or onto the empty space below the tree to move it to the top.
 - **Deleting a folder** deletes everything in it, so the app first says how many notes that is and waits for **Delete** (or **Cancel**, or **🗑** again).
 - **⊟ Collapse** closes every open folder.
 - **⇅ Sort** chooses the order of each folder: **Journal first, then name** (the usual one: notes named by date, such as `2026-03-14`, newest first, then the rest A to Z), by file name A to Z or Z to A, by when notes were last changed, or by when they were made. Folders always come first, by name. **⇅ Sort** is highlighted while the order is not the usual one.
@@ -80,7 +80,7 @@ Folders starting with a dot (such as `.git` or `.obsidian`) belong to other prog
 
 #### Files in the tree
 
-Files that are not notes are listed too, after the notes in their folder, each with an icon for what it is: 🖼 a picture, 📕 a PDF, 🎵 a recording, 🎬 a video, 📄 text (code, CSV, settings, logs and other plain text) and 📦 anything else. The attachments folder is listed like any other. Click a file to open it in a tab (with Ctrl, in a new tab): a picture, recording or video shows in the app; text is shown as plain text (up to 2 MB; a bigger file is offered as a download); a PDF or anything else gets buttons to open it in the browser's own viewer or download it. Files are shown read-only, and text is only ever shown as text: an HTML page in the notebook shows its source and runs nothing. With **Journal first, then name** the files come after the notes; every other order mixes notes and files together.
+Files that are not notes are listed too, after the notes in their folder, each with an icon for what it is: 🖼 a picture, 📕 a PDF, 🎵 a recording, 🎬 a video, 📄 text (code, CSV, settings, logs and other plain text) and 📦 anything else. The attachments folder is listed like any other. Click a file to open it in a tab (with Ctrl, in a new tab), or point at it and click **⧉** to copy its full path: a picture, recording or video shows in the app; text is shown as plain text (up to 2 MB; a bigger file is offered as a download); a PDF or anything else gets buttons to open it in the browser's own viewer or download it. Files are shown read-only, and text is only ever shown as text: an HTML page in the notebook shows its source and runs nothing. With **Journal first, then name** the files come after the notes; every other order mixes notes and files together.
 
 ![Files beside the notes, and a CSV file open as text](images/files-in-tree.png)
 
@@ -128,7 +128,7 @@ On a narrow screen such as a phone the panes are stacked one above the other, an
 The sidebar has the notebook's name at the top, then two tabs and a row of small buttons:
 
 - **Notes** shows **Today**, the calendar, the search box and the folder tree.
-- **Insights** shows the notes you edited most recently, and **Attachments**, where you can find and delete attachments no note uses (see [Attachments](#attachments)).
+- **Insights** has: chips that pick notes out, **★ Starred** (notes with `starred: true` in their properties) and one for each tag (the 100 most used, with **Show all** for the rest), which go back to **Notes** with the search box showing them (`is:starred`, or `tag:garden`); **Attachments**, where you can find and delete attachments no note uses (see [Unused attachments](#unused-attachments)); and **Recently edited**, the notes you changed last, each with its place in the notebook.
 - **«** hides the sidebar, so the notes have the whole window. A thin bar with **»** stays at the edge to bring it back; **Ctrl+\** does both.
 - **⇄** moves the sidebar to the other side of the window. The app remembers which.
 - **☾** or **☀** switches between dark and light (the same choice as **Theme** under [Appearance](#appearance)).
@@ -371,8 +371,9 @@ The box at the top of the folder tree searches every note: its name, its title, 
 
 - **Matches don't care about capital letters.** Every word you type must be in the note, somewhere. Put words in quotes, such as `"seed potatoes"`, to find them together.
 - **Best matches first:** notes whose name is what you typed, then names and titles that hold it, then notes that only mention it, those that mention it most first. Each result shows its folder and a line of the text around the match, with the words you searched for marked.
-- **Tags:** `tag:garden` (or `#garden`) finds notes tagged `garden`, and `garden/…` tags under it. Add words to narrow it down: `tag:recipe soup`. Click a tag under a result to search for it.
-- **Files:** below the notes, the files that are not notes (PDFs, pictures, text) whose path holds every word you typed. A file is found by its name and folder, not by what is in it, and a `tag:` search finds none.
+- **Tags:** `tag:garden` (or `#garden`) finds notes tagged `garden`, and `garden/…` tags under it. A tag with spaces goes in quotes: `tag:"seed swap"`. Add words to narrow it down: `tag:recipe soup`. Click a tag under a result to search for it.
+- **Starred:** `is:starred` finds notes with `starred: true` in their properties (the **★ Starred** chip under Insights puts it in the box).
+- **Files:** below the notes, the files that are not notes (PDFs, pictures, text) whose path holds every word you typed. A file is found by its name and folder, not by what is in it, and a `tag:` or `is:starred` search finds none.
 - **Left out:** folders starting with a dot (such as `.obsidian`), and notes in the attachments folder.
 - **Very large notes:** a note over 5 MB is found by its name only; its text, title and tags are not searched.
 

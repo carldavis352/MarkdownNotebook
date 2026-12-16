@@ -110,6 +110,66 @@ describe('saving a note', () => {
     await t.session.saveNow();
     expect(t.api.save.mock.calls[0]![0]).toBe('Recipes/Tomato soup.md');
   });
+
+  /** A save held back by the server until `answer` is called, while another tab renames the note. */
+  function slowSave(t: ReturnType<typeof open>) {
+    let answer = (): void => undefined;
+    let renamed = false;
+    const real = t.api.save.getMockImplementation()!;
+    t.api.save.mockImplementationOnce(
+      (path, content, baseHash) =>
+        new Promise<Note>((done, fail) => {
+          answer = () => (renamed && path === 'Recipes/Soup.md' ? fail(new ApiError('Not found', 404, 'NOT_FOUND')) : real(path, content, baseHash).then(done, fail));
+        }),
+    );
+    return {
+      answer: () => answer(),
+      rename: () => {
+        renamed = true;
+        t.session.moved('Recipes/Tomato soup.md');
+      },
+    };
+  }
+
+  it('follows a rename made in another tab while a save is on its way, saved before the rename', async () => {
+    const t = open();
+    const slow = slowSave(t);
+    t.session.edit('# Soup\nServes 4');
+    const saving = t.session.saveNow();
+    slow.answer(); // saved at the old name first …
+    slow.rename(); // … then the other tab's rename is heard here before the answer
+    await saving;
+    expect(t.session.path).toBe('Recipes/Tomato soup.md');
+    t.session.edit('# Soup\nServes 6');
+    await t.session.saveNow();
+    expect(t.api.save.mock.calls[1]![0]).toBe('Recipes/Tomato soup.md');
+    expect(t.session.state).toBe('saved');
+  });
+
+  it('follows a rename made in another tab while a save is on its way, renamed before the save', async () => {
+    const t = open();
+    const slow = slowSave(t);
+    t.session.edit('# Soup\nServes 4');
+    const saving = t.session.saveNow();
+    slow.rename();
+    slow.answer(); // the old name is gone by the time the save arrives
+    await saving;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(t.session.state).toBe('saved');
+    expect(t.api.save.mock.calls.at(-1)![0]).toBe('Recipes/Tomato soup.md');
+    expect(t.disk.content).toBe('# Soup\nServes 4');
+  });
+
+  it('follows a rename made in another tab while it looks for changes on disk', async () => {
+    const t = open();
+    t.api.read.mockImplementationOnce(async () => {
+      t.session.moved('Recipes/Tomato soup.md'); // renamed while the old path was read
+      throw new ApiError('Not found', 404, 'NOT_FOUND');
+    });
+    await t.session.check();
+    expect(t.session.state).toBe('saved');
+    expect(t.api.read.mock.calls.at(-1)![0]).toBe('Recipes/Tomato soup.md');
+  });
 });
 
 describe('a change on disk', () => {

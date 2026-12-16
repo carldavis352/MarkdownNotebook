@@ -1,4 +1,3 @@
-import type { AiRules } from '../notebooks/layout.js';
 import { MIGRATION_META_FILE } from '../notes/migration-meta.js';
 import { isPrivate } from '../notes/private.js';
 
@@ -16,12 +15,6 @@ import { isPrivate } from '../notes/private.js';
  *     wherever it is in the notebook, nor anything whose name starts with a dot (`.layout`,
  *     `.notebook`, `.git`: app and tool state, which may name private notes).
  *   - Writing can be limited to some folders (`MCP_WRITE_PATHS`): everything else still reads.
- *   - The notebook's own AI access rules (its `ai` setting, see notebooks/layout.ts) limit both:
- *     only folders in its `read` or `write` lists are listed, read or searched, only those in
- *     `write` are changed, and notes at the top of the notebook can be read but not changed.
- *     `MCP_READ_PATHS` limits reading the same way, for a notebook with no such setting here.
- *     Folders are matched by whole names (`AIOS` is not `AIOS-old`), in any letter case where the
- *     disk ignores it, and never by look-alike letters.
  *   - Only text is read or written, and only up to the sizes below.
  */
 
@@ -121,92 +114,27 @@ export function splitVaultPath(path: string): string[] {
   return segments;
 }
 
-/** The rules both kinds of notebook share: what is hidden, and where reading and writing are allowed. */
+/** The rules both kinds of notebook share: what is hidden, and where writing is allowed. */
 export class VaultRules {
   private readonly hidden: Set<string>;
-  /** The notebook's own AI access rules, when it has them (the host keeps them current). */
-  access: AiRules | null = null;
 
   constructor(
     hidden: Iterable<string>,
     /** Folders writing is limited to. Empty: anywhere the notebook allows. */
     readonly writeRoots: readonly string[] = [],
-    /** Folders reading is limited to (with `writeRoots`). Empty: no limit of this server's own. */
-    readonly readRoots: readonly string[] = [],
-    /**
-     * Whether folder names in the notebook's own lists match in any letter case (the disk ignores
-     * case). `MCP_WRITE_PATHS` and `MCP_READ_PATHS` always do, as they always have.
-     */
-    private readonly anyCase = true,
   ) {
     this.hidden = new Set([...hidden].map(ruleName).filter(Boolean));
   }
 
-  /** From `MCP_HIDDEN`, `MCP_WRITE_PATHS` and `MCP_READ_PATHS`. `private` is always hidden. */
-  static fromEnv(env: NodeJS.ProcessEnv = process.env, anyCase = true): VaultRules {
+  /** From `MCP_HIDDEN` and `MCP_WRITE_PATHS`. `private` is always hidden. */
+  static fromEnv(env: NodeJS.ProcessEnv = process.env): VaultRules {
     const list = (value: string | undefined): string[] =>
       (value ?? '')
         .split(',')
         .map((v) => v.trim())
         .filter(Boolean);
-    const roots = (value: string | undefined) => list(value).map((root) => splitVaultPath(root).join('/')).filter(Boolean);
-    return new VaultRules(['private', ...list(env.MCP_HIDDEN)], roots(env.MCP_WRITE_PATHS), roots(env.MCP_READ_PATHS), anyCase);
-  }
-
-  /** A name as a list compares it: one Unicode form, and one case if `anyCase`. Look-alike letters stay apart. */
-  private static fold(name: string, anyCase: boolean): string {
-    const nfc = name.normalize('NFC');
-    return anyCase ? nfc.toLowerCase() : nfc;
-  }
-
-  /** Whether `path` is one of `folders`, or inside one, by whole names. */
-  private static under(path: string, folders: readonly string[], anyCase: boolean): boolean {
-    const names = path.split('/').map((n) => VaultRules.fold(n, anyCase));
-    return folders.some((folder) => {
-      const want = folder.split('/').map((n) => VaultRules.fold(n, anyCase));
-      return want.length <= names.length && want.every((n, i) => n === names[i]);
-    });
-  }
-
-  /** Whether `path` is a folder on the way to one of `folders` (`Atlas` for `Atlas/Garden`). */
-  private static onTheWay(path: string, folders: readonly string[], anyCase: boolean): boolean {
-    const names = path.split('/').map((n) => VaultRules.fold(n, anyCase));
-    return folders.some((folder) => {
-      const want = folder.split('/').map((n) => VaultRules.fold(n, anyCase));
-      return want.length > names.length && names.every((n, i) => n === want[i]);
-    });
-  }
-
-  /** Each limit on reading in force: the folders it lets through, and how their names match. */
-  private readLimits(): { folders: readonly string[]; anyCase: boolean }[] {
-    const limits: { folders: readonly string[]; anyCase: boolean }[] = [];
-    if (this.access) limits.push({ folders: [...this.access.read, ...this.access.write], anyCase: this.anyCase });
-    if (this.readRoots.length > 0) limits.push({ folders: [...this.readRoots, ...this.writeRoots], anyCase: true });
-    return limits;
-  }
-
-  /** The folders reading is limited to, for the status; null when reading is not limited. */
-  readScope(): string[] | null {
-    const limits = this.readLimits();
-    if (limits.length === 0) return null;
-    return limits[0]!.folders.filter((f, i, all) => all.indexOf(f) === i && limits.every((l) => VaultRules.under(f, l.folders, l.anyCase)));
-  }
-
-  /** The folders writing is limited to, for the status; null when writing is not limited. */
-  writeScope(): string[] | null {
-    if (!this.access) return this.writeRoots.length > 0 ? [...this.writeRoots] : null;
-    return this.access.write.filter((f) => this.writeRoots.length === 0 || VaultRules.under(f, this.writeRoots, true));
-  }
-
-  /**
-   * Whether the rules let a path be read (hidden paths aside: see isHidden). A folder on the way to
-   * a readable one can be listed, showing only what leads there; a note at the top of the notebook
-   * can be read.
-   */
-  canRead(path: string, isFolder: boolean): boolean {
-    if (path === '') return true;
-    const top = !path.includes('/');
-    return this.readLimits().every((l) => VaultRules.under(path, l.folders, l.anyCase) || (isFolder ? VaultRules.onTheWay(path, l.folders, l.anyCase) : top));
+    const roots = list(env.MCP_WRITE_PATHS).map((root) => splitVaultPath(root).join('/')).filter(Boolean);
+    return new VaultRules(['private', ...list(env.MCP_HIDDEN)], roots);
   }
 
   /**
@@ -224,8 +152,9 @@ export class VaultRules {
   }
 
   inWriteScope(path: string): boolean {
-    if (this.writeRoots.length > 0 && !VaultRules.under(path, this.writeRoots, true)) return false;
-    return !this.access || VaultRules.under(path, this.access.write, this.anyCase);
+    if (this.writeRoots.length === 0) return true;
+    const lower = path.toLowerCase();
+    return this.writeRoots.some((root) => lower === root.toLowerCase() || lower.startsWith(`${root.toLowerCase()}/`));
   }
 
   /** Refuse a hidden path, before anything is looked up. */
@@ -233,25 +162,12 @@ export class VaultRules {
     if (this.isHidden(path)) throw new VaultPathError(`"${given}" is not available to this server.`);
   }
 
-  /** Refuse a path the rules don't let be read (a folder, or a file), before anything is looked up. */
-  checkReadable(path: string, isFolder: boolean, given: string = path): void {
-    this.checkVisible(path, given);
-    if (!this.canRead(path, isFolder)) {
-      const scope = this.readScope() ?? [];
-      throw new VaultPathError(
-        `"${given}" is outside the folders AI apps may read in this notebook (${scope.length ? scope.join(', ') : 'none'}, and notes at its top). ` +
-          "That is the notebook owner's choice, not a fault: they set it in the notebook's settings, under AI access.",
-      );
-    }
-  }
-
   /** Everything our own rules require of a write, before anything is looked up. */
   checkWrite(path: string, given: string = path): void {
     this.checkVisible(path, given);
     if (!this.inWriteScope(path)) {
-      const scope = this.writeScope() ?? [];
       throw new VaultPathError(
-        `"${given}" is outside where this server may write. Writing is limited to: ${scope.length ? scope.join(', ') : 'nowhere'}. ` +
+        `"${given}" is outside where this server may write. Writing is limited to: ${this.writeRoots.join(', ')}. ` +
           'Everything else can be read but not changed: that is deliberate, not a fault.',
       );
     }

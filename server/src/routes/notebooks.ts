@@ -25,7 +25,7 @@ import type { Notebooks } from '../notebooks/runtime.js';
  *   DELETE /api/notebooks/<id>            take it off the list. Its files are never deleted.
  *   GET    /api/notebooks/<id>/config     its settings: { settings, defaults, editable }, where
  *                                         settings and defaults are { history, dailyFolder,
- *                                         templatesFolder, attachmentsDir, syncExclude, ai }
+ *                                         templatesFolder, attachmentsDir, syncExclude }
  *   POST   /api/notebooks/<id>/config     change any of those (JSON), checked as config.json's are;
  *                                         saved in notebooks.json and used at once. 200 as GET
  *   GET    /api/notebooks/<id>/layout     { empty, missing }: what the recommended layout would add

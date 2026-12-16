@@ -10,8 +10,6 @@ import { configPath, normalizeConfig, portFromEnv, readRawConfig, stateDir, type
 import { writeFileAtomic } from '../notes/atomicWrite.js';
 import { readEntries } from '../notebooks/registry.js';
 import { proofAddress } from '../platform/localKey.js';
-import type { AiRules } from '../notebooks/layout.js';
-import { accessForDriveFolder, accessForRoot } from './access.js';
 import { AppApi } from './app-api.js';
 import { LocalVault } from './vault-local.js';
 import { DriveVault } from './vault-drive.js';
@@ -60,11 +58,6 @@ export interface HostState {
   account: string | null;
   scope: DriveScope;
   writeRoots: readonly string[];
-  /** The notebook's own AI access rules (its settings in the app), when it has them. */
-  access: AiRules | null;
-  /** Folders reading is limited to, and writing; null when not limited. */
-  readScope: string[] | null;
-  writeScope: string[] | null;
   /** Local mode: whether writes go through the running app. */
   throughApp: boolean;
   awaitingRedirect: boolean;
@@ -79,8 +72,6 @@ export interface HostOptions {
 }
 
 const ID = /^[\w-]{1,200}$/;
-/** How often the notebook's AI access rules are read again, at most (a person may change them in the app). */
-const ACCESS_EVERY_MS = 1000;
 
 export class VaultHost {
   readonly mode: Mode;
@@ -98,15 +89,13 @@ export class VaultHost {
   private readonly scope: DriveScope;
   private readonly state_: string;
   private readonly older: OlderPlaces;
-  /** Where the served notebook's AI access rules come from: its folder, or its Drive folder's id. */
-  private accessFrom: { root: string } | { folderId: string } | null = null;
-  private accessAt = 0;
 
   constructor(options: HostOptions = {}) {
     this.env = options.env ?? process.env;
     this.fetcher = options.fetcher ?? ((url, init) => fetch(url, init));
     this.endpoints = options.endpoints ?? GOOGLE;
     this.state_ = stateDir(this.env);
+    this.rules = VaultRules.fromEnv(this.env);
     let configProblem: string | null = null;
     try {
       const path = configPath(options.appDir ?? process.cwd(), this.env);
@@ -120,8 +109,6 @@ export class VaultHost {
     const wanted = (this.env.MCP_MODE ?? '').trim().toLowerCase();
     const notebookKnown = Boolean(this.env.MCP_NOTEBOOK || this.config?.notesRoot);
     this.mode = wanted === 'drive' || wanted === 'local' ? wanted : notebookKnown ? 'local' : 'drive';
-    // The notebook's folder names match in any case where its disk ignores case (Drive's names are matched so too).
-    this.rules = VaultRules.fromEnv(this.env, this.mode === 'drive' || process.platform === 'win32' || process.platform === 'darwin');
     const envScope = (this.env.MCP_DRIVE_SCOPE ?? '').trim();
     this.scope = envScope === 'full' || envScope === 'file' ? envScope : this.older.tokenPath ? 'full' : (this.config?.drive.scope ?? 'file');
     if (this.older.used.length > 0) console.error(`[markdown-notebook-mcp] read an older install's ${this.older.used.join(', ')} (they keep working)`);
@@ -141,9 +128,6 @@ export class VaultHost {
       account: this.account,
       scope: this.scope,
       writeRoots: this.rules.writeRoots,
-      access: this.rules.access,
-      readScope: this.rules.readScope(),
-      writeScope: this.rules.writeScope(),
       throughApp: this.app !== null,
       awaitingRedirect: this.pending !== null,
     };
@@ -152,24 +136,7 @@ export class VaultHost {
   /** The notebook, or the reason there isn't one, for the tool to pass on. */
   require(): Vault {
     if (!this.vault) throw new VaultPathError(this.reason ?? 'The notebook is not available.');
-    this.refreshAccess();
     return this.vault;
-  }
-
-  /** Read the served notebook's AI access rules again, at most once a second, so a change in the app applies at once. */
-  refreshAccess(force = false): void {
-    const now = Date.now();
-    if (!force && now - this.accessAt < ACCESS_EVERY_MS) return;
-    this.accessAt = now;
-    const from = this.accessFrom;
-    try {
-      if (!from) this.rules.access = null;
-      else if ('root' in from) this.rules.access = accessForRoot(this.state_, this.config?.notesRoot ?? null, from.root);
-      else this.rules.access = accessForDriveFolder(this.state_, from.folderId);
-    } catch {
-      // Rules that can't be read now let AI apps reach nothing, rather than everything.
-      this.rules.access = { read: [], write: [] };
-    }
   }
 
   private get tokenStore(): TokenStore {
@@ -185,10 +152,8 @@ export class VaultHost {
     this.vault = null;
     this.served = null;
     this.app = null;
-    this.accessFrom = null;
     if (this.mode === 'local') this.rebuildLocal();
     else this.rebuildDrive();
-    this.refreshAccess(true);
   }
 
   private rebuildLocal(): void {
@@ -216,7 +181,6 @@ export class VaultHost {
       this.app = new AppApi(address, portFromEnv(this.env) ?? config.port, this.state_, this.fetcher);
     }
     this.vault = new LocalVault(root, this.rules, this.app, config && sameAsApp ? [config.attachmentsDir] : []);
-    this.accessFrom = { root };
     this.served = basename(root);
     this.reason = null;
   }
@@ -283,7 +247,6 @@ export class VaultHost {
       return;
     }
     this.vault = new DriveVault(this.driveClient(client, token.refreshToken), chosen.id, this.rules);
-    this.accessFrom = { folderId: chosen.id };
     this.served = chosen.name;
     this.reason = null;
   }

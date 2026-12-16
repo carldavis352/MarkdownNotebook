@@ -110,15 +110,6 @@ export interface NotebookPlan {
   remote?: RemoteSpec;
 }
 
-/** What AI apps (the MCP server) may read, and read and change, in a notebook. */
-export interface AiRules {
-  read: string[];
-  write: string[];
-}
-
-/** The rules the recommended layout comes with. */
-export const RECOMMENDED_AI: AiRules = { read: ['Atlas', 'Calendar', 'Efforts', 'AIOS'], write: ['AIOS'] };
-
 /** What the recommended layout would add to a notebook. */
 export interface LayoutState {
   /** Nothing in it yet. */
@@ -135,8 +126,6 @@ export interface NotebookSettings {
   attachmentsDir: string;
   /** Paths or patterns never synced to other places. */
   syncExclude: string[];
-  /** What AI apps may reach; null: no limits of its own. */
-  ai: AiRules | null;
 }
 
 export interface NotebookConfig {

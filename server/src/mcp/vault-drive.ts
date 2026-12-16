@@ -29,8 +29,7 @@ import {
  *
  * Reading is open within the folder, including files the account cannot change: "may not change
  * this" is not "may not see this". The private area and the hidden folders are the exception: never
- * listed, read, searched or written (vault.ts); and so is whatever the notebook's AI access rules
- * leave out (vault.ts, mcp/access.ts).
+ * listed, read, searched or written (vault.ts).
  */
 
 const FIELDS = 'id,name,mimeType,size,parents,trashed,modifiedTime,capabilities(canEdit)';
@@ -100,7 +99,6 @@ export class DriveVault implements Vault {
     const prefix = segments.join('/');
     let folderId = this.rootId;
     if (segments.length > 0) {
-      this.rules.checkReadable(prefix, true, path);
       const found = await this.resolve(path);
       if (!found) throw new VaultPathError(`No folder at "${path}".`);
       if (found.mimeType !== FOLDER) throw new VaultPathError(`"${path}" is a file.`);
@@ -109,14 +107,14 @@ export class DriveVault implements Vault {
     const children = await this.client.query<DriveItem>(`'${escapeQuery(folderId)}' in parents and trashed = false`, FIELDS, MAX_LIST);
     return children
       .map((f) => this.toEntry(f, prefix ? `${prefix}/${f.name}` : f.name))
-      .filter((e) => !this.rules.isHidden(e.path) && this.rules.canRead(e.path, e.isFolder))
+      .filter((e) => !this.rules.isHidden(e.path))
       .sort((a, b) => Number(b.isFolder) - Number(a.isFolder) || a.path.localeCompare(b.path));
   }
 
   async read(path: string): Promise<{ path: string; text: string; writable: boolean }> {
     const joined = splitVaultPath(path).join('/');
     if (!joined) throw new VaultPathError('A file path is required.');
-    this.rules.checkReadable(joined, false, path);
+    this.rules.checkVisible(joined, path);
     if (!isTextPath(joined)) throw new VaultPathError(`"${path}" is not a text file. Only notes and other text can be read as text.`);
     const file = await this.resolve(joined);
     if (!file) throw new VaultPathError(`No file at "${path}".`);
@@ -207,7 +205,7 @@ export class DriveVault implements Vault {
     for (const file of hits) {
       if (out.length >= limit) break;
       const path = await this.pathWithin(file, names);
-      if (path === null || this.rules.isHidden(path) || !this.rules.canRead(path, false)) continue;
+      if (path === null || this.rules.isHidden(path)) continue;
       out.push(this.toEntry(file, path));
     }
     return out;

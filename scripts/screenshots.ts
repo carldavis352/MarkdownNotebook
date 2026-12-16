@@ -544,13 +544,6 @@ if (only !== 'drive') {
     await page.locator('[data-testid=tree-note][data-path="AIOS/templates/Effort.md"]').waitFor();
     await shot(page, 'layout-tree');
 
-    // The demo notebook's AI access: the recommended rules, at the end of its settings.
-    page = await openNote(demo.base, 'Welcome.md', 'Preview');
-    await page.locator('app-notebook-switcher button.current').click();
-    await page.getByTestId('notebook-settings-open').click();
-    await page.getByTestId('settings-ai-read').waitFor();
-    await page.getByTestId('notebook-settings').evaluate((box) => box.scrollTo(0, box.scrollHeight));
-    await shot(page, 'notebook-ai-access');
   } finally {
     await demo.stop();
   }

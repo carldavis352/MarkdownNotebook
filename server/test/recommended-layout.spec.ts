@@ -1,12 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { normalizeConfig, type Config } from '../src/config.js';
-import { applyLayout, checkAiRules, defaultTemplatesFolder, missingFromLayout, RECOMMENDED_AI } from '../src/notebooks/layout.js';
-import { entriesFrom, readEntries } from '../src/notebooks/registry.js';
+import { applyLayout, defaultTemplatesFolder, missingFromLayout } from '../src/notebooks/layout.js';
+import { readEntries } from '../src/notebooks/registry.js';
 import { Notebooks } from '../src/notebooks/runtime.js';
 
 let base: string;
@@ -57,6 +57,17 @@ describe('the recommended layout', () => {
     expect(readdirSync(defaultRoot).filter((n) => n.toLowerCase() === 'atlas')).toEqual(['atlas']);
   });
 
+  it('leaves alone a link, a broken link or a file named like a layout folder', () => {
+    symlinkSync(join(base, 'elsewhere'), join(defaultRoot, 'AIOS'), 'junction'); // broken: nothing there
+    writeFileSync(join(defaultRoot, 'Atlas'), 'a file');
+    expect(missingFromLayout(defaultRoot)).toEqual(['Calendar/', 'Efforts/', 'private/']);
+    expect(applyLayout(defaultRoot)).toEqual(['Calendar/', 'Efforts/', 'private/']);
+    mkdirSync(join(base, 'elsewhere'));
+    expect(missingFromLayout(defaultRoot)).toEqual([]);
+    expect(applyLayout(defaultRoot)).toEqual([]);
+    expect(readdirSync(join(base, 'elsewhere'))).toEqual([]);
+  });
+
   it('takes AIOS/templates for templates only when no setting chooses and there is no Templates folder', () => {
     expect(defaultTemplatesFolder(defaultRoot, 'Templates', false)).toBe('Templates');
     mkdirSync(join(defaultRoot, 'AIOS', 'templates'), { recursive: true });
@@ -65,22 +76,10 @@ describe('the recommended layout', () => {
     mkdirSync(join(defaultRoot, 'Templates'));
     expect(defaultTemplatesFolder(defaultRoot, 'Templates', false)).toBe('Templates');
   });
-
-  it('checks AI access rules, and refuses the private folder in them', () => {
-    expect(checkAiRules({ read: ['/Atlas/', 'atlas', 'Calendar'], write: [] })).toEqual({ read: ['Atlas', 'Calendar'], write: [] });
-    expect(() => checkAiRules({ read: ['../Atlas'] })).toThrow(/can't be used/);
-    expect(() => checkAiRules({ write: ['Private'] })).toThrow(/private folder/);
-    expect(() => checkAiRules({ read: 'Atlas' })).toThrow(/list of folders/);
-    expect(() => checkAiRules({ read: [], more: [] })).toThrow(/no setting "more"/);
-    expect(() => checkAiRules({ read: ['A\\B'] })).toThrow(/with \/ between/);
-    // A notebook whose rules can't be read lets AI apps reach nothing, and is still served.
-    const [entry] = entriesFrom({ notebooks: [{ id: 'default', name: 'Notes', ai: { read: 'all' } }] });
-    expect(entry!.ai).toEqual({ read: [], write: [] });
-  });
 });
 
 describe('the recommended layout in the app', () => {
-  it('starts a new notebook with it: folders, templates, daily notes in Calendar, and the AI rules', async () => {
+  it('starts a new notebook with it: folders, templates and daily notes in Calendar, and no AI rules', async () => {
     const { app } = setup();
     const check = await post(app, '/api/notebooks/check', { name: 'Garden Journal' }).expect(200);
     expect(check.body).toMatchObject({ create: true, empty: true });
@@ -88,8 +87,10 @@ describe('the recommended layout in the app', () => {
     const root = join(state, 'notebooks', 'Garden Journal');
     expect(readdirSync(root).sort()).toEqual(['AIOS', 'Atlas', 'Calendar', 'Efforts', 'private']);
     const res = await request(app).get('/api/notebooks/garden-journal/config').expect(200);
-    expect(res.body.settings).toMatchObject({ dailyFolder: 'Calendar', templatesFolder: 'AIOS/templates', ai: RECOMMENDED_AI });
-    expect(readEntries(state).find((e) => e.id === 'garden-journal')).toMatchObject({ dailyFolder: 'Calendar', ai: RECOMMENDED_AI });
+    expect(res.body.settings).toMatchObject({ dailyFolder: 'Calendar', templatesFolder: 'AIOS/templates' });
+    const entry = readEntries(state).find((e) => e.id === 'garden-journal');
+    expect(entry).toMatchObject({ dailyFolder: 'Calendar', templatesFolder: 'AIOS/templates' });
+    expect(Object.keys(entry!)).not.toContain('ai');
     // Today's note goes in Calendar, from the starter template.
     const today = await post(app, '/api/notebooks/garden-journal/daily', { date: '2026-03-14' }).expect(201);
     expect(today.body.note.path).toBe('Calendar/2026-03-14.md');
@@ -109,7 +110,7 @@ describe('the recommended layout in the app', () => {
     await post(app, '/api/notebooks', { name: 'Acme Co', root: join(home, 'Acme Co') }).expect(201);
     expect(readdirSync(join(home, 'Acme Co'))).toEqual(['Plan.md']);
     const res = await request(app).get('/api/notebooks/acme-co/config').expect(200);
-    expect(res.body.settings).toMatchObject({ dailyFolder: 'Daily', templatesFolder: 'Templates', ai: null });
+    expect(res.body.settings).toMatchObject({ dailyFolder: 'Daily', templatesFolder: 'Templates' });
   });
 
   it('adds missing folders to an existing notebook without touching its files or settings', async () => {
@@ -125,7 +126,7 @@ describe('the recommended layout in the app', () => {
     expect(readFileSync(join(defaultRoot, 'Welcome.md'), 'utf8')).toBe('hello');
     const settings = (await request(app).get('/api/notebooks/default/config').expect(200)).body.settings;
     // Daily notes stay where they were; templates now come from AIOS/templates, which it has and no Templates.
-    expect(settings).toMatchObject({ dailyFolder: 'Daily', templatesFolder: 'AIOS/templates', ai: null });
+    expect(settings).toMatchObject({ dailyFolder: 'Daily', templatesFolder: 'AIOS/templates' });
     expect(readEntries(state)).toEqual([]);
     await post(app, '/api/notebooks/default/layout', { nope: 1 }).expect(400);
     await request(app).post('/api/notebooks/default/layout').set('Content-Type', 'text/plain').send('{}').expect(415);
@@ -137,18 +138,8 @@ describe('the recommended layout in the app', () => {
     const res = await post(app, '/api/notebooks/default/layout', { settings: true }).expect(200);
     expect(res.body.settings).toBe(true);
     const settings = (await request(app).get('/api/notebooks/default/config').expect(200)).body.settings;
-    expect(settings).toMatchObject({ dailyFolder: 'Calendar', templatesFolder: 'AIOS/templates', ai: RECOMMENDED_AI });
-    expect(readEntries(state)[0]).toMatchObject({ id: 'default', ai: RECOMMENDED_AI });
-  });
-
-  it('lets a person change or remove the AI rules in the notebook settings', async () => {
-    const { app } = setup();
-    await post(app, '/api/notebooks/default/config', { ai: { read: ['Atlas'], write: ['AIOS'] } }).expect(200);
-    expect(readEntries(state)[0]!.ai).toEqual({ read: ['Atlas'], write: ['AIOS'] });
-    const bad = await post(app, '/api/notebooks/default/config', { ai: { read: ['private'] } }).expect(400);
-    expect(bad.body.error).toContain('private folder');
-    await post(app, '/api/notebooks/default/config', { ai: null }).expect(200);
-    expect(readEntries(state)).toEqual([]);
+    expect(settings).toMatchObject({ dailyFolder: 'Calendar', templatesFolder: 'AIOS/templates' });
+    expect(readEntries(state)[0]).toMatchObject({ id: 'default', dailyFolder: 'Calendar', templatesFolder: 'AIOS/templates' });
   });
 
   it('keeps an older install’s templates folder when moving in', () => {

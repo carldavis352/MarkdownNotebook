@@ -7,8 +7,8 @@ export const LAYOUT_LINES: readonly { folder: string; what: string }[] = [
   { folder: 'Atlas', what: 'knowledge: what you know and keep' },
   { folder: 'Calendar', what: 'time: daily notes, and what was done when' },
   { folder: 'Efforts', what: 'things to do: projects and tasks' },
-  { folder: 'AIOS', what: 'for AI: instructions, skills, and templates' },
-  { folder: 'private', what: 'yours alone: AI apps never see it' },
+  { folder: 'AIOS', what: 'for AI: instruction notes, skills, and templates' },
+  { folder: 'private', what: 'yours alone: AI tools never see it' },
 ];
 
 /** Where a "not now" for one notebook is remembered in this browser. */
@@ -50,9 +50,9 @@ export function dismissLayoutOffer(id: string): void {
           }
         </ul>
         @if (mode() === 'first') {
-          <p class="hint">Daily notes go in Calendar and templates in AIOS/templates. AI apps may read Atlas, Calendar, Efforts and AIOS, and change only AIOS; you can change that in the notebook’s settings.</p>
+          <p class="hint">Daily notes go in Calendar and templates in AIOS/templates. What your AI may read or edit is up to you: tell it in a note in AIOS, such as me.md.</p>
         } @else {
-          <p class="hint">Daily notes and AI access stay as they are set; the notebook’s settings change them.</p>
+          <p class="hint">Daily notes and templates stay where they are set; the notebook’s settings change them.</p>
         }
         @if (problem()) {
           <p class="problem" role="alert">{{ problem() }}</p>

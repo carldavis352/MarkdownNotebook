@@ -3,7 +3,6 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { writeFileAtomic } from '../notes/atomicWrite.js';
 import { nameProblem } from '../notes/paths.js';
 import { checkServerUrl } from '../remote/hub-client.js';
-import { checkAiRules, type AiRules } from './layout.js';
 
 /**
  * The list of notebooks: `notebooks.json` in the app's state folder.
@@ -17,8 +16,7 @@ import { checkAiRules, type AiRules } from './layout.js';
  *       { "id": "default", "name": "Notes" },                       a new name for config.json's
  *       { "id": "acme-co", "name": "Acme Co", "root": "C:\\Users\\you\\Acme Co",
  *         "history": true, "dailyFolder": "Daily", "templatesFolder": "Templates",
- *         "attachmentsDir": "attachments",
- *         "ai": { "read": ["Atlas", "Calendar", "Efforts", "AIOS"], "write": ["AIOS"] } } ] }
+ *         "attachmentsDir": "attachments" } ] }
  *
  * `root` is absent only for `default`. The other settings are optional: config.json's apply.
  */
@@ -50,8 +48,6 @@ export interface NotebookEntry {
   attachmentsDir?: string;
   /** Paths or patterns (as for `drive.exclude`) never synced from this notebook to other places. */
   syncExclude?: string[];
-  /** What AI apps (the MCP server) may read and change in it; absent: no limits of its own (see layout.ts). */
-  ai?: AiRules;
   /**
    * A copy of a notebook on another Markdown Notebook (peer sync, see remote/replica.ts): that
    * app's address, `http(s)://host:port`, and the notebook's id there.
@@ -196,15 +192,6 @@ function parseEntry(item: unknown, log: (m: string) => void): NotebookEntry | nu
     const { list } = checkExcludes(o['syncExclude']);
     if (!list) return skip(`"${id}": "syncExclude" must be a list of paths or patterns`);
     entry.syncExclude = list;
-  }
-  if (o['ai'] !== undefined && o['ai'] !== null) {
-    try {
-      entry.ai = checkAiRules(o['ai']);
-    } catch (err) {
-      // Rules that can't be read let AI apps reach nothing, rather than everything.
-      log(`"${id}": "ai" can't be used (${(err as Error).message}); AI apps can reach none of it until it is fixed`);
-      entry.ai = { read: [], write: [] };
-    }
   }
   return entry;
 }

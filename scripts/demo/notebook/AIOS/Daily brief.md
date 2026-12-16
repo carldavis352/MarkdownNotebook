@@ -12,4 +12,4 @@ Instructions for an AI app making Robin's morning brief. Write it as a new note 
 3. Check the `Atlas/Garden Journal` for anything that must be sown or planted out this week.
 4. Keep it under ten lines. No advice nobody asked for.
 
-Never write anywhere but `AIOS`.
+What you may edit is in [[me]].

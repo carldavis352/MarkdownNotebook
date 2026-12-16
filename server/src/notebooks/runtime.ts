@@ -13,7 +13,7 @@ import type { ReplicaSync } from '../remote/replica.js';
 import { startReplica } from './replica.js';
 import type { SyncRules } from '../remote/manifest.js';
 import { notebookApi } from './api.js';
-import { applyLayout, checkAiRules, defaultTemplatesFolder, isEmptyNotebook, LAYOUT_DAILY, LAYOUT_TEMPLATES, missingFromLayout, RECOMMENDED_AI, type AiRules } from './layout.js';
+import { applyLayout, defaultTemplatesFolder, isEmptyNotebook, LAYOUT_DAILY, LAYOUT_TEMPLATES, missingFromLayout } from './layout.js';
 import { UsageMeter, type NotebookUsage } from './usage.js';
 import {
   checkExcludes,
@@ -386,8 +386,6 @@ export interface NotebookSettings {
   templatesFolder: string;
   attachmentsDir: string;
   syncExclude: string[];
-  /** What AI apps may reach (see layout.ts); null: no limits of its own. */
-  ai: AiRules | null;
 }
 
 /** Without slashes at either end. */
@@ -399,21 +397,17 @@ function trimSlashes(text: string): string {
   return text.slice(start, end);
 }
 
-/** An entry's own settings, over config.json's (AI access is not one of config.json's). */
-function overrides(entry: NotebookEntry | undefined): Partial<Omit<NotebookSettings, 'ai'>> {
-  const { ai: _ai, ...rest } = settingsOf(entry);
-  return rest;
+/** An entry's own settings, over config.json's. */
+function overrides(entry: NotebookEntry | undefined): Partial<NotebookSettings> {
+  return settingsOf(entry);
 }
 
-type OwnSettings = Partial<Omit<NotebookSettings, 'ai'>> & { ai?: AiRules };
-
-function settingsOf(entry: NotebookEntry | undefined): OwnSettings {
-  const out: OwnSettings = {};
+function settingsOf(entry: NotebookEntry | undefined): Partial<NotebookSettings> {
+  const out: Partial<NotebookSettings> = {};
   if (!entry) return out;
   if (entry.history !== undefined) out.history = entry.history;
   for (const key of FOLDER_SETTINGS) if (entry[key] !== undefined) out[key] = entry[key];
   if (entry.syncExclude !== undefined) out.syncExclude = entry.syncExclude;
-  if (entry.ai !== undefined) out.ai = entry.ai;
   return out;
 }
 
@@ -635,8 +629,8 @@ export class Notebooks {
       throw new NotebookError('BAD_REQUEST', 'The recommended layout is offered only for a new, empty notebook. For one with notes, use “Add the recommended folders” in the notebook menu.');
     }
     if (plan.create) mkdirSync(plan.root, { recursive: true });
-    // A notebook that starts with the layout uses its folders for daily notes and templates, and its AI rules.
-    const own: Partial<NotebookEntry> = layout ? { dailyFolder: LAYOUT_DAILY, templatesFolder: LAYOUT_TEMPLATES, ai: { read: [...RECOMMENDED_AI.read], write: [...RECOMMENDED_AI.write] } } : {};
+    // A notebook that starts with the layout uses its folders for daily notes and templates.
+    const own: Partial<NotebookEntry> = layout ? { dailyFolder: LAYOUT_DAILY, templatesFolder: LAYOUT_TEMPLATES } : {};
     if (layout) {
       applyLayout(plan.root);
       this.entries = [...this.entries.filter((e) => e.id !== plan.id), { id: plan.id, name: plan.name, root: plan.root, ...own }];
@@ -676,21 +670,13 @@ export class Notebooks {
     const nb = this.need(id);
     const c = nb.config;
     return {
-      settings: {
-        history: nb.historyEnabled,
-        dailyFolder: c.dailyFolder,
-        templatesFolder: c.templatesFolder,
-        attachmentsDir: c.attachmentsDir,
-        syncExclude: [...c.syncExclude],
-        ai: this.aiOf(nb.id),
-      },
+      settings: { history: nb.historyEnabled, dailyFolder: c.dailyFolder, templatesFolder: c.templatesFolder, attachmentsDir: c.attachmentsDir, syncExclude: [...c.syncExclude] },
       defaults: {
         history: this.base.history,
         dailyFolder: this.base.dailyFolder,
         templatesFolder: this.base.templatesFolder,
         attachmentsDir: this.base.attachmentsDir,
         syncExclude: [...this.base.syncExclude],
-        ai: null,
       },
       editable: this.enabled,
     };
@@ -725,7 +711,7 @@ export class Notebooks {
     const nb = this.need(id);
     if (!this.enabled) throw new NotebookError('BAD_REQUEST', 'Notebook settings need the app’s state folder, which this app does not have.');
     const changes: Partial<NotebookSettings> = {};
-    const known = new Set<string>(['history', 'syncExclude', 'ai', ...FOLDER_SETTINGS]);
+    const known = new Set<string>(['history', 'syncExclude', ...FOLDER_SETTINGS]);
     for (const key of Object.keys(input)) if (!known.has(key)) throw new NotebookError('BAD_REQUEST', `There is no setting "${key}".`);
     if (input['history'] !== undefined) {
       if (typeof input['history'] !== 'boolean') throw new NotebookError('BAD_REQUEST', '"history" must be true or false.');
@@ -745,7 +731,6 @@ export class Notebooks {
       if (!list) throw new NotebookError('BAD_REQUEST', `Not synced: ${problem}`);
       changes.syncExclude = list;
     }
-    if (input['ai'] !== undefined) changes.ai = input['ai'] === null ? null : checkAiRules(input['ai']);
     return { nb, changes };
   }
 
@@ -755,7 +740,7 @@ export class Notebooks {
     // Saved as the notebook's own only where it differs from config.json's.
     const old = this.entries.find((e) => e.id === nb.id);
     const entry: NotebookEntry = { ...(old ?? { id: nb.id, name: nb.name }) };
-    const differs = <K extends Exclude<keyof NotebookSettings, 'ai'>>(key: K): boolean => !nb.isDefault || JSON.stringify(changes[key]) !== JSON.stringify(this.base[key]);
+    const differs = <K extends keyof NotebookSettings>(key: K): boolean => !nb.isDefault || JSON.stringify(changes[key]) !== JSON.stringify(this.base[key]);
     // Each known setting by name: nothing from the request names a property.
     for (const key of FOLDER_SETTINGS) {
       const value = changes[key];
@@ -767,13 +752,8 @@ export class Notebooks {
       if (differs('syncExclude')) entry.syncExclude = changes.syncExclude;
       else delete entry.syncExclude;
     }
-    const { ai, ...forConfig } = changes;
-    if (ai !== undefined) {
-      if (ai) entry.ai = ai;
-      else delete entry.ai;
-    }
     const before = { ...nb.config };
-    Object.assign(nb.config, forConfig);
+    Object.assign(nb.config, changes);
     this.entries = [...this.entries.filter((e) => e.id !== nb.id), entry];
     try {
       this.save();
@@ -782,12 +762,6 @@ export class Notebooks {
       throw err;
     }
     this.log(`settings of notebook "${nb.id}" changed: ${Object.keys(changes).join(', ')}`);
-  }
-
-  /** A notebook's AI access rules (see layout.ts), or null when it has none of its own. */
-  aiOf(id: string): AiRules | null {
-    const ai = this.entries.find((e) => e.id === id)?.ai;
-    return ai ? { read: [...ai.read], write: [...ai.write] } : null;
   }
 
   /** What the recommended layout would add to a notebook, and whether it has nothing in it yet. */
@@ -800,7 +774,7 @@ export class Notebooks {
   /**
    * Add the recommended folders a notebook lacks (never changing a file that is there). With
    * `settings`, for a notebook that had nothing in it, it also takes the layout's settings: daily
-   * notes in Calendar, templates in AIOS/templates, and the AI access rules.
+   * notes in Calendar and templates in AIOS/templates.
    */
   async applyLayout(id: string, input: Record<string, unknown>): Promise<{ made: string[]; settings: boolean }> {
     const nb = this.need(id);
@@ -814,7 +788,7 @@ export class Notebooks {
     if (settings && !this.enabled) throw new NotebookError('BAD_REQUEST', 'Notebook settings need the app’s state folder, which this app does not have.');
     const made = applyLayout(root);
     if (settings) {
-      await this.updateSettings(id, { dailyFolder: LAYOUT_DAILY, templatesFolder: LAYOUT_TEMPLATES, ai: { read: [...RECOMMENDED_AI.read], write: [...RECOMMENDED_AI.write] } });
+      await this.updateSettings(id, { dailyFolder: LAYOUT_DAILY, templatesFolder: LAYOUT_TEMPLATES });
     } else {
       const entry = this.entries.find((e) => e.id === id);
       nb.config.templatesFolder = defaultTemplatesFolder(root, nb.config.templatesFolder, entry?.templatesFolder !== undefined || (this.base.older ? this.base.older.templatesFolderSet : true));

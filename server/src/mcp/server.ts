@@ -68,13 +68,7 @@ export function createMcpServer(host: VaultHost, version = appVersion()): McpSer
     run(async () => {
       const state = host.state();
       if (!state.ready) return `NOT READY.\n\n${state.reason}${state.awaitingRedirect ? '\n\nA sign-in has been started and is waiting for the address the browser ended on.' : ''}`;
-      const reading = state.readScope
-        ? ` Reading is limited to: ${state.readScope.join(', ') || 'no folders'}, and notes at the top of the notebook; nothing else is listed or searched.`
-        : '';
-      const writing =
-        (state.writeScope ? ` Writing is limited to: ${state.writeScope.join(', ') || 'nowhere'}. Everything else can only be read.` : '') +
-        reading +
-        (state.access ? " These are the notebook's own AI access rules, set by its owner in Markdown Notebook." : '');
+      const writing = state.writeRoots.length > 0 ? ` Writing is limited to: ${state.writeRoots.join(', ')}. Everything else can only be read.` : '';
       if (state.mode === 'local') {
         const how = state.throughApp ? ' Changes go through Markdown Notebook when it is running, so it saves a version of each.' : '';
         return `Ready. Serving the notebook "${state.served}" on this computer.${writing}${how} The private folder is never shown.`;

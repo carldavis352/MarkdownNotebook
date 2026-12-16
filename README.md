@@ -12,9 +12,9 @@ A note-taking app for plain Markdown files, on your own computer or your own ser
 - **Attachments:** any file; pictures, recordings, videos and PDFs show in the note.
 - **Version history** with git, kept outside the notes folder: see and restore earlier versions, deleted notes included.
 - **Several notebooks**, each in its own folder, with its own settings and history.
-- **A recommended layout, if you want one:** `Atlas` for knowledge, `Calendar` for daily notes and what was done when, `Efforts` for things to do, `AIOS` for AI instructions, skills and templates, and `private` for what no AI sees. A new notebook can start with it; see [the user guide](docs/user-guide.md#the-recommended-layout).
+- **A recommended layout, if you want one:** `Atlas` for knowledge, `Calendar` for daily notes and what was done when, `Efforts` for things to do, `AIOS` for templates, your AI's instruction notes and skills, and `private` for what no AI sees. A new notebook can start with it; see [the user guide](docs/user-guide.md#the-recommended-layout).
 - **Sync, three ways:** a folder OneDrive, Dropbox or Google Drive for desktop already syncs; the built-in Google Drive sync; or between your own computers over Tailscale, with no cloud in between.
-- **For AI tools:** export your notes as one document (optionally to LM Studio on your computer), and an MCP server for AI apps, limited per notebook to the folders you choose (with the recommended layout: read Atlas, Calendar, Efforts and AIOS, change only AIOS). The private folder is never included.
+- **For AI tools:** export your notes as one document (optionally to LM Studio on your computer), and an MCP server for AI apps. The private folder is never included.
 - **Anywhere:** install it as an app, use it on a phone, in light or dark.
 - **Works offline.** No account, no telemetry; nothing leaves your computer unless you turn on a feature that says it does.
 

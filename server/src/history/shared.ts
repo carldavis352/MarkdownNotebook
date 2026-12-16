@@ -1,8 +1,8 @@
 import { constants, createWriteStream, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { lstat, open, rm, type FileHandle } from 'node:fs/promises';
+import { lstat, open, realpath, rm, stat, type FileHandle } from 'node:fs/promises';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { join } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { git, type GitPlace } from './git.js';
 import { ATTRIBUTES } from './history.js';
 
@@ -86,6 +86,8 @@ export class SharedHistory {
   /** The last bundle that failed, and when: not tried again until it changes or RETRY_MS passes. */
   private failed: { stamp: string; at: number } | null = null;
   private fetches = 0;
+  /** A copy is being taken now. */
+  private copyingNow = false;
   private readonly log: (m: string) => void;
 
   constructor(private readonly opts: SharedHistoryOptions) {
@@ -96,7 +98,10 @@ export class SharedHistory {
   }
 
   status(): SharedStatus {
-    return { available: this.good, fetched: this.fetched, problem: this.problem, reading: this.pending !== null };
+    // Reading: a new copy is being taken, or the first look at the bundle is under way. A check
+    // that finds the bundle unchanged is not reading.
+    const firstLook = this.pending !== null && this.stamp === null && this.failed === null && !this.good;
+    return { available: this.good, fetched: this.fetched, problem: this.problem, reading: this.copyingNow || firstLook };
   }
 
   /**
@@ -134,6 +139,9 @@ export class SharedHistory {
       const opened = await handle.stat();
       const named = await lstat(bundle);
       if (named.isSymbolicLink()) return this.refuse('The shared history is a link, which is not read.');
+      // Nor reached through one: its real place must be its own path in the notebook, with no
+      // folder on the way a link or junction to somewhere else.
+      if (!(await this.reachedDirectly(opened))) return this.refuse('The shared history is reached through a link, which is not read.');
       if (!opened.isFile()) return this.refuse('The shared history is not a file.');
       stamp = `${opened.size}:${opened.mtimeMs}:${opened.ino}`;
       if (named.ino !== opened.ino || named.dev !== opened.dev) return this.fail(stamp, 'The shared history changed while it was being read.');
@@ -147,6 +155,7 @@ export class SharedHistory {
       if (!copying) await handle.close().catch(() => undefined);
     }
     const copy = join(this.opts.mirrorDir, `incoming-${process.pid}.bundle`);
+    this.copyingNow = true;
     try {
       await this.ensureMirror();
       await copyCapped(handle, copy, max);
@@ -168,8 +177,24 @@ export class SharedHistory {
       this.fail(stamp, 'The shared history could not be read. It may still be arriving; the Markdown Notebook log has the details.');
       this.log(`shared history not read: ${(err as Error).message}`);
     } finally {
+      this.copyingNow = false;
       await handle.close().catch(() => undefined);
       await rm(copy, { force: true });
+    }
+  }
+
+  /** Whether the bundle's real path is its own path in the (real) notebook, and is the file opened. */
+  private async reachedDirectly(opened: { ino: number; dev: number }): Promise<boolean> {
+    try {
+      const root = await realpath(this.opts.workTree);
+      const real = await realpath(this.opts.bundle);
+      const expected = join(root, relative(resolve(this.opts.workTree), resolve(this.opts.bundle)));
+      const fold = (p: string) => (process.platform === 'win32' || process.platform === 'darwin' ? p.toLowerCase() : p);
+      if (fold(real) !== fold(expected)) return false;
+      const there = await stat(real);
+      return there.ino === opened.ino && there.dev === opened.dev;
+    } catch {
+      return false;
     }
   }
 

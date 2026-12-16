@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { checkExcludes } from './notebooks/registry.js';
 import { nameProblem } from './notes/paths.js';
 
 /**
@@ -50,6 +51,12 @@ export interface Config {
   historyShare: string | null;
   /** Google Drive sync, through the Drive API with the user's own OAuth client. Off by default. */
   drive: DriveConfig;
+  /**
+   * Paths or patterns in the notebook never synced to other places (Google Drive sync, and sync
+   * between your own computers), on top of `drive.exclude`. Each notebook can have its own list
+   * (the notebook settings).
+   */
+  syncExclude: string[];
   /** Files bigger than this many megabytes are left out of the history. */
   historyMaxFileMB: number;
   /**
@@ -197,6 +204,7 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
     historyBackupMinutes: backupMinutes as number,
     historyShare: shareFile(o['historyShare'], notesRoot),
     drive: driveConfig(o.drive, baseDir, notesRoot),
+    syncExclude: excludeList(o.syncExclude),
     historyMaxFileMB: maxMB as number,
     notebookRoots: (rawRoots as string[]).map((r) => absolute(r.trim(), baseDir)),
     notebookRootsSet: Array.isArray(o.notebookRoots),
@@ -216,6 +224,7 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
   return config;
 }
 
+<<<<<<< HEAD
 /**
  * `historyShare`: a file in the notebook, given from its top with `/` (`.history/notebook.bundle`).
  * Each name in it is checked; it can't leave the notebook or be the notebook itself.
@@ -233,6 +242,12 @@ function shareFile(raw: unknown, notesRoot: string | null): string | null {
   const full = resolve(notesRoot, ...names);
   if (!within(notesRoot, full) || full === resolve(notesRoot)) bad();
   return full;
+=======
+function excludeList(raw: unknown): string[] {
+  if (raw === undefined || raw === null) return [];
+  const { list, problem } = checkExcludes(raw);
+  return list ?? fail(`"syncExclude" can't be used: ${problem}`);
+>>>>>>> origin/master
 }
 
 /** Whether `path` is `dir` or inside it. */

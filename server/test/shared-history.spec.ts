@@ -178,7 +178,10 @@ describe.skipIf(!hasGit)('shared history', { timeout: 30_000 }, () => {
     expect(first.message).toMatch(/Reading the history/);
     await nbs!.default.shared!.settled();
     const status = (await request(app).get('/api/history').expect(200)).body;
-    expect(status).toMatchObject({ state: 'off', enabled: false, shared: { available: true, problem: null } });
+    expect(status).toMatchObject({ state: 'off', enabled: false, shared: { available: true, problem: null, reading: false } });
+    // Looking again, with nothing new, is not reading.
+    await nbs!.default.shared!.settled();
+    expect((await request(app).get('/api/history').expect(200)).body.shared.reading).toBe(false);
     expect(status.message).toMatch(/another computer shares/);
     expect(existsSync(join(stateB, 'history-shared.git', 'HEAD'))).toBe(true);
     expect(readdirSync(rootB)).not.toContain('.git');
@@ -240,6 +243,26 @@ describe.skipIf(!hasGit)('shared history', { timeout: 30_000 }, () => {
     await link.settled();
     expect(link.open()).toBeNull();
     expect(link.status().problem).toMatch(/link/);
+  });
+
+  it('reads nothing through a linked or junctioned folder on the way to it', async () => {
+    await keeper();
+    const outside = join(base, 'outside');
+    mkdirSync(outside);
+    cpSync(join(rootA, '.history'), join(outside, 'history'), { recursive: true });
+    mkdirSync(rootB, { recursive: true });
+    try {
+      symlinkSync(join(outside, 'history'), join(rootB, '.history'), 'junction');
+    } catch {
+      return; // no links on this system
+    }
+    const logged: string[] = [];
+    const shared = new SharedHistory({ bundle: join(rootB, '.history', 'notebook.bundle'), mirrorDir: join(stateB, 'history-shared.git'), workTree: rootB, stateDir: stateB, log: (m) => logged.push(m) });
+    shared.open();
+    await shared.settled();
+    expect(shared.open()).toBeNull();
+    expect(shared.status().problem).toMatch(/through a link/);
+    expect(existsSync(join(stateB, 'history-shared.git'))).toBe(false);
   });
 
   it('runs nothing a bundle or the computer’s git settings name, and writes only in its mirror', async () => {

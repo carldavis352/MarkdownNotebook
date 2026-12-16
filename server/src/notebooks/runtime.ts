@@ -10,7 +10,22 @@ import { NotebookError, requireExactRoot } from '../notes/paths.js';
 import { notesChanged } from '../notes/search.js';
 import { notebookApi } from './api.js';
 import { UsageMeter, type NotebookUsage } from './usage.js';
-import { DEFAULT_ID, folderNameFor, MAX_NOTEBOOKS, nameIssue, NOTEBOOK_STATE_DIR, readEntries, slugify, validId, writeEntries, type NotebookEntry } from './registry.js';
+import {
+  checkExcludes,
+  DEFAULT_ID,
+  FOLDER_SETTINGS,
+  folderNameFor,
+  folderProblem,
+  MAX_NOTEBOOKS,
+  nameIssue,
+  NOTEBOOK_STATE_DIR,
+  readEntries,
+  slugify,
+  validId,
+  writeEntries,
+  type FolderSetting,
+  type NotebookEntry,
+} from './registry.js';
 import { checkNotebookRoot, checkRootByName, displayPath, notebooksDirProblem, rootsOverlap, stillRealFolder, verifyRoot, type RootRules } from './roots.js';
 
 /**
@@ -315,6 +330,38 @@ export class Notebook {
   }
 }
 
+/** What the notebook settings dialog shows and changes. */
+export interface NotebookSettings {
+  history: boolean;
+  dailyFolder: string;
+  templatesFolder: string;
+  attachmentsDir: string;
+  syncExclude: string[];
+}
+
+/** Without slashes at either end. */
+function trimSlashes(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && text[start] === '/') start++;
+  while (end > start && text[end - 1] === '/') end--;
+  return text.slice(start, end);
+}
+
+/** An entry's own settings, over config.json's. */
+function overrides(entry: NotebookEntry | undefined): Partial<NotebookSettings> {
+  return settingsOf(entry);
+}
+
+function settingsOf(entry: NotebookEntry | undefined): Partial<NotebookSettings> {
+  const out: Partial<NotebookSettings> = {};
+  if (!entry) return out;
+  if (entry.history !== undefined) out.history = entry.history;
+  for (const key of FOLDER_SETTINGS) if (entry[key] !== undefined) out[key] = entry[key];
+  if (entry.syncExclude !== undefined) out.syncExclude = entry.syncExclude;
+  return out;
+}
+
 export interface NotebooksOptions {
   /** The app's state folder: notebooks.json and each notebook's history. Null: only config.json's notebook. */
   stateDir: string | null;
@@ -353,7 +400,8 @@ export class Notebooks {
     this.entries = opts.stateDir ? readEntries(opts.stateDir, this.log) : [];
     const own = this.entries.find((e) => e.id === DEFAULT_ID);
     const name = own?.name ?? (base.notesRoot ? basename(base.notesRoot) || 'Notes' : 'Notes');
-    this.default = new Notebook(DEFAULT_ID, name, base, opts.stateDir, opts.services ?? {}, opts.defaultHub, null, this.log);
+    // Its own copy of the settings, so what its settings dialog changes is its own.
+    this.default = new Notebook(DEFAULT_ID, name, { ...base, ...overrides(own) }, opts.stateDir, opts.services ?? {}, opts.defaultHub, null, this.log);
     this.list.push(this.default);
     for (const entry of this.entries) {
       if (entry.id === DEFAULT_ID || !entry.root) continue;
@@ -382,10 +430,7 @@ export class Notebooks {
     const config: Config = {
       ...this.base,
       notesRoot: entry.root,
-      dailyFolder: entry.dailyFolder ?? this.base.dailyFolder,
-      templatesFolder: entry.templatesFolder ?? this.base.templatesFolder,
-      attachmentsDir: entry.attachmentsDir ?? this.base.attachmentsDir,
-      history: entry.history ?? this.base.history,
+      ...overrides(entry),
       historyGitDir: join(stateDir, 'history.git'),
       // One backup file names one notebook: config.json's.
       historyBackupPath: null,
@@ -416,8 +461,9 @@ export class Notebooks {
   }
 
   private save(): void {
-    const own = this.default.name !== (this.base.notesRoot ? basename(this.base.notesRoot) : 'Notes');
-    const entries: NotebookEntry[] = own ? [{ id: DEFAULT_ID, name: this.default.name }] : [];
+    const ownName = this.default.name !== (this.base.notesRoot ? basename(this.base.notesRoot) : 'Notes');
+    const ownSettings = settingsOf(this.entries.find((e) => e.id === DEFAULT_ID));
+    const entries: NotebookEntry[] = ownName || Object.keys(ownSettings).length ? [{ id: DEFAULT_ID, name: this.default.name, ...ownSettings }] : [];
     for (const nb of this.list) {
       if (nb.isDefault) continue;
       const old = this.entries.find((e) => e.id === nb.id);
@@ -525,6 +571,105 @@ export class Notebooks {
       throw err;
     }
     return nb;
+  }
+
+  /** A notebook's own settings, and what it would have without them (config.json's). */
+  settings(id: string): { settings: NotebookSettings; defaults: NotebookSettings; editable: boolean } {
+    const nb = this.need(id);
+    const c = nb.config;
+    return {
+      settings: { history: nb.historyEnabled, dailyFolder: c.dailyFolder, templatesFolder: c.templatesFolder, attachmentsDir: c.attachmentsDir, syncExclude: [...c.syncExclude] },
+      defaults: {
+        history: this.base.history,
+        dailyFolder: this.base.dailyFolder,
+        templatesFolder: this.base.templatesFolder,
+        attachmentsDir: this.base.attachmentsDir,
+        syncExclude: [...this.base.syncExclude],
+      },
+      editable: this.enabled,
+    };
+  }
+
+  /** One settings change at a time, so two dialogs saving at once can't interleave. */
+  private settingsQueue: Promise<unknown> = Promise.resolve();
+
+  async updateSettings(id: string, input: Record<string, unknown>): Promise<Notebook> {
+    // Every value is checked now, before anything changes; a wrong one changes nothing.
+    const { nb, changes } = this.checkSettings(id, input);
+    const { history, ...rest } = changes;
+    // The history switch is queued the moment the request arrives, in the notebook's own queue
+    // that the History panel uses too, so the last request made is the one that holds.
+    const switched = history !== undefined ? nb.setHistoryEnabled(history) : Promise.resolve();
+    const run = () => this.saveSettings(nb, rest);
+    const saved = this.settingsQueue.then(run, run);
+    this.settingsQueue = saved.catch(() => undefined);
+    await Promise.all([switched, saved]);
+    return nb;
+  }
+
+  /**
+   * Change a notebook's settings (the notebook settings dialog), checked as config.json's are at
+   * start: every value given is checked before any is saved. Folders and the not-synced list are
+   * saved in notebooks.json. Version history is the one per-computer switch (history-enabled.json,
+   * see history/switch.ts): the dialog and the History panel turn the same thing on or off, and
+   * turning it off keeps the repository. All are used at
+   * once. Turning history off keeps its repository.
+   */
+  private checkSettings(id: string, input: Record<string, unknown>): { nb: Notebook; changes: Partial<NotebookSettings> } {
+    const nb = this.need(id);
+    if (!this.enabled) throw new NotebookError('BAD_REQUEST', 'Notebook settings need the app’s state folder, which this app does not have.');
+    const changes: Partial<NotebookSettings> = {};
+    const known = new Set<string>(['history', 'syncExclude', ...FOLDER_SETTINGS]);
+    for (const key of Object.keys(input)) if (!known.has(key)) throw new NotebookError('BAD_REQUEST', `There is no setting "${key}".`);
+    if (input['history'] !== undefined) {
+      if (typeof input['history'] !== 'boolean') throw new NotebookError('BAD_REQUEST', '"history" must be true or false.');
+      changes.history = input['history'];
+    }
+    const labels: Record<FolderSetting, string> = { dailyFolder: 'The folder for daily notes', templatesFolder: 'The templates folder', attachmentsDir: 'The attachments folder' };
+    for (const key of FOLDER_SETTINGS) {
+      const value = input[key];
+      if (value === undefined) continue;
+      const trimmed = typeof value === 'string' ? trimSlashes(value.trim()) : value;
+      const problem = folderProblem(trimmed);
+      if (problem) throw new NotebookError('BAD_REQUEST', `${labels[key]} can't be used. ${problem}`);
+      changes[key] = trimmed as string;
+    }
+    if (input['syncExclude'] !== undefined) {
+      const { list, problem } = checkExcludes(input['syncExclude']);
+      if (!list) throw new NotebookError('BAD_REQUEST', `Not synced: ${problem}`);
+      changes.syncExclude = list;
+    }
+    return { nb, changes };
+  }
+
+  /** Save and use the checked folder and not-synced settings (one save at a time). */
+  private saveSettings(nb: Notebook, changes: Omit<Partial<NotebookSettings>, 'history'>): void {
+    if (!Object.keys(changes).length) return;
+    // Saved as the notebook's own only where it differs from config.json's.
+    const old = this.entries.find((e) => e.id === nb.id);
+    const entry: NotebookEntry = { ...(old ?? { id: nb.id, name: nb.name }) };
+    const differs = <K extends keyof NotebookSettings>(key: K): boolean => !nb.isDefault || JSON.stringify(changes[key]) !== JSON.stringify(this.base[key]);
+    // Each known setting by name: nothing from the request names a property.
+    for (const key of FOLDER_SETTINGS) {
+      const value = changes[key];
+      if (value === undefined) continue;
+      if (differs(key)) entry[key] = value;
+      else delete entry[key];
+    }
+    if (changes.syncExclude !== undefined) {
+      if (differs('syncExclude')) entry.syncExclude = changes.syncExclude;
+      else delete entry.syncExclude;
+    }
+    const before = { ...nb.config };
+    Object.assign(nb.config, changes);
+    this.entries = [...this.entries.filter((e) => e.id !== nb.id), entry];
+    try {
+      this.save();
+    } catch (err) {
+      Object.assign(nb.config, before);
+      throw err;
+    }
+    this.log(`settings of notebook "${nb.id}" changed: ${Object.keys(changes).join(', ')}`);
   }
 
   /** Take a notebook off the list. Its folder and every file in it stay where they are, and so does its history. */

@@ -1,7 +1,7 @@
 import { posix } from 'node:path';
 import { NotebookError } from '../notes/paths.js';
 import { DriveApiError, FOLDER, isGoogleNative, type DriveClient, type DriveFile } from './client.js';
-import { defaultLog, type Log } from './google.js';
+import { defaultLog, DriveProblem, type Log } from './google.js';
 import * as local from './local.js';
 import { conflictPathFree, existsIn, foldKey, join, mimeOf, newSkipped, parentOf, walkRemote, type Skipped } from './remote.js';
 import { SyncState, type Baseline, type ConflictRecord, type DeleteItem, type Direction } from './syncState.js';
@@ -28,6 +28,8 @@ import { stampOf, type LocalTrash } from './trash.js';
 export interface SyncOptions {
   root: string;
   folderName: string;
+  /** The Drive folder chosen for the notebook (full access): synced with it, never one found by name. */
+  folderId?: string;
   statePath: string;
   exclusions: local.Exclusions;
   maxBytes: number;
@@ -80,7 +82,8 @@ export class SyncEngine {
     private readonly client: DriveClient,
     private readonly o: SyncOptions,
   ) {
-    this.state = new SyncState(o.statePath, o.root, o.folderName);
+    // Another folder is another sync: what was agreed with the old one doesn't hold for it.
+    this.state = new SyncState(o.statePath, o.root, o.folderId ? `${o.folderName} (${o.folderId})` : o.folderName);
     this.log = o.log ?? defaultLog;
     this.now = o.now ?? (() => new Date());
     this.caseInsensitive = o.caseInsensitive ?? (process.platform === 'win32' || process.platform === 'darwin');
@@ -113,6 +116,17 @@ export class SyncEngine {
 
   /** The notebook's folder in Drive: the one remembered, or the app's by name, or a new one. */
   private async ensureFolder(): Promise<void> {
+    if (this.o.folderId) {
+      const f = await this.client.getFile(this.o.folderId);
+      // Never another folder in its place: the person chose this one.
+      if (!f || f.trashed || f.mimeType !== FOLDER) {
+        throw new DriveProblem(`The folder "${this.o.folderName}" is no longer in your Google Drive, or this account can no longer open it. Choose another with Change folder.`, 409);
+      }
+      if (this.state.folderId !== f.id) this.state.reset();
+      this.state.folderId = f.id;
+      this.state.folders.set('', f.id);
+      return;
+    }
     if (this.state.folderId) {
       const f = await this.client.getFile(this.state.folderId);
       if (f && !f.trashed && f.mimeType === FOLDER) {

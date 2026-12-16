@@ -39,6 +39,9 @@ export interface FoundLink {
   embed: boolean;
 }
 
+/** Link suggestions shown at once, as in the original. */
+export const MAX_SUGGESTIONS = 8;
+
 const MAX_LINK = 1000;
 
 /**
@@ -126,7 +129,7 @@ export class NoteIndex {
   }
 
   /** Notes for a half-typed `[[`: names starting with it first, then names holding it, then paths. */
-  suggest(query: string, limit = 12): Suggestion[] {
+  suggest(query: string, limit = MAX_SUGGESTIONS): Suggestion[] {
     const needle = normalizeTarget(query).toLowerCase();
     const scored: { path: string; rank: number }[] = [];
     for (const path of this.paths) {

@@ -382,7 +382,7 @@ Notes can link to each other the way Obsidian's do, with the note's name in doub
 - **In the note:** links show as links in Preview and in Live (the line the cursor is on shows the brackets). Click one to open its note; a link with a heading opens the note at that heading. A link to a note that doesn't exist yet is shown dashed. Clicking it asks under the note's header, *No note called Pea trellis yet. Create it at Pea trellis?*, naming the exact place: beside the note you are in, or the path written, when it has a folder. **Create note** makes it and opens it; **Cancel** leaves things as they are.
 
 ![Clicking a link to a note that doesn't exist yet asks first](images/link-create.png)
-- **Typing `[[`** lists the notebook's notes, closest names first. Keep typing to narrow the list, and press **Enter** to put the link in. If another note has the same name, the path is written instead, so the link finds the right one.
+- **Typing `[[`** lists the notebook's notes, the eight closest names first. Keep typing to narrow the list, and press **Enter** to put the link in. If another note has the same name, the path is written instead, so the link finds the right one.
 - **Linked from:** below each note, the notes that link to it, each with the line its link is on (the note's header lists them too, as chips). It counts `[[links]]` and Markdown links to the note's file. Click one to go there.
 
 ![The notes that link to Tomato soup, below it](images/backlinks.png)
@@ -415,9 +415,9 @@ The first search reads the whole notebook; later ones read only notes that chang
 
 #### Find or create a note
 
-Press **Ctrl+O** or **Ctrl+P** (Cmd on a Mac), or click **Find or create a note…** at the top of the window. Type part of a note's name or title: the closest are listed, best first, and **Enter** opens the one chosen (**↑** and **↓** move through them); **Ctrl+Enter**, or Ctrl+click, opens it in a new tab. Files that are not notes (PDFs, pictures, text) are found by their name too. With nothing typed it lists the notes and files you changed last.
+Press **Ctrl+O** or **Ctrl+P** (Cmd on a Mac), or click **Find or create a note…** at the top of the window. Type part of a note's name or title: the closest are listed, best first (up to 30), and **Enter** opens the one chosen (**↑** and **↓** move through them); **Ctrl+Enter**, or Ctrl+click, opens it in a new tab. Files that are not notes (PDFs, pictures, text) are found by their name too. With nothing typed it lists the notes and files you changed last.
 
-If no note has the name you typed, the last line offers to make it: choose it, or press **Shift+Enter**. A plain name is made in the folder of the note you have open (at the top of the notebook when a file is open); a name with a slash, such as `Recipes/Bread`, is a path from the top of the notebook, and any folders in it that aren't there yet are made too.
+If no note has the name you typed, the last line offers to make it: choose it, or press **Shift+Enter**. With **Ctrl** (**Ctrl+Enter** on it, **Ctrl+Shift+Enter**, or Ctrl+click) the new note opens in a new tab. A plain name is made in the folder of the note you have open (at the top of the notebook when a file is open); a name with a slash, such as `Recipes/Bread`, is a path from the top of the notebook, and any folders in it that aren't there yet are made too.
 
 ![Find or create a note](images/quick-open.png)
 
@@ -593,7 +593,8 @@ Your laptops can keep a full copy of a notebook in step with your server over Ta
 
 - **The dot** beside the notebook's name shows that other computers sync this notebook: green while one of them is connected, grey when none has been heard from for a couple of minutes. Open the notebook menu (the notebook's name) to see, under **This notebook**, which computers sync it, whether each is connected now, and when each last sent a change. On a laptop whose app holds a [copy of a notebook on the server](peer-sync.md#a-copy-in-the-app-on-a-laptop), the dot is that copy's sync instead: green in sync, blue syncing, orange while the server can't be reached; the menu says which server it syncs with, and when it last synced.
   ![The computers that sync this notebook](images/sync-devices.png)
-- **Files only on another computer** (kinds the server lists but doesn't keep, such as CAD drawings) show dimmed in the folder tree, with the computer that has them.
+- **Files only on another computer** (kinds the server lists but doesn't keep, such as CAD drawings) show dimmed in the folder tree, with the computer that has them. Clicking one opens a tab that says where it is, since it can't be opened here; its **Copy path** (and **⧉** on its row in the tree) copies its full path on that computer, for an AI session or a terminal there.
+  ![A file kept only on another computer, opened from the tree](images/sync-file-away.png)
 - **⚠ and a number** beside it appear when notes were changed on two computers before they synced, in the same lines, so they could not be merged. Both versions are kept: the note itself, and a *conflict copy* beside it, `Note (conflict 2026-03-14 0930 Robin laptop).md`. (Copies from [Google Drive sync](#google-drive-sync) are listed here too.)
 - Choose **⚠** to see them. Choose one to compare it with the note side by side: lines in both are shown once (long unchanged stretches folded), and what differs is shown side by side. Then **Keep the current note** (the copy is deleted) or **Keep the conflict copy** (it replaces the note, then the copy is deleted). **Open note** and **Open copy** open either in a tab instead, to merge them by hand.
 - Either choice is an ordinary change: the version you don't keep stays in [version history](#history), and every synced computer gets the result.

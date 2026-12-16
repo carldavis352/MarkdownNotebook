@@ -272,10 +272,10 @@ export class NotebookService {
     await this.createAt(join(folder, `${name}.md`), template);
   }
 
-  /** A new note at a path; any folders in it that aren't there yet are made. */
-  async createAt(path: string, template = ''): Promise<void> {
+  /** A new note at a path; any folders in it that aren't there yet are made. It opens in front, or in a new tab. */
+  async createAt(path: string, template = '', { newTab = false } = {}): Promise<void> {
     const note = await this.change(() => this.api.create({ path, ...(template ? { template } : { content: '' }), makeFolders: true }));
-    if (note) this.open(note.path);
+    if (note) this.open(note.path, { newTab });
   }
 
   /** Open a day's daily note, making it (from the Daily template, if there is one) when it isn't there. */

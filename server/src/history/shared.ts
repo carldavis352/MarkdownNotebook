@@ -116,22 +116,35 @@ export class SharedHistory {
   private async refresh(): Promise<void> {
     const { bundle } = this.opts;
     const max = this.opts.maxBytes ?? MAX_SHARED_BYTES;
-    let stamp: string;
-    let handle: FileHandle | null = null;
+    // Opened first, then checked: what is read is the file that was checked, whatever happens to
+    // the path meanwhile. Links are not followed (O_NOFOLLOW where there is one; else the path must
+    // not be a link, and must still be the file opened).
+    let handle: FileHandle;
     try {
-      const st = await lstat(bundle);
-      if (!st.isFile()) return this.refuse(st.isSymbolicLink() ? 'The shared history is a link, which is not read.' : 'The shared history is not a file.');
-      stamp = `${st.size}:${st.mtimeMs}:${st.ino}`;
+      // O_NONBLOCK: a pipe put in its place can't make the open wait for ever.
+      handle = await open(bundle, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'ELOOP' || code === 'EMLINK') this.refuse('The shared history is a link, which is not read.');
+      return; // not shared yet, or not synced here yet
+    }
+    let stamp = '';
+    let copying = false;
+    try {
+      const opened = await handle.stat();
+      const named = await lstat(bundle);
+      if (named.isSymbolicLink()) return this.refuse('The shared history is a link, which is not read.');
+      if (!opened.isFile()) return this.refuse('The shared history is not a file.');
+      stamp = `${opened.size}:${opened.mtimeMs}:${opened.ino}`;
+      if (named.ino !== opened.ino || named.dev !== opened.dev) return this.fail(stamp, 'The shared history changed while it was being read.');
       if (stamp === this.stamp) return;
       if (this.failed?.stamp === stamp && Date.now() - this.failed.at < RETRY_MS) return;
-      if (st.size > max) return this.fail(stamp, 'The shared history is too big to read.');
-      // The file opened must be the one looked at: not swapped for a link or another file since.
-      handle = await open(bundle, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
-      const opened = await handle.stat();
-      if (!opened.isFile() || opened.ino !== st.ino || opened.dev !== st.dev) return this.fail(stamp, 'The shared history changed while it was being read.');
+      if (opened.size > max) return this.fail(stamp, 'The shared history is too big to read.');
+      copying = true;
     } catch {
-      await handle?.close();
-      return; // not shared yet, or not synced here yet
+      return;
+    } finally {
+      if (!copying) await handle.close().catch(() => undefined);
     }
     const copy = join(this.opts.mirrorDir, `incoming-${process.pid}.bundle`);
     try {

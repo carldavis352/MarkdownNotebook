@@ -6,7 +6,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { notesState, type Config } from '../config.js';
 import { attachmentsFolder, deleteUnused, keepUpload, unusedAttachments, uploadName } from '../notes/attachments.js';
 import { TEMP_MARK } from '../notes/atomicWrite.js';
-import { listFiles, serving, type NotebookFile } from '../notes/files.js';
+import { firstBytes, kindOf, listFiles, serving, type NotebookFile } from '../notes/files.js';
 import { isNotePath, locate, nameOf, NotebookError } from '../notes/paths.js';
 import { changed, rootHandler } from './notebook.js';
 
@@ -113,7 +113,7 @@ export function filesRouter(config: Config): Router {
       if (isNotePath(path)) throw new NotebookError('BAD_PATH', 'Notes are read with /api/notes.');
       const full = locate(root, path, 'file');
       if (!statSync(full, { throwIfNoEntry: false })?.isFile()) throw new NotebookError('NOT_FOUND', `There is no file "${path}".`);
-      const how = serving(path, req.query['download'] === '1');
+      const how = serving(path, req.query['download'] === '1', kindOf(path) === 'pdf' ? firstBytes(full, 8) : undefined);
       // (Before the type: Express would set one from the extension.)
       if (!how.inline) res.attachment(nameOf(path));
       res.setHeader('Content-Type', how.contentType);

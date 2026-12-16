@@ -28,10 +28,10 @@ async function phone(): Promise<Page> {
   return context.newPage();
 }
 
-async function shot(page: Page, name: string): Promise<void> {
+async function shot(page: Page, name: string, { hover = false } = {}): Promise<void> {
   if (wanted && !wanted.has(name)) return;
-  // No hover highlight in the tree, and fonts settled.
-  await page.mouse.move(1270, 790);
+  // No hover highlight in the tree (unless the picture is of what hovering shows), and fonts settled.
+  if (!hover) await page.mouse.move(1270, 790);
   await page.waitForTimeout(250);
   await page.screenshot({ path: join(out, `${name}.png`) });
   console.log(`docs/images/${name}.png`);
@@ -217,11 +217,23 @@ if (only !== 'drive') {
     await page.getByTestId('pane-divider').blur();
     await shot(page, 'tabs-split');
 
+    // A note dragged from the tree to a pane's right edge, to open it in a new pane there.
+    page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
+    await page.getByRole('button', { name: 'Garden Journal', exact: true }).click();
+    await page.locator('a.note', { hasText: 'Seed swap' }).hover();
+    await page.mouse.down();
+    const pane = (await page.getByTestId('pane').boundingBox())!;
+    await page.mouse.move(pane.x + pane.width / 2, pane.y + 200, { steps: 5 });
+    await page.mouse.move(pane.x + pane.width - 60, pane.y + 220, { steps: 5 });
+    await page.locator('[data-testid=pane-drop][data-zone=right]').waitFor();
+    await shot(page, 'tabs-drop', { hover: true });
+    await page.mouse.up();
+
     // On a phone: the note with the bar above it, then the tree's drawer pulled out over it.
     page = await phone();
     await page.goto(`${demo.base}/?note=${encodeURIComponent('Recipes/Tomato soup.md')}`);
-    await page.getByRole('button', { name: 'Preview', exact: true }).click();
-    await page.getByTestId('preview').waitFor();
+    // (Its header starts folded on a phone, so the note opens in the view it opens in: Blocks.)
+    await page.getByTestId('block-rendered').first().waitFor();
     await shot(page, 'phone-note');
     await page.getByTestId('drawer-toggle').click();
     await page.locator('.shell.drawer-open').waitFor();

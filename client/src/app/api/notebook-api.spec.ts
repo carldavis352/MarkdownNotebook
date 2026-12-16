@@ -46,6 +46,13 @@ describe('the notebook API client', () => {
       'POST /api/drive/cancel',
       'POST /api/drive/disconnect',
     ]);
+    // Another notebook's page asks about that notebook's sync.
+    const other = new NotebookApi(async (url, init) => {
+      calls.push({ url, init });
+      return new Response('{}');
+    }, '/api/notebooks/acme-co');
+    await other.driveSync();
+    expect(calls.at(-1)!.url).toBe('/api/notebooks/acme-co/drive/sync');
     expect(calls[2]!.url).not.toContain('code');
     expect(JSON.parse(String(calls[2]!.init?.body))).toEqual({ url: 'http://127.0.0.1:50123/?state=s&code=c' });
   });

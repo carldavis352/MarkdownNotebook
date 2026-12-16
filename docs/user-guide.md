@@ -379,12 +379,15 @@ The installed app keeps a copy of itself (its page, scripts and icons) so it ope
 
 ### Google Drive sync
 
-The app can keep a copy of the notebook in your Google Drive, in a folder it makes there (`Markdown Notebook`). It is off until you turn it on, and uses an OAuth client you make in your own Google account, so your notes go straight from your computer to your Drive. The app asks only for access to the files it makes itself (`drive.file`), never the rest of your Drive. [Setting up Google Drive sync](google-drive-setup.md) has the ten-minute setup.
+The app can keep a copy of each notebook in your Google Drive, each in its own folder that it makes there: `Markdown Notebook` for the notebook in `config.json`, and `Markdown Notebook - <name>` for each other one (`Markdown Notebook - Acme Co`). It is off until you turn it on, and uses an OAuth client you make in your own Google account, so your notes go straight from your computer to your Drive. The app asks only for access to the files it makes itself (`drive.file`), never the rest of your Drive. [Setting up Google Drive sync](google-drive-setup.md) has the ten-minute setup.
 
 - **Connect:** with `"drive": { "enabled": true }` in `config.json`, **◈** appears in the sidebar's tab row (pointing at it says how sync is going). Choose it, then **Connect…**. Google's sign-in page opens in a new tab: choose your account and allow access.
 - **On this computer** Google then sends the browser back to the app, which finishes connecting by itself.
 - **On a server** the browser ends on a page that can't be reached, at an address starting `http://127.0.0.1:`. Copy the whole address from the address bar, paste it into the box in the panel, and choose **Finish connecting**. The app accepts only that kind of address, from the sign-in it started.
 - **Disconnect…** forgets the app's access to your Drive, here and at Google. Your notes stay on the computer and in Drive.
+- **Every notebook:** you connect once, for the whole app. Then every notebook syncs with its own Drive folder, and the panel shows the notebook that is open: its folder, its last sync, its conflicts, and the deletes it is waiting to ask about. Nothing in one notebook's folder ever reaches another's. A notebook keeps the Drive folder it first synced with when you rename it. Notebooks that have synced before keep syncing while the app runs, even when they aren't open; a new notebook starts syncing when it is first opened.
+
+![The Google Drive panel of a second notebook, Acme Co, syncing with its own folder](images/drive-notebooks.png)
 
 ![The Google Drive panel, waiting for the address to be pasted back](images/drive-paste.png)
 
@@ -433,7 +436,7 @@ A *notebook* is one folder of notes. The one in `config.json` (`notesRoot`) is y
 
 The app keeps checking: if a notebook's folder is later replaced by a link, or moved, the notebook shows as missing and nothing in it is read or changed until the folder is back. The list shows where each notebook is as `~/…` (or just the folder's name); the full path is shown only while adding one.
 
-**Where the list is kept.** In `notebooks.json` in the app's own folder (beside `history.git`), never in `config.json` or a notes folder. Each notebook's version history is in `notebook-state/<id>/history.git` there. Up to 20 notebooks; each one starts watching its folder only when it is first opened. [Google Drive sync](#google-drive-sync) syncs the notebook in `config.json`; the others are not synced with Drive yet. On a Linux server, see [More than one notebook](server-setup.md#more-than-one-notebook).
+**Where the list is kept.** In `notebooks.json` in the app's own folder (beside `history.git`), never in `config.json` or a notes folder. Each notebook's version history is in `notebook-state/<id>/history.git` there. Up to 20 notebooks; each one starts watching its folder only when it is first opened. With [Google Drive sync](#google-drive-sync) on, each notebook syncs with its own Drive folder, and keeps its records in `notebook-state/<id>/drive`. On a Linux server, see [More than one notebook](server-setup.md#more-than-one-notebook).
 
 ### Windows installer
 

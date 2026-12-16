@@ -42,6 +42,8 @@ export interface SyncOptions {
   trash: LocalTrash;
   /** More deletes than this in one sync (either way) wait for the person to allow them. */
   maxDeletes: number;
+  /** Whether another notebook already syncs with a Drive folder (by id): such a folder is never shared. */
+  taken?: (folderId: string) => boolean;
 }
 
 export interface PassResult {
@@ -121,7 +123,10 @@ export class SyncEngine {
       this.log(`the folder "${this.o.folderName}" is no longer in Google Drive; syncing to a new one`);
       this.state.reset();
     }
-    const found = (await this.client.findFolder(this.o.folderName)) ?? (await this.client.createFolder(this.o.folderName, null));
+    let found = await this.client.findFolder(this.o.folderName);
+    // Two notebooks never sync with one folder: that would mix their notes.
+    if (found && this.o.taken?.(found.id)) found = null;
+    found ??= await this.client.createFolder(this.o.folderName, null);
     this.state.folderId = found.id;
     this.state.folders.set('', found.id);
   }

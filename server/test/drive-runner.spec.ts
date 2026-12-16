@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { normalizeConfig } from '../src/config.js';
 import { DriveConnection } from '../src/drive/connection.js';
-import { DriveSync } from '../src/drive/runner.js';
+import { DriveHub } from '../src/drive/hub.js';
+import { ChangeHub } from '../src/live/events.js';
 import { FakeDrive } from './fake-drive.js';
 import { FAKE, secretsJson } from './fake-google.js';
 
@@ -38,10 +39,13 @@ async function connected(onLocalChange?: (paths: string[]) => void) {
   );
   const log = (m: string) => logged.push(m);
   const connection = new DriveConnection(config.drive, { fetcher: drive.fetch, endpoints: FAKE, listen: false, log });
-  const sync = new DriveSync(config, connection, { log, client: { sleep: async () => undefined }, onLocalChange });
-  const app = createApp(config, '1.2.3', { drive: connection, sync });
+  const changes = new ChangeHub();
+  if (onLocalChange) vi.spyOn(changes, 'publish').mockImplementation((event) => onLocalChange(event.paths));
+  const driveHub = new DriveHub(connection, { stateDir: null, log, client: { sleep: async () => undefined } });
+  const app = createApp(config, '1.2.3', { drive: connection, driveHub, hub: changes });
   const { body } = await request(app).post('/api/drive/connect').expect(200);
   await request(app).post('/api/drive/finish').send({ url: drive.consent(body.authUrl) }).expect(200);
+  const sync = driveHub.get('default')!;
   sync.stop(); // the tests sync by hand
   return { app, sync, config };
 }
@@ -54,8 +58,8 @@ describe('syncing through the app', () => {
     expect(drive.remotePaths()).toEqual(['Welcome.md']);
     expect(drive.leaks(JSON.stringify(res.body))).toEqual([]);
     expect((await request(app).get('/api/health')).body.drive).toBe('connected');
-    // The sync state is beside the token, outside the notebook.
-    expect(JSON.parse(readFileSync(join(folder, 'state', 'drive-sync.json'), 'utf8')).files['Welcome.md']).toBeDefined();
+    // The sync state is in the notebook's own state folder, outside the notebook.
+    expect(JSON.parse(readFileSync(join(folder, 'state', 'notebook-state', 'default', 'drive', 'sync.json'), 'utf8')).files['Welcome.md']).toBeDefined();
     expect(drive.leaks(logged.join('\n'))).toEqual([]);
   });
 

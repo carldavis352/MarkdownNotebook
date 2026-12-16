@@ -39,6 +39,8 @@ export class FakeDrive extends FakeGoogle {
   active = 0;
   maxActive = 0;
   readonly uploads: string[] = [];
+  /** The app's folder the `remote…` helpers work in (one per notebook). */
+  appName = 'Markdown Notebook';
 
   /** An access token, as if the app had connected. */
   grant(): { get(): Promise<string>; invalidate(): void } {
@@ -72,7 +74,7 @@ export class FakeDrive extends FakeGoogle {
 
   // ---- as another computer, or a person in Drive's web page ----
 
-  appFolder(name = 'Markdown Notebook'): Item | undefined {
+  appFolder(name = this.appName): Item | undefined {
     return [...this.items.values()].find((i) => i.name === name && i.parents[0] === 'root' && !i.trashed && i.mimeType === FOLDER);
   }
 
@@ -87,7 +89,7 @@ export class FakeDrive extends FakeGoogle {
   }
 
   private folderFor(path: string): Item {
-    let at = this.appFolder() ?? this.add('Markdown Notebook', FOLDER, 'root', null);
+    let at = this.appFolder() ?? this.add(this.appName, FOLDER, 'root', null);
     if (!path) return at;
     for (const name of path.split('/')) {
       at = [...this.items.values()].find((i) => i.parents[0] === at.id && i.name === name && !i.trashed && i.mimeType === FOLDER) ?? this.add(name, FOLDER, at.id, null);
@@ -144,8 +146,8 @@ export class FakeDrive extends FakeGoogle {
   }
 
   /** Every file path in the app's folder (not folders, not the trash), sorted. */
-  remotePaths(): string[] {
-    const root = this.appFolder();
+  remotePaths(folder = this.appName): string[] {
+    const root = this.appFolder(folder);
     const out: string[] = [];
     const walk = (id: string, prefix: string) => {
       for (const i of this.items.values()) {

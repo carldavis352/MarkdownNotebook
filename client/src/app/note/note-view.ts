@@ -21,6 +21,7 @@ import { MODES, NoteHeaderComponent, type ViewMode } from './note-header';
 import { wantsNewTab } from '../workspace/new-tab';
 import { shown } from '../workspace/layout';
 import { VersionSteps } from './version-steps';
+import { stepKeyFor } from './step-keys';
 import { noteTitle } from '../tree/tree-model';
 
 const MODE_KEY = 'markdown-notebook.view-mode';
@@ -109,6 +110,7 @@ export class NoteViewComponent {
       flush: () => this.session?.flush() ?? Promise.resolve(),
       restore: (text) => this.replaceText(text),
       focused: () => untracked(this.focused),
+      unsaved: () => (this.session?.dirty && !this.autoSave() ? this.title() : null),
       holdLeave: (next, go) => {
         const session = this.session;
         if (!session || !session.dirty || this.autoSave()) return false;
@@ -445,7 +447,9 @@ export class NoteViewComponent {
     // Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y step through saved versions, but only outside anything typed
     // in (a block's editor, Live, Source, a property), which keeps its own undo for typing.
     const redo = key === 'y' || (key === 'z' && ev.shiftKey);
-    if ((key !== 'z' && !redo) || isEditingField(ev.target) || (this.mode() !== 'blocks' && this.mode() !== 'preview')) return;
+    if (key !== 'z' && !redo) return;
+    if (this.mode() !== 'blocks' && this.mode() !== 'preview') return;
+    if (!stepKeyFor(ev.target, this.host.nativeElement.querySelector('.page'), document, this.notebook.historyOpen())) return;
     ev.preventDefault();
     this.step(redo ? -1 : 1);
   }
@@ -457,7 +461,7 @@ export class NoteViewComponent {
     if (this.autoSave()) {
       // `keepalive` lets the last save finish after the page has gone.
       void this.session.flush(true);
-    } else if (ev) {
+    } else if (ev && !this.notebook.leaving) {
       // Not saved, by choice: the browser asks whether to leave (the draft is kept either way).
       ev.preventDefault();
       ev.returnValue = '';
@@ -469,10 +473,4 @@ export class NoteViewComponent {
 function readMode(): ViewMode {
   const saved = localStorage.getItem(MODE_KEY);
   return saved !== 'source' && MODES.some((m) => m.id === saved) ? (saved as ViewMode) : 'blocks';
-}
-
-/** Whether a key went to something being typed in, which has its own undo. */
-function isEditingField(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  return !!el?.closest?.('input, textarea, select, [contenteditable="true"], .cm-editor');
 }

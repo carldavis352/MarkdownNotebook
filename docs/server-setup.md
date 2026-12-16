@@ -169,6 +169,8 @@ Google Drive for desktop doesn't exist for Linux, so on a server the app syncs w
    2. Your browser then shows *"This site can't be reached"*. That's expected.
    3. Copy the whole address from the address bar (it contains `?code=…`), paste it into the box the app shows, and choose **Finish connecting**.
 
+   Or connect over SSH: in `~/markdown-notebook`, run `npm run drive:connect` (or `node server/dist/drive/connect-cli.js`), open the address it prints on your own device, and paste the address your browser ends on back into the terminal. It checks the connection with one request to Google Drive, then `sudo systemctl restart markdown-notebook` starts the syncing. See [Or connect from a terminal](google-drive-setup.md#or-connect-from-a-terminal).
+
 The app keeps the token in `drive-token.json`, in its state folder and outside the notes folder, readable only by you, and syncs from then on, every minute and soon after each save, also while no browser is open. The first sync makes a `Markdown Notebook` folder in your Drive and uploads the notebook. `journalctl -u markdown-notebook` shows what each sync did.
 
 ## Updating

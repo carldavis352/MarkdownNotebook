@@ -47,7 +47,7 @@ const STEP = 0.05;
           @if (fileShown(pane); as file) {
             <app-file-view class="view" [path]="file" />
           } @else {
-            <app-note-view class="view" [note]="noteShown(pane)" [focused]="i === layout().focus" />
+            <app-note-view class="view" [note]="noteShown(pane)" [pane]="pane.id" [focused]="i === layout().focus" />
           }
         </section>
       }

@@ -29,8 +29,12 @@
     @if (theme()) {
       <span class="theme" title="The note’s theme property" data-testid="page-theme">{{ theme() }}</span>
     }
-    @if (folded() && mode() === 'blocks') {
-      <button type="button" class="add" title="Add a block at the end of the note" (click)="addBlock.emit()" data-testid="add-block">＋ Add block</button>
+    @if (folded()) {
+      @if (mode() === 'blocks') {
+        <button type="button" class="add" title="Add a block at the end of the note" (click)="addBlock.emit()" data-testid="add-block">＋ Add block</button>
+      } @else if (!prefs.autoSave()) {
+        <button type="button" class="add" [disabled]="!dirty()" title="Save (Ctrl+S)" (click)="save.emit()" data-testid="save">Save</button>
+      }
     }
   </div>
 
@@ -65,7 +69,30 @@
         data-testid="properties-toggle"
       >{{ prefs.propertiesOpen() ? 'Hide properties' : 'Edit properties' }}</button>
       <span class="spacer"></span>
-      <ng-content select="[tools]" />
+      <label class="autosave" title="Save changes automatically while typing">
+        <input type="checkbox" [checked]="prefs.autoSave()" (change)="setAutoSave($event)" data-testid="autosave-toggle" />
+        Auto-save
+      </label>
+      @if (mode() === 'blocks' || mode() === 'preview') {
+        <button
+          type="button"
+          class="icon"
+          [disabled]="!canUndo() || stepping()"
+          title="Undo — step back to this note's previous saved version (Ctrl+Z)"
+          aria-label="Undo"
+          (click)="undo.emit()"
+          data-testid="undo"
+        >↶</button>
+        <button
+          type="button"
+          class="icon"
+          [disabled]="!canRedo() || stepping()"
+          title="Redo — step forward again (Ctrl+Shift+Z)"
+          aria-label="Redo"
+          (click)="redo.emit()"
+          data-testid="redo"
+        >↷</button>
+      }
       @if (mode() === 'blocks') {
         <button
           type="button"
@@ -92,6 +119,9 @@
           (click)="attach.emit()"
           data-testid="attach"
         >{{ uploading() ? 'Attaching…' : '📎 Attach' }}</button>
+        @if (!prefs.autoSave()) {
+          <button type="button" class="add" [disabled]="!dirty()" title="Save (Ctrl+S)" (click)="save.emit()" data-testid="save">Save</button>
+        }
       }
     </div>
   }

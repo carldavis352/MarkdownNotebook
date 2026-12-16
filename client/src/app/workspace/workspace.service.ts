@@ -16,6 +16,11 @@ export class WorkspaceService {
   readonly layout = signal<L.Layout>(L.emptyLayout());
   readonly activePath = computed(() => L.activePath(this.layout()));
   private key: string | null = null;
+  /**
+   * Asked before a change to the tabs that could stop showing a note: false holds the change back,
+   * and `go` makes it after all (a note with unsaved text asks first: see note/note-view.ts).
+   */
+  leaveGuard: ((next: L.Layout, go: () => void) => boolean) | null = null;
 
   constructor() {
     effect(() => {
@@ -24,8 +29,10 @@ export class WorkspaceService {
     });
   }
 
-  private apply(change: (l: L.Layout) => L.Layout): void {
-    this.layout.update(change);
+  private apply(change: (l: L.Layout) => L.Layout, guarded = true): void {
+    const next = change(this.layout());
+    if (guarded && this.leaveGuard && !this.leaveGuard(next, () => this.apply(change, false))) return;
+    this.layout.set(next);
   }
 
   /**
@@ -78,11 +85,12 @@ export class WorkspaceService {
   setRatio(ratio: number): void {
     this.apply((l) => L.setRatio(l, ratio));
   }
+  /** The note was deleted: its tabs close without asking. */
   remove(path: string): void {
-    this.apply((l) => L.removePath(l, path));
+    this.apply((l) => L.removePath(l, path), false);
   }
   keepOnly(keep: (path: string) => boolean): void {
-    this.apply((l) => L.keepOnly(l, keep));
+    this.apply((l) => L.keepOnly(l, keep), false);
   }
 
   /** Tabs follow a note or folder that moved; returns the open paths that moved, and where. */

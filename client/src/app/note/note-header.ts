@@ -42,11 +42,19 @@ export class NoteHeaderComponent {
   /** Saving now, or why the note is not saved: shown beside the name; '' when all is well. */
   readonly status = input('');
   readonly statusBad = input(false);
+  /** There is typing not saved yet (Save is on offer when Auto-save is off). */
+  readonly dirty = input(false);
+  readonly canUndo = input(false);
+  readonly canRedo = input(false);
+  readonly stepping = input(false);
 
   readonly modeChange = output<ViewMode>();
   readonly addBlock = output<void>();
   readonly toggleFreeform = output<void>();
   readonly attach = output<void>();
+  readonly save = output<void>();
+  readonly undo = output<void>();
+  readonly redo = output<void>();
 
   readonly modes = MODES;
   readonly folded = this.prefs.folded;
@@ -104,6 +112,13 @@ export class NoteHeaderComponent {
     } catch {
       if (ask === this.asked) this.backlinks.set([]);
     }
+  }
+
+  setAutoSave(ev: Event): void {
+    const on = (ev.target as HTMLInputElement).checked;
+    this.prefs.setAutoSave(on);
+    // Turned on: what is waiting is saved now.
+    if (on && this.dirty()) this.save.emit();
   }
 
   toggleFold(): void {

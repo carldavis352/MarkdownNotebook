@@ -7,12 +7,34 @@
     [uploading]="uploading()"
     [status]="statusLabel()"
     [statusBad]="statusBad()"
+    [dirty]="dirty()"
+    [canUndo]="steps.canUndo() && !dirty()"
+    [canRedo]="steps.canRedo() && !dirty()"
+    [stepping]="steps.busy()"
+    (save)="saveNow()"
+    (undo)="step(1)"
+    (redo)="step(-1)"
     (modeChange)="setMode($event)"
     (addBlock)="addBlock()"
     (toggleFreeform)="toggleFreeform()"
     (attach)="picker.click()"
   />
   <input #picker class="picker" type="file" multiple hidden [accept]="accepted" (change)="attachChosen(picker)" />
+
+  @if (leaving(); as ask) {
+    <div class="banner ask" role="alertdialog" data-testid="unsaved-prompt">
+      @if (ask.closing) {
+        <p>“{{ title() }}” has text that isn’t saved.</p>
+      } @else {
+        <p>This note has changes that aren’t saved.</p>
+      }
+      <div class="banner-buttons">
+        <button type="button" class="primary" (click)="saveAndLeave()" data-testid="unsaved-save">Save</button>
+        <button type="button" (click)="discardAndLeave()" data-testid="unsaved-discard">{{ ask.closing ? 'Close without saving' : 'Discard' }}</button>
+        <button type="button" (click)="leaving.set(null)" data-testid="unsaved-stay">Keep editing</button>
+      </div>
+    </div>
+  }
 
   @if (state() === 'conflict') {
     <div class="banner" role="alert">
@@ -57,6 +79,7 @@
           [path]="path()!"
           [revision]="editorRevision()"
           [layout]="layout()"
+          [autoSave]="autoSave()"
           (textChange)="edited($event)"
           (commit)="saveNow()"
           (follow)="previewClick($event)"

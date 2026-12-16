@@ -19,6 +19,9 @@ import { HeaderPrefs } from './header-prefs';
 import { linkTarget } from './links';
 import { MODES, NoteHeaderComponent, type ViewMode } from './note-header';
 import { wantsNewTab } from '../workspace/new-tab';
+import { shown } from '../workspace/layout';
+import { VersionSteps } from './version-steps';
+import { noteTitle } from '../tree/tree-model';
 
 const MODE_KEY = 'markdown-notebook.view-mode';
 
@@ -41,7 +44,7 @@ const STATE_LABEL: Record<SaveState, string> = {
   imports: [NoteEditorComponent, PropertiesPanelComponent, NoteHeaderComponent, BacklinksComponent, BlocksViewComponent],
   templateUrl: './note-view.html',
   styleUrl: './note-view.css',
-  host: { '(window:keydown)': 'onKey($event)', '(window:beforeunload)': 'onLeave()' },
+  host: { '(window:keydown)': 'onKey($event)', '(window:beforeunload)': 'onLeave($event)' },
 })
 export class NoteViewComponent {
   private readonly notebook = inject(NotebookService);
@@ -54,12 +57,22 @@ export class NoteViewComponent {
   readonly note = input<string | null>(null);
   /** This pane is the one being worked in. */
   readonly focused = input(true);
+  /** The pane's id (see workspace/layout.ts), to tell when its note stops being shown. */
+  readonly pane = input(-1);
   readonly accepted = ACCEPTED;
   readonly uploading = computed(() => this.attacher.busy() > 0);
   /** Files are being dragged over the preview. */
   readonly dropping = signal(false);
 
-  readonly propertiesOpen = inject(HeaderPrefs).propertiesOpen;
+  private readonly prefs = inject(HeaderPrefs);
+  readonly propertiesOpen = this.prefs.propertiesOpen;
+  readonly autoSave = this.prefs.autoSave;
+  /** Typing not saved yet. */
+  readonly dirty = signal(false);
+  /** ↶ and ↷: the note's saved versions. */
+  readonly steps = new VersionSteps(this.notebook.api);
+  /** Showing something else in this pane, or closing it, waits for Save, Discard or Keep editing. */
+  readonly leaving = signal<{ go: () => void; closing: boolean } | null>(null);
   readonly mode = signal<ViewMode>(readMode());
   readonly path = signal<string | null>(null);
   /** The text as typed; the preview draws it. */
@@ -73,6 +86,7 @@ export class NoteViewComponent {
   readonly loading = signal(false);
   readonly loadError = signal('');
 
+  readonly title = computed(() => noteTitle(this.path() ?? ''));
   readonly statusLabel = computed(() => STATE_LABEL[this.state()]);
   readonly statusBad = computed(() => ['conflict', 'error', 'gone'].includes(this.state()));
   readonly html = computed<SafeHtml>(() =>
@@ -95,6 +109,16 @@ export class NoteViewComponent {
       flush: () => this.session?.flush() ?? Promise.resolve(),
       restore: (text) => this.replaceText(text),
       focused: () => untracked(this.focused),
+      holdLeave: (next, go) => {
+        const session = this.session;
+        if (!session || !session.dirty || this.autoSave()) return false;
+        const pane = next.panes.find((p) => p.id === this.pane());
+        if (pane && shown(pane) === session.path) return false;
+        // Its tab (or pane) closes, or it shows something else in the same tab.
+        const before = this.notebook.workspace.layout().panes.find((p) => p.id === this.pane());
+        this.leaving.set({ go, closing: !pane || (before ? pane.tabs.length < before.tabs.length : false) });
+        return true;
+      },
     });
     pruneDrafts();
     effect(() => {
@@ -137,9 +161,11 @@ export class NoteViewComponent {
     });
     inject(DestroyRef).onDestroy(() => {
       unregister();
-      void this.session?.flush();
+      // With Auto-save off, unsaved text stays in the browser as a draft, offered again next time.
+      if (this.autoSave()) void this.session?.flush();
       this.session?.dispose();
       this.layout()?.dispose();
+      this.steps.dispose();
     });
   }
 
@@ -150,14 +176,20 @@ export class NoteViewComponent {
     if (current && path && this.notebook.takeMove(current.path) === path) {
       current.moved(path);
       this.layout()?.moved(path);
+      this.steps.moved(path);
       this.path.set(path);
       return;
     }
     const load = ++this.loads;
+    this.leaving.set(null);
+    this.steps.dispose();
     if (current) {
-      await current.flush();
+      // With Auto-save off a note with unsaved text asked first (see holdLeave); left anyway (it was
+      // deleted, say), the text is kept in the browser as a draft rather than saved unasked.
+      if (this.autoSave()) await current.flush();
       current.dispose();
       this.session = null;
+      this.dirty.set(false);
     }
     this.layout()?.dispose();
     this.layout.set(null);
@@ -187,6 +219,9 @@ export class NoteViewComponent {
           state: (state, message) => {
             this.state.set(state);
             this.message.set(message ?? '');
+            this.dirty.set(this.session?.dirty ?? false);
+            // Changed other than by ↶ ↷: those start again from the note as it is now.
+            if (state === 'saved') this.steps.reset();
           },
           replaced: (text) => {
             this.text.set(text);
@@ -196,6 +231,7 @@ export class NoteViewComponent {
         },
         undefined,
         notebookId ? localDrafts(notebookId) : undefined,
+        () => this.autoSave(),
       );
       const layout = new LayoutSession(path, api);
       this.layout.set(layout);
@@ -206,6 +242,7 @@ export class NoteViewComponent {
       this.message.set('');
       // Text typed here before a reload, that never reached the file.
       this.session.restoreDraft();
+      void this.steps.load(path);
     } catch (err) {
       if (load !== this.loads) return;
       this.loadError.set(err instanceof ApiError && err.code === 'NOT_FOUND' ? 'This note is not there any more.' : err instanceof Error ? err.message : String(err));
@@ -261,6 +298,29 @@ export class NoteViewComponent {
 
   saveNow(): void {
     void this.session?.saveNow();
+  }
+
+  /** ↶ (1) or ↷ (-1): the note's previous or next saved version becomes its text, saved. */
+  step(delta: 1 | -1): void {
+    const session = this.session;
+    if (!session || session.dirty) return;
+    void this.steps.step(delta, (text) => session.replaceAndSave(text)).catch((err: unknown) => this.notebook.fail(err));
+  }
+
+  /** The unsaved-changes question, answered Save: save, then go where was asked. */
+  async saveAndLeave(): Promise<void> {
+    const ask = this.leaving();
+    this.leaving.set(null);
+    await this.session?.saveNow();
+    if (ask && !this.session?.dirty) ask.go();
+  }
+
+  /** Answered Discard (or Close without saving): drop the typing, then go. */
+  discardAndLeave(): void {
+    const ask = this.leaving();
+    this.leaving.set(null);
+    this.session?.discard();
+    if (ask && !this.session?.dirty) ask.go();
   }
 
   keepMine(): void {
@@ -375,17 +435,33 @@ export class NoteViewComponent {
   }
 
   onKey(ev: KeyboardEvent): void {
-    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === 's') {
+    if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !this.focused()) return;
+    const key = ev.key.toLowerCase();
+    if (key === 's') {
       ev.preventDefault();
       this.saveNow();
+      return;
     }
+    // Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y step through saved versions, but only outside anything typed
+    // in (a block's editor, Live, Source, a property), which keeps its own undo for typing.
+    const redo = key === 'y' || (key === 'z' && ev.shiftKey);
+    if ((key !== 'z' && !redo) || isEditingField(ev.target) || (this.mode() !== 'blocks' && this.mode() !== 'preview')) return;
+    ev.preventDefault();
+    this.step(redo ? -1 : 1);
   }
 
-  onLeave(): void {
+  onLeave(ev?: BeforeUnloadEvent): void {
     // The draft stays in the browser in case the last save can't finish.
     this.session?.writeDraft();
-    // `keepalive` lets the last save finish after the page has gone.
-    if (this.session?.dirty) void this.session.flush(true);
+    if (!this.session?.dirty) return;
+    if (this.autoSave()) {
+      // `keepalive` lets the last save finish after the page has gone.
+      void this.session.flush(true);
+    } else if (ev) {
+      // Not saved, by choice: the browser asks whether to leave (the draft is kept either way).
+      ev.preventDefault();
+      ev.returnValue = '';
+    }
   }
 }
 
@@ -393,4 +469,10 @@ export class NoteViewComponent {
 function readMode(): ViewMode {
   const saved = localStorage.getItem(MODE_KEY);
   return saved !== 'source' && MODES.some((m) => m.id === saved) ? (saved as ViewMode) : 'blocks';
+}
+
+/** Whether a key went to something being typed in, which has its own undo. */
+function isEditingField(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return !!el?.closest?.('input, textarea, select, [contenteditable="true"], .cm-editor');
 }

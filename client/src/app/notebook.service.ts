@@ -8,6 +8,7 @@ import { NoteIndex, notePaths } from './links/wikilinks';
 import { noteHref, openFromSearch } from './note-link';
 import { DialogService } from './shared/dialog';
 import { join, nameOf, noteTitle, parentOf, PRIVATE_DIR } from './tree/tree-model';
+import type { Layout } from './workspace/layout';
 import { WorkspaceService } from './workspace/workspace.service';
 
 /** A note open in a pane, as the notebook sees it (see NoteViewComponent). */
@@ -18,6 +19,8 @@ export interface OpenNote {
   restore(text: string): void;
   /** In the focused pane. */
   focused(): boolean;
+  /** Hold back a change to the tabs that would stop showing it with unsaved text: true when held. */
+  holdLeave?(next: Layout, go: () => void): boolean;
 }
 
 /**
@@ -70,6 +73,8 @@ export class NotebookService {
   private replaceUrl = true;
 
   constructor() {
+    // A note with unsaved text (Auto-save off) asks before its tab shows something else or closes.
+    this.workspace.leaveGuard = (next, go) => ![...this.views].some((v) => v.holdLeave?.(next, go));
     if (typeof window === 'undefined') return;
     const fromUrl = () => openFromSearch(window.location.search);
     const first = fromUrl();

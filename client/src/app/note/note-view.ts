@@ -109,7 +109,8 @@ export class NoteViewComponent {
 
   constructor() {
     const unregister = this.notebook.register({
-      flush: () => this.session?.flush() ?? Promise.resolve(),
+      // With Auto-save off, typing is saved only when asked (Save), or with a version of everything.
+      flush: (evenUnasked) => (this.session && (evenUnasked || this.autoSave()) ? this.session.flush() : Promise.resolve()),
       restore: (text) => this.replaceText(text),
       focused: () => untracked(this.focused),
       unsaved: () => (this.session?.dirty && !this.autoSave() ? this.title() : null),

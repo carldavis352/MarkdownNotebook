@@ -14,8 +14,11 @@ import { WorkspaceService } from './workspace/workspace.service';
 
 /** A note open in a pane, as the notebook sees it (see NoteViewComponent). */
 export interface OpenNote {
-  /** Save whatever is pending. */
-  flush(): Promise<void>;
+  /**
+   * Save whatever is pending. Typing that waits for Save (Auto-save off) is saved only with
+   * `evenUnasked` (a version of everything is being saved).
+   */
+  flush(evenUnasked?: boolean): Promise<void>;
   /** Replace the text and save it (restoring a version). */
   restore(text: string): void;
   /** In the focused pane. */
@@ -121,9 +124,12 @@ export class NotebookService {
     return () => this.views.delete(view);
   }
 
-  /** Save whatever is pending in every open note, before a change could affect them. */
-  async flushOpen(): Promise<void> {
-    await Promise.all([...this.views].map((v) => v.flush()));
+  /**
+   * Save whatever is pending in every open note, before a change could affect them. Typing that
+   * waits for Save (Auto-save off) is left unsaved, unless `evenUnasked` (saving a version).
+   */
+  async flushOpen(evenUnasked = false): Promise<void> {
+    await Promise.all([...this.views].map((v) => v.flush(evenUnasked)));
   }
 
   /** The page is about to be left on purpose (another notebook): the browser need not ask again. */

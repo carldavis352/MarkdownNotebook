@@ -128,6 +128,15 @@ describe('a replica', () => {
     const listing = (await request(app).get('/api/sync/listing').expect(200)).body;
     expect(listing).toEqual([expect.objectContaining({ device: 'Robin laptop', root: here, files: [expect.objectContaining({ path: 'shed.stl' })] })]);
     expect(r.status().listed).toBe(1);
+    // A restarted server has forgotten it; the replica sends it again.
+    const config = normalizeConfig({ notesRoot: hubRoot, history: false }, base);
+    const again = createApp(config, '1.2.3', { notebooks: new Notebooks(config, { stateDir: join(base, 'hub-state'), log: () => undefined }) });
+    await new Promise((res) => server.close(res));
+    server = again.listen(Number(new URL(url).port), '127.0.0.1');
+    await new Promise((res) => server.once('listening', res));
+    expect((await request(again).get('/api/sync/listing').expect(200)).body).toEqual([]);
+    await r.syncNow();
+    expect((await request(again).get('/api/sync/listing').expect(200)).body).toHaveLength(1);
   });
 
   it('never sends .git, Obsidian’s open panes or excluded folders, but does send the rest of .obsidian', async () => {

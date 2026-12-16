@@ -20,5 +20,6 @@ describe('files in search results', () => {
     expect(fileHits(files, '  ')).toEqual([]);
     expect(fileHits(files, 'tag:garden')).toEqual([]);
     expect(fileHits(files, 'seed #garden')).toEqual([]);
+    expect(fileHits(files, 'is:starred seed')).toEqual([]);
   });
 });

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, type Stats } from 'node:fs';
 import { isAbsolute, posix, relative, resolve, sep } from 'node:path';
 import { TEMP_MARK, writeFileAtomic } from '../notes/atomicWrite.js';
-import { LAYOUT_DIR, LAYOUT_FILE_MAX_BYTES, locate, locateLayout, nameProblem, recheck } from '../notes/paths.js';
+import { LAYOUT_DIR, LAYOUT_FILE_MAX_BYTES, locate, locateLayout, locateSync, nameProblem, recheck, recheckSync } from '../notes/paths.js';
 import { registerArrival, registerGone } from '../live/writeRegistry.js';
 import { globMatch } from './glob.js';
 
@@ -27,26 +27,57 @@ export const isLayoutPath = (path: string): boolean => path === LAYOUT_DIR || pa
 /** The most a layout file may hold, as the app reads it (notes/layouts.ts). */
 export const LAYOUT_MAX_BYTES = LAYOUT_FILE_MAX_BYTES;
 
-/** A file in `.layout` that isn't a layout (only `.json` files are): it doesn't sync. */
-export const notALayout = (path: string): boolean => isLayoutPath(path) && !path.toLowerCase().endsWith('.json');
+/**
+ * Obsidian's settings, at the top of the notebook, sync too, as in the original app, so Obsidian
+ * opens the notebook the same way on every computer: but only its settings files,
+ * `.obsidian/<name>.json`. Never its plugins, snippets or themes (code and styles Obsidian runs:
+ * a file put in Drive by anyone the folder is shared with would run on this computer), nor
+ * `community-plugins.json` (the list that turns plugins on), nor `workspace.json` (which panes are
+ * open on each computer, changed with every click).
+ */
+export const OBSIDIAN_DIR = '.obsidian';
+/** The most an Obsidian settings file may hold: they are a few kilobytes. */
+export const OBSIDIAN_MAX_BYTES = 1024 * 1024;
 
-/** The biggest file that syncs at `path`: layouts are small, whatever the limit for other files. */
-export const sizeLimit = (path: string, maxBytes: number): number => (isLayoutPath(path) ? Math.min(maxBytes, LAYOUT_MAX_BYTES) : maxBytes);
+/** `.obsidian` itself, or one of the settings files in it that sync. */
+export function isObsidianPath(path: string): boolean {
+  if (path === OBSIDIAN_DIR) return true;
+  const slash = path.indexOf('/');
+  if (slash !== OBSIDIAN_DIR.length || !path.startsWith(`${OBSIDIAN_DIR}/`)) return false;
+  const name = path.slice(slash + 1).toLowerCase();
+  return /^[a-z0-9][a-z0-9_-]{0,100}\.json$/.test(name) && name !== 'community-plugins.json' && !name.startsWith('workspace');
+}
 
-/** A notebook path the sync uses, located through the path rules: `.layout` ones by its own. */
+/** A file that doesn't sync where it is: in `.layout` and not a layout (only `.json` files are), or a file called `.obsidian`. */
+export const notALayout = (path: string): boolean => (isLayoutPath(path) && !path.toLowerCase().endsWith('.json')) || path === OBSIDIAN_DIR;
+
+/** The biggest file that syncs at `path`: layouts and Obsidian's settings are small, whatever the limit for other files. */
+export const sizeLimit = (path: string, maxBytes: number): number =>
+  isLayoutPath(path) ? Math.min(maxBytes, LAYOUT_MAX_BYTES) : isObsidianPath(path) ? Math.min(maxBytes, OBSIDIAN_MAX_BYTES) : maxBytes;
+
+/** In `.obsidian` (what syncs there is isObsidianPath's to say; this is only for finding it). */
+const inObsidian = (path: string): boolean => path === OBSIDIAN_DIR || path.startsWith(`${OBSIDIAN_DIR}/`);
+
+/**
+ * A notebook path the sync uses, located through the path rules: `.layout` ones by its own, and
+ * `.obsidian` ones by peer sync's (which allow its dot name and nothing else the rules forbid).
+ */
 export function syncLocate(root: string, path: string, kind: 'file' | 'folder'): string {
+  if (inObsidian(path)) return locateSync(root, path);
   if (!isLayoutPath(path)) return locate(root, path, kind);
   return locateLayout(root, path.slice(LAYOUT_DIR.length + 1), kind, { allowRoot: kind === 'folder' });
 }
 
 /** Check a located path again just before it is renamed or deleted (see `recheck` in paths.ts). */
 function syncRecheck(root: string, path: string, full: string, kind: 'file' | 'folder'): void {
-  if (!isLayoutPath(path)) recheck(root, path, full, kind);
+  if (inObsidian(path)) recheckSync(root, path, full);
+  else if (!isLayoutPath(path)) recheck(root, path, full, kind);
   else if (syncLocate(root, path, kind) !== full) throw new Error(`"${path}" moved while it was being synced.`);
 }
 
 /**
- * What never syncs: dot-folders and dot-files (`.git`, `.obsidian`) apart from `.layout`, temporary
+ * What never syncs: dot-folders and dot-files (`.git`, Obsidian's plugins) apart from `.layout` and
+ * Obsidian's settings (see isObsidianPath), temporary
  * files, the app's own files if they are in the notebook (the history backup, say), and the
  * person's own list.
  */
@@ -71,7 +102,8 @@ export class Exclusions {
   excluded(path: string): boolean {
     const names = path.split('/');
     for (const [i, name] of names.entries()) {
-      if ((name.startsWith('.') && !(i === 0 && name === LAYOUT_DIR)) || name.includes(TEMP_MARK) || name.startsWith('~$')) return true;
+      const tool = i === 0 && (name === LAYOUT_DIR || (name === OBSIDIAN_DIR && isObsidianPath(path)));
+      if ((name.startsWith('.') && !tool) || name.includes(TEMP_MARK) || name.startsWith('~$')) return true;
     }
     if (this.inside.some((p) => path === p || path.startsWith(`${p}/`))) return true;
     // A pattern may name a file, or a folder and so everything in it.
@@ -85,7 +117,7 @@ export function unsyncableName(path: string): string | null {
   const names = path.split('/');
   if (names.length > 32) return 'it is too deep';
   for (const [i, name] of names.entries()) {
-    if (i === 0 && name === LAYOUT_DIR) continue;
+    if (i === 0 && (name === LAYOUT_DIR || name === OBSIDIAN_DIR)) continue;
     const problem = nameProblem(name);
     if (problem) return problem;
   }

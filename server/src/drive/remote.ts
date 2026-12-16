@@ -41,25 +41,26 @@ export function mimeOf(path: string): string {
 }
 
 /**
- * Where the Drive version goes when a file changed on both sides:
- * `Name (conflict from Drive 2026-01-31 14-05).md`, beside it, with a number if that is taken
- * (here or in Drive).
+ * Where the version that loses the name goes when a file changed on both sides, beside it, with a
+ * number if that is taken (here or in Drive): this computer's as `Name (conflict 2026-01-31 14-05).md`,
+ * as in the original app, or Drive's (`whose: 'drive'`, a read-only file) as
+ * `Name (conflict from Drive 2026-01-31 14-05).md`.
  */
-export async function conflictPathFree(path: string, when: Date, taken: (path: string) => Promise<boolean>): Promise<string> {
+export async function conflictPathFree(path: string, when: Date, taken: (path: string) => Promise<boolean>, whose: 'here' | 'drive' = 'here'): Promise<string> {
   for (let n = 1; ; n++) {
-    const candidate = conflictName(path, when, n);
+    const candidate = conflictName(path, when, n, whose);
     if (!(await taken(candidate))) return candidate;
   }
 }
 
-export function conflictPath(path: string, when: Date, taken: (path: string) => boolean): string {
+export function conflictPath(path: string, when: Date, taken: (path: string) => boolean, whose: 'here' | 'drive' = 'here'): string {
   for (let n = 1; ; n++) {
-    const candidate = conflictName(path, when, n);
+    const candidate = conflictName(path, when, n, whose);
     if (!taken(candidate)) return candidate;
   }
 }
 
-function conflictName(path: string, when: Date, n: number): string {
+function conflictName(path: string, when: Date, n: number, whose: 'here' | 'drive'): string {
   const dir = parentOf(path);
   const name = posix.basename(path);
   const dot = name.lastIndexOf('.');
@@ -67,7 +68,7 @@ function conflictName(path: string, when: Date, n: number): string {
   const base = (dot > 0 ? name.slice(0, dot) : name).slice(0, 120);
   const pad = (n: number) => String(n).padStart(2, '0');
   const stamp = `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())} ${pad(when.getHours())}-${pad(when.getMinutes())}`;
-  return join(dir, `${base} (conflict from Drive ${stamp}${n > 1 ? ` ${n}` : ''})${ext}`);
+  return join(dir, `${base} (conflict ${whose === 'drive' ? 'from Drive ' : ''}${stamp}${n > 1 ? ` ${n}` : ''})${ext}`);
 }
 
 export const existsIn = (abs: (path: string) => string) => (path: string) => existsSync(abs(path));

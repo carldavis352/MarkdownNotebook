@@ -353,6 +353,8 @@ try {
         detail: null,
         account: 'robin.vale@example.com',
         folderName: 'Markdown Notebook',
+        scope: 'file',
+        folder: { name: 'Markdown Notebook', location: null, chosen: false },
         sync: {
           state: 'idle',
           lastSync: '2026-03-14T09:30:00Z',
@@ -392,6 +394,8 @@ try {
         detail: null,
         account: 'robin.vale@example.com',
         folderName: 'Markdown Notebook - Acme Co',
+        scope: 'file',
+        folder: { name: 'Markdown Notebook - Acme Co', location: null, chosen: false },
         sync: {
           state: 'idle',
           lastSync: '2026-03-14T09:34:00Z',
@@ -409,6 +413,63 @@ try {
   await acme.getByTestId('drive-toggle').click();
   await acme.getByTestId('drive-last-sync').waitFor();
   await shot(acme, 'drive-notebooks');
+
+  // Full access (opt-in): choosing a folder already in the Drive. The folders are invented.
+  let chosen = false;
+  const full = await fresh();
+  await full.clock.setFixedTime(new Date('2026-03-14T09:35:00Z'));
+  await full.route('**/api/drive', (route) =>
+    route.fulfill({
+      json: {
+        state: 'connected',
+        detail: null,
+        account: 'robin.vale@example.com',
+        scope: 'full',
+        folderName: chosen ? 'Garden notes' : 'Markdown Notebook',
+        folder: chosen ? { name: 'Garden notes', location: 'My Laptop / Documents', chosen: true } : { name: 'Markdown Notebook', location: null, chosen: false },
+        sync: {
+          state: 'idle',
+          lastSync: '2026-03-14T09:34:00Z',
+          lastError: null,
+          last: { full: true, uploaded: 0, downloaded: 0, deletedLocal: 0, trashedRemote: 0, moved: 0 },
+          conflicts: [],
+          skipped: { tooLarge: [], badNames: [], duplicates: [], native: 0, failed: [], clashes: [] },
+          waiting: [],
+          removed: [],
+        },
+      },
+    }),
+  );
+  await full.route('**/api/drive/folders*', (route) =>
+    route.fulfill({
+      json: {
+        folders: new URL(route.request().url()).searchParams.get('q')
+          ? [
+              { id: 'demo-garden-laptop', name: 'Garden notes', where: 'My Laptop / Documents' },
+              { id: 'demo-garden-projects', name: 'Garden notes', where: 'My Drive / Projects' },
+              { id: 'demo-garden-shared', name: 'Garden notes from Kit Harlow', where: 'Shared with me' },
+            ]
+          : [
+              { id: 'demo-projects', name: 'Projects', where: 'My Drive' },
+              { id: 'demo-recipes', name: 'Recipes', where: 'My Drive' },
+              { id: 'demo-acme', name: 'Acme Co', where: 'Shared with me' },
+            ],
+      },
+    }),
+  );
+  await full.goto(`${driveDemo.base}/?note=${encodeURIComponent('Welcome.md')}`);
+  await full.getByTestId('drive-toggle').click();
+  const fullPanel = full.getByTestId('drive-panel');
+  await fullPanel.getByTestId('drive-change-folder').click();
+  await fullPanel.getByTestId('drive-folder-search').fill('garden');
+  await fullPanel.getByRole('button', { name: 'Search', exact: true }).click();
+  await fullPanel.getByText('My Laptop / Documents').waitFor();
+  await shot(full, 'drive-folder-picker');
+  chosen = true;
+  await fullPanel.getByRole('button', { name: 'Close', exact: true }).click();
+  await full.getByTestId('drive-toggle').click();
+  await fullPanel.getByText('You chose this folder.').waitFor();
+  await shot(full, 'drive-full-access');
 } finally {
   await browser.close();
   await driveDemo.stop();

@@ -165,6 +165,15 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 
 ![The same, in the Sage colours](images/appearance-sage.png)
 
+#### Links and settings from an older install
+
+Markdown Notebook replaces an earlier app that kept notes the same way. If you used it in this browser, at the same address:
+
+- **Its note links still work.** That app's address for a note was `/n/<Folder>/<Note>`, such as `http://127.0.0.1:8870/n/Garden%20Journal/Seed%20swap`. Opening one, from a bookmark or another note, opens that note here; the address then changes to this app's own (`?note=Garden+Journal/Seed+swap.md`). A link whose path could reach outside the notebook (a `..` in it, say) opens the app as its plain address does, without that note.
+- **Its settings in this browser come along, once.** The first time Markdown Notebook opens, it copies the theme, the sidebar's width, side and whether it was hidden, the folder sort, Auto-save, the folded note header, the live view, the notebook used last, the open folders and the open tabs, each where this app has no choice of its own yet. Each value is checked first; one this app doesn't know is left out. That app's own copies stay as they were.
+
+A browser keeps settings per address: at a different port than that app's, there is nothing to bring over, and the settings start fresh.
+
 ### Editing
 
 **Live** mode shows the note as it will read while you type: headings are large, **bold** is bold, lists have bullets, tasks are checkboxes, and tables and code blocks are drawn whole. The line the cursor is on shows its Markdown, so you can see and change it. **Source** mode shows the file's text exactly, in a fixed-width font. Both edit the same text, so you can switch at any time.

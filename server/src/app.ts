@@ -91,6 +91,10 @@ export function createApp(
   // The built web app, from the same process and port. Its own routes all lead to index.html.
   if (config.clientDir && existsSync(join(config.clientDir, 'index.html'))) {
     const clientDir = config.clientDir;
+    // A link from an older install, `/n/<Folder>/<Note>`: the page, whose script reads it as the
+    // note's address (client/src/older-links.ts), checked there and by the API like any other path.
+    // Before the files and the not-found rule below, as a note's name may look like a file's.
+    app.get('/n/*path', (_req: Request, res: Response) => res.sendFile(join(clientDir, 'index.html')));
     app.use(express.static(clientDir, { index: 'index.html' }));
     app.use((req: Request, res: Response, next: NextFunction) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return next();

@@ -59,7 +59,13 @@ Folders in the tree are the folders in your notebook, so a folder made in Explor
 - **⇅ Sort** chooses the order of each folder: **Journal first, then name** (the usual one: notes named by date, such as `2026-03-14`, newest first, then the rest A to Z), by file name A to Z or Z to A, by when notes were last changed, or by when they were made. Folders always come first, by name. **⇅ Sort** is highlighted while the order is not the usual one.
 - **On a touch screen** the buttons are behind each row's **⋯**, and a note has one more, **⊞**, to open it in a new tab.
 
-Folders starting with a dot (such as `.git` or `.obsidian`) belong to other programs and are not shown, nor is the attachments folder. Files that are not notes are not listed; notes show them (see [Attachments](#attachments)).
+Folders starting with a dot (such as `.git` or `.obsidian`) belong to other programs and are not shown.
+
+#### Files in the tree
+
+Files that are not notes are listed too, after the notes in their folder, each with an icon for what it is: 🖼 a picture, 📕 a PDF, 🎵 a recording, 🎬 a video, 📄 text (code, CSV, settings, logs and other plain text) and 📦 anything else. The attachments folder is listed like any other. Click a file to open it in a tab (with Ctrl, in a new tab): a picture, recording or video shows in the app; text is shown as plain text (up to 2 MB; a bigger file is offered as a download); a PDF or anything else gets buttons to open it in the browser's own viewer or download it. Files are shown read-only, and text is only ever shown as text: an HTML page in the notebook shows its source and runs nothing. With **Journal first, then name** the files come after the notes; every other order mixes notes and files together.
+
+![Files beside the notes, and a CSV file open as text](images/files-in-tree.png)
 
 Note and folder names must work the same on Windows, macOS and Linux, so a name can't contain `\ / : * ? " < > |`, start with a dot, or end with a dot or a space. It can't be a name Windows keeps for devices (`CON`, `NUL`, `COM1`, `LPT1`, `CONIN$` and the like), or end in `~` and a number (`Draft~1`), which Windows uses for short names. Notes and folders already named like that stay on disk but are not listed.
 
@@ -268,7 +274,7 @@ Pictures, recordings, videos and PDFs can go in a note. They are saved as ordina
 - **Obsidian's embeds work too:** `![[seedlings.png]]` shows the picture, found by its name anywhere in the notebook, and `![[seedlings.png|300]]` shows it 300 pixels wide (`|300x200` sets the height as well). An embed that names no file is marked *Missing*.
 - **In the note:** pictures show as pictures, in Preview and in Live (the line the cursor is on shows its Markdown). Recordings and videos get a player. Click a link to a PDF or another file to open it in the app, with buttons to open it in the browser's own viewer or download it.
 
-The app only shows files from the notebook; a picture from another website still isn't loaded. Files are shown read-only, and an SVG picture can't run anything in the app. The tree doesn't list the attachments folder.
+The app only shows files from the notebook; a picture from another website still isn't loaded. Files are shown read-only, and an SVG picture can't run anything in the app. The tree lists the attachments folder and its files (see [Files in the tree](#files-in-the-tree)).
 
 ![A note with a picture, a recording and a PDF attached](images/attachments.png)
 
@@ -313,7 +319,8 @@ The box at the top of the folder tree searches every note: its name, its title, 
 - **Matches don't care about capital letters.** Every word you type must be in the note, somewhere. Put words in quotes, such as `"seed potatoes"`, to find them together.
 - **Best matches first:** notes whose name is what you typed, then names and titles that hold it, then notes that only mention it, those that mention it most first. Each result shows its folder and a line of the text around the match, with the words you searched for marked.
 - **Tags:** `tag:garden` (or `#garden`) finds notes tagged `garden`, and `garden/…` tags under it. Add words to narrow it down: `tag:recipe soup`. Click a tag under a result to search for it.
-- **Left out:** folders starting with a dot (such as `.obsidian`) and the attachments folder.
+- **Files:** below the notes, the files that are not notes (PDFs, pictures, text) whose path holds every word you typed. A file is found by its name and folder, not by what is in it, and a `tag:` search finds none.
+- **Left out:** folders starting with a dot (such as `.obsidian`), and notes in the attachments folder.
 - **Very large notes:** a note over 5 MB is found by its name only; its text, title and tags are not searched.
 
 The first search reads the whole notebook; later ones read only notes that changed, so search stays quick with thousands of notes. A note changed in another program is found within a few seconds.
@@ -322,9 +329,9 @@ The first search reads the whole notebook; later ones read only notes that chang
 
 #### Find or create a note
 
-Press **Ctrl+O** or **Ctrl+P** (Cmd on a Mac), or click **Find or create a note…** at the top of the window. Type part of a note's name: the closest names are listed, best first, and **Enter** opens the one chosen (**↑** and **↓** move through them). With nothing typed it lists the notes you changed last.
+Press **Ctrl+O** or **Ctrl+P** (Cmd on a Mac), or click **Find or create a note…** at the top of the window. Type part of a note's name or title: the closest are listed, best first, and **Enter** opens the one chosen (**↑** and **↓** move through them); **Ctrl+Enter**, or Ctrl+click, opens it in a new tab. Files that are not notes (PDFs, pictures, text) are found by their name too. With nothing typed it lists the notes and files you changed last.
 
-If no note has the name you typed, the last line offers to make it: choose it, or press **Shift+Enter**. A plain name is made in the folder of the note you have open; a name with a slash, such as `Recipes/Bread`, is a path from the top of the notebook, and any folders in it that aren't there yet are made too.
+If no note has the name you typed, the last line offers to make it: choose it, or press **Shift+Enter**. A plain name is made in the folder of the note you have open (at the top of the notebook when a file is open); a name with a slash, such as `Recipes/Bread`, is a path from the top of the notebook, and any folders in it that aren't there yet are made too.
 
 ![Find or create a note](images/quick-open.png)
 
@@ -377,6 +384,8 @@ Markdown Notebook can be installed from the browser as an app of its own: it get
 - **On a computer (Chrome or Edge):** open the app, then choose the **Install** icon at the right of the address bar, or **⋮ → Cast, save and share → Install page as app** (Edge: **⋯ → Apps → Install this site as an app**).
 - **On Android (Chrome):** **⋮ → Add to Home screen → Install**.
 - **On iPhone or iPad (Safari):** **Share → Add to Home Screen**.
+
+The installed app has a **Find or create a note** shortcut: right-click its icon (on Windows or a Mac), or press and hold it (on Android), to open the app with [Find or create a note](#find-or-create-a-note) ready. The address `/?find=1` does the same in a browser.
 
 Browsers offer this only for a secure address: `http://127.0.0.1:8870` on the computer running Markdown Notebook, or an `https://` address. Over plain `http://` to another device, such as a [Linux server](#linux-server) on Tailscale (`http://100.64.0.10:8870`), the app works the same but can't be installed. Give it an HTTPS address on your tailnet with `tailscale serve`, as [Running on a Linux server](server-setup.md#https-on-your-tailnet-to-install-the-app) explains.
 

@@ -17,7 +17,7 @@ import { encodePath, type NotebookFile } from '../api/notebook-api';
 
 export type FileKind = NotebookFile['kind'];
 
-const KINDS: Record<string, Exclude<FileKind, 'other'>> = {
+const KINDS: Record<string, Exclude<FileKind, 'other' | 'text'>> = {
   png: 'image',
   jpg: 'image',
   jpeg: 'image',
@@ -45,7 +45,23 @@ export function extensionOf(name: string): string {
   return dot > slash + 1 ? name.slice(dot + 1).toLowerCase() : '';
 }
 
-export const kindOf = (name: string): FileKind => (Object.hasOwn(KINDS, extensionOf(name)) ? KINDS[extensionOf(name)]! : 'other');
+/** Text a person reads (code, data, settings, logs), by name, as the server knows it (notes/files.ts). */
+const TEXT = new Set(
+  (
+    'txt text markdown canvas base json jsonc jsonl ndjson csv tsv yml yaml toml ini cfg conf properties xml html htm css scss less ' +
+    'js mjs cjs ts tsx jsx vue py ipynb r rb go rs java kt c h cpp hpp cs swift php lua pl ps1 psm1 psd1 bat cmd sh bash zsh sql ' +
+    'graphql proto tex bib rst adoc org ics vcf srt vtt diff patch log'
+  ).split(' '),
+);
+
+export function kindOf(name: string): FileKind {
+  const ext = extensionOf(name);
+  if (Object.hasOwn(KINDS, ext)) return KINDS[ext]!;
+  return !ext || TEXT.has(ext) ? 'text' : 'other';
+}
+
+/** The icon a file has in the tree, search and the finder, as in the original. */
+export const KIND_ICON: Record<FileKind, string> = { text: '📄', image: '🖼', pdf: '📕', audio: '🎵', video: '🎬', other: '📦' };
 
 export const isNotePath = (path: string): boolean => /\.md$/i.test(path);
 

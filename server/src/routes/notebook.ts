@@ -84,7 +84,7 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
   router.get(
     '/tree',
     withRoot((_req, res, root) => {
-      res.json(readTreeWithMeta(root, basename(root), [config.attachmentsDir]));
+      res.json(readTreeWithMeta(root, basename(root)));
     }),
   );
 

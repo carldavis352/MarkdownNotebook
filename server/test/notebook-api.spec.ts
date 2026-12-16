@@ -29,11 +29,12 @@ const url = (path: string) => `/api/notes/${path.split('/').map(encodeURICompone
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 
 describe('the tree', () => {
-  it('lists folders first, then notes, and leaves out tool folders and attachments', async () => {
+  it('lists folders first, then notes, and leaves out tool folders', async () => {
     const tree = (await request(server).get('/api/tree').expect(200)).body as TreeFolder;
     expect(tree).toMatchObject({ type: 'folder', path: '', name: 'Garden Journal' });
-    expect(tree.children.map((n) => n.path)).toEqual(['Plans', 'Welcome.md']);
-    const plans = tree.children[0] as TreeFolder;
+    // The attachments folder is listed like any other, as in the original; its files come from /api/files.
+    expect(tree.children.map((n) => n.path)).toEqual(['attachments', 'Plans', 'Welcome.md']);
+    const plans = tree.children[1] as TreeFolder;
     expect(plans.otherFiles).toBe(1);
     expect(plans.children[0]).toMatchObject({ type: 'note', path: 'Plans/Spring planting.md', name: 'Spring planting' });
     expect(JSON.stringify(tree)).not.toContain(tmpdir());
@@ -42,7 +43,7 @@ describe('the tree', () => {
   it('gives each note its title and star from its properties, and sees them change', async () => {
     writeFileSync(join(root, 'Starred.md'), '---\ntitle: "A starred note"\nstarred: true\n---\nText\n');
     let tree = (await request(server).get('/api/tree').expect(200)).body as TreeFolder;
-    const plans = tree.children[0] as TreeFolder;
+    const plans = tree.children[1] as TreeFolder;
     expect(plans.children[0]).toMatchObject({ title: 'Spring planting' });
     expect(plans.children[0]).not.toHaveProperty('starred');
     expect(tree.children.find((n) => n.path === 'Starred.md')).toMatchObject({ title: 'A starred note', starred: true });

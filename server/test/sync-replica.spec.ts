@@ -322,6 +322,11 @@ describe('what a replica takes from a server', () => {
     mkdirSync(join(hubRoot, '.obsidian', 'plugins', 'p'), { recursive: true });
     writeFileSync(join(hubRoot, '.obsidian', 'plugins', 'p', 'main.js'), 'run me');
     writeFileSync(join(hubRoot, '.obsidian', 'app.json'), '{}');
+    mkdirSync(join(hubRoot, 'sub', '.obsidian', 'plugins', 'e'), { recursive: true });
+    mkdirSync(join(hubRoot, 'sub', '.vscode'), { recursive: true });
+    writeFileSync(join(hubRoot, 'sub', '.obsidian', 'plugins', 'e', 'main.js'), 'run me');
+    writeFileSync(join(hubRoot, 'sub', '.vscode', 'tasks.json'), '{}');
+    writeFileSync(join(hubRoot, 'sub', 'Note.md'), 'note');
     const config = normalizeConfig({ notesRoot: hubRoot, history: false, sync: { allowPluginFiles: true } }, base);
     const permissive = createApp(config, '1.2.3', { notebooks: new Notebooks(config, { stateDir: join(base, 'hub-state-2'), log: () => undefined }) });
     const s2 = permissive.listen(0, '127.0.0.1');
@@ -330,6 +335,9 @@ describe('what a replica takes from a server', () => {
       await replica('Robin laptop', here, { remote: `http://127.0.0.1:${(s2.address() as AddressInfo).port}/api` }).syncNow();
       expect(existsSync(join(here, '.obsidian', 'app.json'))).toBe(true);
       expect(existsSync(join(here, '.obsidian', 'plugins'))).toBe(false);
+      expect(existsSync(join(here, 'sub', '.obsidian', 'plugins'))).toBe(false);
+      expect(existsSync(join(here, 'sub', '.vscode'))).toBe(false);
+      expect(readFileSync(join(here, 'sub', 'Note.md'), 'utf8')).toBe('note');
     } finally {
       await new Promise((res) => s2.close(res));
     }

@@ -268,7 +268,7 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
       // Checked by name only: nothing in the list is looked for on disk.
       const listed = listedFiles(body?.files).filter((f) => syncPathProblem(f.path) === null && !excluded(f.path) && !isStoredOnHub(f.path, f.size, policy));
       try {
-        await hub.setListing(who, deviceRoot, listed);
+        await hub.setListing(who, deviceRoot, listed, address(req) ?? '');
       } catch (err) {
         if (err instanceof ListingTooLarge) throw new NotebookError('TOO_LARGE', err.message);
         throw err;

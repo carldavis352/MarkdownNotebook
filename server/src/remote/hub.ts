@@ -39,6 +39,8 @@ export const MAX_DEVICES = 64;
 export const MAX_LISTED_PER_DEVICE = 20_000;
 export const MAX_LISTED_TOTAL = 100_000;
 export const MAX_LISTING_DEVICES = 16;
+/** Listings one address may hold at once. */
+export const MAX_LISTINGS_PER_ADDRESS = 2;
 
 /** A listing over the limits above. */
 export class ListingTooLarge extends Error {}
@@ -68,6 +70,8 @@ export class SyncHub {
   private total: number | null = null;
   private queue: Promise<unknown> = Promise.resolve();
   private readonly listings_ = new Map<string, DeviceListing>();
+  /** The address each listing came from (never shown). */
+  private readonly sources = new Map<string, string>();
 
   constructor(
     private readonly root: string,
@@ -176,16 +180,26 @@ export class SyncHub {
    * sends its listing again when it sees this server has restarted (a new epoch), so nothing a
    * device sends is ever written to this server's disk.
    */
-  async setListing(device: string, root: string, files: ListedFile[]): Promise<void> {
+  async setListing(device: string, root: string, files: ListedFile[], address = ''): Promise<void> {
     if (files.length > MAX_LISTED_PER_DEVICE) throw new ListingTooLarge(`A device can list at most ${MAX_LISTED_PER_DEVICE} files.`);
-    const others = [...this.listings_.values()].filter((l) => l.device !== device);
-    if (others.reduce((n, l) => n + l.files.length, files.length) > MAX_LISTED_TOTAL) {
-      throw new ListingTooLarge(`The devices together can list at most ${MAX_LISTED_TOTAL} files here.`);
-    }
-    if (!this.listings_.has(device) && this.listings_.size >= MAX_LISTING_DEVICES) {
-      const oldest = others.sort((a, b) => a.updated.localeCompare(b.updated))[0];
-      if (oldest) this.listings_.delete(oldest.device);
+    this.listings_.delete(device);
+    // One address can hold only a few listings, whatever names it gives itself: its oldest goes.
+    const fromHere = [...this.listings_.values()].filter((l) => this.sources.get(l.device) === address).sort((a, b) => a.updated.localeCompare(b.updated));
+    while (fromHere.length >= MAX_LISTINGS_PER_ADDRESS) this.drop(fromHere.shift()!.device);
+    // Over the limits for all devices together, the listings updated longest ago make room.
+    const byAge = [...this.listings_.values()].sort((a, b) => a.updated.localeCompare(b.updated));
+    let total = byAge.reduce((n, l) => n + l.files.length, files.length);
+    while (byAge.length && (total > MAX_LISTED_TOTAL || byAge.length >= MAX_LISTING_DEVICES)) {
+      const oldest = byAge.shift()!;
+      total -= oldest.files.length;
+      this.drop(oldest.device);
     }
     this.listings_.set(device, { device, root, updated: new Date().toISOString(), files });
+    this.sources.set(device, address);
+  }
+
+  private drop(device: string): void {
+    this.listings_.delete(device);
+    this.sources.delete(device);
   }
 }

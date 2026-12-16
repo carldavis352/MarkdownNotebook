@@ -26,7 +26,7 @@
 
 .row {
   display: flex; align-items: center; gap: 6px; padding: 6px 10px; min-height: 34px; box-sizing: border-box;
-  cursor: pointer; user-select: none; font-size: 13px;
+  cursor: pointer; user-select: none; font-size: 13px; position: relative;
 }
 .row:hover { background: var(--hover); }
 .row.active { background: var(--selected); }
@@ -43,14 +43,17 @@
 .row.folder.virtual .label { font-style: italic; }
 .row .file-icon { flex: 0 0 auto; margin-right: 4px; font-size: 11px; }
 .row .where { flex: 0 0 auto; margin-left: 6px; font-size: 10px; color: var(--text-faint); }
-.row-btn { border: none; background: transparent; cursor: pointer; color: var(--text-muted); font-size: 13px; line-height: normal; padding: 2px 4px; opacity: 0; }
+.row-btn { border: none; background: transparent; cursor: pointer; color: var(--text-muted); font-size: 13px; line-height: normal; padding: 2px 4px; }
 .row-btn:hover { background: transparent; color: var(--accent); }
-.row-actions { display: contents; }
+/* The buttons show over the end of the row pointed at, so names have the whole width the rest of the time. */
+.row-actions { display: none; position: absolute; top: 0; bottom: 0; right: 4px; align-items: center; padding-left: 6px; background: var(--bg-sidebar); }
+.row:hover .row-actions { background: var(--hover); }
+.row.active .row-actions { background: var(--selected); }
 /* A mouse has Ctrl+click for a new tab, and the row has no width to spare. */
 .touch-only { display: none; }
 /* ⋯ is for touch screens; a mouse gets the buttons on hover instead. */
 .row-more { display: none; }
-.row:hover .row-btn, .row:focus-visible .row-btn, .row:has(:focus-visible) .row-btn, .row-btn.danger { opacity: 1; }
+.row:hover .row-actions, .row:focus-visible .row-actions, .row:has(:focus-visible) .row-actions, .row:has(.row-btn.danger) .row-actions { display: flex; }
 .row-btn.danger { color: var(--danger); }
 
 .new-name {
@@ -99,10 +102,12 @@
 /* Touch: bigger targets, and the row's buttons behind ⋯ since there is no hover. */
 @media (max-width: 720px), (pointer: coarse) {
   .row { min-height: 44px; font-size: 14px; }
-  .row-btn { opacity: 1; padding: 8px 10px; }
-  .row-actions { display: none; }
+  .row-btn { padding: 8px 10px; }
+  .row .row-actions, .row:hover .row-actions, .row:focus-visible .row-actions, .row:has(:focus-visible) .row-actions, .row:has(.row-btn.danger) .row-actions {
+    display: none; position: static; background: none; padding: 0;
+  }
   .touch-only { display: revert; }
-  .row.actions-open .row-actions { display: contents; }
+  .row.actions-open .row-actions, .row.actions-open:has(.row-btn.danger) .row-actions { display: contents; }
   .row-more {
     display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px;
     border: none; background: transparent; color: var(--text-muted); font-size: 18px; line-height: 1; cursor: pointer;

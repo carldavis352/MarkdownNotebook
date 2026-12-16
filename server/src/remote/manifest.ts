@@ -3,6 +3,7 @@ import { createReadStream, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { TEMP_MARK, writeFileAtomic } from '../notes/atomicWrite.js';
+import { globMatch } from '../drive/glob.js';
 import { LAYOUT_DIR, LAYOUT_FILE_MAX_BYTES, syncPathProblem } from '../notes/paths.js';
 
 /**
@@ -108,11 +109,13 @@ export interface SyncRules {
   exclude?: readonly string[];
   /** Sync plugin files too (see isPluginFile). */
   allowPluginFiles?: boolean;
+  /** Paths or patterns (as for `drive.exclude`, see drive/glob.ts): the notebook's `syncExclude`. */
+  patterns?: readonly string[];
 }
 
 /** Whether a notebook-relative path is left out of peer sync; a list is the person's own folders or files. */
 export function isSyncExcluded(path: string, rules: SyncRules | readonly string[] = {}): boolean {
-  const { exclude: extra = [], allowPluginFiles = false } = Array.isArray(rules) ? { exclude: rules as readonly string[] } : (rules as SyncRules);
+  const { exclude: extra = [], allowPluginFiles = false, patterns = [] } = Array.isArray(rules) ? { exclude: rules as readonly string[] } : (rules as SyncRules);
   const names = path.split('/');
   if (names.some((n) => NEVER_DIRS.has(n.toLowerCase()))) return true;
   if (!allowPluginFiles && isPluginFile(path)) return true;
@@ -122,6 +125,10 @@ export function isSyncExcluded(path: string, rules: SyncRules | readonly string[
   if (NEVER_FILES.has(name.toLowerCase())) return true;
   if (name.startsWith('~$')) return true;
   if (names.length === 2 && names[0] === '.obsidian' && name.startsWith('workspace') && name.endsWith('.json')) return true;
+  for (const p of patterns) {
+    const clean = p.replace(/^\.?\//, '').replace(/\/$/, '');
+    if (globMatch(path, clean) || globMatch(path, `${clean}/**`)) return true;
+  }
   for (const e of extra) {
     const prefix = trimSlashes(e);
     if (prefix && (path === prefix || path.startsWith(`${prefix}/`))) return true;

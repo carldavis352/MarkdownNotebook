@@ -272,6 +272,11 @@ describe('what a release is made of', () => {
     assert.match(read('deploy/linux/update.sh'), /SHA256SUMS/);
   });
 
+  it('has git hooks that run on Linux and macOS too (git skips a hook that is not executable)', () => {
+    const modes = spawnSync('git', ['ls-files', '-s', '.githooks'], { cwd: root, encoding: 'utf8' }).stdout;
+    for (const hook of ['commit-msg', 'pre-commit']) assert.match(modes, new RegExp(`^100755 \\S+ 0\\t\\.githooks/${hook}$`, 'm'), `${hook} must be executable`);
+  });
+
   it('starts from start.sh with Node.js 24', () => {
     assert.match(START, /^#!\/bin\/sh\n/);
     assert.match(START, /-lt 24/);

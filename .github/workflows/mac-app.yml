@@ -1,0 +1,51 @@
+name: Mac app
+
+# Builds the Mac app's disk image by hand, to try it, and on pull requests that change it. It is
+# opened and checked on GitHub's macOS machine (see .github/actions/build-mac-app). A release
+# builds its own, with the same steps.
+on:
+  pull_request:
+    paths:
+      - 'installer/mac/**'
+      - 'client/public/icons/icon-512.png'
+      - 'installer/node.json'
+      - 'scripts/build-mac-app.ts'
+      - 'scripts/build-installer.ts'
+      - 'scripts/package.ts'
+      - 'server/src/setup.ts'
+      - 'server/src/server.ts'
+      - 'server/src/config.ts'
+      - '.github/actions/build-mac-app/**'
+      - '.github/workflows/mac-app.yml'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to build, like v1.2.3 (empty: a development build)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  mac-app:
+    name: mac app
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: ./.github/actions/build-mac-app
+        with:
+          version: ${{ inputs.version }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: markdown-notebook-mac-app
+          path: installer/output/markdown-notebook-*-macos.dmg
+          if-no-files-found: error

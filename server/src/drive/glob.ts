@@ -34,32 +34,37 @@ export function globMatch(path: string, pattern: string): boolean {
   const ts = tokens(pattern);
   const n = path.length;
   // next[j]: the tokens after this one match path[j..]. Filled from the last token back.
+  // Cells are set with fill(value, j, j + 1) rather than cur[j] = value: the same thing, but static
+  // analysis then doesn't take a position in a path (peer sync's paths come from a request) for a
+  // property name being written.
   let next = new Uint8Array(n + 1);
-  next[n] = 1;
+  next.fill(1, n, n + 1);
   for (let t = ts.length - 1; t >= 0; t--) {
     const tok = ts[t]!;
     const cur = new Uint8Array(n + 1);
     let slashAhead = 0; // for `**/`: some '/' at k >= j with next[k + 1]
     for (let j = n; j >= 0; j--) {
       const ch = path[j];
+      let value = 0;
       switch (tok.kind) {
         case 'char':
-          cur[j] = j < n && ch === tok.c ? next[j + 1]! : 0;
+          value = j < n && ch === tok.c ? next[j + 1]! : 0;
           break;
         case 'one':
-          cur[j] = j < n && ch !== '/' ? next[j + 1]! : 0;
+          value = j < n && ch !== '/' ? next[j + 1]! : 0;
           break;
         case 'star':
-          cur[j] = next[j] || (j < n && ch !== '/' ? cur[j + 1]! : 0);
+          value = next[j] || (j < n && ch !== '/' ? cur[j + 1]! : 0);
           break;
         case 'any':
-          cur[j] = next[j] || (j < n ? cur[j + 1]! : 0);
+          value = next[j] || (j < n ? cur[j + 1]! : 0);
           break;
         case 'dirs':
           if (j < n && ch === '/' && next[j + 1]) slashAhead = 1;
-          cur[j] = next[j] || slashAhead;
+          value = next[j] || slashAhead;
           break;
       }
+      cur.fill(value, j, j + 1);
     }
     next = cur;
   }

@@ -22,6 +22,12 @@ async function fresh(): Promise<Page> {
   return context.newPage();
 }
 
+/** The same, as a phone: a narrow screen that is touched. */
+async function phone(): Promise<Page> {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' });
+  return context.newPage();
+}
+
 async function shot(page: Page, name: string, { hover = false } = {}): Promise<void> {
   if (wanted && !wanted.has(name)) return;
   // No hover highlight in the tree (unless the picture is of what hovering shows), and fonts settled.
@@ -71,6 +77,13 @@ if (only !== 'drive') {
 
     page = await openNote(demo.base, 'Tasks.md', 'Preview');
     await shot(page, 'task-list');
+
+    // The note header: place, Copy path, the frontmatter as written, the theme, Linked from; then folded.
+    page = await openNote(demo.base, 'Daily/2026-03-13.md', 'Blocks');
+    await page.getByTestId('header-backlinks').waitFor();
+    await shot(page, 'note-header');
+    await page.getByTestId('header-fold').click();
+    await shot(page, 'note-header-folded');
 
     // Blocks: a note as cards, one being edited.
     page = await openNote(demo.base, 'Garden Journal/Bed board.md', 'Blocks');
@@ -151,6 +164,7 @@ if (only !== 'drive') {
 
     // The properties panel above a note, a tag being added.
     page = await openNote(demo.base, 'Garden Journal/Seed swap.md', 'Live');
+    await page.getByTestId('properties-toggle').click();
     await page.getByTestId('properties').waitFor();
     await page.getByLabel('Add to tags').fill('swap');
     await shot(page, 'properties');
@@ -178,11 +192,15 @@ if (only !== 'drive') {
     await page.locator('[data-testid=preview] img').evaluate((img: HTMLImageElement) => img.decode());
     await shot(page, 'attachments');
 
+    // A YouTube link, drawn as a player that loads nothing until it is clicked.
+    await page.locator('[data-yt-play]').scrollIntoViewIfNeeded();
+    await shot(page, 'youtube');
+
     // Files that are not notes, in the tree beside the notes: a CSV open as text.
     page = await fresh();
     await page.goto(`${demo.base}/?file=${encodeURIComponent('Garden Journal/Bed sizes.csv')}`);
     await page.getByTestId('file-text').waitFor();
-    await page.locator('[data-testid=tree-folder][data-path="attachments"] .label').click();
+    await page.locator('[data-testid=tree-folder][data-path="attachments"] .label').click({ position: { x: 10, y: 8 } });
     await page.locator('[data-testid=tree-file][data-path="attachments/Seed list.pdf"]').waitFor();
     await shot(page, 'files-in-tree');
 
@@ -224,6 +242,29 @@ if (only !== 'drive') {
     await page.keyboard.press('ArrowRight');
     await page.getByTestId('pane-divider').blur();
     await shot(page, 'tabs-split');
+
+    // A note dragged from the tree to a pane's right edge, to open it in a new pane there.
+    page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
+    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"] .label').click({ position: { x: 10, y: 8 } });
+    await page.locator('[data-testid=tree-note][data-path="Garden Journal/Seed swap.md"] .label').hover({ position: { x: 10, y: 8 } });
+    await page.mouse.down();
+    const pane = (await page.getByTestId('pane').boundingBox())!;
+    await page.mouse.move(pane.x + pane.width / 2, pane.y + 200, { steps: 5 });
+    await page.mouse.move(pane.x + pane.width - 60, pane.y + 220, { steps: 5 });
+    await page.locator('[data-testid=pane-drop][data-zone=right]').waitFor();
+    await shot(page, 'tabs-drop', { hover: true });
+    await page.mouse.up();
+
+    // On a phone: the note with the bar above it, then the tree's drawer pulled out over it.
+    page = await phone();
+    // (Its header starts folded on a phone, so the note opens in the view it opens in: Blocks.)
+    await page.goto(`${demo.base}/?note=${encodeURIComponent('Recipes/Tomato soup.md')}`);
+    await page.getByTestId('block-rendered').first().waitFor();
+    await shot(page, 'phone-note');
+    await page.getByTestId('drawer-toggle').click();
+    await page.locator('.shell.drawer-open').waitFor();
+    await page.waitForTimeout(300);
+    await shot(page, 'phone-drawer');
 
     // The sidebar's Insights tab: recently edited notes and attachments.
     page = await openNote(demo.base, 'Welcome.md', 'Preview');

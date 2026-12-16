@@ -373,7 +373,7 @@ export class TreeSidebarComponent {
   // ---- dragging a row onto a folder ----
 
   dragStart(ev: DragEvent, node: Row): void {
-    ev.stopPropagation();
+    // Not stopped here: the panes hear the drag start too, so a note can be dropped beside them.
     ev.dataTransfer?.setData('text/plain', node.path);
     if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
     this.dragging.set(node);

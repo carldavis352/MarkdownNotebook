@@ -1,0 +1,98 @@
+<header class="page-header" [class.collapsed]="folded()" [class.flat]="mode() === 'live' || mode() === 'source'">
+  <div class="page-title">
+    <button
+      type="button"
+      class="fold"
+      [attr.aria-expanded]="!folded()"
+      [attr.aria-label]="folded() ? 'Show note details and tools' : 'Hide note details and tools'"
+      [title]="folded() ? 'Show properties, links and tools' : 'Collapse to one line'"
+      (click)="toggleFold()"
+      data-testid="header-fold"
+    >{{ folded() ? '▸' : '▾' }}</button>
+    <h2 data-testid="page-name">{{ title() }}</h2>
+    <span class="where" title="Where this note is in the notebook" data-testid="page-path">{{ where() }}</span>
+    <button
+      type="button"
+      class="copy-path"
+      [title]="'Copy the full path on the server — ' + (fullPath() ?? '')"
+      (click)="copyPath()"
+      data-testid="copy-path"
+    >{{ copied() ? '✓ Copied' : '⧉ Copy path' }}</button>
+    @if (subname()) {
+      <span class="subname" title="The note’s title property" data-testid="page-subname">{{ subname() }}</span>
+    }
+    <app-daily-nav [path]="path()" />
+    <span class="spacer"></span>
+    @if (status()) {
+      <span class="save-state" [class.bad]="statusBad()" role="status">{{ status() }}</span>
+    }
+    @if (theme()) {
+      <span class="theme" title="The note’s theme property" data-testid="page-theme">{{ theme() }}</span>
+    }
+    @if (folded() && mode() === 'blocks') {
+      <button type="button" class="add" title="Add a block at the end of the note" (click)="addBlock.emit()" data-testid="add-block">＋ Add block</button>
+    }
+  </div>
+
+  @if (!folded()) {
+    @if (mode() !== 'source' && frontmatter()) {
+      <div class="props" data-testid="property-strip">
+        <button type="button" class="props-view" [class.clipped]="propsClipped()" title="Edit this in Source mode" (click)="openSource()" data-testid="property-text">
+          <span class="props-text">{{ frontmatter() }}</span>
+        </button>
+        @if (propsFoldable()) {
+          <button type="button" class="props-expand" [attr.aria-expanded]="propsExpanded()" (click)="toggleProps()" data-testid="property-expand">
+            {{ propsExpanded() ? 'Show less' : 'Show all ' + propsLines() + ' lines' }}
+          </button>
+        }
+      </div>
+    }
+    @if (mode() !== 'source' && backlinks().length) {
+      <div class="backlinks" data-testid="header-backlinks">
+        <span class="bl-label">Linked from</span>
+        @for (link of backlinks(); track link.path) {
+          <button type="button" class="bl-item" [title]="link.path" (click)="openBacklink(link.path, $event)" (auxclick)="openBacklink(link.path, $event)" data-testid="backlink">{{ linkTitle(link) }}</button>
+        }
+      </div>
+    }
+    <div class="page-sub">
+      <button
+        type="button"
+        class="props-toggle"
+        [attr.aria-pressed]="prefs.propertiesOpen()"
+        title="Show the note’s properties to change them one by one: tags, title, dates"
+        (click)="toggleProperties()"
+        data-testid="properties-toggle"
+      >{{ prefs.propertiesOpen() ? 'Hide properties' : 'Edit properties' }}</button>
+      <span class="spacer"></span>
+      <ng-content select="[tools]" />
+      @if (mode() === 'blocks') {
+        <button
+          type="button"
+          class="icon"
+          [attr.aria-pressed]="freeform()"
+          [title]="freeform() ? 'Show this note as a column' : 'Arrange this note’s blocks freely'"
+          (click)="toggleFreeform.emit()"
+          data-testid="view-toggle"
+        >{{ freeform() ? '☰ Column' : '⠿ Freeform' }}</button>
+      }
+      <span class="views" role="group" aria-label="View">
+        @for (m of modes; track m.id) {
+          <button type="button" [attr.aria-pressed]="mode() === m.id" [title]="m.hint" (click)="modeChange.emit(m.id)" [attr.data-testid]="'view-' + m.id">{{ m.label }}</button>
+        }
+      </span>
+      @if (mode() === 'blocks') {
+        <button type="button" class="add" title="Add a block at the end of the note" (click)="addBlock.emit()" data-testid="add-block">＋ Add block</button>
+      } @else {
+        <button
+          type="button"
+          class="icon"
+          [disabled]="uploading()"
+          title="Attach a picture, recording, video or PDF. You can also drop files on the note, or paste a picture."
+          (click)="attach.emit()"
+          data-testid="attach"
+        >{{ uploading() ? 'Attaching…' : '📎 Attach' }}</button>
+      }
+    </div>
+  }
+</header>

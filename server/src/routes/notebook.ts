@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { notesState, type Config } from '../config.js';
@@ -7,7 +8,7 @@ import { readTreeWithMeta } from '../notes/note-meta.js';
 import { moveFolderKeepingLinks, moveNoteKeepingLinks } from '../notes/link-updates.js';
 import { createNote, deleteNote, freeNoteName, moveNote, readNote, saveNote } from '../notes/notes.js';
 import { deleteLayout, deleteLayoutFolder, moveLayout, moveLayoutFolder, readLayout, writeLayout } from '../notes/layouts.js';
-import { layoutFileOf, LAYOUT_DIR, NotebookError } from '../notes/paths.js';
+import { layoutFileOf, LAYOUT_DIR, locate, NotebookError } from '../notes/paths.js';
 import { privateDestination } from '../notes/private.js';
 import { fromTemplate } from '../notes/templates.js';
 
@@ -32,6 +33,9 @@ import { fromTemplate } from '../notes/templates.js';
  *                                         the place): { from, to, updatedLinks? }
  *   GET    /api/layout/<path>             where the note's blocks sit on its board (notes/layouts.ts)
  *   PUT    /api/layout/<path>             { view, blocks }: save that; answers with what was kept
+ *   GET    /api/full-path?path=&kind=     { path }: where a note, folder or file is on the server's
+ *                                         disk, for "Copy path". It shows the computer's own folder
+ *                                         names to whoever can use the app (see SECURITY.md)
  *
  * A note's layout goes with it when it is renamed, moved or deleted (made private too), and with
  * its folder.
@@ -228,6 +232,19 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
       // Not a change to any note: nothing for the open pages, but Google Drive sync syncs it soon.
       layoutsWrote(res, [path]);
       res.json(layout);
+    }),
+  );
+
+  router.get(
+    '/full-path',
+    withRoot((req, res, root) => {
+      const kind = req.query['kind'];
+      if (kind !== 'note' && kind !== 'folder' && kind !== 'file') throw new NotebookError('BAD_REQUEST', '"kind" must be note, folder or file.');
+      const path = req.query['path'];
+      const full = locate(root, typeof path === 'string' ? path : '', kind, { allowRoot: kind === 'folder' });
+      const found = statSync(full, { throwIfNoEntry: false });
+      if (!found || (kind === 'folder' ? !found.isDirectory() : !found.isFile())) throw new NotebookError('NOT_FOUND', 'It is not there any more.');
+      res.json({ path: full });
     }),
   );
 

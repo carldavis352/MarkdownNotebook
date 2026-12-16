@@ -96,6 +96,27 @@ export function parseRootInput(raw: unknown, platform: NodeJS.Platform = process
 const BROAD = /^(documents|my documents|desktop|downloads|pictures|photos|videos|movies|music|onedrive|onedrive - .*|dropbox|google drive|my drive|icloud drive|box)$/i;
 
 /**
+ * On a Mac, the folders iCloud Drive and the cloud apps sync are in ~/Library: iCloud Drive in
+ * `Mobile Documents/com~apple~CloudDocs`, and Dropbox, OneDrive, Google Drive and Box each in a
+ * folder of `CloudStorage` (Google Drive's with `My Drive` in it). A folder inside one of them is
+ * 'inside': the Library rule does not apply to it. The synced folder itself is 'whole'.
+ */
+function macCloudFolder(path: string, home: string): 'inside' | 'whole' | null {
+  const places: [string, number][] = [
+    [join(home, 'Library', 'Mobile Documents', 'com~apple~CloudDocs'), 0],
+    [join(home, 'Library', 'CloudStorage'), 1],
+  ];
+  for (const [place, depth] of places) {
+    if (!within(place, path)) continue;
+    const names = relative(fold(resolve(place)), fold(resolve(path))).split(sep).filter(Boolean);
+    if (names.length <= depth) return 'whole';
+    if (depth === 1 && names.length === 2 && /^(my drive|shared drives|other computers)$/i.test(names[1]!)) return 'whole';
+    return 'inside';
+  }
+  return null;
+}
+
+/**
  * Why a folder can't hold notes, by its name alone: a system folder, the top of a drive, a home
  * folder (or every user's), a whole Documents or OneDrive, a dot-folder, programs' own files.
  * `waivedBelow`: the folder for new notebooks: dot-folders and AppData above it don't count.
@@ -118,7 +139,9 @@ function systemProblem(path: string, home: string, platform: NodeJS.Platform, { 
   } else {
     const inside = ['/bin', '/boot', '/dev', '/etc', '/lib', '/lib32', '/lib64', '/proc', '/run', '/sbin', '/sys', '/usr', '/var', '/snap', '/System', '/Library', '/Applications', '/private', '/cores', '/Volumes/Macintosh HD'];
     if (inside.some((d) => within(d, path))) return 'that is a system folder';
-    if (!waivedBelow && within(join(home, 'Library'), path)) return 'that is a folder for programs’ own files (Library)';
+    const cloud = platform === 'darwin' ? macCloudFolder(path, home) : null;
+    if (cloud === 'whole' && !listed) return `that is a whole synced folder, with far more than notes. Make or choose a folder inside it, such as ${join(path, 'Notes')}`;
+    if (!cloud && !waivedBelow && within(join(home, 'Library'), path)) return 'that is a folder for programs’ own files (Library)';
     if (['/home', '/Users', '/root', '/opt', '/srv', '/mnt', '/media', '/tmp', '/Volumes'].some((d) => same(path, d))) return 'that folder is too broad to be a notebook';
   }
   return null;

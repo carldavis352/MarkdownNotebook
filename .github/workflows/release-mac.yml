@@ -1,29 +1,25 @@
 name: Release Mac app
 
 # Adds the Mac disk image to a release, which goes out without waiting for it: GitHub's Mac
-# machines can be hours in coming. release.yml runs this after each release. If GitHub never gave
-# it a Mac, re-run its failed jobs there, or run it by hand for the release's tag:
+# machines can be hours in coming. release.yml starts this (as a run of its own, so a release
+# never waits for a Mac) once a release is out. If GitHub never gave it a Mac, re-run it, or run
+# it by hand for the release's tag:
 #
 #   gh workflow run release-mac.yml -f tag=v1.2.3
 #
-#   check    the tag is a release's, and that release has no disk image yet
+#   check    the tag is a release's, and the release doesn't have the disk image and its line in
+#            SHA256SUMS yet (a run that stopped half way is finished by the next)
 #   build    the disk image from the tag, opened and started once on a Mac, as a release does
 #   publish  its line added to SHA256SUMS, attestations for both, uploaded, and the release
 #            notes' "will be added" line taken out
 on:
-  workflow_call:
-    inputs:
-      tag:
-        description: 'The release to add the Mac disk image to, like v1.2.3'
-        type: string
-        required: true
   workflow_dispatch:
     inputs:
       tag:
         description: 'The release to add the Mac disk image to, like v1.2.3'
         required: true
 
-# One at a time for a release (release.yml's own group is held while it calls this).
+# One at a time for a release; never holding up the next release.
 concurrency:
   group: release-mac-${{ inputs.tag }}
   cancel-in-progress: false
@@ -54,7 +50,11 @@ jobs:
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Give a release's tag, like v1.2.3."; exit 1; }
           assets=$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name')
-          if grep -q -- '-macos\.dmg$' <<<"$assets"; then echo "::error::$TAG has a Mac disk image already."; exit 1; fi
+          sums=$(gh release download "$TAG" --repo "$REPO" --pattern SHA256SUMS --output -) || sums=''
+          if grep -q -- '-macos\.dmg$' <<<"$assets" && grep -q -- '-macos\.dmg$' <<<"$sums"; then
+            echo "::error::$TAG has its Mac disk image already."
+            exit 1
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
   build:
@@ -65,7 +65,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.check.outputs.tag }}
+          ref: refs/tags/${{ needs.check.outputs.tag }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -118,8 +118,9 @@ jobs:
         run: |
           set -euo pipefail
           dmg=$(ls -- *-macos.dmg)
-          gh release upload "$TAG" --repo "$REPO" "$dmg#Mac app (unsigned, Apple silicon and Intel)"
+          # SHA256SUMS first, both replacing what a run that stopped half way left.
           gh release upload "$TAG" --repo "$REPO" --clobber "SHA256SUMS#SHA256SUMS"
+          gh release upload "$TAG" --repo "$REPO" --clobber "$dmg#Mac app (unsigned, Apple silicon and Intel)"
           gh release view "$TAG" --repo "$REPO" --json body --jq .body > notes.md
           grep -vxF -- "$MAC_PENDING" notes.md > notes-now.md || true
           gh release edit "$TAG" --repo "$REPO" --notes-file notes-now.md

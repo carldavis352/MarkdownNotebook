@@ -230,9 +230,9 @@ if (only !== 'drive') {
 
     // On a phone: the note with the bar above it, then the tree's drawer pulled out over it.
     page = await phone();
+    // (Its header starts folded on a phone, so the note opens in the view it opens in: Blocks.)
     await page.goto(`${demo.base}/?note=${encodeURIComponent('Recipes/Tomato soup.md')}`);
-    await page.getByRole('button', { name: 'Preview', exact: true }).click();
-    await page.getByTestId('preview').waitFor();
+    await page.getByTestId('block-rendered').first().waitFor();
     await shot(page, 'phone-note');
     await page.getByTestId('drawer-toggle').click();
     await page.locator('.shell.drawer-open').waitFor();

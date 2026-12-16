@@ -263,7 +263,7 @@ describe('what could harm other computers or the server', () => {
     expect(existsSync(join(root, 'Named.md'))).toBe(false);
   });
 
-  it('caps a listing, checks it by name only, and keeps each device’s in a file of its own', async () => {
+  it('caps a listing, and checks it by name only', async () => {
     const entry = (i: number) => ({ path: `Big/file-${i}.zip`, size: 1, mtimeMs: 1, hash: 'a'.repeat(64) });
     const send = (device: string, files: unknown[]) =>
       request(server).put('/api/sync/listing').set({ ...DEVICE, 'X-Sync-Device': device }).set('Content-Type', 'application/octet-stream').send(Buffer.from(JSON.stringify({ root: '', files })));
@@ -272,8 +272,7 @@ describe('what could harm other computers or the server', () => {
     await send('Robin laptop', Array.from({ length: 20_000 }, (_, i) => entry(i))).expect(200);
     expect(Date.now() - started).toBeLessThan(5000);
     await send('Kit desktop', [entry(1)]).expect(200);
-    const files = readdirSync(join(state, 'sync', 'listings'));
-    expect(files).toHaveLength(2);
+    expect((await request(server).get('/api/sync/listing').expect(200)).body).toHaveLength(2);
   });
 });
 
@@ -302,9 +301,8 @@ describe('devices', () => {
     const listing = (await request(server).get('/api/sync/listing').expect(200)).body;
     expect(listing).toEqual([expect.objectContaining({ device: 'Robin laptop', root: 'C:\\Users\\you\\Notes' })]);
     expect(listing[0].files.map((f: { path: string }) => f.path)).toEqual(['Plans/shed.dwg', 'Plans/house.step']);
-    // Kept across a restart.
-    server = app();
-    expect((await request(server).get('/api/sync/listing').expect(200)).body[0].files).toHaveLength(2);
+    // Kept in memory only: nothing a device sends is written to the server's disk.
+    expect(existsSync(join(state, 'sync', 'listings'))).toBe(false);
   });
 
   it('refuses a listing without a device, or with bad entries', async () => {

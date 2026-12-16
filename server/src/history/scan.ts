@@ -1,5 +1,6 @@
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { LAYOUT_DIR, LAYOUT_FILE_MAX_BYTES } from '../notes/paths.js';
 
 /**
  * What the history must leave out of the notebook, found before each version is saved:
@@ -10,7 +11,9 @@ import { join } from 'node:path';
  *   - files bigger than the limit (`historyMaxFileMB`), which would make the history, and its
  *     backup, huge.
  *
- * Folders and files whose names start with a dot are skipped, as the history leaves them out.
+ * Folders and files whose names start with a dot are skipped, as the history leaves them out, apart
+ * from the app's own `.layout` at the top, where only `.json` files are kept, and only up to the size
+ * the app reads (`layoutMaxBytes`).
  */
 
 export interface Scan {
@@ -20,10 +23,10 @@ export interface Scan {
   big: string[];
 }
 
-export function scanNotebook(root: string, maxBytes: number): Scan {
+export function scanNotebook(root: string, maxBytes: number, layoutMaxBytes = LAYOUT_FILE_MAX_BYTES): Scan {
   const repos: string[] = [];
   const big: string[] = [];
-  const walk = (dir: string, rel: string): void => {
+  const walk = (dir: string, rel: string, layout = false): void => {
     let entries;
     try {
       entries = readdirSync(dir, { withFileTypes: true });
@@ -35,12 +38,16 @@ export function scanNotebook(root: string, maxBytes: number): Scan {
       return;
     }
     for (const e of entries) {
-      if (e.name.startsWith('.')) continue;
       const path = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) walk(join(dir, e.name), path);
-      else if (e.isFile()) {
+      if (!rel && e.name === LAYOUT_DIR && e.isDirectory()) {
+        walk(join(dir, e.name), path, true);
+        continue;
+      }
+      if (e.name.startsWith('.')) continue;
+      if (e.isDirectory()) walk(join(dir, e.name), path, layout);
+      else if (e.isFile() && (!layout || e.name.toLowerCase().endsWith('.json'))) {
         const size = statSync(join(dir, e.name), { throwIfNoEntry: false })?.size ?? 0;
-        if (size > maxBytes) big.push(path);
+        if (size > (layout ? Math.min(maxBytes, layoutMaxBytes) : maxBytes)) big.push(path);
       }
     }
   };

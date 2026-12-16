@@ -3,6 +3,7 @@ import { basename, isAbsolute, join, relative } from 'node:path';
 import type { Router } from 'express';
 import { listensBeyondThisComputer, notesState, type Config, type NotesState } from '../config.js';
 import type { History } from '../history/history.js';
+import { readHistoryChoice, writeHistoryChoice } from '../history/switch.js';
 import { ChangeHub, type ChangeEvent } from '../live/events.js';
 import { NotebookError, requireExactRoot } from '../notes/paths.js';
 import { notesChanged } from '../notes/search.js';
@@ -70,6 +71,10 @@ export class Notebook {
   private readonly services: Closable[] = [];
   private readonly listeners = new Set<(event: ChangeEvent) => void>();
   private syncHubRef: SyncHub | null = null;
+  /** Whether this computer keeps its history, as chosen in the app (see history/switch.ts); null: the settings decide. */
+  private historyChoice: boolean | null;
+  /** One switch of history at a time. */
+  private switching: Promise<void> = Promise.resolve();
 
   constructor(
     readonly id: string,
@@ -85,6 +90,40 @@ export class Notebook {
     private readonly log: (m: string) => void = () => undefined,
   ) {
     this.hub = hub ?? new ChangeHub();
+    this.historyChoice = readHistoryChoice(stateDir);
+  }
+
+  /** Whether this computer keeps the notebook's version history: the choice made in the app, else the settings. */
+  get historyEnabled(): boolean {
+    return this.historyChoice ?? this.config.history;
+  }
+
+  /** Whether history can be turned on or off from the app here (the choice needs the state folder). */
+  get historySwitchable(): boolean {
+    return this.stateDir !== null;
+  }
+
+  /**
+   * Turn version history on or off on this computer, and remember it (history-enabled.json).
+   * Turning it off saves what is pending first and keeps the repository: nothing is deleted.
+   */
+  setHistoryEnabled(enabled: boolean): Promise<void> {
+    const run = async (): Promise<void> => {
+      if (!this.stateDir) throw new NotebookError('BAD_REQUEST', 'Version history can only be turned on or off here when the app has its state folder.');
+      writeHistoryChoice(this.stateDir, enabled);
+      this.historyChoice = enabled;
+      if (!enabled && this.historyRef) {
+        const history = this.historyRef;
+        this.historyRef = null;
+        await history.close();
+      } else if (enabled && this.started && !this.historyRef) {
+        this.historyRef = this.plug.history?.(this) ?? null;
+      }
+      this.log(`version history${this.isDefault ? '' : ` of notebook "${this.id}"`} turned ${enabled ? 'on' : 'off'} on this computer`);
+    };
+    const next = this.switching.then(run, run);
+    this.switching = next.catch(() => undefined);
+    return next;
   }
 
   get isDefault(): boolean {
@@ -121,7 +160,7 @@ export class Notebook {
   start(): void {
     if (this.started || this.stopping || this.rootProblem()) return;
     this.started = true;
-    this.historyRef = this.plug.history?.(this) ?? null;
+    this.historyRef = this.historyEnabled ? (this.plug.history?.(this) ?? null) : null;
     const watcher = this.plug.watch?.(this, (paths) => this.changedOutside(paths));
     if (watcher) this.services.push(watcher);
     this.plug.attach?.(this);
@@ -231,7 +270,7 @@ export class Notebook {
 
   info(home?: string): NotebookInfo {
     const root = this.config.notesRoot ? displayPath(this.config.notesRoot, home) : null;
-    return { id: this.id, name: this.name, isDefault: this.isDefault, root, notes: this.notesState(), history: this.config.history };
+    return { id: this.id, name: this.name, isDefault: this.isDefault, root, notes: this.notesState(), history: this.historyEnabled };
   }
 
   /** Stop everything it runs; versions not saved yet are saved first. */
@@ -279,7 +318,7 @@ export class Notebooks {
     this.entries = opts.stateDir ? readEntries(opts.stateDir, this.log) : [];
     const own = this.entries.find((e) => e.id === DEFAULT_ID);
     const name = own?.name ?? (base.notesRoot ? basename(base.notesRoot) || 'Notes' : 'Notes');
-    this.default = new Notebook(DEFAULT_ID, name, base, opts.stateDir, opts.services ?? {}, opts.defaultHub);
+    this.default = new Notebook(DEFAULT_ID, name, base, opts.stateDir, opts.services ?? {}, opts.defaultHub, null, this.log);
     this.list.push(this.default);
     for (const entry of this.entries) {
       if (entry.id === DEFAULT_ID || !entry.root) continue;

@@ -1,0 +1,43 @@
+@if (freeform()) {
+  <div class="surface" data-testid="board" [style.height.px]="extent().height" [style.min-width.px]="extent().width" (contextmenu)="contextMenu($event)" (pointermove)="drag($event)" (pointerup)="drop($event)" (pointercancel)="drop($event)">
+    @for (block of placed(); track $index) {
+      <div class="node" [class.moving]="block.index === movingIndex()" [attr.data-index]="block.index" [style.left.px]="block.x" [style.top.px]="block.y" [style.width.px]="block.w" [style.height.px]="block.h">
+        <div class="drag-handle" title="Drag to move" data-testid="drag-handle" (pointerdown)="grab($event, block, 'move')" (mousedown)="$event.preventDefault()">⠿</div>
+        <app-block-card
+          [content]="blocks()[block.index]?.content ?? ''"
+          [path]="path()"
+          [revision]="revision()"
+          [boxed]="true"
+          [fontSize]="block.fontSize"
+          (started)="started(block.index)"
+          (edited)="edited(block.index, $event)"
+          (commit)="commit.emit()"
+          (remove)="remove(block.index)"
+          (follow)="follow.emit($event)"
+          (font)="font(block, $event)"
+        />
+        <span class="resize-handle" title="Resize" data-testid="resize-handle" (pointerdown)="grab($event, block, 'resize')" (mousedown)="$event.preventDefault()"></span>
+      </div>
+    }
+  </div>
+  @if (menu(); as m) {
+    <div class="ctx-menu" role="menu" [style.left.px]="m.x" [style.top.px]="m.y" data-testid="board-menu">
+      <button type="button" role="menuitem" (click)="addHere($event)">＋ Add block here</button>
+    </div>
+  }
+} @else {
+  <div class="column" data-testid="blocks">
+    @for (block of blocks(); track $index) {
+      <app-block-card
+        [content]="block.content"
+        [path]="path()"
+        [revision]="revision()"
+        (started)="started(block.index)"
+        (edited)="edited(block.index, $event)"
+        (commit)="commit.emit()"
+        (remove)="remove(block.index)"
+        (follow)="follow.emit($event)"
+      />
+    }
+  </div>
+}

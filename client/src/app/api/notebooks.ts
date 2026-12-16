@@ -71,6 +71,18 @@ export interface NotebookInfo {
   root: string | null;
   notes: 'ready' | 'not-set' | 'missing';
   history: boolean;
+  /** How much room it takes on this computer, as last measured; null until then. */
+  usage?: NotebookUsage | null;
+}
+
+export interface NotebookUsage {
+  files: number;
+  bytes: number;
+  historyBytes: number;
+  /** What other computers keep that this one only lists (sync between your own computers). */
+  elsewhere: { device: string; files: number; bytes: number }[];
+  partial: boolean;
+  measuredAt: string;
 }
 
 export interface NotebookList {

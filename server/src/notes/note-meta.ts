@@ -45,7 +45,7 @@ function frontmatterOpen(text: string): boolean {
 }
 
 /** The top of a file, as text: what holds its frontmatter. '' when it can't be read (gone since it was listed). */
-function head(full: string, size: number): string {
+export function head(full: string, size: number): string {
   let fd: number | null = null;
   try {
     fd = openSync(full, 'r');

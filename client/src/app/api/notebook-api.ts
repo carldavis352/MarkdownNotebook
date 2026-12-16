@@ -20,6 +20,20 @@ export interface TreeFolder {
 
 export type TreeNode = TreeFolder | TreeNote;
 
+/** One block's box on a note's freeform board, keyed by the block's place ("0" is the first). */
+export interface BlockBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  fontSize: number;
+}
+
+export interface NoteLayout {
+  view: 'column' | 'freeform';
+  blocks: Record<string, BlockBox>;
+}
+
 export interface Note {
   path: string;
   content: string;
@@ -104,6 +118,10 @@ export interface HistoryStatus {
   backupError: string | null;
   /** What the history leaves out and why, or null. */
   warning: string | null;
+  /** Whether this computer keeps the history (turned on or off in the app, else the settings). */
+  enabled?: boolean;
+  /** Whether that can be changed from the app here. */
+  switchable?: boolean;
 }
 
 /** One saved version of a note (see server/src/history/versions.ts). */
@@ -187,6 +205,16 @@ export class NotebookApi {
 
   tree(): Promise<TreeFolder> {
     return this.call('GET', `${this.base}/tree`);
+  }
+
+  /** Where a note's blocks sit on its freeform board (see blocks/layout.ts). */
+  layout(path: string): Promise<NoteLayout> {
+    return this.call('GET', `/api/layout/${encodePath(path)}`);
+  }
+
+  /** Save that; the answer is what was kept (boxes only for blocks the note has). */
+  saveLayout(path: string, layout: NoteLayout, keepalive = false): Promise<NoteLayout> {
+    return this.call('PUT', `/api/layout/${encodePath(path)}`, layout, keepalive);
   }
 
   read(path: string): Promise<Note> {
@@ -328,6 +356,11 @@ export class NotebookApi {
 
   historyStatus(): Promise<HistoryStatus> {
     return this.call('GET', `${this.base}/history`);
+  }
+
+  /** Turn version history on or off on this computer. Off keeps the history saved so far. */
+  setHistoryEnabled(enabled: boolean): Promise<HistoryStatus> {
+    return this.call('PUT', '/api/history', { enabled });
   }
 
   versions(path: string): Promise<{ versions: Version[] }> {

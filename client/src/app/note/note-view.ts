@@ -3,7 +3,7 @@ import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { ApiError } from '../api/notebook-api';
 import { NoteEditorComponent } from '../editor/note-editor';
 import { AttachService } from '../files/attach.service';
-import { ACCEPTED, isNotePath } from '../files/files';
+import { isNotePath } from '../files/files';
 import { BacklinksComponent } from '../links/backlinks-panel';
 import { BlocksViewComponent } from '../blocks/blocks-view';
 import { LayoutSession } from '../blocks/layout-session';
@@ -61,7 +61,6 @@ export class NoteViewComponent {
   readonly focused = input(true);
   /** Its tab's id (see workspace/layout.ts), to tell when the tab closes or shows another note. */
   readonly tab = input(-1);
-  readonly accepted = ACCEPTED;
   readonly uploading = computed(() => this.attacher.busy() > 0);
   /** Files are being dragged over the preview. */
   readonly dropping = signal(false);

@@ -34,11 +34,6 @@ const KINDS: Record<string, Exclude<FileKind, 'other' | 'text'>> = {
   pdf: 'pdf',
 };
 
-/** The types the server takes as attachments, for a file picker's `accept`. */
-export const ACCEPTED = Object.keys(KINDS)
-  .map((ext) => `.${ext}`)
-  .join(',');
-
 export function extensionOf(name: string): string {
   const slash = name.lastIndexOf('/');
   const dot = name.lastIndexOf('.');
@@ -169,16 +164,33 @@ export function relativeLink(from: string, to: string): string {
 
 /**
  * The Markdown that shows an attachment in a note: an embed for a picture, a recording or a film
- * (they show in place), a link for anything else.
+ * (they show in place); for anything else, a link with a paperclip, the name and the size, as in
+ * the original: `[📎 Seed list.pdf (12.0 KB)](../attachments/Seed%20list.pdf)`.
  */
-export function attachmentMarkdown(note: string, file: string): string {
+export function attachmentMarkdown(note: string, file: string, size: number): string {
   const name = fileName(file);
   const link = relativeLink(note, file);
   const label = name.replace(/[[\]\\]/g, '');
   const kind = kindOf(name);
   if (kind === 'image' || kind === 'audio' || kind === 'video') return `![${label.replace(/\.[^.]*$/, '')}](${link})`;
-  return `[${label}](${link})`;
+  return `[📎 ${label} (${formatSize(size)})](${link})`;
 }
+
+/**
+ * Programs, scripts, installers and shortcuts, as the server knows them (notes/files.ts): they can be
+ * attached, but the server only ever sends them as a download, so the app never opens one in a tab.
+ */
+const RUNNABLE = new Set(
+  (
+    'exe dll com scr pif cpl msi msp mst msc sys drv ocx appx msix appxbundle msixbundle ' +
+    'bat cmd ps1 psm1 psd1 ps1xml psc1 vbs vbe js jse mjs cjs wsf wsh wsc sct hta reg inf scf ' +
+    'lnk url website appref-ms application gadget library-ms searchconnector-ms settingcontent-ms desktop webloc inetloc ' +
+    'jar jnlp class sh bash zsh csh ksh fish command tool app pkg dmg deb rpm apk run bin elf appimage ' +
+    'py pyw pyc rb pl php lua tcl applescript scpt workflow'
+  ).split(' '),
+);
+
+export const isRunnable = (name: string): boolean => RUNNABLE.has(extensionOf(name));
 
 /** A name for a picture pasted from the clipboard, which browsers call `image.png`. */
 export function pastedName(file: { name: string; type: string }, now: Date): string {

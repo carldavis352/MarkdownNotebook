@@ -2,41 +2,50 @@ import type { TreeFolder, TreeNode } from '../api/notebook-api';
 
 /** Small, framework-free helpers for the folder tree. */
 
-export type TreeSort = 'name-asc' | 'name-desc' | 'modified-new' | 'modified-old' | 'created-new' | 'created-old';
+export type TreeSort = 'default' | 'name-asc' | 'name-desc' | 'modified-new' | 'modified-old' | 'created-new' | 'created-old';
 
-export const TREE_SORTS: readonly { id: TreeSort; label: string }[] = [
-  { id: 'name-asc', label: 'Name (A to Z)' },
-  { id: 'name-desc', label: 'Name (Z to A)' },
-  { id: 'modified-new', label: 'Modified (newest first)' },
-  { id: 'modified-old', label: 'Modified (oldest first)' },
-  { id: 'created-new', label: 'Created (newest first)' },
-  { id: 'created-old', label: 'Created (oldest first)' },
+/** The orders, in the menu's order, as in the original. `group` draws a line between kinds. */
+export const TREE_SORTS: readonly { id: TreeSort; label: string; group: number }[] = [
+  { id: 'default', label: 'Journal first, then name', group: 0 },
+  { id: 'name-asc', label: 'File name (A to Z)', group: 1 },
+  { id: 'name-desc', label: 'File name (Z to A)', group: 1 },
+  { id: 'modified-new', label: 'Modified time (new to old)', group: 2 },
+  { id: 'modified-old', label: 'Modified time (old to new)', group: 2 },
+  { id: 'created-new', label: 'Created time (new to old)', group: 3 },
+  { id: 'created-old', label: 'Created time (old to new)', group: 3 },
 ];
 
 export const isTreeSort = (value: unknown): value is TreeSort => TREE_SORTS.some((s) => s.id === value);
 
 const byName = (a: string, b: string): number => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
-/** A note named like a date (a daily note). */
-const DATED = /^\d{4}-\d{2}-\d{2}/;
+/** A note named as a date (a daily note). */
+const DATED = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Each folder's contents in the chosen order. Folders stay above notes and go by name, since a
- * folder's own times say little about what is in it. By name A to Z, notes named by date (daily
- * notes) come newest first, the way a journal reads.
+ * Each folder's contents in the chosen order. Folders stay above notes and go by name whatever the
+ * order, since a folder's own times say little about what is in it. `default` reads like a journal:
+ * notes named as dates first, newest first, then the rest by name.
  */
 export function sortTree(nodes: readonly TreeNode[], sort: TreeSort): TreeNode[] {
   const down = sort === 'name-desc' || sort.endsWith('-new') ? -1 : 1;
   const time = (n: TreeNode): number => (n.type === 'note' ? (sort.startsWith('created') ? n.createdMs : n.modifiedMs) : 0);
   const order = (a: TreeNode, b: TreeNode): number => {
     if (a.type !== b.type) return a.type === 'folder' ? -1 : 1;
-    if (a.type === 'folder' || sort.startsWith('name')) {
-      if (sort === 'name-asc' && DATED.test(a.name) && DATED.test(b.name)) return byName(b.name, a.name);
-      return byName(a.name, b.name) * (sort === 'name-desc' ? -1 : 1);
+    if (a.type === 'folder') return byName(a.name, b.name) * (sort === 'name-desc' ? -1 : 1);
+    if (sort === 'default') {
+      const [da, db] = [DATED.test(a.name), DATED.test(b.name)];
+      if (da && db) return byName(b.name, a.name);
+      if (da !== db) return da ? -1 : 1;
+      return byName(a.name, b.name);
     }
+    if (sort.startsWith('name')) return byName(a.name, b.name) * down;
     return (time(a) - time(b)) * down || byName(a.name, b.name);
   };
   return nodes.map((n) => (n.type === 'folder' ? { ...n, children: sortTree(n.children, sort) } : n)).sort(order);
 }
+
+/** What the tree shows for a note: its `title` property, or else its file name. */
+export const nodeLabel = (node: TreeNode): string => (node.type === 'note' ? node.title || node.name : node.name);
 
 /** The node at `path`, if the tree has one. */
 export function findNode(root: TreeFolder, path: string): TreeNode | null {

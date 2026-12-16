@@ -1,36 +1,115 @@
 :host { display: flex; flex-direction: column; min-height: 0; }
-/* Root-level actions, quiet until wanted, as in the original. */
-.actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 8px 6px; align-items: center; }
-.actions button, .sort select {
-  border: 1px dashed var(--border-strong); background: transparent; color: var(--text-secondary);
-  border-radius: 6px; padding: 5px 9px; font: inherit; font-size: 12px; white-space: nowrap;
-}
-.actions button:hover, .sort select:hover { color: var(--text); border-color: var(--accent); background: transparent; }
-.sort { flex: 1; min-width: 6rem; }
-.sort select { width: 100%; cursor: pointer; }
-.tree { flex: 1; overflow: auto; padding: 4px 0 2rem; }
+.tree { flex: 1; min-height: 0; overflow: auto; overflow-x: hidden; padding: 4px 0; }
 .tree.drop { outline: 2px dashed var(--focus-ring); outline-offset: -4px; }
-ul { list-style: none; margin: 0; padding: 0; }
-.row { position: relative; display: flex; align-items: center; min-height: 34px; box-sizing: border-box; padding-right: 6px; font-size: 13px; }
+
+/* Things done once in a while: quiet above a list read all the time. */
+.root-tools { position: relative; display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 8px 6px; }
+.root-btn {
+  border: 1px dashed var(--border-strong); background: transparent; color: var(--text-muted);
+  border-radius: 6px; padding: 5px 9px; font: inherit; font-size: 12px; cursor: pointer;
+}
+.root-btn:hover { color: var(--text); border-color: var(--accent); background: transparent; }
+.root-btn:disabled { opacity: 0.45; cursor: default; }
+.root-btn:disabled:hover { color: var(--text-muted); border-color: var(--border-strong); }
+.root-btn.on { color: var(--accent); border-color: var(--accent); }
+.sort-shade { position: fixed; inset: 0; z-index: 5; }
+.sort-menu {
+  position: absolute; z-index: 6; top: calc(100% + 2px); left: 8px; width: max-content; max-width: calc(100% - 16px); box-sizing: border-box; padding: 5px;
+  border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); box-shadow: 0 6px 20px var(--shadow);
+}
+.sort-menu button {
+  display: flex; justify-content: space-between; gap: 18px; width: 100%; padding: 6px 10px; border: none; border-radius: 5px;
+  background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.sort-menu button:hover { background: var(--hover); }
+.sort-menu button.first { margin-top: 5px; box-shadow: 0 -3px 0 -2px var(--border); }
+
+.row {
+  display: flex; align-items: center; gap: 6px; padding: 6px 10px; min-height: 34px; box-sizing: border-box;
+  cursor: pointer; user-select: none; font-size: 13px; position: relative;
+}
 .row:hover { background: var(--hover); }
-.row.current { background: var(--selected); }
-.row.drop { outline: 2px solid var(--accent); outline-offset: -2px; }
-.name {
-  flex: 1; min-width: 0; display: block; padding: 6px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font: inherit; font-size: 13px; text-align: left; color: var(--text); text-decoration: none; background: none; border: 0; border-radius: 0; cursor: pointer;
+.row.active { background: var(--selected); }
+/* Without this a drag starts a text selection instead. */
+.row[draggable='true'] { -webkit-user-drag: element; }
+.row.dragging { opacity: 0.45; }
+.row.folder.drop-target { background: color-mix(in srgb, var(--accent) 18%, transparent); outline: 2px solid var(--accent); outline-offset: -2px; }
+.row .caret { width: 12px; flex: 0 0 12px; color: var(--text-muted); }
+.row .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row.folder .label { font-weight: 600; }
+.row .star { color: var(--star); font-size: 12px; }
+.row-btn { border: none; background: transparent; cursor: pointer; color: var(--text-muted); font-size: 13px; line-height: normal; padding: 2px 4px; }
+.row-btn:hover { background: transparent; color: var(--accent); }
+/* The buttons show over the end of the row pointed at, so names have the whole width the rest of the time. */
+.row-actions { display: none; position: absolute; top: 0; bottom: 0; right: 4px; align-items: center; padding-left: 6px; background: var(--bg-sidebar); }
+.row:hover .row-actions { background: var(--hover); }
+.row.active .row-actions { background: var(--selected); }
+/* A mouse has Ctrl+click for a new tab, and the row has no width to spare. */
+.touch-only { display: none; }
+/* ⋯ is for touch screens; a mouse gets the buttons on hover instead. */
+.row-more { display: none; }
+.row:hover .row-actions, .row:focus-visible .row-actions, .row:has(:focus-visible) .row-actions, .row:has(.row-btn.danger) .row-actions { display: flex; }
+.row-btn.danger { color: var(--danger); }
+
+.new-name {
+  display: block; width: calc(100% - 20px); box-sizing: border-box; margin: 2px 10px; padding: 5px 7px;
+  border: 1px solid var(--accent); border-radius: 6px; font: inherit; font-size: 13px; background: var(--surface); color: var(--text);
 }
-.name:hover { background: none; }
-.folder { font-weight: 600; }
-.chevron { display: inline-block; width: 12px; margin-right: 4px; color: var(--text-muted); font-size: 10px; }
-.note { padding-left: 12px; }
-.more { opacity: 0; border: 0; background: none; color: var(--text-muted); padding: 2px 4px; cursor: pointer; font-size: 13px; }
-.more:hover { color: var(--accent); background: none; }
-.row:hover .more, .row:focus-within .more, .row.current .more, .more[aria-expanded="true"] { opacity: 1; }
-.menu {
-  position: absolute; right: 6px; top: 100%; z-index: 5; display: flex; flex-direction: column; min-width: 11rem;
-  padding: 5px; background: var(--surface-overlay); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: 0 6px 20px var(--shadow);
+/* "New note, from …": part of the same act as the name box above it. */
+.from-template {
+  display: flex; align-items: center; gap: 6px; width: calc(100% - 20px); box-sizing: border-box;
+  margin: 0 10px 4px; font-size: 12px; color: var(--text-muted);
 }
-.menu button { text-align: left; border: 0; background: none; padding: 6px 10px; border-radius: 5px; font: inherit; font-size: 13px; color: var(--text); cursor: pointer; }
-.menu button:hover, .menu button:focus-visible { background: var(--hover); }
-.menu .danger { color: var(--danger); }
-.empty { color: var(--text-secondary); font-size: 13px; padding: 8px 10px; }
+.from-template .from-label { flex: 0 0 auto; }
+.from-template select {
+  flex: 1 1 auto; min-width: 0; padding: 4px 6px; border: 1px solid var(--border-strong); border-radius: 6px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 12px;
+}
+.from-template .create-go {
+  flex: 0 0 auto; padding: 4px 10px; border: 1px solid var(--accent); border-radius: 6px;
+  background: var(--accent); color: var(--accent-contrast); font: inherit; font-size: 12px; cursor: pointer;
+}
+
+/* The questions that stop you: blocks, because they have something to say before you answer. */
+.confirm {
+  display: flex; flex-direction: column; gap: 6px; margin-right: 10px; padding: 8px 10px;
+  border: 1px solid var(--danger); border-radius: 6px; background: var(--danger-bg); font-size: 12px; line-height: 1.4;
+}
+.confirm .what { color: var(--text); overflow-wrap: anywhere; }
+.confirm .how { color: var(--text-secondary); font-size: 11px; }
+.confirm code { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.confirm .actions, .move-picker .actions { display: flex; gap: 6px; }
+.confirm button, .move-picker button { border-radius: 6px; padding: 5px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.confirm .danger-btn { border: 1px solid var(--danger); background: var(--danger); color: var(--danger-contrast); font-weight: 600; }
+.plain-btn { border: 1px solid var(--border-strong); background: transparent; color: var(--text); }
+.move-picker {
+  display: flex; flex-direction: column; gap: 6px; margin-right: 10px; padding: 8px;
+  border: 1px solid var(--accent); border-radius: 6px; background: var(--surface); font-size: 12px;
+}
+.move-picker .move-target {
+  width: 100%; box-sizing: border-box; padding: 5px 7px; border: 1px solid var(--border-strong); border-radius: 6px;
+  font: inherit; font-size: 12px; background: var(--surface); color: var(--text);
+}
+.move-picker .go-btn { border: 1px solid var(--accent); background: var(--accent); color: var(--accent-contrast); font-weight: 600; }
+.move-picker .go-btn:disabled { opacity: 0.5; cursor: default; }
+.empty { color: var(--text-faint); padding: 12px; margin: 0; font-size: 13px; }
+
+/* Touch: bigger targets, and the row's buttons behind ⋯ since there is no hover. */
+@media (max-width: 720px), (pointer: coarse) {
+  .row { min-height: 44px; font-size: 14px; }
+  .row-btn { padding: 8px 10px; }
+  .row .row-actions, .row:hover .row-actions, .row:focus-visible .row-actions, .row:has(:focus-visible) .row-actions, .row:has(.row-btn.danger) .row-actions {
+    display: none; position: static; background: none; padding: 0;
+  }
+  .touch-only { display: revert; }
+  .row.actions-open .row-actions, .row.actions-open:has(.row-btn.danger) .row-actions { display: contents; }
+  .row-more {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px;
+    border: none; background: transparent; color: var(--text-muted); font-size: 18px; line-height: 1; cursor: pointer;
+  }
+  .row.actions-open .row-more { color: var(--accent); }
+  .root-btn { min-height: 44px; }
+  .row.folder .row-btn { padding: 8px; }
+  /* 16px keeps iOS from zooming the page when a box takes the focus. */
+  .new-name, .from-template select, .from-template .create-go { min-height: 44px; font-size: 16px; }
+}

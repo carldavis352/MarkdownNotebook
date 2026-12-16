@@ -21,6 +21,7 @@ On a Windows PC or Mac, or on your own always-on Linux server that all your devi
 
 - **Any cloud folder (simplest):** choose a notes folder inside OneDrive, Dropbox or Google Drive for desktop, and that program syncs it. See [Syncing with OneDrive, Dropbox and others](cloud-folder-sync.md).
 - **Google Drive, built in:** the app syncs with Google Drive itself, through the Drive API. It's how a Linux server gets your notes into Drive. See [Google Drive sync](#google-drive-sync).
+- **Your own computers, no cloud (being built):** laptops keep a copy of a notebook in step with your server over Tailscale. See [Peer sync](peer-sync.md).
 
 ## Features
 
@@ -41,8 +42,9 @@ A note is a Markdown file (`.md`) in the notebook. The folder tree on the left l
 - **Properties** (YAML frontmatter, between `---` lines at the top) are shown in the header as written, and **Edit properties** opens a panel to change them. See [Properties and tags](#properties-and-tags).
 - **Links** to web pages open in a new tab. A link to another note, such as `[[Tomato soup]]` or `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here (with Ctrl, in a new tab: see [Tabs and split panes](#tabs-and-split-panes)), and a link to a picture or PDF in the notebook opens that file. See [Links and backlinks](#links-and-backlinks) and [Attachments](#attachments).
 - **Pictures from other websites** (`![](https://…)`) are not shown, so opening a note never tells someone else's server that you read it.
-- **New note:** click **+ Note**, type a name and press Enter. It is made in the folder of the note you have open (or at the top of the notebook). To make one in a particular folder, use **New note here** in that folder's **⋯** menu.
-- **Rename, move or delete** a note from its **⋯** menu in the tree (the menu appears when you point at the row). Renaming or moving a note keeps it open, with anything you were typing. Deleting asks first, and can't be undone.
+- **In the tree** a note is shown by its title (the `title` property) when it has one, and by its file name otherwise. A note with `starred: true` in its properties has a **★** beside it.
+- **New note:** point at a folder and click its **＋**, type a name and press **Enter** (**Esc**, or clicking somewhere else, stops). Today's note, the date picker and **Ctrl+O** (see [Find or create a note](#find-or-create-a-note)) make notes too.
+- **A note's buttons** show when you point at its row: **✎** renames its file (type the new name in the box that opens, then **Enter**), **➦** moves it to another folder (pick one and click **Move**), **🔒** makes it private (see [Private notes](#private-notes)) and **🗑** deletes it: click **🗑**, then the **✓** that takes its place. Renaming or moving a note keeps it open, with anything you were typing. A deleted note can be brought back from [version history](#history) while that is on.
 
 The app writes every change as a whole new file and then swaps it in, so a crash or a sync program never sees half a note. It never overwrites a change made somewhere else, and a note changed in another program refreshes by itself: see [Changes from other programs](#changes-from-other-programs).
 
@@ -67,22 +69,28 @@ The header above a note says what it is and holds the note's tools:
 
 Folders in the tree are the folders in your notebook, so a folder made in Explorer, Finder or another editor simply appears. Click a folder to open or close it; the app remembers which are open.
 
-- **New folder:** click **+ Folder** for one at the top of the notebook, or **New folder here** in a folder's **⋯** menu for one inside it.
-- **Rename, move or delete** a folder from its **⋯** menu. **Move to…** offers every folder it can go into. You can also drag a note or a folder onto another folder, or onto the empty space below the tree to move it to the top.
-- **Deleting a folder** deletes everything in it. The app says first how many notes, folders and other files that is, and asks you to confirm. It can't be undone.
-- **Sorting:** the box beside the buttons orders each folder by name (A to Z or Z to A), by when notes were last changed, or by when they were made. Folders always come first. Sorted A to Z, notes named by date (`2026-03-14`) come newest first, like a journal.
+- **New folder:** click **🗀 New folder** above the tree for one at the top of the notebook, or a folder's **🗀** for one inside it, then type its name and press **Enter**.
+- **A folder's buttons** show when you point at its row: **✎** rename, **🗀** new folder inside, **＋** new note inside, **➦** move, **🔒** make private and **🗑** delete. You can also drag a note or a folder onto another folder, or onto the empty space below the tree to move it to the top.
+- **Deleting a folder** deletes everything in it, so the app first says how many notes that is and waits for **Delete** (or **Cancel**, or **🗑** again).
+- **⊟ Collapse** closes every open folder.
+- **⇅ Sort** chooses the order of each folder: **Journal first, then name** (the usual one: notes named by date, such as `2026-03-14`, newest first, then the rest A to Z), by file name A to Z or Z to A, by when notes were last changed, or by when they were made. Folders always come first, by name. **⇅ Sort** is highlighted while the order is not the usual one.
+- **On a touch screen** the buttons are behind each row's **⋯**, and a note has one more, **⊞**, to open it in a new tab.
 
 Folders starting with a dot (such as `.git` or `.obsidian`) belong to other programs and are not shown, nor is the attachments folder. Files that are not notes are not listed; notes show them (see [Attachments](#attachments)).
 
 Note and folder names must work the same on Windows, macOS and Linux, so a name can't contain `\ / : * ? " < > |`, start with a dot, or end with a dot or a space. It can't be a name Windows keeps for devices (`CON`, `NUL`, `COM1`, `LPT1`, `CONIN$` and the like), or end in `~` and a number (`Draft~1`), which Windows uses for short names. Notes and folders already named like that stay on disk but are not listed.
 
-![A folder's menu](images/folder-menu.png)
+![A folder's buttons, and a starred note](images/tree-row-actions.png)
+
+![The sort orders](images/tree-sort.png)
+
+![A new folder's name, typed in the tree](images/tree-new-folder.png)
 
 ![Deleting a folder says what it holds first](images/delete-folder.png)
 
 #### Private notes
 
-**Make private…** in a note's or folder's **⋯** menu hides it from AI tools. It moves to a folder named `private` at the top of the notebook, keeping its own path inside it (`Recipes/Tomato soup.md` becomes `private/Recipes/Tomato soup.md`), and the app asks first. It is still yours: the app shows, searches and edits it like any other note, version history keeps it, and sync (Google Drive, OneDrive and the like) carries it as before. What skips the `private` folder is everything that hands notes to an AI: the [export for AI tools](#export-for-ai-tools), and the [MCP server](mcp-server.md). To undo, move it back out of `private`.
+**🔒** on a note's or folder's row hides it from AI tools. It moves to a folder named `private` at the top of the notebook, keeping its own path inside it (`Recipes/Tomato soup.md` becomes `private/Recipes/Tomato soup.md`), and the app asks first (**Hide from AI**, or **Cancel**). It is still yours: the app shows, searches and edits it like any other note, version history keeps it, and sync (Google Drive, OneDrive and the like) carries it as before. What skips the `private` folder is everything that hands notes to an AI: the [export for AI tools](#export-for-ai-tools), and the [MCP server](mcp-server.md). To undo, move it back out of `private`.
 
 Private is a place, not a mark in the note, so nothing has to read a note to know to leave it out. Any folder named `private` at the top of the notebook counts, in any letter case.
 
@@ -264,7 +272,7 @@ A template is an ordinary note in the `Templates` folder (or the folder `templat
 In the template's properties (its frontmatter), a placeholder is written as YAML, in quotes where needed, so a note named `Robin: plans` still has a valid `title`. In a block of text (a property written `summary: |` with the text on the lines below), the name goes in as it is.
 
 - **A new daily note** starts from the template called `Daily`, when there is one. Without it, a daily note starts empty.
-- **A new note** (**+ Note**) can start from any template: once the `Templates` folder holds one, the dialog asks what to start from, a blank note or a template.
+- **A new note** (a folder's **＋**) can start from any template: once the `Templates` folder holds one, a **From** list under the name box offers a blank note or a template. Pick one and press **Enter** or click **Create**.
 
 The demo notebook's `Templates/Daily.md`, for example:
 

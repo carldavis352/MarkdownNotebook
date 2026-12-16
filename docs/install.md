@@ -39,9 +39,38 @@ For an install without questions, for example on a new computer:
 .\markdown-notebook-setup-X.Y.Z.exe /SILENT /NOTESDIR="C:\Users\you\OneDrive\Notes"
 ```
 
+## Mac
+
+The Mac app is built and checked automatically on GitHub's macOS machines for every release (it is installed from the disk image, started, and its server and menu bar program are tested), but it has not yet been tried by hand on a real Mac. If something doesn't work, please [open an issue](../../../issues); the [archive](#linux-and-macos) works on a Mac too.
+
+1. Download `markdown-notebook-X.Y.Z-macos.dmg` from the latest [release](../../../releases). It runs on Macs with Apple silicon or Intel, on macOS 13.5 (Ventura) or newer, and bundles its own Node.js 26, so you need not install Node.js.
+2. Open it, and drag **Markdown Notebook** to **Applications**.
+3. Open it from Applications. The first time, macOS stops it, because it isn't notarized by Apple: see [Opening it the first time](#opening-it-the-first-time).
+4. It asks where your notes should live: **Use Documents/Notes**, or **Choose a Folder…**. To have them in the cloud, choose a folder inside iCloud Drive, Dropbox, OneDrive or Google Drive for desktop: see [Syncing with OneDrive, Dropbox and others](cloud-folder-sync.md). A folder that already holds Markdown notes is fine. macOS may ask whether Markdown Notebook may open files in your Documents folder (or the cloud folder): allow it, or it can't read your notes.
+5. Markdown Notebook starts in the menu bar (a note icon, at the top right of the screen) and opens in your browser. Its menu opens the app and the notes folder, shows the address, stops and starts the server, shows the log, turns **Start at login** on and off, and quits.
+
+The settings are saved in `~/Library/Application Support/Markdown Notebook/config.json`, with the version history beside them; only you can open that folder. The server's log is `~/Library/Logs/Markdown Notebook/server.log`. The app listens only on this Mac (`127.0.0.1`), as on Windows.
+
+**Start at login** writes `~/Library/LaunchAgents/io.github.markdown-notebook.plist`, which starts Markdown Notebook in the background (no browser) when you log in; macOS says a background item was added. Untick it to remove the file. It needs the app in Applications, not on the disk image.
+
+**Updating:** quit Markdown Notebook from its menu, download the new disk image, and drag the app to Applications again, replacing the old one. Your notes, settings and history are kept. As with the first version, macOS may ask you to allow it again (it is signed ad hoc, so macOS sees each version as a new app).
+
+**Removing:** untick **Start at login**, quit, and drag the app from Applications to the Trash. Your notes are never touched; the settings and history stay in `~/Library/Application Support/Markdown Notebook` until you delete that folder.
+
+The MCP server for AI apps is in the app too: see [Using your notes from AI apps](mcp-server.md#setting-it-up-in-an-ai-app).
+
+### Opening it the first time
+
+The app is not signed with an Apple Developer ID or notarized by Apple (the project has no Apple developer account), so the first time you open it, macOS's Gatekeeper stops it and says it can't check the app for malicious software. To open it anyway, once for each version:
+
+- **macOS 15 (Sequoia) and newer:** open it once and click **Done** when macOS refuses. Then open **System Settings**, **Privacy & Security**, scroll to **Security**, where it says "Markdown Notebook" was blocked, and click **Open Anyway**. Confirm with your password, and click **Open Anyway** again.
+- **macOS 13 and 14:** in Applications, Control-click (or right-click) **Markdown Notebook**, choose **Open**, then **Open** in the message. The **Open Anyway** button in Privacy & Security works there too.
+
+Before you do, [check the download](#checking-a-download): the release's `SHA256SUMS` and its build provenance attestation show the disk image was built from this repository by its release workflow. Don't turn Gatekeeper off, or remove the download's quarantine flag with Terminal commands: the steps above allow this one app only.
+
 ## Linux and macOS
 
-You need Node.js 24 or newer.
+On a Mac, the [Mac app](#mac) is simpler; the archive works there too. You need Node.js 24 or newer.
 
 ```sh
 tar -xzf markdown-notebook-vX.Y.Z.tar.gz
@@ -66,9 +95,16 @@ If `historyGitDir` is kept from that app's settings, Markdown Notebook carries o
 
 ## Checking a download
 
-The installer isn't code-signed, so Windows SmartScreen may warn about it. Each release has a `SHA256SUMS` file and a build provenance attestation, which show the file was built from this repository by its release workflow.
+The Windows installer isn't code-signed, so Windows SmartScreen may warn about it, and the Mac app isn't notarized (see [Opening it the first time](#opening-it-the-first-time)). Each release has a `SHA256SUMS` file and a build provenance attestation, which show the file was built from this repository by its release workflow.
 
 ```powershell
 Get-FileHash .\markdown-notebook-setup-X.Y.Z.exe -Algorithm SHA256   # compare with SHA256SUMS
 gh attestation verify .\markdown-notebook-setup-X.Y.Z.exe --repo carldavis352/MarkdownNotebook
+```
+
+On a Mac:
+
+```sh
+shasum -a 256 markdown-notebook-X.Y.Z-macos.dmg   # compare with SHA256SUMS
+gh attestation verify markdown-notebook-X.Y.Z-macos.dmg --repo carldavis352/MarkdownNotebook
 ```

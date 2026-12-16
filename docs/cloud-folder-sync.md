@@ -4,13 +4,15 @@ The simplest way to have your notes on more than one computer, and backed up in 
 
 Your notes are plain files, so any program that syncs a folder works:
 
-| Service | Typical folder on Windows |
-| --- | --- |
-| OneDrive | `C:\Users\you\OneDrive\Notes` |
-| Dropbox | `C:\Users\you\Dropbox\Notes` |
-| Google Drive for desktop | `G:\My Drive\Notes` |
-| iCloud Drive | `C:\Users\you\iCloudDrive\Notes` |
-| Syncthing, Nextcloud, a network share | wherever its folder is |
+| Service | Typical folder on Windows | Typical folder on a Mac |
+| --- | --- | --- |
+| OneDrive | `C:\Users\you\OneDrive\Notes` | `~/Library/CloudStorage/OneDrive-Personal/Notes` |
+| Dropbox | `C:\Users\you\Dropbox\Notes` | `~/Library/CloudStorage/Dropbox/Notes` |
+| Google Drive for desktop | `G:\My Drive\Notes` | `~/Library/CloudStorage/GoogleDrive-you@example.com/My Drive/Notes` |
+| iCloud Drive | `C:\Users\you\iCloudDrive\Notes` | `~/Library/Mobile Documents/com~apple~CloudDocs/Notes` (iCloud Drive in Finder) |
+| Syncthing, Nextcloud, a network share | wherever its folder is | wherever its folder is |
+
+On a Mac, Finder shows these folders in its sidebar; the Mac app's **Choose a Folder…** opens there too.
 
 ## Setting it up (OneDrive as the example)
 

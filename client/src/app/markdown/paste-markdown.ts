@@ -133,7 +133,7 @@ function block(el: Element): string {
 function wordListLevel(el: Element): number | null {
   if (el.tagName !== 'P') return null;
   const level = /mso-list:\s*l\d+ level(\d+)/i.exec(el.getAttribute('style') ?? '');
-  return level ? Math.min(Number(level[1]), 9) : null;
+  return level ? Math.max(1, Math.min(Number(level[1]), 9)) : null;
 }
 
 /** A paragraph of a Word list as a Markdown list item: its bullet or number becomes `- ` or `1. `. */

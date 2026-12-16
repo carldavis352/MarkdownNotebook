@@ -41,10 +41,13 @@ export class UiPrefsService {
       const theme = this.theme();
       if (theme === 'system') root.removeAttribute('data-theme');
       else root.setAttribute('data-theme', theme);
-    });
-    effect(() => {
       if (this.palette() === 'classic') root.removeAttribute('data-palette');
       else root.setAttribute('data-palette', this.palette());
+      // The phone's status bar (and an installed app's title bar) takes the top bar's colour of
+      // the theme chosen here, as in the original, not only the system's light or dark.
+      this.dark();
+      const colour = getComputedStyle(root).getPropertyValue('--bg-sidebar').trim();
+      if (colour) document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => meta.setAttribute('content', colour));
     });
     effect(() => root.style.setProperty('--note-font-size', `${this.fontSize()}px`));
     effect(() => root.style.setProperty('--note-width', P.LINE_WIDTHS.find((w) => w.id === this.lineWidth())!.css));

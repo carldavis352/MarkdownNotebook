@@ -125,7 +125,7 @@ Each note you open has a tab above it, so you can keep several notes to hand and
 - **Drag to split:** drag a tab, or a note from the folder tree, onto a pane. The pane shows where it will land: near its left or right edge, in a new pane on that side; in the middle, in that pane. A note dragged onto a tab strip opens in a new tab there.
 - **The same note in two panes** stays in step: what you type in one appears in the other once it is saved. Changes from other programs, renames and moves reach every tab.
 - **With the keyboard:** Tab moves onto a pane's tab strip; the arrow keys, Home and End go along it, Shift with an arrow moves the tab, and Delete closes it. The bars between the panes take the arrow keys too.
-- **Remembered:** the tabs, the panes and their sizes are kept in this browser for each notebook, and come back when you open the app again. Tabs of notes deleted meanwhile are left out. The address bar names the note in front, so a link to a note still opens that note.
+- **Remembered:** the tabs, the panes and their sizes are kept in this browser for each notebook, and come back when you open the app again. Each browser window keeps its own: reloading a window brings back its tabs, two windows on the same notebook don't change each other's, and a new window starts with the tabs last used. Tabs of notes deleted meanwhile are left out. The address bar names the note in front, so a link to a note still opens that note.
 
 On a narrow screen such as a phone the panes are stacked one above the other, and with a single tab the strip is not shown.
 
@@ -154,7 +154,7 @@ If version history stops working (the disk is full, say, or git can't be found),
 
 The **Appearance** button at the top right opens a small panel. Changes apply at once and are remembered in this browser (each browser, and each computer, keeps its own).
 
-- **Theme:** **System** follows your computer's light or dark setting (the default); **Light** or **Dark** keeps that one whatever the system says. The chosen theme is in place before the page is drawn, so it doesn't flash the other.
+- **Theme:** **System** follows your computer's light or dark setting (the default); **Light** or **Dark** keeps that one whatever the system says. The chosen theme is in place before the page is drawn, so it doesn't flash the other. On a phone, the status bar takes the colour of the theme and colours chosen here.
 - **Colours:** **Classic** (the default: greys with an indigo accent) or **Sage** (warm greys with a green accent). Each has a light and a dark version, so the theme above still chooses between them.
 - **Text size:** **A−** and **A+** make the notes' text smaller or larger (13 to 22 pixels; 16 is usual), in every view. The rest of the app stays the same size; your browser's zoom (Ctrl and + or −) changes everything.
 - **Note width:** how wide a line of a note can be: **Narrow**, **Medium** (the usual), **Wide**, or **Full width** to use the whole pane.
@@ -176,7 +176,7 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 - **Saving:** click **Save** at the right of the header, or press **Ctrl+S** (Cmd+S on a Mac). **Save** is lit while there is something to save. Tick **Auto-save** in the header to save a moment after you stop typing instead (no Save button then); the app remembers the choice, for every note. It starts off. *Not saved* shows beside the note's name if a save failed. A note with Windows line endings keeps them. See [Saving and unsaved changes](#saving-and-unsaved-changes).
 - **Tasks:** `- [ ] Something to do` is a checkbox. Click it, in Preview or in Live mode, to tick it off; the note is saved straight away.
 - **Code:** a fenced code block that names its language (` ```ts `, ` ```python `, ` ```powershell ` and about twenty more) is coloured, with the language's name above it. **Copy** puts the code on the clipboard.
-- **Keys:** Ctrl+B for bold and Ctrl+I for italic (Cmd on a Mac), Tab to indent, Ctrl+Z to undo.
+- **Keys:** Ctrl+B for bold and Ctrl+I for italic (Cmd on a Mac), Tab to indent, Ctrl+Z to undo. **Ctrl+click** (Cmd+click) adds another cursor, to type in several places at once; a click without it goes back to one.
 - **Smart paste:** text copied from a web page, Word or Google Docs arrives as Markdown: headings, lists, bold, links and tables keep their shape. Code copied from a code editor, and anything pasted into a code block, arrives exactly as it was.
 
 ![Ticking off tasks in Preview](images/task-list.png)
@@ -285,10 +285,10 @@ A daily note is a note for one day, named by its date: `Daily/2026-03-14.md`. Th
 
 The sidebar's **Insights** tab keeps count of your journal:
 
-- **The streak** is how many days in a row have a daily note, up to today. It stays alive until today ends: until you write today's note, it counts the run up to yesterday. Below it, **longest** is the longest run there has been, and **entries** how many daily notes there are.
-- **This day last year** appears when there is a daily note for the same day a year ago (28 February, for 29 February). Click it to open that note.
+- **The streak** is how many days in a row have a note, up to today. It stays alive until today ends: until you write today's note, it counts the run up to yesterday. Below it, **longest** is the longest run there has been, and **entries** how many notes count.
+- **This day last year** appears when there is a note for the same day a year ago (28 February, for 29 February). Click it to open that note: the daily note, when there is one.
 
-Both are worked out from the names of the notes in the daily folder (`2026-03-14.md`), not from what is in them, so a note counts as soon as it exists. Notes in the daily folder's subfolders, and notes named any other way, don't count. The day is your browser's, so a server in another time zone counts the same days you do.
+A note counts for the day in its `date` property (`date: 2026-03-14`), or else, when it is named as a day (`2026-03-14.md`), for that day, wherever it is in the notebook. A daily note counts as soon as it exists. The day is your browser's, so a server in another time zone counts the same days you do.
 
 ![The streak and this day last year, in the Insights tab](images/sidebar-insights.png)
 
@@ -382,7 +382,7 @@ Notes can link to each other the way Obsidian's do, with the note's name in doub
 - **In the note:** links show as links in Preview and in Live (the line the cursor is on shows the brackets). Click one to open its note; a link with a heading opens the note at that heading. A link to a note that doesn't exist yet is shown dashed. Clicking it asks under the note's header, *No note called Pea trellis yet. Create it at Pea trellis?*, naming the exact place: beside the note you are in, or the path written, when it has a folder. **Create note** makes it and opens it; **Cancel** leaves things as they are.
 
 ![Clicking a link to a note that doesn't exist yet asks first](images/link-create.png)
-- **Typing `[[`** lists the notebook's notes, closest names first. Keep typing to narrow the list, and press **Enter** to put the link in. If another note has the same name, the path is written instead, so the link finds the right one.
+- **Typing `[[`** lists the notebook's notes, the eight closest names first. Keep typing to narrow the list, and press **Enter** to put the link in. If another note has the same name, the path is written instead, so the link finds the right one.
 - **Linked from:** below each note, the notes that link to it, each with the line its link is on (the note's header lists them too, as chips). It counts `[[links]]` and Markdown links to the note's file. Click one to go there.
 
 ![The notes that link to Tomato soup, below it](images/backlinks.png)
@@ -415,9 +415,9 @@ The first search reads the whole notebook; later ones read only notes that chang
 
 #### Find or create a note
 
-Press **Ctrl+O** or **Ctrl+P** (Cmd on a Mac), or click **Find or create a note…** at the top of the window. Type part of a note's name or title: the closest are listed, best first, and **Enter** opens the one chosen (**↑** and **↓** move through them); **Ctrl+Enter**, or Ctrl+click, opens it in a new tab. Files that are not notes (PDFs, pictures, text) are found by their name too. With nothing typed it lists the notes and files you changed last.
+Press **Ctrl+O** or **Ctrl+P** (Cmd on a Mac), or click **Find or create a note…** at the top of the window. Type part of a note's name or title: the closest are listed, best first (up to 30), and **Enter** opens the one chosen (**↑** and **↓** move through them); **Ctrl+Enter**, or Ctrl+click, opens it in a new tab. Files that are not notes (PDFs, pictures, text) are found by their name too. With nothing typed it lists the notes and files you changed last.
 
-If no note has the name you typed, the last line offers to make it: choose it, or press **Shift+Enter**. A plain name is made in the folder of the note you have open (at the top of the notebook when a file is open); a name with a slash, such as `Recipes/Bread`, is a path from the top of the notebook, and any folders in it that aren't there yet are made too.
+If no note has the name you typed, the last line offers to make it: choose it, or press **Shift+Enter**. With **Ctrl** (**Ctrl+Enter** on it, **Ctrl+Shift+Enter**, or Ctrl+click) the new note opens in a new tab. A plain name is made in the folder of the note you have open (at the top of the notebook when a file is open); a name with a slash, such as `Recipes/Bread`, is a path from the top of the notebook, and any folders in it that aren't there yet are made too.
 
 ![Find or create a note](images/quick-open.png)
 
@@ -593,7 +593,8 @@ Your laptops can keep a full copy of a notebook in step with your server over Ta
 
 - **The dot** beside the notebook's name shows that other computers sync this notebook: green while one of them is connected, grey when none has been heard from for a couple of minutes. Open the notebook menu (the notebook's name) to see, under **This notebook**, which computers sync it, whether each is connected now, and when each last sent a change. On a laptop whose app holds a [copy of a notebook on the server](peer-sync.md#a-copy-in-the-app-on-a-laptop), the dot is that copy's sync instead: green in sync, blue syncing, orange while the server can't be reached; the menu says which server it syncs with, and when it last synced.
   ![The computers that sync this notebook](images/sync-devices.png)
-- **Files only on another computer** (kinds the server lists but doesn't keep, such as CAD drawings) show dimmed in the folder tree, with the computer that has them.
+- **Files only on another computer** (kinds the server lists but doesn't keep, such as CAD drawings) show dimmed in the folder tree, with the computer that has them. Clicking one opens a tab that says where it is, since it can't be opened here; its **Copy path** (and **⧉** on its row in the tree) copies its full path on that computer, for an AI session or a terminal there.
+  ![A file kept only on another computer, opened from the tree](images/sync-file-away.png)
 - **⚠ and a number** beside it appear when notes were changed on two computers before they synced, in the same lines, so they could not be merged. Both versions are kept: the note itself, and a *conflict copy* beside it, `Note (conflict 2026-03-14 0930 Robin laptop).md`. (Copies from [Google Drive sync](#google-drive-sync) are listed here too.)
 - Choose **⚠** to see them. Choose one to compare it with the note side by side: lines in both are shown once (long unchanged stretches folded), and what differs is shown side by side. Then **Keep the current note** (the copy is deleted) or **Keep the conflict copy** (it replaces the note, then the copy is deleted). **Open note** and **Open copy** open either in a tab instead, to merge them by hand.
 - Either choice is an ordinary change: the version you don't keep stays in [version history](#history), and every synced computer gets the result.

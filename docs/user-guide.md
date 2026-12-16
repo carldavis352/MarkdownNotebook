@@ -271,6 +271,16 @@ Deleting a link from a note leaves its file in the attachments folder, in case a
 
 ![Unused attachments, one ticked to delete](images/unused-attachments.png)
 
+#### YouTube videos
+
+A link to a YouTube video, such as `[Hardening off seedlings](https://www.youtube.com/watch?v=…)` or a bare `https://youtu.be/…`, is shown as a player: in Preview, in a block card, and in Live when the link is alone on its line. `watch`, `youtu.be`, Shorts, `embed` and `live` links all work, and so does `![](a video link)`. The note itself keeps the plain link, so it reads the same in any other editor.
+
+- **Nothing is loaded until you click ▶.** Until then the player is a plain frame drawn by the app: no thumbnail, no request to YouTube, so opening a note tells nobody anything.
+- **Clicking ▶** loads YouTube's privacy-enhanced player (`www.youtube-nocookie.com`) in place, and the video starts. From then on the player is talking to YouTube, which learns the video, your computer's internet address and the app's address (such as `http://127.0.0.1:8870`, never which note); see [what leaves the computer](../SECURITY.md#what-leaves-the-computer-when-you-play-a-youtube-video).
+- **The link under the player** opens the video on YouTube in a new tab instead.
+
+![A YouTube link in a note, shown as a player that loads when clicked](images/youtube.png)
+
 ### Links and backlinks
 
 Notes can link to each other the way Obsidian's do, with the note's name in double brackets. The links are plain text in the note, so they work in Obsidian too.

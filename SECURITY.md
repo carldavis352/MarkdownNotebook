@@ -13,6 +13,10 @@ Only the latest release gets fixes.
 - File names in requests are kept inside your notes folder.
 - Your notes never leave your computer unless you turn on Google Drive sync, or put the folder in a folder another program syncs.
 
+## What leaves the computer when you play a YouTube video
+
+A link to a YouTube video in a note is shown as a player, but nothing is fetched from YouTube when the note opens: the app draws the frame itself, without YouTube's thumbnail. Only clicking ▶ loads YouTube's privacy-enhanced player, `https://www.youtube-nocookie.com/embed/<video>`, in a sandboxed frame. From then on your browser talks to YouTube (and Google) as it would on their site: they learn the video, your internet address and the app's address (its origin, such as `http://127.0.0.1:8870`, sent as the referrer because the player refuses to play without one), never the note or its path. The video id is checked to be exactly 11 letters, digits, `-` or `_` before it goes in the address. The Content-Security-Policy allows frames from that one site and no others, and pictures from none.
+
 ## What leaves the computer with Google Drive sync
 
 Google Drive sync is off until you set `drive.enabled` in `config.json`. When it is on:

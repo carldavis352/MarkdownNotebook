@@ -159,6 +159,10 @@ if (only !== 'drive') {
     await page.locator('[data-testid=preview] img').evaluate((img: HTMLImageElement) => img.decode());
     await shot(page, 'attachments');
 
+    // A YouTube link, drawn as a player that loads nothing until it is clicked.
+    await page.locator('[data-yt-play]').scrollIntoViewIfNeeded();
+    await shot(page, 'youtube');
+
     // Attachments no note uses, one picked to delete.
     await page.getByTestId('tab-insights').click();
     await page.getByRole('button', { name: 'Find unused attachments…' }).click();

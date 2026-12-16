@@ -569,7 +569,8 @@ try {
 
   // Connected, with a note that changed on both sides. The account and the sync are invented;
   // the conflict copy is a real note in the demo, so its link opens it.
-  const copy = 'Recipes/Tomato soup (conflict from Drive 2026-03-14 09-30).md';
+  // As in the original, Drive's version kept the name and this computer's is the copy.
+  const copy = 'Recipes/Tomato soup (conflict 2026-03-14 09-30).md';
   const made = await fetch(`${driveDemo.base}/api/notes`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -593,7 +594,7 @@ try {
           lastSync: '2026-03-14T09:30:00Z',
           lastError: null,
           last: { full: false, uploaded: 2, downloaded: 3, deletedLocal: 0, trashedRemote: 0, moved: 1 },
-          conflicts: [{ path: 'Recipes/Tomato soup.md', copy, at: '2026-03-14T09:30:00Z' }],
+          conflicts: [{ path: 'Recipes/Tomato soup.md', copy, at: '2026-03-14T09:30:00Z', kept: 'drive' }],
           skipped: { tooLarge: [], badNames: [], duplicates: [], native: 1, failed: [], clashes: [] },
           waiting: waitingNow,
           removed: [{ id: '2026-03-13T18-02-11-000Z/Garden Journal/Old seed list.md', path: 'Garden Journal/Old seed list.md', removedAt: '2026-03-13T18:02:11Z' }],

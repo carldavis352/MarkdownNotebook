@@ -82,13 +82,20 @@ import { ago, driveLabel, lastSyncSummary, readOnlyLine, scopeQuestion, skippedL
               }
               @if (sync.conflicts.length) {
                 <h3>Changed on both sides</h3>
-                <p class="small">Your version kept the name; Google Drive's was saved beside it. Compare the two, keep what you want, then delete the copy.</p>
+                <p class="small">Both versions are kept: Google Drive's keeps the name, and yours is saved beside it (for a file you can only view in Drive, the other way round). Compare the two, keep what you want, then delete the copy.</p>
                 <ul class="conflicts" data-testid="drive-conflicts">
                   @for (c of sync.conflicts; track c.copy) {
                     <li>
-                      <a [href]="href(c.path)" (click)="openNote($event, c.path)">{{ title(c.path) }}</a>
-                      <span class="arrow" aria-hidden="true">·</span>
-                      <a [href]="href(c.copy)" (click)="openNote($event, c.copy)">Drive's version</a>
+                      @if (opens(c.path)) {
+                        <a [href]="href(c.path)" (click)="openNote($event, c.path)">{{ title(c.path) }}</a>
+                        <span class="arrow" aria-hidden="true">·</span>
+                        <a [href]="href(c.copy)" (click)="openNote($event, c.copy)">{{ c.kept === 'drive' ? 'Your version' : "Drive's version" }}</a>
+                      } @else {
+                        <!-- Obsidian's settings: the app doesn't open them; the copy is beside them in .obsidian. -->
+                        <span>{{ c.path }}</span>
+                        <span class="arrow" aria-hidden="true">·</span>
+                        <span>{{ c.kept === 'drive' ? 'yours' : "Drive's" }} kept as {{ fileName(c.copy) }}</span>
+                      }
                       <span class="when">{{ ago(c.at) }}</span>
                     </li>
                   }
@@ -265,6 +272,15 @@ export class DrivePanelComponent implements OnInit {
 
   href(path: string): string {
     return noteHref(path);
+  }
+
+  /** Whether the app opens it: not Obsidian's settings (a dot folder). */
+  opens(path: string): boolean {
+    return !path.startsWith('.');
+  }
+
+  fileName(path: string): string {
+    return path.slice(path.lastIndexOf('/') + 1);
   }
 
   title(path: string): string {

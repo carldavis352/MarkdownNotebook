@@ -90,7 +90,7 @@ interface Split {
 function split(text: string): Split {
   const eol = /\r\n/.test(text.slice(0, 2000)) ? '\r\n' : '\n';
   // A byte order mark (some Windows programs write one) goes before the frontmatter, in `head`.
-  const first = /^﻿?---[ \t]*\r?\n/.exec(text);
+  const first = /^\uFEFF?---[ \t]*\r?\n/.exec(text);
   if (!first) return { lines: null, raw: [], head: '', tail: text, eol };
   // Find the closing fence: a line that is exactly `---`.
   let at = first[0].length;
@@ -280,7 +280,7 @@ function splice(text: string, s: Split, from: number, to: number, next: readonly
   // No frontmatter yet: it is added above the note, which is kept as it was.
   if (s.lines === null) {
     // Below a byte order mark, which stays first.
-    const bom = text.startsWith('﻿') ? '﻿' : '';
+    const bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
     return `${bom}---${s.eol}${raw.join('')}---${s.eol}${text.slice(bom.length)}`;
   }
   return s.head + raw.join('') + s.tail;

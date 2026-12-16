@@ -1,0 +1,30 @@
+:host { display: block; min-height: 100%; background: var(--bg); }
+
+/* The column is the file's own order. Width is kept readable rather than filling the pane. */
+.column { display: flex; flex-direction: column; gap: 16px; padding: 16px; }
+.column app-block-card { width: 100%; max-width: 820px; }
+
+/* The board: boxes where the layout puts them, on a dotted surface as big as they need (the page
+   scrolls). */
+.surface {
+  position: relative; min-height: 70vh;
+  background: radial-gradient(circle, var(--border) 1px, transparent 1px) 0 0 / 24px 24px, var(--bg);
+}
+.node { position: absolute; box-sizing: border-box; }
+.node app-block-card { height: 100%; }
+.node.moving { z-index: 10; }
+.drag-handle {
+  position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 2;
+  padding: 0 10px; line-height: 14px; color: var(--text-muted); cursor: grab; user-select: none; touch-action: none;
+}
+.drag-handle:active { cursor: grabbing; }
+.resize-handle {
+  position: absolute; right: 0; bottom: 0; z-index: 2; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;
+  background: linear-gradient(135deg, transparent 50%, var(--border-control) 50%); border-bottom-right-radius: 8px;
+}
+.ctx-menu {
+  position: fixed; z-index: 50; min-width: 160px; padding: 4px;
+  background: var(--surface-overlay); border: 1px solid var(--border-control); border-radius: 6px; box-shadow: 0 2px 10px var(--shadow);
+}
+.ctx-menu button { display: block; width: 100%; text-align: left; border: 0; background: transparent; font-size: 13px; padding: 6px 10px; border-radius: 4px; }
+.ctx-menu button:hover { background: var(--hover); }

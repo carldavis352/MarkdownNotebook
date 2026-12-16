@@ -20,6 +20,20 @@ export interface TreeFolder {
 
 export type TreeNode = TreeFolder | TreeNote;
 
+/** One block's box on a note's freeform board, keyed by the block's place ("0" is the first). */
+export interface BlockBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  fontSize: number;
+}
+
+export interface NoteLayout {
+  view: 'column' | 'freeform';
+  blocks: Record<string, BlockBox>;
+}
+
 export interface Note {
   path: string;
   content: string;
@@ -76,8 +90,19 @@ export interface DriveStatus {
   detail: string | null;
   account: string | null;
   folderName: string;
+  /** What the app can reach: only the files it makes, or the whole Drive (then a folder can be chosen). */
+  scope: 'file' | 'full';
+  /** This notebook's Drive folder: chosen by the person (full access), or the app's own. */
+  folder: { name: string; location: string | null; chosen: boolean };
   /** The sync, once connected. */
   sync: DriveSync | null;
+}
+
+/** A Drive folder in the chooser, and where it is. */
+export interface DriveFolder {
+  id: string;
+  name: string;
+  where: string;
 }
 
 export interface DriveSync {
@@ -195,6 +220,16 @@ export class NotebookApi {
     return this.call('GET', `${this.base}/tree`);
   }
 
+  /** Where a note's blocks sit on its freeform board (see blocks/layout.ts). */
+  layout(path: string): Promise<NoteLayout> {
+    return this.call('GET', `/api/layout/${encodePath(path)}`);
+  }
+
+  /** Save that; the answer is what was kept (boxes only for blocks the note has). */
+  saveLayout(path: string, layout: NoteLayout, keepalive = false): Promise<NoteLayout> {
+    return this.call('PUT', `/api/layout/${encodePath(path)}`, layout, keepalive);
+  }
+
   read(path: string): Promise<Note> {
     return this.call('GET', `${this.base}/notes/${encodePath(path)}`);
   }
@@ -291,42 +326,64 @@ export class NotebookApi {
     return this.call('DELETE', `${this.base}/folders/${encodePath(path)}`);
   }
 
-  /** Google Drive is one connection for the app, not per notebook: always /api/drive. */
+  /**
+   * Google Drive: this notebook's sync, over the app's one connection (connecting or disconnecting
+   * here does it for every notebook).
+   */
   driveStatus(): Promise<DriveStatus> {
-    return this.call('GET', '/api/drive');
+    return this.call('GET', `${this.base}/drive`);
   }
 
   /** Begin connecting: the address of Google's consent page. */
   driveConnect(): Promise<{ authUrl: string }> {
-    return this.call('POST', '/api/drive/connect', {});
+    return this.call('POST', `${this.base}/drive/connect`, {});
   }
 
   /** Finish connecting with the address Google sent the browser to. */
   driveFinish(url: string): Promise<DriveStatus> {
-    return this.call('POST', '/api/drive/finish', { url });
+    return this.call('POST', `${this.base}/drive/finish`, { url });
   }
 
   driveCancel(): Promise<DriveStatus> {
-    return this.call('POST', '/api/drive/cancel', {});
+    return this.call('POST', `${this.base}/drive/cancel`, {});
   }
 
   driveDisconnect(): Promise<DriveStatus> {
-    return this.call('POST', '/api/drive/disconnect', {});
+    return this.call('POST', `${this.base}/drive/disconnect`, {});
   }
 
   /** Allow the deletes the sync held back, or keep the files. */
   driveDeletes(direction: 'local' | 'remote', allow: boolean): Promise<DriveStatus> {
-    return this.call('POST', '/api/drive/deletes', { direction, allow });
+    return this.call('POST', `${this.base}/drive/deletes`, { direction, allow });
   }
 
   /** Put a file the sync removed back in the notebook. */
   driveRestore(id: string): Promise<DriveStatus & { restored: string }> {
-    return this.call('POST', '/api/drive/restore', { id });
+    return this.call('POST', `${this.base}/drive/restore`, { id });
+  }
+
+  /** Choose what the app may reach in the Drive; changing it while connected disconnects. */
+  driveScope(scope: 'file' | 'full'): Promise<DriveStatus> {
+    return this.call('POST', `${this.base}/drive/scope`, { scope });
+  }
+
+  /** Folders to choose from: in a folder, or the top of My Drive and Shared with me; or by name. */
+  driveFolders(where: { parent?: string; q?: string } = {}): Promise<{ folders: DriveFolder[] }> {
+    const params = new URLSearchParams();
+    if (where.q !== undefined) params.set('q', where.q);
+    else if (where.parent) params.set('parent', where.parent);
+    const query = params.toString();
+    return this.call('GET', `${this.base}/drive/folders${query ? `?${query}` : ''}`);
+  }
+
+  /** Sync this notebook with a folder already in the Drive (full access). */
+  driveChooseFolder(id: string): Promise<DriveStatus> {
+    return this.call('POST', `${this.base}/drive/folder`, { id });
   }
 
   /** Sync now; answers when it is done. */
   driveSync(): Promise<DriveStatus> {
-    return this.call('POST', '/api/drive/sync', {});
+    return this.call('POST', `${this.base}/drive/sync`, {});
   }
 
   historyStatus(): Promise<HistoryStatus> {

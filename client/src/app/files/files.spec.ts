@@ -20,6 +20,18 @@ describe('finding the files a note names', () => {
     expect(index.link('//example.com/a.png', 'Welcome.md')).toBeNull();
   });
 
+  it('takes a link starting with the attachments folder from the top, as the original did, even before the files are listed', () => {
+    const empty = new FileIndex([]);
+    expect(empty.link('attachments/seed-tray.png', 'Garden Journal/2026/Spring planting.md')).toBe('attachments/seed-tray.png');
+    expect(empty.link('./attachments/seed-tray.png', 'Garden Journal/Spring planting.md')).toBe('Garden Journal/attachments/seed-tray.png');
+    expect(empty.link('pictures/seed-tray.png', 'Garden Journal/Spring planting.md')).toBe('Garden Journal/pictures/seed-tray.png');
+    expect(new FileIndex([], 'Media').link('media/a.png', 'Plans/Spring.md')).toBe('media/a.png');
+    // A note's folder that has its own attachments folder keeps it.
+    const own = new FileIndex(['Recipes/attachments/soup.png', 'attachments/soup.png'].map(file));
+    expect(own.link('attachments/soup.png', 'Recipes/Tomato soup.md')).toBe('Recipes/attachments/soup.png');
+    expect(own.link('attachments/soup.png', 'Plans/Spring.md')).toBe('attachments/soup.png');
+  });
+
   it('finds embeds by path from the top, then the note’s folder, then by name (shortest path)', () => {
     expect(index.embed('attachments/seed-tray.svg', 'Garden Journal/Spring planting.md')).toBe('attachments/seed-tray.svg');
     expect(index.embed('seed-tray.svg', 'Garden Journal/Spring planting.md')).toBe('attachments/seed-tray.svg');

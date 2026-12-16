@@ -390,4 +390,26 @@ describe.skipIf(!hasGit)('shared history', { timeout: 30_000 }, () => {
     expect(has(first!.id)).toBe(false);
     expect(has(second!.id)).toBe(true);
   });
+
+  it('leaves nothing of git’s running in the mirror after a copy', async () => {
+    // git 2.5x starts its own upkeep in the background after a fetch (on Linux and macOS): a
+    // repack that kept the old copy's objects, landing after prune() had cleaned them out.
+    await keeper();
+    sync();
+    const app = reader();
+    await versionsOf(app);
+    await history!.close();
+    history = null;
+    rmSync(join(stateA, 'history.git'), { recursive: true, force: true });
+    rmSync(join(rootA, '.history'), { recursive: true, force: true });
+    writeFileSync(join(rootA, 'Plans', 'Spring planting.md'), '# Spring\n\nA new start.\n');
+    await keeper();
+    sync();
+    await versionsOf(app);
+    // Long enough for such a repack to have written its packs.
+    await new Promise((r) => setTimeout(r, 1500));
+    const packs = readdirSync(join(stateB, 'history-shared.git', 'objects', 'pack'));
+    expect(packs.filter((f) => f.endsWith('.mtimes') || f === 'multi-pack-index')).toEqual([]);
+    expect(packs.filter((f) => f.endsWith('.pack'))).toHaveLength(2);
+  });
 });

@@ -129,26 +129,78 @@ function goodTabPath(path: unknown): path is string {
   return path.split('/').every((part) => part !== '' && part !== '.' && part !== '..' && !BAD_PART.test(part));
 }
 
+const asNote = (path: string): string => (/\.md$/i.test(path) ? path : `${path}.md`);
+
+/**
+ * What that app kept for a notebook under `key`: `key` for the default one, `key@<id>` for another.
+ * The default one was also kept as `key@default` while it was chosen by name (`notebook` was
+ * `default`): that one first then, as the newer.
+ */
+function perNotebook(store: Pick<Store, 'getItem'>, key: string, notebook: string, browser: Pick<Store, 'getItem'>): string | null {
+  if (notebook !== 'default') return store.getItem(`${key}@${notebook}`);
+  const named = browser.getItem('notebook') === 'default';
+  const [first, second] = named ? [`${key}@default`, key] : [key, `${key}@default`];
+  return store.getItem(first) ?? store.getItem(second);
+}
+
+interface OldPane {
+  tabs: string[];
+  active: number;
+  grow: unknown;
+  /** A file (not a note) is the tab in front. */
+  file: boolean;
+}
+
 /**
  * That app's open tabs for a notebook, as this app saves them (see workspace/layout.ts), or null.
- * Its notes were named without `.md`; its other files (`file: true`) with their own names.
+ * Its notes were named without `.md`; its other files (`file: true`) with their own names. The note
+ * it had open last (`ui.lastPage`) is shown on top, as that app did: in the pane that has it, else
+ * in a new tab in the focused pane (not when a file is shown there, which that app kept in front).
+ * It kept the tabs in the window's storage (`store`) or else the browser's (`browser`), and the last
+ * note in the browser's.
  */
-export function olderTabs(store: Pick<Store, 'getItem'>, notebook: string): string | null {
-  const raw = store.getItem(notebook === 'default' ? 'ui.tabs' : `ui.tabs@${notebook}`);
-  if (!raw || raw.length > 64_000) return null;
-  try {
-    const old = JSON.parse(raw) as { focused?: unknown; panes?: unknown };
-    if (!Array.isArray(old.panes)) return null;
-    const panes = old.panes.slice(0, 4).map((p: { active?: unknown; grow?: unknown; tabs?: unknown }) => ({
-      tabs: (Array.isArray(p?.tabs) ? p.tabs : [])
-        .filter((t: { path?: unknown }) => goodTabPath(t?.path))
-        .map((t: { path: string; file?: unknown }) => (t.file === true || /\.md$/i.test(t.path) ? t.path : `${t.path}.md`)),
-      active: p?.active,
-      grow: p?.grow,
-    }));
-    if (panes.length === 0) return null;
-    return JSON.stringify({ panes, focus: old.focused });
-  } catch {
-    return null;
+export function olderTabs(store: Pick<Store, 'getItem'> | null, notebook: string, browser: Pick<Store, 'getItem'> | null = store): string | null {
+  const none: Pick<Store, 'getItem'> = { getItem: () => null };
+  const b = browser ?? none;
+  const raw = perNotebook(store ?? none, 'ui.tabs', notebook, b) ?? perNotebook(b, 'ui.tabs', notebook, b);
+  const lastRaw = perNotebook(b, 'ui.lastPage', notebook, b);
+  const last = lastRaw !== null && goodTabPath(lastRaw) ? asNote(lastRaw) : null;
+  let panes: OldPane[] = [];
+  let focus = 0;
+  if (raw && raw.length <= 64_000) {
+    try {
+      const old = JSON.parse(raw) as { focused?: unknown; panes?: unknown };
+      if (Array.isArray(old.panes)) {
+        panes = old.panes.slice(0, 4).map((p: { active?: unknown; grow?: unknown; tabs?: unknown }) => {
+          const tabs = (Array.isArray(p?.tabs) ? (p.tabs as { path?: unknown; file?: unknown }[]) : []).filter((t) => goodTabPath(t?.path));
+          const active = Number.isInteger(p?.active) ? Math.min(Math.max(0, p.active as number), Math.max(0, tabs.length - 1)) : 0;
+          return {
+            tabs: tabs.map((t) => (t.file === true ? (t.path as string) : asNote(t.path as string))),
+            active,
+            grow: p?.grow,
+            file: tabs[active]?.file === true,
+          };
+        });
+        focus = Number.isInteger(old.focused) ? Math.min(Math.max(0, old.focused as number), Math.max(0, panes.length - 1)) : 0;
+      }
+    } catch {
+      panes = [];
+    }
   }
+  if (last) {
+    const front = panes[focus];
+    const holder = panes.findIndex((p) => p.tabs.includes(last));
+    if (!front) panes = [{ tabs: [last], active: 0, grow: 1, file: false }];
+    else if (front.file) {
+      // That app kept a file in front.
+    } else if (holder >= 0) {
+      panes[holder]!.active = panes[holder]!.tabs.indexOf(last);
+      focus = holder;
+    } else {
+      front.tabs.push(last);
+      front.active = front.tabs.length - 1;
+    }
+  }
+  if (panes.length === 0) return null;
+  return JSON.stringify({ panes: panes.map(({ tabs, active, grow }) => ({ tabs, active, grow })), focus });
 }

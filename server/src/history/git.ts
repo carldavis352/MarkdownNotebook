@@ -137,18 +137,31 @@ export interface RunOptions {
   bare?: boolean;
   /** More `-c` settings for this one command, after the usual ones. */
   config?: string[];
+  /** How long it may run before it is stopped (GIT_TIMEOUT_MS). */
+  timeoutMs?: number;
 }
 
+/**
+ * The longest one git command may run. Generous (a large history's clean-up runs in the foreground
+ * now), but not for ever: the history runs its commands one after another, and one that never ends
+ * would stop every later save. It is stopped with SIGTERM, so git can remove its lock files.
+ */
+export const GIT_TIMEOUT_MS = 5 * 60_000;
+
 /** Run one git command for the history. Resolves with its standard output. */
-export function git(place: GitPlace, args: string[], { maxBuffer = 32 * 1024 * 1024, bare = false, config = [] }: RunOptions = {}): Promise<string> {
+export function git(place: GitPlace, args: string[], { maxBuffer = 32 * 1024 * 1024, bare = false, config = [], timeoutMs = GIT_TIMEOUT_MS }: RunOptions = {}): Promise<string> {
   const full = [...settings(place), ...config.flatMap((c) => ['-c', c]), `--git-dir=${place.gitDir}`, ...(bare ? [] : [`--work-tree=${place.workTree}`]), ...args];
   return new Promise((resolve, reject) => {
     execFile(
       'git',
       full,
-      { cwd: bare ? place.stateDir : place.workTree, env: environment(place.stateDir), maxBuffer, windowsHide: true, encoding: 'utf8' },
+      { cwd: bare ? place.stateDir : place.workTree, env: environment(place.stateDir), maxBuffer, windowsHide: true, encoding: 'utf8', timeout: timeoutMs, killSignal: 'SIGTERM' },
       (err, stdout, stderr) => {
-        if (err) {
+        if (err && (err as { killed?: boolean }).killed && timeoutMs > 0) {
+          const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
+          const span = timeoutMs >= 60_000 ? plural(Math.round(timeoutMs / 60_000), 'minute') : plural(timeoutMs / 1000, 'second');
+          reject(new GitError(`git ${args[0] ?? ''} took longer than ${span} and was stopped`, 'ETIMEDOUT', stderr));
+        } else if (err) {
           const code = (err as NodeJS.ErrnoException).code;
           reject(new GitError(`git ${args[0] ?? ''} failed: ${stderr.trim() || err.message}`, typeof code === 'string' ? code : undefined, stderr));
         } else resolve(stdout);

@@ -204,6 +204,14 @@ if (only !== 'drive') {
     await page.locator('[data-testid=tree-file][data-path="attachments/Seed list.pdf"]').waitFor();
     await shot(page, 'files-in-tree');
 
+    // A PDF, shown in the page by the browser's own viewer.
+    await page.locator('[data-testid=tree-file][data-path="attachments/Seed list.pdf"]').click();
+    await page.getByTestId('file-pdf').waitFor();
+    await page.frameLocator('[data-testid=file-pdf]').locator('body').waitFor({ state: 'attached' });
+    // The viewer draws the page a moment after the frame loads.
+    await page.waitForTimeout(2500);
+    await shot(page, 'file-pdf');
+
     // Attachments no note uses, one picked to delete.
     await page.getByTestId('tab-insights').click();
     await page.getByRole('button', { name: 'Find unused attachments…' }).click();

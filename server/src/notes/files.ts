@@ -138,7 +138,18 @@ export interface Serving {
 }
 
 /**
- * Pictures, sound and film show in the page; a PDF opens in the browser's own viewer. An SVG is a
+ * A PDF's own policy. Chrome and Edge show nothing for a PDF sent with `sandbox` (their viewer is a
+ * plugin a sandboxed page may not load), so a PDF is the one file served without it. What keeps it
+ * safe instead: `default-src 'none'` and no `script-src`, so no script the file holds runs as this
+ * app (the browsers' viewers run none of a PDF's script anyway, and Firefox's pdf.js runs it in its
+ * own sandbox); `object-src 'self'` lets the viewer load this one file and nothing from elsewhere;
+ * and `frame-ancestors 'self'` lets only this app's own pages frame it (the file view shows a PDF
+ * in the page), never another site's.
+ */
+export const PDF_POLICY = "default-src 'none'; object-src 'self'; frame-ancestors 'self'";
+
+/**
+ * Pictures, sound and film show in the page; a PDF in the browser's own viewer. An SVG is a
  * document that could hold script, so it gets a policy that runs none and loads nothing, and
  * opened on its own it is sandboxed away from the app. Anything else downloads, sandboxed too.
  */
@@ -149,10 +160,7 @@ export function serving(name: string, download = false): Serving {
   if (!type && kindOf(name) === 'text') return { contentType: 'text/plain; charset=utf-8', inline: !download, policy: sandboxed };
   if (!type) return { contentType: 'application/octet-stream', inline: false, policy: sandboxed };
   if (type.mime === 'image/svg+xml') return { contentType: type.mime, inline: !download, policy: sandboxed };
-  if (type.kind === 'pdf') {
-    // Chrome and Edge won't show a PDF in a sandboxed page; their viewer runs no script of the file's.
-    return { contentType: type.mime, inline: !download, policy: "default-src 'none'; object-src 'self'; frame-ancestors 'none'" };
-  }
+  if (type.kind === 'pdf') return { contentType: type.mime, inline: !download, policy: PDF_POLICY };
   return { contentType: type.mime, inline: !download, policy: "default-src 'none'; sandbox" };
 }
 

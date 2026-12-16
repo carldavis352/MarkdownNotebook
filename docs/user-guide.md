@@ -80,9 +80,17 @@ Folders starting with a dot (such as `.git` or `.obsidian`) belong to other prog
 
 #### Files in the tree
 
-Files that are not notes are listed too, after the notes in their folder, each with an icon for what it is: 🖼 a picture, 📕 a PDF, 🎵 a recording, 🎬 a video, 📄 text (code, CSV, settings, logs and other plain text) and 📦 anything else. The attachments folder is listed like any other. Click a file to open it in a tab (with Ctrl, in a new tab): a picture, recording or video shows in the app; text is shown as plain text (up to 2 MB; a bigger file is offered as a download); a PDF or anything else gets buttons to open it in the browser's own viewer or download it. Files are shown read-only, and text is only ever shown as text: an HTML page in the notebook shows its source and runs nothing. With **Journal first, then name** the files come after the notes; every other order mixes notes and files together.
+Files that are not notes are listed too, after the notes in their folder, each with an icon for what it is: 🖼 a picture, 📕 a PDF, 🎵 a recording, 🎬 a video, 📄 text (code, CSV, settings, logs and other plain text) and 📦 anything else. The attachments folder is listed like any other. Click a file to open it in a tab (with Ctrl, in a new tab): a picture, recording or video shows in the app; a PDF shows in the page, in the browser's own PDF viewer (see [PDFs](#pdfs)); text is shown as plain text (up to 2 MB; a bigger file is offered as a download); anything else gets a button to download it. Every file has **Download**, and every file the app can show also has **Open in a new tab**. Files are shown read-only, and text is only ever shown as text: an HTML page in the notebook shows its source and runs nothing. With **Journal first, then name** the files come after the notes; every other order mixes notes and files together.
 
 ![Files beside the notes, and a CSV file open as text](images/files-in-tree.png)
+
+#### PDFs
+
+A PDF opens in the page, in your browser's own PDF viewer, with its pages, zoom, search and printing: click it in the tree, find it with **Ctrl+O**, or click a link to it in a note. **Open in a new tab** shows it on its own, and **Download** saves a copy.
+
+The PDF is shown read-only from the notebook. Your browser's viewer shows the pages and runs none of the PDF's own scripts, and no other website can show the notebook's PDFs in its pages.
+
+![A PDF shown in the page](images/file-pdf.png)
 
 Note and folder names must work the same on Windows, macOS and Linux, so a name can't contain `\ / : * ? " < > |`, start with a dot, or end with a dot or a space. It can't be a name Windows keeps for devices (`CON`, `NUL`, `COM1`, `LPT1`, `CONIN$` and the like), or end in `~` and a number (`Draft~1`), which Windows uses for short names. Notes and folders already named like that stay on disk but are not listed.
 
@@ -294,7 +302,7 @@ Pictures, recordings, videos and PDFs can go in a note. They are saved as ordina
 - **What can be attached:** pictures (PNG, JPEG, GIF, WebP, AVIF, SVG), sound (MP3, M4A, Ogg, WAV), video (MP4, WebM) and PDFs, up to 50 MB each (`maxUploadMB` in `config.json` changes the limit). The app checks that a file really is what its name says. A file never replaces another: a second `photo.png` is saved as `photo 2.png`. A pasted picture is named by when it was pasted, such as `Pasted image 20260314090507.png`.
 - **What goes in the note:** a picture, recording or video is embedded, `![Seedlings](../attachments/seedlings.png)`, so it shows in place; a PDF is a link, `[Seed list.pdf](../attachments/Seed%20list.pdf)`. Links are written from the note's own folder, which is what most Markdown editors expect.
 - **Obsidian's embeds work too:** `![[seedlings.png]]` shows the picture, found by its name anywhere in the notebook, and `![[seedlings.png|300]]` shows it 300 pixels wide (`|300x200` sets the height as well). An embed that names no file is marked *Missing*.
-- **In the note:** pictures show as pictures, in Preview and in Live (the line the cursor is on shows its Markdown). Recordings and videos get a player. Click a link to a PDF or another file to open it in the app, with buttons to open it in the browser's own viewer or download it.
+- **In the note:** pictures show as pictures, in Preview and in Live (the line the cursor is on shows its Markdown). Recordings and videos get a player. Click a link to a PDF or another file to open it in the app: a PDF shows in the page (see [PDFs](#pdfs)); any file can be downloaded.
 
 The app only shows files from the notebook; a picture from another website still isn't loaded. Files are shown read-only, and an SVG picture can't run anything in the app. The tree lists the attachments folder and its files (see [Files in the tree](#files-in-the-tree)).
 

@@ -132,6 +132,26 @@ describe('serving files', () => {
     expect(res.headers['content-security-policy']).toBe("default-src 'none'; style-src 'unsafe-inline'; sandbox");
   });
 
+  it('serves a PDF to show in the app’s own page, running none of its script, framed by no other site', async () => {
+    writeFileSync(join(root, 'attachments', 'Seed list.pdf'), '%PDF-1.4\n/JS (app.alert(1))\n');
+    const res = await request(app()).get('/api/files/attachments/Seed%20list.pdf').set('Host', HOST).expect(200);
+    expect(res.headers['content-type']).toBe('application/pdf');
+    expect(res.headers['content-disposition']).toBeUndefined();
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['cross-origin-resource-policy']).toBe('same-origin');
+    const policy = String(res.headers['content-security-policy']);
+    expect(policy).toBe("default-src 'none'; object-src 'self'; frame-ancestors 'self'");
+    // No script source at all (default-src 'none' covers it), and framed only by this app.
+    expect(policy).not.toMatch(/script-src|unsafe|\*|https?:/);
+    expect(policy).toContain("frame-ancestors 'self'");
+    // The app's own pages may frame it, and still load no plugin (object-src stays 'none' there).
+    const page = await request(app()).get('/api/health').set('Host', HOST);
+    expect(page.headers['content-security-policy']).toContain("frame-src 'self'");
+    expect(page.headers['content-security-policy']).toContain("object-src 'none'");
+    const down = await request(app()).get('/api/files/attachments/Seed%20list.pdf?download=1').set('Host', HOST).expect(200);
+    expect(down.headers['content-disposition']).toMatch(/^attachment; filename="?Seed list.pdf"?$/);
+  });
+
   it('sends text as plain text, never as a page, and other files as downloads, sandboxed', async () => {
     const res = await request(app()).get('/api/files/attachments/page.html').set('Host', HOST).expect(200);
     expect(res.headers['content-type']).toBe('text/plain; charset=utf-8');

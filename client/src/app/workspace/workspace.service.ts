@@ -65,7 +65,7 @@ export class WorkspaceService {
    */
   restore(notebookId: string | undefined, wanted: string | null): void {
     this.key = notebookId && GOOD_ID.test(notebookId) ? KEY + notebookId : null;
-    const saved = this.key ? L.parseLayout(read(this.key)) : null;
+    const saved = this.key ? savedLayout(this.key) : null;
     if (!saved) return;
     let next = saved;
     if (wanted) {
@@ -133,18 +133,31 @@ export class WorkspaceService {
   }
 }
 
-function read(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
+/** This window's storage, then the browser's: as in the original, each window keeps its own tabs. */
+const STORES = [() => sessionStorage, () => localStorage];
+
+/**
+ * This window's tabs first (sessionStorage lasts as long as the window, through reloads), so two
+ * windows keep their own; then the tabs last used in this browser, so a new window starts from them.
+ */
+function savedLayout(key: string): L.Layout | null {
+  for (const store of STORES) {
+    try {
+      const layout = L.parseLayout(store().getItem(key));
+      if (layout) return layout;
+    } catch {
+      // Storage turned off: try the next.
+    }
   }
+  return null;
 }
 
 function store(key: string, text: string): void {
-  try {
-    localStorage.setItem(key, text);
-  } catch {
-    // Storage full or turned off: the tabs last as long as the page.
+  for (const where of STORES) {
+    try {
+      where().setItem(key, text);
+    } catch {
+      // Storage full or turned off: the tabs last as long as the page.
+    }
   }
 }

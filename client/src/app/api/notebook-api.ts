@@ -193,8 +193,12 @@ export interface DriveSync {
   lastSync: string | null;
   lastError: string | null;
   last: { full: boolean; uploaded: number; downloaded: number; deletedLocal: number; trashedRemote: number; moved: number } | null;
-  /** Newest first: the note, and where Drive's version was saved. */
-  conflicts: { path: string; copy: string; at: string }[];
+  /**
+   * Newest first: the note, and where the other version was saved. `kept`: whose version kept the
+   * name, Drive's (as in the original; this computer's is the copy) or this computer's (a file
+   * read-only in Drive, and conflicts from older versions of the app).
+   */
+  conflicts: { path: string; copy: string; at: string; kept?: 'drive' | 'here' }[];
   /** `readOnly`: files the person may only view in Drive (they download; edits made here stay here). */
   skipped: { tooLarge: string[]; badNames: string[]; duplicates: string[]; native: number; failed: string[]; clashes: string[]; readOnly?: string[] };
   /** Deletes held back for the person: how many, and which. */

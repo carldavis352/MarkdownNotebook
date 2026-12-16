@@ -47,7 +47,7 @@ export function tagChips(tags: readonly { tag: string; count: number }[], all: b
       </section>
       @if (stats()?.thisDayLastYear; as recall) {
         @if (recall.exists) {
-          <button type="button" class="recall" (click)="openDay(recall.date)" data-testid="recall">📅 This day last year — {{ recall.date }}</button>
+          <button type="button" class="recall" (click)="openRecall(recall.path)" data-testid="recall">📅 This day last year — {{ recall.date }}</button>
         }
       }
       <section class="filters" aria-label="Filter the notes" data-testid="filters">
@@ -142,8 +142,9 @@ export class InsightsComponent {
   }
 
   /** Open a day's daily note: "this day last year". */
-  openDay(day: string): void {
-    void this.notebook.openDay(day);
+  /** That day's note: the daily note, or another note with that date. */
+  openRecall(path: string): void {
+    this.notebook.open(path);
   }
 
   /** Read the tags again (the view is made each time the tab is opened). */

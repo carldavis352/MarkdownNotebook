@@ -28,6 +28,8 @@ describe('wikilinks', () => {
     expect(index.suggest('sou').map((s) => s.insert)).toEqual(['Soup', 'Recipes/Soup', 'Old/Recipes/Soup']);
     expect(index.suggest('pesto')[0]).toEqual({ name: 'Basil pesto', path: 'Recipes/Basil pesto.md', insert: 'Basil pesto' });
     expect(index.suggest('garden').map((s) => s.path)).toEqual(['Garden Journal/Seed swap.md']);
+    const many = new NoteIndex(Array.from({ length: 20 }, (_, i) => `Bean ${i}.md`));
+    expect(many.suggest('bean')).toHaveLength(8);
     expect(typedLink('See [[Tom')).toEqual({ from: 6, query: 'Tom' });
     expect(typedLink('See [[Tom]] and')).toBeNull();
     expect(typedLink('See [[Tom|x')).toBeNull();

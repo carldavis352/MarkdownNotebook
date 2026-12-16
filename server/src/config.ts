@@ -39,6 +39,8 @@ export interface Config {
   historyGitDir: string | null;
   /** A backup of the history (one file), somewhere that is synced. */
   historyBackupPath: string | null;
+  /** The shortest time between two backups, in minutes (default 60). A quiet notebook writes none. */
+  historyBackupMinutes: number;
   /** Google Drive sync, through the Drive API with the user's own OAuth client. Off by default. */
   drive: DriveConfig;
   /** Files bigger than this many megabytes are left out of the history. */
@@ -77,7 +79,15 @@ export interface DriveConfig {
   maxFileMB: number;
   /** More deletes than this in one sync (either way) wait for the person to allow them. */
   maxDeletesPerPass: number;
+  /**
+   * What the app asks Google for, until the person chooses in the Google Drive panel: `file`, only
+   * the files and folders it makes (`drive.file`), or `full`, the whole Drive (`drive`), so a
+   * notebook can sync with any folder already there.
+   */
+  scope: DriveScope;
 }
+
+export type DriveScope = 'file' | 'full';
 
 export const DEFAULT_PORT = 8870;
 export const DEFAULT_DRIVE_FOLDER = 'Markdown Notebook';
@@ -149,6 +159,11 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
   const history = o.history ?? true;
   if (typeof history !== 'boolean') fail('"history" must be true or false');
 
+  const backupMinutes = o.historyBackupMinutes ?? 60;
+  if (typeof backupMinutes !== 'number' || !Number.isInteger(backupMinutes) || backupMinutes < 1 || backupMinutes > 10_080) {
+    fail('"historyBackupMinutes" must be a whole number of minutes from 1 to 10080 (a week)');
+  }
+
   const notesRoot = optionalPath(o, 'notesRoot', baseDir);
   const maxMB = o.historyMaxFileMB ?? 50;
   if (typeof maxMB !== 'number' || !(maxMB > 0) || maxMB > 2000) fail('"historyMaxFileMB" must be a number of megabytes, from 1 to 2000');
@@ -172,6 +187,7 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
     history: history as boolean,
     historyGitDir: optionalPath(o, 'historyGitDir', baseDir),
     historyBackupPath: optionalPath(o, 'historyBackupPath', baseDir),
+    historyBackupMinutes: backupMinutes as number,
     drive: driveConfig(o.drive, baseDir, notesRoot),
     historyMaxFileMB: maxMB as number,
     notebookRoots: (rawRoots as string[]).map((r) => absolute(r.trim(), baseDir)),
@@ -227,8 +243,11 @@ function driveConfig(raw: unknown, baseDir: string, notesRoot: string | null): D
   if (typeof maxDeletesPerPass !== 'number' || !Number.isInteger(maxDeletesPerPass) || maxDeletesPerPass < 0 || maxDeletesPerPass > 100_000) {
     fail('"drive.maxDeletesPerPass" must be a whole number from 0 to 100000');
   }
+  const scope = o.scope ?? 'file';
+  if (scope !== 'file' && scope !== 'full') fail('"drive.scope" must be "file" (only what the app makes, the default) or "full" (the whole Drive)');
   return {
     enabled: enabled as boolean,
+    scope: scope as DriveScope,
     secretsPath,
     tokenPath,
     folderName: folderName as string,

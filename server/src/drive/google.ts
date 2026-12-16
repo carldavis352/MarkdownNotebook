@@ -25,10 +25,21 @@ export const GOOGLE: GoogleEndpoints = {
 };
 
 /**
- * The only permission the app asks for: the files and folders it created itself. It can't see the
- * rest of the person's Drive, and Google needs no review of an app that asks only for this.
+ * The permission the app asks for unless the person chooses more: the files and folders it created
+ * itself. It can't see the rest of the person's Drive, and Google needs no review of an app that
+ * asks only for this.
  */
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
+/**
+ * Full access, only when the person turns it on (`drive.scope: "full"`, or the Google Drive panel):
+ * every file in their Drive, so a notebook can sync with a folder that is already there. Google
+ * calls it a restricted scope.
+ */
+export const FULL_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
+
+/** The OAuth scope for the app's setting. */
+export const scopeFor = (scope: 'file' | 'full'): string => (scope === 'full' ? FULL_DRIVE_SCOPE : DRIVE_SCOPE);
 
 /**
  * Something about Google Drive went wrong, in words the person can act on. The message never holds

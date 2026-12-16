@@ -1,7 +1,7 @@
 // Takes the pictures in docs/images (npm run docs:screenshots) from the invented demo notebook.
 // Needs a build, and Edge or Chrome (SCREENSHOT_BROWSER=chrome); no browser is downloaded. The pictures
 // show the dark theme. The demo runs on port 8871, or DEMO_PORT. SCREENSHOTS_ONLY=drive takes only
-// the Google Drive pictures; SCREENSHOTS_ONLY=blocks,blocks-edit (picture names) takes only those.
+// the Google Drive pictures; SCREENSHOTS_ONLY=blocks,blocks-freeform (picture names) takes only those.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,6 +78,21 @@ if (only !== 'drive') {
     await page.locator('.block-editor').press('End');
     await page.keyboard.type(' Thin them to ==5 cm apart==.');
     await shot(page, 'blocks-edit');
+
+    // The same note as a freeform board: two cards dragged beside the first.
+    page = await openNote(demo.base, 'Garden Journal/Bed board.md', 'Blocks');
+    await page.getByTestId('view-toggle').click();
+    await page.getByTestId('board').waitFor();
+    for (const [i, dx, dy] of [[1, 460, -216], [2, 0, -216], [3, 460, -432]] as const) {
+      await page.getByTestId('drag-handle').nth(i).scrollIntoViewIfNeeded();
+      const box = (await page.getByTestId('drag-handle').nth(i).boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy, { steps: 8 });
+      await page.mouse.up();
+    }
+    await page.locator('.page').evaluate((el) => el.scrollTo(0, 0));
+    await shot(page, 'blocks-freeform');
 
     page = await openNote(demo.base, 'Snippets/Rename photos.md', 'Preview');
     await page.locator('.hljs-keyword').first().waitFor();
@@ -260,6 +275,13 @@ if (only !== 'drive') {
     await page.getByTestId('deleted').locator('li').first().waitFor();
     await shot(page, 'history-deleted');
 
+    // Turning history off on this computer: it says the history is kept.
+    await page.getByRole('tab', { name: 'This note' }).click();
+    await page.getByTestId('history-toggle').click();
+    await page.getByRole('button', { name: 'Turn off', exact: true }).click();
+    await page.getByTestId('history-off').waitFor();
+    await shot(page, 'history-switch');
+
     // Notebooks: adding one, with the folder on the server shown before it is added. The folder in
     // the picture is an invented one (the check's answer is replaced), never the demo's real path.
     await api('notebooks', { method: 'POST', body: JSON.stringify({ name: 'Garden Journal' }) });
@@ -331,6 +353,8 @@ try {
         detail: null,
         account: 'robin.vale@example.com',
         folderName: 'Markdown Notebook',
+        scope: 'file',
+        folder: { name: 'Markdown Notebook', location: null, chosen: false },
         sync: {
           state: 'idle',
           lastSync: '2026-03-14T09:30:00Z',
@@ -355,6 +379,97 @@ try {
   await connected.getByTestId('drive-toggle').click();
   await connected.getByTestId('drive-waiting').waitFor();
   await shot(connected, 'drive-waiting');
+
+  // Another notebook syncs with its own Drive folder, over the same connection.
+  const call = (path: string, body: unknown) =>
+    fetch(`${driveDemo.base}/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  await call('notebooks', { name: 'Acme Co' });
+  await call('notebooks/acme-co/notes', { path: 'Kickoff with Robin Vale.md', content: '# Kickoff with Robin Vale\n\n- Launch plan due in May\n- Kit Harlow drafts the brief\n' });
+  const acme = await fresh();
+  await acme.clock.setFixedTime(new Date('2026-03-14T09:35:00Z'));
+  await acme.route('**/api/notebooks/acme-co/drive', (route) =>
+    route.fulfill({
+      json: {
+        state: 'connected',
+        detail: null,
+        account: 'robin.vale@example.com',
+        folderName: 'Markdown Notebook - Acme Co',
+        scope: 'file',
+        folder: { name: 'Markdown Notebook - Acme Co', location: null, chosen: false },
+        sync: {
+          state: 'idle',
+          lastSync: '2026-03-14T09:34:00Z',
+          lastError: null,
+          last: { full: true, uploaded: 1, downloaded: 0, deletedLocal: 0, trashedRemote: 0, moved: 0 },
+          conflicts: [],
+          skipped: { tooLarge: [], badNames: [], duplicates: [], native: 0, failed: [], clashes: [] },
+          waiting: [],
+          removed: [],
+        },
+      },
+    }),
+  );
+  await acme.goto(`${driveDemo.base}/?notebook=acme-co&note=${encodeURIComponent('Kickoff with Robin Vale.md')}`);
+  await acme.getByTestId('drive-toggle').click();
+  await acme.getByTestId('drive-last-sync').waitFor();
+  await shot(acme, 'drive-notebooks');
+
+  // Full access (opt-in): choosing a folder already in the Drive. The folders are invented.
+  let chosen = false;
+  const full = await fresh();
+  await full.clock.setFixedTime(new Date('2026-03-14T09:35:00Z'));
+  await full.route('**/api/drive', (route) =>
+    route.fulfill({
+      json: {
+        state: 'connected',
+        detail: null,
+        account: 'robin.vale@example.com',
+        scope: 'full',
+        folderName: chosen ? 'Garden notes' : 'Markdown Notebook',
+        folder: chosen ? { name: 'Garden notes', location: 'My Laptop / Documents', chosen: true } : { name: 'Markdown Notebook', location: null, chosen: false },
+        sync: {
+          state: 'idle',
+          lastSync: '2026-03-14T09:34:00Z',
+          lastError: null,
+          last: { full: true, uploaded: 0, downloaded: 0, deletedLocal: 0, trashedRemote: 0, moved: 0 },
+          conflicts: [],
+          skipped: { tooLarge: [], badNames: [], duplicates: [], native: 0, failed: [], clashes: [] },
+          waiting: [],
+          removed: [],
+        },
+      },
+    }),
+  );
+  await full.route('**/api/drive/folders*', (route) =>
+    route.fulfill({
+      json: {
+        folders: new URL(route.request().url()).searchParams.get('q')
+          ? [
+              { id: 'demo-garden-laptop', name: 'Garden notes', where: 'My Laptop / Documents' },
+              { id: 'demo-garden-projects', name: 'Garden notes', where: 'My Drive / Projects' },
+              { id: 'demo-garden-shared', name: 'Garden notes from Kit Harlow', where: 'Shared with me' },
+            ]
+          : [
+              { id: 'demo-projects', name: 'Projects', where: 'My Drive' },
+              { id: 'demo-recipes', name: 'Recipes', where: 'My Drive' },
+              { id: 'demo-acme', name: 'Acme Co', where: 'Shared with me' },
+            ],
+      },
+    }),
+  );
+  await full.goto(`${driveDemo.base}/?note=${encodeURIComponent('Welcome.md')}`);
+  await full.getByTestId('drive-toggle').click();
+  const fullPanel = full.getByTestId('drive-panel');
+  await fullPanel.getByTestId('drive-change-folder').click();
+  await fullPanel.getByTestId('drive-folder-search').fill('garden');
+  await fullPanel.getByRole('button', { name: 'Search', exact: true }).click();
+  await fullPanel.getByText('My Laptop / Documents').waitFor();
+  await shot(full, 'drive-folder-picker');
+  chosen = true;
+  await fullPanel.getByRole('button', { name: 'Close', exact: true }).click();
+  await full.getByTestId('drive-toggle').click();
+  await fullPanel.getByText('You chose this folder.').waitFor();
+  await shot(full, 'drive-full-access');
 } finally {
   await browser.close();
   await driveDemo.stop();

@@ -3,7 +3,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appVersion, createApp } from './app.js';
 import { DriveConnection } from './drive/connection.js';
-import { DriveSync } from './drive/runner.js';
+import { DriveHub } from './drive/hub.js';
 import { configPath, ConfigError, historyGitDir, loadConfig, notesState, portFromEnv, stateDir, type Config } from './config.js';
 import { History } from './history/history.js';
 import { watchFolder } from './live/watcher.js';
@@ -46,12 +46,13 @@ function main(): void {
     const status = drive.status();
     log(`Google Drive sync: ${status.state}${status.detail ? ` (${status.detail})` : ''}`);
   }
-  // Google Drive sync is for config.json's notebook. Files it changed here are in search, in
-  // history, and on the open pages. (The folder watcher doesn't report them: the sync registers
-  // its writes as the app's own.)
-  const sync = new DriveSync(config, drive, { onLocalChange: (paths) => notebooks.default.changedOutside(paths) });
+  // Google Drive sync, one Drive folder per notebook, over the app's one connection. Files it
+  // changed here are in search, in history, and on the open pages. (The folder watcher doesn't
+  // report them: the sync registers its writes as the app's own.)
+  const state = stateDir();
+  const syncs = new DriveHub(drive, { stateDir: state });
   const notebooks: Notebooks = new Notebooks(config, {
-    stateDir: stateDir(),
+    stateDir: state,
     // A notebook must not hold the settings or the app itself.
     protectedDirs: [dirname(settings), appDir],
     services: {
@@ -65,18 +66,22 @@ function main(): void {
           onChange: (paths) => {
             log(`${paths.length} change${paths.length === 1 ? '' : 's'} from outside the app${nb.isDefault ? '' : ` in notebook "${nb.id}"`}`);
             changed(paths);
-            if (nb.isDefault) sync.hint(paths);
+            syncs.hint(nb.id, paths);
           },
         });
-        if (nb.isDefault) sync.watching(() => watcher.mode !== 'waiting');
+        syncs.watching(nb.id, () => watcher.mode !== 'waiting');
         return watcher;
       },
+      attach: (nb) => void syncs.attach(nb),
     },
   });
   const others = notebooks.all().length - 1;
   if (others > 0) log(`${others} other notebook${others === 1 ? '' : 's'} (started when first opened)`);
-  const app = createApp(config, appVersion(), { notebooks, drive, sync });
-  sync.start();
+  const app = createApp(config, appVersion(), { notebooks, drive });
+  // config.json's notebook syncs from the start, and so does every other one that has synced
+  // before: notes changed on another device come down even if it isn't opened here.
+  notebooks.default.start();
+  if (config.drive.enabled) for (const nb of notebooks.all()) if (!nb.isDefault && syncs.hasSynced(nb.id)) nb.start();
   for (const bind of config.bind) {
     const server = app.listen(config.port, bind, () => log(`open http://${bind.includes(':') ? `[${bind}]` : bind}:${config.port}`));
     server.on('error', (err: NodeJS.ErrnoException) => {
@@ -96,7 +101,7 @@ function main(): void {
     stopping = true;
     const done = () => process.exit(0);
     setTimeout(done, 5000).unref();
-    sync.stop();
+    syncs.stopAll();
     void notebooks.closeAll().finally(done);
   };
   process.on('SIGINT', shutdown);
@@ -108,7 +113,8 @@ function main(): void {
 /** A notebook's version history, if it is on and it has a folder. Git's absence is reported by the history itself. */
 function startHistory(nb: Notebook): History | null {
   const config = nb.config;
-  if (!config.history || !config.notesRoot) return null;
+  // On or off on this computer: the choice made in the app (history-enabled.json), else the settings.
+  if (!nb.historyEnabled || !config.notesRoot) return null;
   const gitDir = historyGitDir(config);
   const rel = relative(config.notesRoot, gitDir);
   if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) {
@@ -116,7 +122,12 @@ function startHistory(nb: Notebook): History | null {
     return null;
   }
   log(`version history${nb.isDefault ? '' : ` of notebook "${nb.id}"`} in ${gitDir}`);
-  return new History({ gitDir, workTree: config.notesRoot, stateDir: dirname(gitDir), backupPath: config.historyBackupPath,
+  return new History({
+    gitDir,
+    workTree: config.notesRoot,
+    stateDir: dirname(gitDir),
+    backupPath: config.historyBackupPath,
+    backupEveryMs: config.historyBackupMinutes * 60_000,
     maxFileBytes: config.historyMaxFileMB * 1024 * 1024,
   });
 }

@@ -77,6 +77,8 @@ export class NotebookService {
   constructor() {
     // A note with unsaved text (Auto-save off) asks before its tab shows something else or closes.
     this.workspace.leaveGuard = (next, go) => ![...this.views].some((v) => v.holdLeave?.(next, go));
+    // A note, or another file in the notebook, dragged from the tree can be dropped on a pane.
+    this.workspace.isOpenable = (path) => /\.md$/i.test(path) || this.fileIndex().get(path) !== undefined;
     if (typeof window === 'undefined') return;
     const fromUrl = () => openFromSearch(window.location.search);
     const first = fromUrl();

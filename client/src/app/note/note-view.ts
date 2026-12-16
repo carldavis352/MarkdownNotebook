@@ -19,7 +19,7 @@ import { HeaderPrefs } from './header-prefs';
 import { linkTarget } from './links';
 import { MODES, NoteHeaderComponent, type ViewMode } from './note-header';
 import { wantsNewTab } from '../workspace/new-tab';
-import { shown } from '../workspace/layout';
+import { front } from '../workspace/layout';
 import { VersionSteps } from './version-steps';
 import { applyTemplate, type TemplateMode } from './apply-template';
 import { stepKeyFor } from './step-keys';
@@ -55,12 +55,12 @@ export class NoteViewComponent {
   private readonly editor = viewChild(NoteEditorComponent);
   private readonly blocksView = viewChild(BlocksViewComponent);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  /** The note to show: the pane's tab in front. */
+  /** The note to show: its tab's. */
   readonly note = input<string | null>(null);
-  /** This pane is the one being worked in. */
+  /** Its tab is in front of the pane being worked in. */
   readonly focused = input(true);
-  /** The pane's id (see workspace/layout.ts), to tell when its note stops being shown. */
-  readonly pane = input(-1);
+  /** Its tab's id (see workspace/layout.ts), to tell when the tab closes or shows another note. */
+  readonly tab = input(-1);
   readonly accepted = ACCEPTED;
   readonly uploading = computed(() => this.attacher.busy() > 0);
   /** Files are being dragged over the preview. */
@@ -117,11 +117,15 @@ export class NoteViewComponent {
       holdLeave: (next, go) => {
         const session = this.session;
         if (!session || !session.dirty || this.autoSave()) return false;
-        const pane = next.panes.find((p) => p.id === this.pane());
-        if (pane && shown(pane) === session.path) return false;
-        // Its tab (or pane) closes, or it shows something else in the same tab.
-        const before = this.notebook.workspace.layout().panes.find((p) => p.id === this.pane());
-        this.leaving.set({ go, closing: !pane || (before ? pane.tabs.length < before.tabs.length : false) });
+        const tab = next.panes.flatMap((p) => p.tabs).find((t) => t.id === this.tab());
+        if (tab?.path === session.path) return false;
+        // Its tab closes, or shows another note: ask, with the tab in front so the question shows.
+        const now = this.notebook.workspace.layout();
+        const pane = now.panes.findIndex((p) => p.tabs.some((t) => t.id === this.tab()));
+        if (pane >= 0 && front(now.panes[pane]!).id !== this.tab()) {
+          this.notebook.workspace.activate(pane, now.panes[pane]!.tabs.findIndex((t) => t.id === this.tab()));
+        }
+        this.leaving.set({ go, closing: !tab });
         return true;
       },
     });

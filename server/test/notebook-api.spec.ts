@@ -39,6 +39,21 @@ describe('the tree', () => {
     expect(JSON.stringify(tree)).not.toContain(tmpdir());
   });
 
+  it('gives each note its title and star from its properties, and sees them change', async () => {
+    writeFileSync(join(root, 'Starred.md'), '---\ntitle: "A starred note"\nstarred: true\n---\nText\n');
+    let tree = (await request(server).get('/api/tree').expect(200)).body as TreeFolder;
+    const plans = tree.children[0] as TreeFolder;
+    expect(plans.children[0]).toMatchObject({ title: 'Spring planting' });
+    expect(plans.children[0]).not.toHaveProperty('starred');
+    expect(tree.children.find((n) => n.path === 'Starred.md')).toMatchObject({ title: 'A starred note', starred: true });
+    expect(tree.children.find((n) => n.path === 'Welcome.md')).not.toHaveProperty('title');
+    writeFileSync(join(root, 'Starred.md'), '---\nstarred: false\n---\nShorter now\n');
+    tree = (await request(server).get('/api/tree').expect(200)).body as TreeFolder;
+    const note = tree.children.find((n) => n.path === 'Starred.md');
+    expect(note).not.toHaveProperty('title');
+    expect(note).not.toHaveProperty('starred');
+  });
+
   it('answers 503 when the notes folder is missing', async () => {
     const lost = createApp(normalizeConfig({ notesRoot: join(root, 'gone') }, root));
     expect((await request(lost).get('/api/tree').expect(503)).body.code).toBe('NO_NOTEBOOK');

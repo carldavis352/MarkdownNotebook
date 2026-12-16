@@ -22,10 +22,10 @@ async function fresh(): Promise<Page> {
   return context.newPage();
 }
 
-async function shot(page: Page, name: string): Promise<void> {
+async function shot(page: Page, name: string, { hover = false } = {}): Promise<void> {
   if (wanted && !wanted.has(name)) return;
-  // No hover highlight in the tree, and fonts settled.
-  await page.mouse.move(1270, 790);
+  // No hover highlight in the tree (unless the picture is of what hovering shows), and fonts settled.
+  if (!hover) await page.mouse.move(1270, 790);
   await page.waitForTimeout(250);
   await page.screenshot({ path: join(out, `${name}.png`) });
   console.log(`docs/images/${name}.png`);
@@ -56,7 +56,7 @@ if (only !== 'drive') {
     await shot(page, 'start-page');
 
     page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
-    await page.getByRole('button', { name: 'Garden Journal', exact: true }).click();
+    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"] .label').click();
     await shot(page, 'notes-preview');
 
     page = await openNote(demo.base, 'Meetings/Acme Co kickoff.md', 'Live');
@@ -98,22 +98,35 @@ if (only !== 'drive') {
     await page.locator('.hljs-keyword').first().waitFor();
     await shot(page, 'code-block');
 
+    // The tree: a folder's buttons, shown on pointing at it; a starred note; the sort orders.
     page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
-    await page.getByRole('button', { name: 'Actions for Garden Journal' }).click();
-    await page.getByRole('menuitem', { name: 'Rename…' }).waitFor();
-    await shot(page, 'folder-menu');
-
-    await page.getByRole('menuitem', { name: 'Delete…' }).click();
-    await page.locator('dialog .message').waitFor();
-    await shot(page, 'delete-folder');
+    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"] .label').click();
+    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"]').hover();
+    await shot(page, 'tree-row-actions', { hover: true });
+    await page.getByTestId('sort-button').click();
+    await page.getByTestId('sort-menu').waitFor();
+    await shot(page, 'tree-sort');
     await page.keyboard.press('Escape');
+
+    // Making a folder: its name typed in the tree.
+    await page.getByTestId('new-root-folder').click();
+    await page.getByTestId('new-folder-input').fill('Harvest log');
+    await shot(page, 'tree-new-folder');
+    await page.keyboard.press('Escape');
+
+    // Deleting a folder says what it holds first.
+    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"]').hover();
+    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"] [data-testid=delete-folder]').click();
+    await page.getByTestId('delete-folder-confirm').waitFor();
+    await shot(page, 'delete-folder');
+    await page.getByTestId('delete-folder-no').click();
 
     // Making a note private asks first (and is cancelled here: later pictures need the note).
-    await page.getByRole('button', { name: 'Actions for Tomato soup' }).click();
-    await page.getByRole('menuitem', { name: 'Make private…' }).click();
-    await page.locator('dialog .message').waitFor();
+    await page.locator('[data-testid=tree-note][data-path="Recipes/Tomato soup.md"]').hover();
+    await page.locator('[data-testid=tree-note][data-path="Recipes/Tomato soup.md"] [data-testid=make-private]').click();
+    await page.getByTestId('make-private-confirm').waitFor();
     await shot(page, 'make-private');
-    await page.keyboard.press('Escape');
+    await page.getByTestId('make-private-no').click();
 
     // A daily note, with the calendar open on its month. The browser's clock says 16 March 2026.
     page = await fresh();
@@ -127,9 +140,11 @@ if (only !== 'drive') {
 
     // A new note can start from a template.
     page = await openNote(demo.base, 'Meetings/Acme Co kickoff.md', 'Preview');
-    await page.getByRole('button', { name: '+ Note' }).click();
-    await page.locator('dialog input[name=value]').fill('Seed group');
-    await page.locator('dialog select[name=extra]').selectOption('Meeting');
+    await page.locator('[data-testid=tree-folder][data-path="Meetings"]').hover();
+    await page.locator('[data-testid=tree-folder][data-path="Meetings"] [data-testid=new-note]').click();
+    await page.getByTestId('new-note-input').fill('Seed group');
+    await page.getByTestId('template-picker').selectOption('Meeting');
+    await page.getByTestId('new-note-input').focus();
     await shot(page, 'new-from-template');
     await page.keyboard.press('Escape');
 
@@ -175,22 +190,22 @@ if (only !== 'drive') {
     await shot(page, 'backlinks');
 
     // Renaming a note that others link to: asked first, then every link is changed.
-    await page.getByRole('button', { name: 'Actions for Tomato soup' }).click();
-    await page.getByRole('menuitem', { name: 'Rename…' }).click();
-    await page.locator('dialog input[name=value]').fill('Roast tomato soup');
-    await page.locator('app-dialog dialog button.primary').click();
+    await page.locator('[data-testid=tree-note][data-path="Recipes/Tomato soup.md"]').hover();
+    await page.locator('[data-testid=tree-note][data-path="Recipes/Tomato soup.md"] [data-testid=rename-note]').click();
+    await page.getByTestId('rename-input').fill('Roast tomato soup');
+    await page.getByTestId('rename-input').press('Enter');
     await page.locator('app-dialog dialog h2', { hasText: 'Update' }).waitFor();
     await shot(page, 'rename-links');
     await page.keyboard.press('Escape');
 
     // Tabs and split panes: three notes in tabs on the left, a fourth beside them.
     page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
-    await page.locator('a.note', { hasText: 'Basil pesto' }).click({ modifiers: ['Control'] });
-    await page.locator('a.note', { hasText: 'Welcome' }).click({ modifiers: ['Control'] });
+    await page.locator('[data-testid=tree-note]', { hasText: 'Basil pesto' }).locator('.label').click({ modifiers: ['Control'] });
+    await page.locator('[data-testid=tree-note]', { hasText: 'Welcome' }).locator('.label').click({ modifiers: ['Control'] });
     await page.getByRole('tab', { name: 'Tomato soup' }).click();
     await page.getByTestId('split-right').click();
-    await page.getByRole('button', { name: 'Garden Journal', exact: true }).click();
-    await page.locator('a.note', { hasText: 'Spring planting' }).click();
+    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"] .label').click();
+    await page.locator('[data-testid=tree-note]', { hasText: 'Spring planting' }).locator('.label').click();
     await page.getByTestId('pane').nth(1).getByRole('button', { name: 'Live', exact: true }).click();
     await page.locator('[data-ready="live"] .cm-content').waitFor();
     await page.getByTestId('pane-divider').focus();

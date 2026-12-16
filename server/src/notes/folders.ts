@@ -16,6 +16,10 @@ export interface TreeNote {
   name: string;
   modifiedMs: number;
   createdMs: number;
+  /** The `title` property, when the tree is read with each note's properties (see note-meta.ts). */
+  title?: string;
+  /** `starred: true` in the note's properties. */
+  starred?: boolean;
 }
 
 export interface TreeFolder {

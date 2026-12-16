@@ -8,6 +8,10 @@ export interface TreeNote {
   name: string;
   modifiedMs: number;
   createdMs: number;
+  /** The note's `title` property, shown in the tree instead of the file name. */
+  title?: string;
+  /** `starred: true` in its properties: a ★ in the tree. */
+  starred?: boolean;
 }
 
 export interface TreeFolder {

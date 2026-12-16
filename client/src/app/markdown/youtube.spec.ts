@@ -92,7 +92,7 @@ describe('YouTube links', () => {
     play.click();
     const frame = page.querySelector('iframe')!;
     expect(frame.getAttribute('src')).toBe(`https://www.youtube-nocookie.com/embed/${ID}?autoplay=1`);
-    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-presentation allow-popups');
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-popups');
     expect(frame.getAttribute('referrerpolicy')).toBe('strict-origin-when-cross-origin');
     expect(page.querySelector('[data-yt-play]')).toBeNull();
   });

@@ -107,9 +107,9 @@ export function playVideo(target: EventTarget | null): boolean {
   const frame = document.createElement('iframe');
   frame.src = embedUrl(id);
   frame.title = 'YouTube video';
-  // The player's own scripts, on its own origin; it may go full screen, and open YouTube in a new tab
-  // (which stays sandboxed like the frame).
-  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups');
+  // The player's own scripts, on its own origin; it may open YouTube in a new tab
+  // (which stays sandboxed like the frame). Full screen comes from allowFullscreen, not the sandbox.
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups');
   frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
   frame.allowFullscreen = true;
   // YouTube's player refuses to play without knowing which site it is on: it is told the app's

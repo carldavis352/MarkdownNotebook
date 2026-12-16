@@ -57,10 +57,6 @@ export class NoteSession {
   get path(): string {
     return this.saved.path;
   }
-  /** The hash of the file as last read or saved, which the next save says it replaces. */
-  get baseHash(): string {
-    return this.saved.hash;
-  }
   get text(): string {
     return this.current;
   }
@@ -130,19 +126,6 @@ export class NoteSession {
   /** Save what is pending before the note is closed or renamed. */
   flush(keepalive = false): Promise<void> {
     return this.saveNow(keepalive);
-  }
-
-  /**
-   * Carry on with text typed earlier and not saved (the note's tab was behind another), over the
-   * file it was typed over. Unsaved still, and kept as a draft as before.
-   */
-  resume(text: string): void {
-    if (text === this.current) return;
-    this.current = text;
-    this.events.replaced(text);
-    this.keepDraft();
-    this.set(this.dirty ? 'unsaved' : 'saved');
-    this.schedule();
   }
 
   /** Drop the unsaved text: the note is as it was last saved. */

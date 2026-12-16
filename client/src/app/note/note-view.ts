@@ -19,7 +19,7 @@ import { HeaderPrefs } from './header-prefs';
 import { linkTarget } from './links';
 import { MODES, NoteHeaderComponent, type ViewMode } from './note-header';
 import { wantsNewTab } from '../workspace/new-tab';
-import { shown } from '../workspace/layout';
+import { front } from '../workspace/layout';
 import { VersionSteps } from './version-steps';
 import { applyTemplate, type TemplateMode } from './apply-template';
 import { stepKeyFor } from './step-keys';
@@ -55,12 +55,12 @@ export class NoteViewComponent {
   private readonly editor = viewChild(NoteEditorComponent);
   private readonly blocksView = viewChild(BlocksViewComponent);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  /** The note to show: the pane's tab in front. */
+  /** The note to show: its tab's. */
   readonly note = input<string | null>(null);
-  /** This pane is the one being worked in. */
+  /** Its tab is in front of the pane being worked in. */
   readonly focused = input(true);
-  /** The pane's id (see workspace/layout.ts), to tell when its note stops being shown. */
-  readonly pane = input(-1);
+  /** Its tab's id (see workspace/layout.ts), to tell when the tab closes or shows another note. */
+  readonly tab = input(-1);
   readonly accepted = ACCEPTED;
   readonly uploading = computed(() => this.attacher.busy() > 0);
   /** Files are being dragged over the preview. */
@@ -117,19 +117,20 @@ export class NoteViewComponent {
       holdLeave: (next, go) => {
         const session = this.session;
         if (!session || !session.dirty || this.autoSave()) return false;
-        const pane = next.panes.find((p) => p.id === this.pane());
-        if (pane && shown(pane) === session.path) return false;
-        // Still in a tab (behind another, or moved to the other pane): the typing waits for it.
-        if (next.panes.some((p) => p.tabs.includes(session.path))) return false;
-        const before = this.notebook.workspace.layout().panes.find((p) => p.id === this.pane());
-        const target = pane ? shown(pane) : null;
-        if (pane && before && target && pane.tabs.length === before.tabs.length) {
+        const tab = next.panes.flatMap((p) => p.tabs).find((t) => t.id === this.tab());
+        if (tab?.path === session.path) return false;
+        if (tab?.path) {
           // Another note asked for in this tab: as in the original, it opens in a new tab instead,
-          // and this one keeps its unsaved text.
-          this.notebook.workspace.openTab(target);
+          // and this one keeps its tab and its unsaved text.
+          this.notebook.workspace.openTab(tab.path);
           return true;
         }
-        // Its tab closes: ask first.
+        // Its tab closes: ask first, with the tab in front so the question shows.
+        const now = this.notebook.workspace.layout();
+        const pane = now.panes.findIndex((p) => p.tabs.some((t) => t.id === this.tab()));
+        if (pane >= 0 && front(now.panes[pane]!).id !== this.tab()) {
+          this.notebook.workspace.activate(pane, now.panes[pane]!.tabs.findIndex((t) => t.id === this.tab()));
+        }
         this.leaving.set({ go });
         return true;
       },
@@ -200,10 +201,9 @@ export class NoteViewComponent {
     if (this.focused()) this.notebook.pendingLink.set(null);
     this.steps.dispose();
     if (current) {
-      // With Auto-save off, unsaved text is never saved unasked: it waits for the note's tab (see
-      // holdLeave), and is kept in the browser as a draft as well.
+      // With Auto-save off, unsaved text is never saved unasked: its tab asked first (see
+      // holdLeave); left anyway (the note was deleted, say), it is kept in the browser as a draft.
       if (this.autoSave()) await current.flush();
-      else if (current.dirty) this.notebook.holdDraft(current.path, current.text, current.baseHash);
       current.dispose();
       this.session = null;
       this.dirty.set(false);
@@ -257,19 +257,8 @@ export class NoteViewComponent {
       this.editorText.set(note.content);
       this.state.set('saved');
       this.message.set('');
-      // Text typed here before the note's tab went behind another: back as it was, still unsaved,
-      // when the file hasn't changed since. Otherwise text typed before a reload, that never reached
-      // the file, comes back to keep or drop.
-      const held = this.notebook.takeDraft(path);
-      if (held && held.baseHash === note.hash) this.session.resume(held.text);
-      else this.session.restoreDraft();
-      // Its tab was being closed: ask now that it shows.
-      const ask = this.notebook.closeAsk();
-      if (ask?.path === path) {
-        this.notebook.closeAsk.set(null);
-        if (this.session.dirty) this.leaving.set({ go: ask.go });
-        else ask.go();
-      }
+      // Text typed here before a reload, that never reached the file.
+      this.session.restoreDraft();
       void this.steps.load(path);
     } catch (err) {
       if (load !== this.loads) return;

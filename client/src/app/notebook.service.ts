@@ -8,6 +8,7 @@ import { NoteIndex, notePaths } from './links/wikilinks';
 import { noteHref, openFromSearch } from './note-link';
 import { DialogService } from './shared/dialog';
 import { join, nameOf, noteTitle, parentOf, PRIVATE_DIR } from './tree/tree-model';
+import { PendingLink } from './links/pending-link';
 import type { Layout } from './workspace/layout';
 import { WorkspaceService } from './workspace/workspace.service';
 
@@ -76,7 +77,9 @@ export class NotebookService {
 
   constructor() {
     // A note with unsaved text (Auto-save off) asks before its tab shows something else or closes.
-    this.workspace.leaveGuard = (next, go) => !([...this.views].some((v) => v.holdLeave?.(next, go)) || this.askBeforeClosingHeld(next, go));
+    this.workspace.leaveGuard = (next, go) => ![...this.views].some((v) => v.holdLeave?.(next, go));
+    // A note, or another file in the notebook, dragged from the tree can be dropped on a pane.
+    this.workspace.isOpenable = (path) => /\.md$/i.test(path) || this.fileIndex().get(path) !== undefined;
     if (typeof window === 'undefined') return;
     const fromUrl = () => openFromSearch(window.location.search);
     const first = fromUrl();
@@ -101,46 +104,15 @@ export class NotebookService {
     else window.history.pushState(null, '', url);
   }
 
-  /** Unsaved text of notes whose tab is behind another (Auto-save off), until they are shown again. */
-  private readonly held = new Map<string, { text: string; baseHash: string }>();
-
-  holdDraft(path: string, text: string, baseHash: string): void {
-    this.held.set(path, { text, baseHash });
-  }
-
-  takeDraft(path: string): { text: string; baseHash: string } | undefined {
-    const held = this.held.get(path);
-    this.held.delete(path);
-    return held;
-  }
-
   /** A [[link]] to a note not made yet, clicked: "Create it at …?" waits for an answer. */
-  readonly pendingLink = signal<{ name: string; path: string; where: string } | null>(null);
+  private readonly pending = new PendingLink();
+  readonly pendingLink = this.pending.asked;
 
+  /** "Create note": made only in the notebook the question was asked in. */
   async createPending(): Promise<void> {
-    const link = this.pendingLink();
-    this.pendingLink.set(null);
-    if (link) await this.createAt(link.path);
-  }
-
-  /** A tab whose unsaved text is held is closing: it is shown, and asks (see NoteViewComponent). */
-  readonly closeAsk = signal<{ path: string; go: () => void } | null>(null);
-
-  /** True when a change would close the tab of a note with held text; that tab is shown first. */
-  private askBeforeClosingHeld(next: Layout, go: () => void): boolean {
-    for (const path of [...this.held.keys()]) {
-      if (next.panes.some((p) => p.tabs.includes(path))) continue;
-      const now = this.workspace.layout();
-      const pane = now.panes.findIndex((p) => p.tabs.includes(path));
-      if (pane < 0) {
-        this.held.delete(path);
-        continue;
-      }
-      this.closeAsk.set({ path, go });
-      this.workspace.activate(pane, now.panes[pane]!.tabs.indexOf(path));
-      return true;
-    }
-    return false;
+    if (this.leaving) return this.pending.clear();
+    const path = this.pending.take(this.settings().notebookId);
+    if (path) await this.createAt(path);
   }
 
   /** A note view in a pane comes and goes. */
@@ -163,7 +135,7 @@ export class NotebookService {
    * The typing is kept in the browser as a draft either way.
    */
   async readyToLeave(): Promise<boolean> {
-    const names = [...[...this.views].map((v) => v.unsaved?.() ?? null), ...[...this.held.keys()].map(noteTitle)].filter((n): n is string => !!n);
+    const names = [...this.views].map((v) => v.unsaved?.() ?? null).filter((n): n is string => !!n);
     if (names.length) {
       const ok = await this.dialogs.confirm({
         title: 'Leave without saving?',
@@ -176,6 +148,7 @@ export class NotebookService {
       await this.flushOpen();
     }
     this.leaving = true;
+    this.pending.clear();
     return true;
   }
 
@@ -202,6 +175,8 @@ export class NotebookService {
   async load(): Promise<void> {
     try {
       this.settings.set(await this.api.settings());
+      // A question asked about another notebook's link is not one for this notebook.
+      this.pending.clear();
     } catch (err) {
       this.fail(err);
     } finally {
@@ -400,7 +375,7 @@ export class NotebookService {
     if ('create' in link) {
       // Asked under the note's header (the file is written on the answer, not on the click), naming
       // the exact place, so the folder it goes in is seen before it is made.
-      this.pendingLink.set({ name: noteTitle(link.create), path: link.create, where: link.create.replace(/\.md$/i, '') });
+      this.pending.ask(link.create, noteTitle(link.create), this.settings().notebookId);
       return;
     }
     this.pendingLink.set(null);

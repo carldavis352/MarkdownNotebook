@@ -1,15 +1,17 @@
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
 import { copyText } from '../markdown/clipboard';
 import { NotebookService } from '../notebook.service';
 import { fileMeta, fileName, fileUrl, formatSize, KIND_ICON, kindOf } from './files';
+import { trustedPdfFrame } from './pdf-frame';
 
 /** Text bigger than this is offered as a download, not drawn in the page. */
 export const TEXT_PREVIEW_MAX = 2 * 1024 * 1024;
 
 /**
  * A file that is not a note, open in place of a note (`?file=attachments/Seed+list.pdf`): a
- * picture, a player for sound or film, text (code, CSV, plain text) as text, or, for a PDF or
- * anything else, buttons to open it in the browser's own viewer or to download it. Text is drawn as
+ * picture, a player for sound or film, a PDF in the browser's own viewer, text (code, CSV, plain
+ * text) as text, or, for anything else, a button to download it. Text is drawn as
  * text only, never as a page, and only up to TEXT_PREVIEW_MAX. The file is served read-only; nothing here changes it.
  *
  * As in the original, the head shows the file's icon, name, size and when it changed, with Copy path
@@ -58,7 +60,9 @@ export const TEXT_PREVIEW_MAX = 2 * 1024 * 1024;
               }
             }
             @case ('pdf') {
-              <p class="muted">A PDF opens in your browser’s own viewer: use <strong>Open in a new tab</strong>, or download it.</p>
+              @if (frameUrl(); as src) {
+                <iframe class="doc" [src]="src" [title]="name()" data-testid="file-pdf"></iframe>
+              }
             }
             @default {
               <p class="muted">The app can’t show this kind of file. Download it to open it in another program.</p>
@@ -84,6 +88,7 @@ export const TEXT_PREVIEW_MAX = 2 * 1024 * 1024;
     .where { padding: 0.5rem 1.1rem 0; font-family: ui-monospace, Consolas, monospace; font-size: 0.78rem; color: var(--text-muted); overflow-wrap: anywhere; }
     .page { flex: 1; overflow: auto; padding: 1.5rem 2rem; display: flex; flex-direction: column; align-items: center; gap: 1rem; }
     img, video { max-width: 100%; max-height: 75vh; border-radius: 6px; }
+    .doc { flex: 1 1 auto; align-self: stretch; box-sizing: border-box; min-height: 70vh; width: 100%; border: 1px solid var(--border); border-radius: 6px; }
     audio { width: min(32rem, 100%); }
     .muted { color: var(--text-secondary); max-width: 36rem; }
     .text {
@@ -95,6 +100,7 @@ export const TEXT_PREVIEW_MAX = 2 * 1024 * 1024;
 })
 export class FileViewComponent {
   readonly notebook = inject(NotebookService);
+  private readonly sanitizer = inject(DomSanitizer);
   /** The file shown (the tab's path). */
   readonly path = input<string | null>(null);
   /** ✕: close the tab. */
@@ -103,15 +109,36 @@ export class FileViewComponent {
   readonly copied = signal(false);
   readonly info = computed(() => this.notebook.fileIndex().get(this.path() ?? ''));
   readonly name = computed(() => fileName(this.path() ?? ''));
+  /** What the server's listing says it is (a `.pdf` that doesn't start as one is `other`), else its name. */
+  readonly kind = computed(() => this.info()?.kind ?? kindOf(this.path() ?? ''));
   readonly icon = computed(() => KIND_ICON[this.kind()]);
-  readonly kind = computed(() => kindOf(this.path() ?? ''));
   readonly url = computed(() => fileUrl(this.info()?.path ?? this.path() ?? ''));
   readonly download = computed(() => fileUrl(this.info()?.path ?? this.path() ?? '', true));
+  /** A listed PDF's path alone, so a refreshed file list does not reload the PDF being read. */
+  private readonly pdfPath = computed(() => {
+    const info = this.info();
+    return info?.kind === 'pdf' ? info.path : null;
+  });
+  /** The PDF's address for the frame: built and checked in pdf-frame.ts, from the listing's own path. */
+  readonly frameUrl = computed(() => {
+    const path = this.pdfPath();
+    return path === null ? null : trustedPdfFrame(this.sanitizer, path, { path, kind: 'pdf' });
+  });
   /** A text file's text, once read; until then (or instead) what to say. */
   readonly text = signal<string | null>(null);
   readonly textNote = signal('Loading…');
 
   constructor() {
+    // A link in a PDF opens in the whole tab, even from the frame (the browser's viewer does that,
+    // and no header stops it: see PDF_POLICY in server/src/notes/files.ts). While one is shown, the
+    // browser asks before the app's tab goes anywhere else, so a PDF can't quietly replace the app
+    // with another site.
+    effect((onCleanup) => {
+      if (!this.frameUrl()) return;
+      const ask = (ev: BeforeUnloadEvent) => ev.preventDefault();
+      window.addEventListener('beforeunload', ask);
+      onCleanup(() => window.removeEventListener('beforeunload', ask));
+    });
     effect((onCleanup) => {
       const info = this.info();
       this.text.set(null);

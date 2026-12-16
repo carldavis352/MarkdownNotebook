@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 
 /**
  * Every path a request names goes through here before it touches the disk.
@@ -177,22 +177,21 @@ export function confirmOnDisk(root: string, path: string, names: string[], full:
 export function spelledOnDisk(root: string, path: string): string {
   const names = checkPath(path, 'file');
   const out: string[] = [];
-  let dir = root;
   for (const name of names) {
     let spelled = name;
     try {
-      const listing = readdirSync(dir);
+      // Each folder found through `locate`, as everything else here: inside the notebook, by its name.
+      const listing = readdirSync(locate(root, out.join('/'), 'folder', { allowRoot: true }));
       if (!listing.includes(name)) {
         const matches = listing.filter((n) => sameName(n, name));
         // Two names that differ in case only (possible on a case-sensitive folder): keep the one asked for.
-        if (matches.length !== 1 || !existsSync(join(dir, name))) return path;
+        if (matches.length !== 1 || !existsSync(locate(root, [...out, name].join('/'), 'file'))) return path;
         spelled = matches[0]!;
       }
     } catch {
       return path;
     }
     out.push(spelled);
-    dir = join(dir, spelled);
   }
   return out.join('/');
 }

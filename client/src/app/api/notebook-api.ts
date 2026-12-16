@@ -182,6 +182,8 @@ export interface HistoryStatus {
   enabled?: boolean;
   /** Whether that can be changed from the app here. */
   switchable?: boolean;
+  /** The history another computer shares through the notebook, read when this one keeps none. */
+  shared?: { available: boolean; fetched: string | null; problem: string | null; reading?: boolean } | null;
 }
 
 /** One saved version of a note (see server/src/history/versions.ts). */

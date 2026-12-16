@@ -8,15 +8,16 @@ name: Release
 #              waiting; the whole suite runs on macOS for every pull request, in ci.yml)
 #   version    semantic-release as a dry run: is there a release, and which version
 #   installer  the Windows installer, installed and started once
-#   mac        the Mac app's disk image, opened and started once on a Mac
 #   archive    the built app for Linux and macOS, and the sync client for laptops
-#   release    checksums, attestations, the tag and the release
+#   release    checksums, attestations, the tag and the release (not waiting for a Mac)
+#   mac        then the Mac app's disk image, opened and started once on a Mac, added to the release
+#              (release-mac.yml)
 #
 # semantic-release is installed from the lockfile in .github/release-tools (npm ci, no install
 # scripts), so every package under it is pinned, and is not a dependency of the app.
 # To retry a release that failed, run this by hand on master. A job GitHub cancelled or never
-# started (a Mac runner that wasn't found, say) is retried with "Re-run failed jobs":
-# gh run rerun <run id> --failed. That re-runs the jobs that need it too.
+# started is retried with "Re-run failed jobs" (gh run rerun <run id> --failed), which re-runs the
+# jobs that need it too.
 on:
   push:
     branches: [master]
@@ -36,6 +37,8 @@ defaults:
 
 env:
   SEMANTIC_RELEASE: .github/release-tools/node_modules/.bin/semantic-release
+  # The first line of a release's notes until its Mac disk image is added (release-mac.yml takes it out).
+  MAC_PENDING: The Mac disk image will be added when GitHub's Mac build finishes.
 
 jobs:
   # Node.js 24 (the oldest supported, engines.node) keeps the check names "test (<os>)";
@@ -116,31 +119,6 @@ jobs:
           path: installer/output/markdown-notebook-setup-${{ needs.version.outputs.version }}.exe
           if-no-files-found: error
 
-  mac:
-    needs: version
-    if: needs.version.outputs.version != ''
-    runs-on: macos-latest
-    # Once it has a Mac, a build takes a few minutes; one that hangs fails, and can be re-run.
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false # release builds use no cache
-      - run: npm ci
-      - run: npm run build
-      - uses: ./.github/actions/build-mac-app
-        with:
-          version: v${{ needs.version.outputs.version }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: asset-mac
-          path: installer/output/markdown-notebook-${{ needs.version.outputs.version }}-macos.dmg
-          if-no-files-found: error
-
   archive:
     needs: version
     if: needs.version.outputs.version != ''
@@ -169,8 +147,10 @@ jobs:
             release-assets/*.zip
           if-no-files-found: error
 
+  # The Mac disk image is not waited for: GitHub's Mac machines can be hours in coming. The release
+  # goes out with the other files, says the image follows, and the mac job below adds it.
   release:
-    needs: [version, installer, mac, archive]
+    needs: [version, installer, archive]
     runs-on: ubuntu-latest
     permissions:
       contents: write # the tag and the release
@@ -197,7 +177,7 @@ jobs:
       - name: SHA256SUMS
         working-directory: release-assets
         run: |
-          sha256sum -- *.exe *.dmg *.tar.gz *.zip | tee ../SHA256SUMS
+          sha256sum -- *.exe *.tar.gz *.zip | tee ../SHA256SUMS
           mv ../SHA256SUMS SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -212,3 +192,25 @@ jobs:
           $SEMANTIC_RELEASE 2>&1 | tee release.log
           # What was released is what was built.
           grep -q "Created tag v$VERSION" release.log || { echo "::error::semantic-release did not create v$VERSION, the version that was built."; exit 1; }
+      - name: Say that the Mac disk image follows
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          gh release view "v$VERSION" --json body --jq .body > notes.md
+          { echo "$MAC_PENDING"; echo; cat notes.md; } > notes-with-mac.md
+          gh release edit "v$VERSION" --notes-file notes-with-mac.md
+
+  # After the release: the Mac disk image, built from the tag and checked on a Mac, uploaded with
+  # its line in SHA256SUMS and its attestation (see release-mac.yml). If GitHub never gives it a
+  # Mac, "Re-run failed jobs" tries again (the release itself is not run again), or run
+  # release-mac.yml by hand for the tag.
+  mac:
+    needs: [version, release]
+    uses: ./.github/workflows/release-mac.yml
+    with:
+      tag: v${{ needs.version.outputs.version }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write

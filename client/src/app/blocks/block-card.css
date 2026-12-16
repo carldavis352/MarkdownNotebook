@@ -62,3 +62,20 @@
   .block-toolbar button.primary, .block-toolbar button.danger, .block-toolbar button.edit { min-height: 44px; }
   .completions button { min-height: 44px; }
 }
+
+/* A picture in the drawn block, with a grip at its bottom-right corner to size it by dragging. */
+.block-rendered ::ng-deep .img-wrap { position: relative; display: inline-block; max-width: 100%; }
+.block-rendered ::ng-deep .img-wrap img { outline: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); outline-offset: 1px; }
+.block-rendered ::ng-deep .img-wrap:hover img { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+/* On the corner's edge, so it doesn't cover the picture. */
+.block-rendered ::ng-deep .img-grip {
+  position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; box-sizing: border-box;
+  border-radius: 4px; background: var(--accent); border: 1px solid var(--accent-contrast); box-shadow: 0 1px 2px var(--shadow);
+  cursor: nwse-resize; opacity: 0.92; touch-action: none;
+}
+.block-rendered ::ng-deep .img-grip::after {
+  content: ''; position: absolute; inset: 3px;
+  background: repeating-linear-gradient(135deg, var(--accent-contrast) 0 1.5px, transparent 1.5px 4px);
+}
+.block-rendered ::ng-deep .img-grip:hover,
+.block-rendered ::ng-deep .img-grip:active { opacity: 1; }

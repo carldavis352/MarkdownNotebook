@@ -14,7 +14,7 @@ Robin recorded the birds at the feeder this morning:
 
 ![Morning birds](../attachments/morning-birds.wav)
 
-The order for next year is in [Seed list.pdf](../attachments/Seed%20list.pdf).
+The order for next year is in [📎 Seed list.pdf (923 bytes)](../attachments/Seed%20list.pdf).
 
 Kit found a video on hardening them off before they go out:
 

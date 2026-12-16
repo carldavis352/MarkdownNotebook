@@ -193,12 +193,15 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 - **Delete a block:** **✕** on its card. The `<!-- block N -->` lines that are left are numbered 2, 3, 4… again. Version history keeps the old note, if you change your mind.
 - **Split or join blocks:** type a `<!-- block N -->` line (on its own, with a blank line before and after) in a block, or in Source mode, to split it; delete one in Source mode to join two blocks. The number in the line doesn't matter: blocks go in the order of the file, and the app numbers them again the next time it adds or removes one. Such a line inside a fenced code block is just code.
 - **Click** a task's box to tick it, a link to follow it, a code block's **Copy** to copy it, and **📎 Attach** (or drop files on a card) to add pictures or files to the end of that block.
+- **Size a picture:** drag the small handle at a picture's bottom-right corner. Let go and the new width is written into the note and saved at once: `{width=300}` after a Markdown picture, or `|300` at the end of an Obsidian embed (`![[seedlings.png|300]]`), so other editors that read those sizes show it the same. Widths are kept between 16 and 4000 pixels, and a picture can't be dragged wider than its card. See [picture sizes](#attachments).
 
 Properties are not part of any block: the properties panel above the cards shows them, as in the other views.
 
 ![A note in Blocks view: one card per block](images/blocks.png)
 
 ![Editing one block, with its formatting buttons](images/blocks-edit.png)
+
+![Sizing a picture in a block by dragging its corner](images/blocks-picture-resize.png)
 
 #### Freeform board
 
@@ -231,6 +234,7 @@ With **Auto-save** off (as it starts), what you type waits for **Save**:
 The app watches the notebook folder. When a note or folder changes outside the app (you edit a note in another editor, a script writes one, or OneDrive, Dropbox or Google Drive for desktop brings in a change from your other computer), the folder tree updates by itself within a second or two. Browser tabs open on the same notebook stay in step the same way: a note saved in one tab shows its new text in the others. However many tabs are open, the browser keeps a single connection to the app for this.
 
 - **The open note, with nothing unsaved,** simply shows the new text. You don't have to do anything.
+- **In Blocks view, each block is saved on its own,** as in the original: the save is checked against that block only. A change made elsewhere to *another* block (in Obsidian, by an AI app adding to the note, by a sync), or to the note's properties, is not a conflict: it shows up in the other cards, and the block you are editing stays open with your typing in it, then is saved on top. Only a change to the same block stops saving and asks, as below.
 - **The open note, while you have unsaved edits,** stops saving and says so, so neither version is lost. **Show what you wrote** shows your text, to read or copy. Choose **Show the file and drop my edits** to see the note as it is now, or **Keep my version** to save yours over it.
 - **A note deleted or moved by another program** while it is open says so; anything you typed is still on the screen to copy. A note renamed or moved in another tab of the app stays open under its new name.
 - **Unsaved edits survive a reload.** Until a note is saved, what you typed is also kept in the browser. If the page is closed or reloaded, or the server was not running, opening the note again brings your edits back, unsaved, and you choose: **Keep my version** saves them, **Show the file and drop my edits** discards them. Unsaved edits are kept in this browser only, for 30 days at most.
@@ -332,11 +336,11 @@ Placeholders are filled in as for a new note, with this note's name, and a daily
 
 ### Attachments
 
-Pictures, recordings, videos and PDFs can go in a note. They are saved as ordinary files in the notebook's `attachments` folder (or the folder `attachmentsDir` in `config.json` names), and the note links to them with plain Markdown, so they show in other editors too.
+Any file can go in a note: pictures, recordings, videos and PDFs show in it, and anything else (a Word document, a spreadsheet, a zip) is a link to the file. They are saved as ordinary files in the notebook's `attachments` folder (or the folder `attachmentsDir` in `config.json` names), and the note links to them with plain Markdown, so they show in other editors too.
 
 - **Attach a file:** click **Attach** above the note and pick one or more files, drag files from Explorer or Finder onto the note, or paste a picture (a screenshot, say) with **Ctrl+V**. In Live and Source the link goes where the cursor is (where you drop the file, when you drop one); in Preview it goes at the end of the note.
-- **What can be attached:** pictures (PNG, JPEG, GIF, WebP, AVIF, SVG), sound (MP3, M4A, Ogg, WAV), video (MP4, WebM) and PDFs, up to 50 MB each (`maxUploadMB` in `config.json` changes the limit). The app checks that a file really is what its name says. A file never replaces another: a second `photo.png` is saved as `photo 2.png`. A pasted picture is named by when it was pasted, such as `Pasted image 20260314090507.png`.
-- **What goes in the note:** a picture, recording or video is embedded, `![Seedlings](../attachments/seedlings.png)`, so it shows in place; a PDF is a link, `[Seed list.pdf](../attachments/Seed%20list.pdf)`. Links are written from the note's own folder, which is what most Markdown editors expect.
+- **What can be attached:** any file but a note, up to 50 MB each (`maxUploadMB` in `config.json` changes the limit). Pictures (PNG, JPEG, GIF, WebP, AVIF, SVG), sound (MP3, M4A, Ogg, WAV), video (MP4, WebM) and PDFs show in the app, and for these the app checks that a file really is what its name says. Programs, scripts and shortcuts (such as `.exe`, `.msi`, `.bat`, `.ps1`, `.js`, `.sh`, `.lnk`, `.url`) can be attached too, but the app never opens them: they are only ever downloaded, as plain files, for you to decide what to do with. A file never replaces another: a second `photo.png` is saved as `photo 2.png`. A pasted picture is named by when it was pasted, such as `Pasted image 20260314090507.png`.
+- **What goes in the note:** a picture, recording or video is embedded, `![Seedlings](../attachments/seedlings.png)`, so it shows in place; anything else is a link with a paperclip, its name and its size, `[📎 Seed list.pdf (923 bytes)](../attachments/Seed%20list.pdf)`. Links are written from the note's own folder, which is what most Markdown editors expect.
 - **Obsidian's embeds work too:** `![[seedlings.png]]` shows the picture, found by its name anywhere in the notebook, and `![[seedlings.png|300]]` shows it 300 pixels wide (`|300x200` sets the height as well, and `|Seedlings|300` gives it alt text too). An embed that names no file is marked *Missing*.
 - **Picture sizes:** `{width=300}` straight after a picture, as in `![Seedlings](../attachments/seedlings.png){width=300}`, shows it 300 pixels wide, in Preview, Blocks and Live. A width is a whole number of pixels, kept between 16 and 4000; anything else (`{width=50%}`, say) is left as text. Other editors show the picture at its own size, with `{width=300}` after it as text.
 - **In the note:** pictures show as pictures, in Preview, Blocks and Live. In Live, the line the cursor is on shows its Markdown, to edit, with the picture still drawn below it. Recordings and videos get a player. Click a link to a PDF or another file to open it in the app: a PDF shows in the page (see [PDFs](#pdfs)); any file can be downloaded.

@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, output, signal } from '@ang
 import { DomSanitizer } from '@angular/platform-browser';
 import { copyText } from '../markdown/clipboard';
 import { NotebookService } from '../notebook.service';
-import { fileMeta, fileName, fileUrl, formatSize, KIND_ICON, kindOf } from './files';
+import { fileMeta, fileName, fileUrl, formatSize, isRunnable, KIND_ICON, kindOf } from './files';
 import { trustedPdfFrame } from './pdf-frame';
 
 /** Text bigger than this is offered as a download, not drawn in the page. */
@@ -31,7 +31,7 @@ export const TEXT_PREVIEW_MAX = 2 * 1024 * 1024;
           }
         </div>
         <button type="button" class="button" (click)="copyPath()" data-testid="file-copy-path">{{ copied() ? 'Copied' : 'Copy path' }}</button>
-        @if (kind() !== 'other') {
+        @if (kind() !== 'other' && !runnable()) {
           <a class="button" [href]="url()" target="_blank" rel="noopener">Open in new tab</a>
         }
         <a class="button" [href]="download()" download>Download</a>
@@ -112,6 +112,8 @@ export class FileViewComponent {
   /** What the server's listing says it is (a `.pdf` that doesn't start as one is `other`), else its name. */
   readonly kind = computed(() => this.info()?.kind ?? kindOf(this.path() ?? ''));
   readonly icon = computed(() => KIND_ICON[this.kind()]);
+  /** A program, script or shortcut: the server only sends it as a download. */
+  readonly runnable = computed(() => isRunnable(this.path() ?? ''));
   readonly url = computed(() => fileUrl(this.info()?.path ?? this.path() ?? ''));
   readonly download = computed(() => fileUrl(this.info()?.path ?? this.path() ?? '', true));
   /** A listed PDF's path alone, so a refreshed file list does not reload the PDF being read. */

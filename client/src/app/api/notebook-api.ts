@@ -331,6 +331,14 @@ export class NotebookApi {
     return this.call('PUT', `${this.base}/notes/${encodePath(path)}`, { content, baseHash }, keepalive);
   }
 
+  /**
+   * Save one block (Blocks view): refused only if that block is no longer `base`. The answer is the
+   * whole note as saved, with any change made elsewhere to its other blocks.
+   */
+  saveBlock(path: string, index: number, content: string, base: string, keepalive = false): Promise<Note> {
+    return this.call('PUT', `${this.base}/blocks/${encodePath(path)}`, { index, content, base }, keepalive);
+  }
+
   deleteNote(path: string): Promise<void> {
     return this.call('DELETE', `${this.base}/notes/${encodePath(path)}`);
   }

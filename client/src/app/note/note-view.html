@@ -23,7 +23,7 @@
     (toggleFreeform)="toggleFreeform()"
     (attach)="picker.click()"
   />
-  <input #picker class="picker" type="file" multiple hidden [accept]="accepted" (change)="attachChosen(picker)" />
+  <input #picker class="picker" type="file" multiple hidden (change)="attachChosen(picker)" />
 
   @if (leaving()) {
     <div class="banner ask" role="alertdialog" data-testid="tab-close-warning">

@@ -3,7 +3,7 @@ import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { ApiError } from '../api/notebook-api';
 import { NoteEditorComponent } from '../editor/note-editor';
 import { AttachService } from '../files/attach.service';
-import { ACCEPTED, isNotePath } from '../files/files';
+import { isNotePath } from '../files/files';
 import { BacklinksComponent } from '../links/backlinks-panel';
 import { BlocksViewComponent } from '../blocks/blocks-view';
 import { LayoutSession } from '../blocks/layout-session';
@@ -61,7 +61,6 @@ export class NoteViewComponent {
   readonly focused = input(true);
   /** Its tab's id (see workspace/layout.ts), to tell when the tab closes or shows another note. */
   readonly tab = input(-1);
-  readonly accepted = ACCEPTED;
   readonly uploading = computed(() => this.attacher.busy() > 0);
   /** Files are being dragged over the preview. */
   readonly dropping = signal(false);
@@ -231,6 +230,11 @@ export class NoteViewComponent {
             this.notebook.noteWritten(saved.path, this);
             return saved;
           },
+          saveBlock: async (...args: Parameters<typeof api.saveBlock>) => {
+            const saved = await api.saveBlock(...args);
+            this.notebook.noteWritten(saved.path, this);
+            return saved;
+          },
         },
         {
           state: (state, message) => {
@@ -245,10 +249,18 @@ export class NoteViewComponent {
             this.editorText.set(text);
             this.editorRevision.update((n) => n + 1);
           },
+          // Other blocks changed elsewhere (Blocks view): the cards show it, an open editor stays.
+          merged: (text) => {
+            // At once, so typing before the next redraw goes into the merged text, not the old one.
+            this.blocksView()?.merged(text);
+            this.text.set(text);
+            this.editorText.set(text);
+          },
         },
         undefined,
         notebookId ? localDrafts(notebookId) : undefined,
         () => this.autoSave(),
+        () => this.mode() === 'blocks',
       );
       const layout = new LayoutSession(path, api);
       this.layout.set(layout);

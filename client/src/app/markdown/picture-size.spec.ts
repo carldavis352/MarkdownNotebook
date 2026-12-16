@@ -4,7 +4,7 @@ import type { NotebookFile } from '../api/notebook-api';
 import { FileIndex, kindOf } from '../files/files';
 import { bestTime, timeLimit } from '../../testing/timing';
 import { renderMarkdown } from './markdown';
-import { clampPictureWidth, splitEmbedLabel } from './picture-size';
+import { clampPictureWidth, pictureRefs, setPictureWidth, splitEmbedLabel } from './picture-size';
 
 const files = new FileIndex(['attachments/seed-tray.svg', 'attachments/Beans.mp4'].map((path): NotebookFile => ({ path, size: 1, kind: kindOf(path) })));
 const ctx = { note: 'Garden Journal/Spring planting.md', files };
@@ -65,5 +65,31 @@ describe('picture sizes', () => {
     // Few pictures: drawing thousands of them is slow in a test's pretend browser whatever their size.
     const inputs = [`![a](b)${'{width='.repeat(20_000)}`, `![a](b)${'{width=1'.repeat(20_000)}`, '![a](b){width=12345}'.repeat(500) + 'x'.repeat(100_000), `![a](${'('.repeat(100_000)}`, `![a](b)${'){width=9'.repeat(15_000)}`, `![a](b "${'"){width=1}'.repeat(10_000)}`, '{width=1}'.repeat(15_000), `![[a.png|${'1|'.repeat(50_000)}]]`];
     for (const text of inputs) expect(bestTime(() => renderMarkdown(text))).toBeLessThan(timeLimit());
+  });
+});
+
+describe('finding pictures in Markdown', () => {
+  it('finds both forms in order, with their sizes, and none in code', () => {
+    const text = '![a](x.png){width=20} and ![[y.png|Y|30]]\n`![no](z.png)` ![b](<w w.png> "t")\n~~~\n![no](q.png)\n~~~\n![c]( v.png )';
+    const refs = pictureRefs(text);
+    expect(refs.map((r) => [r.form, r.target, text.slice(r.start, r.end)])).toEqual([
+      ['markdown', 'x.png', '![a](x.png){width=20}'],
+      ['embed', 'y.png', '![[y.png|Y|30]]'],
+      ['markdown', '<w w.png>', '![b](<w w.png> "t")'],
+      ['markdown', 'v.png', '![c]( v.png )'],
+    ]);
+  });
+
+  it('writes a size each way', () => {
+    const text = '![a](x.png) ![[y.png#p|Y|30x9]]';
+    const [md, embed] = pictureRefs(text);
+    expect(setPictureWidth(text, md!, 50)).toBe('![a](x.png){width=50} ![[y.png#p|Y|30x9]]');
+    expect(setPictureWidth(text, embed!, 50)).toBe('![a](x.png) ![[y.png#p|Y|50]]');
+    expect(setPictureWidth(text, md!, 0)).toBe(text);
+  });
+
+  it('finds pictures in 100 KB+ notes built to be slow in linear time', () => {
+    const inputs = ['!['.repeat(60_000), '![a]('.repeat(30_000), `![${'a'.repeat(150_000)}`, `![a](${'b'.repeat(150_000)}`, '`'.repeat(100_000) + '![a](b)', Array.from({ length: 400 }, (_, i) => '`'.repeat(i + 1)).join('x') + '![a](b)', '![[a|'.repeat(30_000), '![a](b "'.repeat(20_000), '```\n'.repeat(40_000)];
+    for (const text of inputs) expect(bestTime(() => pictureRefs(text))).toBeLessThan(timeLimit());
   });
 });

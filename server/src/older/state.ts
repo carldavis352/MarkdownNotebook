@@ -7,6 +7,7 @@ import { FULL_DRIVE_SCOPE } from '../drive/google.js';
 import { HISTORY_CHOICE_FILE } from '../history/switch.js';
 import { writeFileAtomic } from '../notes/atomicWrite.js';
 import { locateSync, nameProblem, syncPathProblem } from '../notes/paths.js';
+import { isPrivate } from '../notes/private.js';
 import { DEFAULT_ID, entriesFrom, NOTEBOOK_STATE_DIR, NOTEBOOKS_FILE, validId, writeEntries, type NotebookEntry } from '../notebooks/registry.js';
 import { OLDER_DAILY_FOLDER } from './settings.js';
 
@@ -246,12 +247,13 @@ const isTemplates = (name: string): boolean => name.toLowerCase() === 'templates
 
 /**
  * The older app's templates folder in a notebook: a `templates` folder (any case) inside a
- * top-level folder, as older installs used, given from the top (`Planning/templates`). Null when
+ * top-level folder, as older installs used, given from the top (`Planning/templates`); never in the
+ * private folder (notes/private.ts), which stays out of the way of everything automatic. Null when
  * the notebook has a templates folder at its top, has none of them, or has several (then it is said
  * in the log: `templatesFolder` must choose).
  */
 function olderTemplatesIn(root: string, log: (message: string) => void): string | null {
-  const top = foldersIn(root).filter((name) => !name.startsWith('.') && !nameProblem(name));
+  const top = foldersIn(root).filter((name) => !name.startsWith('.') && !nameProblem(name) && !isPrivate(name));
   if (top.some(isTemplates)) return null;
   const found = top.flatMap((name) =>
     foldersIn(join(root, name))

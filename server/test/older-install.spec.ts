@@ -259,6 +259,12 @@ describe('records from an older install', () => {
     const own = config({ templatesFolder: 'Patterns' });
     importOlderState(own, { settingsDir: settings, stateDir: join(base, 'state-2'), log: () => undefined });
     expect(own.templatesFolder).toBe('Patterns');
+    // Not in the private folder: that one is never counted.
+    mkdirSync(join(notes, 'Private', 'templates'), { recursive: true });
+    const withPrivate = config();
+    importOlderState(withPrivate, { settingsDir: settings, stateDir: join(base, 'state-5'), log: () => undefined });
+    expect(withPrivate.templatesFolder).toBe('Planning/templates');
+    rmSync(join(notes, 'Private'), { recursive: true });
     // Several such folders: none is used, and the log says to choose.
     mkdirSync(join(notes, 'Archive', 'TEMPLATES'), { recursive: true });
     const lines: string[] = [];

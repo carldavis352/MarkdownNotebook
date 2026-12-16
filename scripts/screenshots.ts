@@ -22,6 +22,12 @@ async function fresh(): Promise<Page> {
   return context.newPage();
 }
 
+/** The same, as a phone: a narrow screen that is touched. */
+async function phone(): Promise<Page> {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' });
+  return context.newPage();
+}
+
 async function shot(page: Page, name: string): Promise<void> {
   if (wanted && !wanted.has(name)) return;
   // No hover highlight in the tree, and fonts settled.
@@ -198,6 +204,17 @@ if (only !== 'drive') {
     await page.keyboard.press('ArrowRight');
     await page.getByTestId('pane-divider').blur();
     await shot(page, 'tabs-split');
+
+    // On a phone: the note with the bar above it, then the tree's drawer pulled out over it.
+    page = await phone();
+    await page.goto(`${demo.base}/?note=${encodeURIComponent('Recipes/Tomato soup.md')}`);
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    await page.getByTestId('preview').waitFor();
+    await shot(page, 'phone-note');
+    await page.getByTestId('drawer-toggle').click();
+    await page.locator('.shell.drawer-open').waitFor();
+    await page.waitForTimeout(300);
+    await shot(page, 'phone-drawer');
 
     // The sidebar's Insights tab: recently edited notes and attachments.
     page = await openNote(demo.base, 'Welcome.md', 'Preview');

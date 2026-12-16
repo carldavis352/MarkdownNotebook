@@ -17,8 +17,11 @@ import { nameProblem } from '../notes/paths.js';
  *   driveStatePath        where that app kept what the last Drive sync agreed on: brought in once
  *                         (see older/state.ts)
  *
- * And a default that changed: that app put daily notes in `Calendar`, so a config.json with any
- * of its keys gets `dailyFolder: "Calendar"` unless it says otherwise.
+ * And defaults that changed: that app put daily notes in `Calendar`, so a config.json with any
+ * of its keys gets `dailyFolder: "Calendar"` unless it says otherwise. It read templates from a
+ * `templates` folder inside a top-level folder: a notebook that has one such folder (and no
+ * `Templates`) keeps using it unless `templatesFolder` says otherwise (see older/state.ts, which
+ * looks at the notebook folder).
  *
  * What was read is said once at start (server.ts), naming the keys, never their values.
  */
@@ -34,6 +37,8 @@ export interface OlderSettings {
   driveFolderNested: boolean;
   /** Whether config.json sets `dailyFolder` itself (else an older install's `Calendar` may apply). */
   dailyFolderSet: boolean;
+  /** Whether config.json sets `templatesFolder` itself (else an older install's folder may apply). */
+  templatesFolderSet: boolean;
 }
 
 /** Old top-level key → key in today's `drive` block. */
@@ -51,7 +56,7 @@ export const OLDER_DAILY_FOLDER = 'Calendar';
  * changed. `baseDir` is the settings file's folder (relative paths are from there).
  */
 export function readOlderSettings(raw: Record<string, unknown>, baseDir: string): { raw: Record<string, unknown>; older: OlderSettings } {
-  const older: OlderSettings = { used: [], warnings: [], driveStatePath: null, driveFolderNested: false, dailyFolderSet: raw['dailyFolder'] !== undefined };
+  const older: OlderSettings = { used: [], warnings: [], driveStatePath: null, driveFolderNested: false, dailyFolderSet: raw['dailyFolder'] !== undefined, templatesFolderSet: raw['templatesFolder'] !== undefined };
   const has = (key: string) => Object.hasOwn(raw, key) && raw[key] !== undefined && raw[key] !== null;
   const oldKeys = [...Object.keys(DRIVE_KEYS), 'driveFolder', 'driveStatePath'].filter(has);
   if (oldKeys.length === 0) return { raw, older };

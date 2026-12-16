@@ -303,7 +303,7 @@ A note counts for the day in its `date` property (`date: 2026-03-14`), or else, 
 
 #### Templates
 
-A template is an ordinary note in the `Templates` folder (or the folder `templatesFolder` in `config.json` names). A new note can start as a copy of one, with these filled in:
+A template is an ordinary note in the `Templates` folder (or the folder `templatesFolder` in `config.json` names; a notebook from an [older install](install.md#moving-from-an-older-install) keeps a `templates` folder inside a top-level folder, as older installs used). A new note can start as a copy of one, with these filled in:
 
 | Placeholder | Becomes |
 | --- | --- |

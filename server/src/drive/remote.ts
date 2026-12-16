@@ -19,9 +19,11 @@ export interface Skipped {
   failed: Set<string>;
   /** A file and a folder with the same name, one on each side. */
   clashes: Set<string>;
+  /** Files the person may only view in Drive: they download, but edits made here stay here. */
+  readOnly: Set<string>;
 }
 
-export const newSkipped = (): Skipped => ({ tooLarge: new Set(), badNames: new Set(), duplicates: new Set(), native: new Set(), failed: new Set(), clashes: new Set() });
+export const newSkipped = (): Skipped => ({ tooLarge: new Set(), badNames: new Set(), duplicates: new Set(), native: new Set(), failed: new Set(), clashes: new Set(), readOnly: new Set() });
 
 /** Names compared as this computer's disk compares them. */
 export const foldKey = (path: string, caseInsensitive: boolean): string => (caseInsensitive ? path.normalize('NFC').toLowerCase() : path);

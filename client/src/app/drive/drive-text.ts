@@ -67,6 +67,12 @@ export function skippedLines(sync: DriveSync): { text: string; paths: string[] }
   return lines;
 }
 
+/** The files read-only in Drive, named, and what that means (after "Read-only in Drive:"); null when there are none. */
+export function readOnlyLine(sync: DriveSync): string | null {
+  const paths = sync.skipped.readOnly ?? [];
+  return paths.length ? `${paths.join(', ')} — these download, but local edits to them stay on this machine.` : null;
+}
+
 /** What the panel asks before changing what the app may reach in the Drive. */
 export function scopeQuestion(scope: 'file' | 'full', connected: boolean): { title: string; message: string; confirm: string; danger?: boolean } {
   const again = connected ? ' The app disconnects now; connect again to allow the new access.' : '';

@@ -17,6 +17,11 @@ import { loadClient, type OAuthClient } from './secrets.js';
  *   - The browser is on this computer: Google sends it to the one-shot listener, which finishes.
  *   - The app is on a server: the browser can't reach the listener, so the person pastes the
  *     address it was sent to into the app (`finish`).
+ *
+ * When Google stops accepting the saved sign-in (it was revoked, or expired: a client still in
+ * "Testing" gets seven days), the person signs in again (`connect({ again: true })`) without
+ * disconnecting: the old token stays until the new one is saved over it, and each notebook's folder
+ * choice and sync records are untouched, so syncing carries on where it stopped.
  */
 
 export type DriveState = 'off' | 'no-client' | 'not-connected' | 'connecting' | 'connected' | 'error';
@@ -35,6 +40,8 @@ export interface DriveStatus {
    * next sign-in asks for.
    */
   scope: DriveScope;
+  /** Connected, but Google refuses the saved sign-in: signing in again fixes it. */
+  refused: boolean;
 }
 
 interface Pending {
@@ -131,7 +138,7 @@ export class DriveConnection {
   }
 
   status(): DriveStatus {
-    const base = { account: null, folderName: this.config.folderName, scope: this.grantedScope() ?? this.wantedScope() };
+    const base = { account: null, folderName: this.config.folderName, scope: this.grantedScope() ?? this.wantedScope(), refused: false };
     if (!this.config.enabled) return { ...base, state: 'off', detail: 'Google Drive sync is off. Turn it on in config.json ("drive": { "enabled": true }).' };
     let token: StoredToken | null;
     try {
@@ -139,8 +146,9 @@ export class DriveConnection {
     } catch (err) {
       return { ...base, state: 'error', detail: this.told(err) };
     }
-    if (token) return { ...base, state: this.problem ? 'error' : 'connected', detail: this.problem, account: token.account };
-    if (this.pending) return { ...base, state: 'connecting', detail: null };
+    // Signing in, for the first time or again.
+    if (this.pending) return { ...base, state: 'connecting', detail: null, account: token?.account ?? null };
+    if (token) return { ...base, state: this.problem ? 'error' : 'connected', detail: this.problem, account: token.account, refused: this.problem !== null };
     try {
       loadClient(this.config.secretsPath);
     } catch (err) {
@@ -191,15 +199,19 @@ export class DriveConnection {
     return this.access;
   }
 
-  /** Begin a sign-in: the address of Google's consent page, for the browser to open. */
-  async connect(): Promise<{ authUrl: string }> {
+  /**
+   * Begin a sign-in: the address of Google's consent page, for the browser to open. `again`: sign
+   * in again while connected (Google refused the saved sign-in), for the same access as before.
+   */
+  async connect({ again = false }: { again?: boolean } = {}): Promise<{ authUrl: string }> {
     if (!this.config.enabled) throw new DriveProblem('Google Drive sync is off in config.json.', 409);
-    if (this.connected()) throw new DriveProblem('Already connected. Disconnect first to use another account.', 409);
+    if (this.connected() && !again) throw new DriveProblem('Already connected. Disconnect first to use another account.', 409);
     const client = loadClient(this.config.secretsPath);
     this.cancel();
     const pkce = createPkce();
     const state = newState();
-    const scope = this.wantedScope();
+    // Again: the access the saved sign-in had, so a folder chosen with full access stays usable.
+    const scope = (again ? this.grantedScope() : null) ?? this.wantedScope();
     let listener: Loopback | null = null;
     if (this.options.listen !== false) {
       listener = await listenOnce(async (url) => {

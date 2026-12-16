@@ -73,7 +73,7 @@ export class FakeDrive extends FakeGoogle {
   private meta(item: Item): Record<string, unknown> {
     return {
       ...(item.target ? { shortcutDetails: { targetId: item.target, targetMimeType: this.items.get(item.target)?.mimeType } } : {}),
-      ...(item.mimeType === FOLDER ? { capabilities: { canAddChildren: !item.readOnly } } : {}),
+      ...(item.mimeType === FOLDER ? { capabilities: { canAddChildren: !item.readOnly } } : item.readOnly ? { capabilities: { canEdit: false } } : {}),
       id: item.id,
       name: item.name,
       mimeType: item.mimeType,
@@ -278,6 +278,7 @@ export class FakeDrive extends FakeGoogle {
     if (up) {
       const target = up[1] ? decodeURIComponent(up[1]) : null;
       if (target && !this.visible(target)) return null;
+      if (target && this.items.get(target)?.readOnly) return json(403, { error: { code: 403, message: 'Read only (fake)', errors: [{ reason: 'insufficientFilePermissions' }] } });
       this.uploads.push(p.get('uploadType') ?? '');
       if (p.get('uploadType') === 'resumable') {
         const sid = randomBytes(8).toString('hex');

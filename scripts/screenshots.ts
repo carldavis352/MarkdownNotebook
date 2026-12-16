@@ -657,6 +657,44 @@ try {
   await full.getByTestId('drive-toggle').click();
   await fullPanel.getByText('You chose this folder.').waitFor();
   await shot(full, 'drive-full-access');
+
+  // Google refusing the saved sign-in (invented), and files someone shared to view only.
+  let refused = true;
+  const again = await fresh();
+  await again.clock.setFixedTime(new Date('2026-03-21T09:35:00Z'));
+  await again.route('**/api/drive', (route) =>
+    route.fulfill({
+      json: {
+        state: refused ? 'error' : 'connected',
+        refused,
+        detail: refused ? 'Google refused the sign-in: it has expired or was withdrawn. Choose Sign in again in the Google Drive panel.' : null,
+        account: 'robin.vale@example.com',
+        folderName: 'Garden notes',
+        scope: 'full',
+        folder: { name: 'Garden notes', location: 'Shared with me', chosen: true },
+        sync: {
+          state: refused ? 'error' : 'idle',
+          lastSync: refused ? '2026-03-14T09:30:00Z' : '2026-03-21T09:34:00Z',
+          lastError: refused ? 'Google refused the sign-in: it has expired or was withdrawn.' : null,
+          last: { full: false, uploaded: 0, downloaded: 2, deletedLocal: 0, trashedRemote: 0, moved: 0 },
+          conflicts: [],
+          skipped: { tooLarge: [], badNames: [], duplicates: [], native: 0, failed: [], clashes: [], readOnly: refused ? [] : ['Seed swap rules.md', 'Allotment map.md'] },
+          waiting: [],
+          removed: [],
+        },
+      },
+    }),
+  );
+  await again.goto(`${driveDemo.base}/?note=${encodeURIComponent('Welcome.md')}`);
+  await again.getByTestId('drive-toggle').click();
+  const againPanel = again.getByTestId('drive-panel');
+  await againPanel.getByTestId('drive-reauth').waitFor();
+  await shot(again, 'drive-reauth');
+  refused = false;
+  await againPanel.getByRole('button', { name: 'Close', exact: true }).click();
+  await again.getByTestId('drive-toggle').click();
+  await againPanel.getByTestId('drive-readonly').waitFor();
+  await shot(again, 'drive-read-only');
 } finally {
   await browser.close();
   await driveDemo.stop();

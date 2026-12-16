@@ -358,10 +358,54 @@ describe('limits and trouble', () => {
     await pc.sync();
     pc.write('a.md', 'a2');
     pc.write('b.md', 'b2');
-    drive.trouble.push({ status: 403, reason: 'insufficientFilePermissions', when: (url) => url.includes('/upload/') });
+    drive.trouble.push({ status: 403, reason: 'storageQuotaExceeded', when: (url) => url.includes('/upload/') });
     await pc.sync();
     expect([...pc.engine.skipped.failed]).toEqual(['a.md']);
     expect(drive.remoteRead('b.md')).toBe('b2');
+  });
+
+  it('downloads files that are read-only in Drive, keeps changes made here, and names them', async () => {
+    const pc = computer('pc');
+    drive.remoteWrite('Shared plan.md', 'v1');
+    drive.remoteWrite('Mine.md', 'mine');
+    await pc.sync();
+    const shared = drive.find('Shared plan.md')!;
+    shared.readOnly = true;
+    // Changed here: not sent, not retried as a failure, listed by name.
+    pc.write('Shared plan.md', 'my edit');
+    const uploads = drive.uploads.length;
+    await pc.sync(true);
+    expect(drive.remoteRead('Shared plan.md')).toBe('v1');
+    expect(drive.uploads.length).toBe(uploads);
+    expect([...pc.engine.skipped.readOnly]).toEqual(['Shared plan.md']);
+    expect([...pc.engine.skipped.failed]).toEqual([]);
+    expect(pc.read('Shared plan.md')).toBe('my edit');
+    // Changed in Drive too: Drive's version comes down beside it; this one stays.
+    shared.readOnly = false;
+    drive.remoteWrite('Shared plan.md', 'v2');
+    shared.readOnly = true;
+    await pc.sync(true);
+    expect(pc.read('Shared plan.md')).toBe('my edit');
+    const copy = readdirSync(pc.root).find((n) => n.startsWith('Shared plan (conflict'));
+    expect(copy && pc.read(copy)).toBe('v2');
+    expect(drive.remoteRead('Shared plan.md')).toBe('v2');
+    // Deleted here: Drive won't let it go, so it comes back.
+    pc.remove('Shared plan.md');
+    await pc.sync(true);
+    expect(pc.read('Shared plan.md')).toBe('v2');
+    expect(drive.find('Shared plan.md')?.trashed).toBe(false);
+    expect(pc.engine.skipped.readOnly.has('Shared plan.md')).toBe(true);
+  });
+
+  it('takes a refusal to write as read-only when Drive’s capabilities were out of date', async () => {
+    const pc = computer('pc');
+    pc.write('a.md', 'a');
+    await pc.sync();
+    pc.write('a.md', 'a2');
+    drive.trouble.push({ status: 403, reason: 'insufficientFilePermissions', when: (url) => url.includes('/upload/') });
+    await pc.sync();
+    expect([...pc.engine.skipped.readOnly]).toEqual(['a.md']);
+    expect([...pc.engine.skipped.failed]).toEqual([]);
   });
 
   it('leaves files over the size limit out, both ways, and uses a resumable upload for large ones', async () => {

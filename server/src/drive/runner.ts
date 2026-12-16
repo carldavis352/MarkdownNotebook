@@ -23,7 +23,7 @@ export interface SyncStatus {
   last: Omit<PassResult, 'conflicts' | 'changedLocal'> | null;
   /** Files that changed on both sides, newest last, with where Drive's version was saved. */
   conflicts: ConflictRecord[];
-  skipped: { tooLarge: string[]; badNames: string[]; duplicates: string[]; native: number; failed: string[]; clashes: string[] };
+  skipped: { tooLarge: string[]; badNames: string[]; duplicates: string[]; native: number; failed: string[]; clashes: string[]; readOnly: string[] };
   /**
    * Deletes held back because there were many, waiting for the person: `local` would remove files
    * here (as in Drive), `remote` would trash them in Drive (as here). Up to 100 paths each.
@@ -273,6 +273,7 @@ export class DriveSync {
         native: engine?.skipped.native.size ?? 0,
         failed: list(engine?.skipped.failed),
         clashes: list(engine?.skipped.clashes),
+        readOnly: list(engine?.skipped.readOnly),
       },
       waiting: engine
         ? (['local', 'remote'] as const).flatMap((direction) => {

@@ -4,7 +4,7 @@ import { NotebookService } from '../notebook.service';
 import { noteHref } from '../note-link';
 import { DialogService } from '../shared/dialog';
 import { DriveFolderPickerComponent } from './drive-folder-picker';
-import { ago, driveLabel, lastSyncSummary, scopeQuestion, skippedLines } from './drive-text';
+import { ago, driveLabel, lastSyncSummary, readOnlyLine, scopeQuestion, skippedLines } from './drive-text';
 
 /**
  * Google Drive: connect, see how the sync is going (when it last ran, what it did, notes that
@@ -94,6 +94,10 @@ import { ago, driveLabel, lastSyncSummary, scopeQuestion, skippedLines } from '.
                   }
                 </ul>
               }
+              <!-- Read-only is a fact about how the file was shared, not a fault: it still syncs down. -->
+              @if (readOnly(sync); as line) {
+                <p class="note" data-testid="drive-readonly"><strong>Read-only in Drive:</strong> {{ line }}</p>
+              }
               @for (line of skipped(sync); track line.text) {
                 <details class="skipped">
                   <summary>Not synced: {{ line.text }}</summary>
@@ -127,7 +131,17 @@ import { ago, driveLabel, lastSyncSummary, scopeQuestion, skippedLines } from '.
             }
           }
           @default {
-            <p class="problem">{{ s.detail }}</p>
+            @if (s.refused) {
+              <!-- Connected on paper, refused in practice: the way back in that doesn't go through Disconnect. -->
+              <p class="warn" data-testid="drive-reauth-warning">
+                <strong>Google is refusing this connection.</strong>
+                Nothing has synced since {{ s.sync?.lastSync ? ago(s.sync!.lastSync!) : 'the last successful sync' }}: edits made here have not gone up, and edits made elsewhere have not come down.
+                Signing in again fixes it, and nothing in the notebook is touched.
+              </p>
+              <p class="small" data-testid="drive-reauth-detail">{{ s.detail }}</p>
+            } @else {
+              <p class="problem">{{ s.detail }}</p>
+            }
           }
         }
         @if (s.state === 'connected' || s.state === 'not-connected' || s.state === 'error') {
@@ -156,6 +170,9 @@ import { ago, driveLabel, lastSyncSummary, scopeQuestion, skippedLines } from '.
           @if (s.state === 'connected' || s.state === 'error') {
             <button type="button" [disabled]="busy()" (click)="disconnect()">Disconnect…</button>
           }
+          @if (s.state === 'error' && s.refused) {
+            <button type="button" class="primary" [disabled]="busy()" (click)="connect(true)" data-testid="drive-reauth">Sign in again</button>
+          }
           <button type="button" (click)="box.close()">Close</button>
           @if (s.state === 'connected') {
             <button type="button" class="primary" [disabled]="busy() || s.sync?.state === 'syncing'" (click)="syncNow()">Sync now</button>
@@ -183,6 +200,8 @@ import { ago, driveLabel, lastSyncSummary, scopeQuestion, skippedLines } from '.
     .small { font-size: 0.9rem; color: var(--text-secondary); }
     a { color: var(--accent); }
     .problem { color: var(--danger); }
+    .warn { border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 6px; padding: 0.6rem 0.75rem; }
+    .note { font-size: 0.9rem; color: var(--text-secondary); }
     .waiting { border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 6px; padding: 0.6rem 0.75rem; margin: 0 0 0.75rem; }
     .waiting p { margin-bottom: 0.4rem; }
     .waiting ul, .removed ul { margin: 0.25rem 0; padding-left: 1.25rem; max-height: 20vh; overflow: auto; font-size: 0.9rem; }
@@ -228,6 +247,7 @@ export class DrivePanelComponent implements OnInit {
   readonly ago = (iso: string) => ago(iso);
   readonly summary = lastSyncSummary;
   readonly skipped = skippedLines;
+  readonly readOnly = readOnlyLine;
   private poll: ReturnType<typeof setInterval> | null = null;
   /** The state at the foot of the sidebar is looked at again now and then. */
   private readonly refresh = setInterval(() => void this.load(), 60_000);
@@ -291,9 +311,10 @@ export class DrivePanelComponent implements OnInit {
     this.stopPolling();
   }
 
-  async connect(): Promise<void> {
+  /** `again`: sign in again while connected, keeping the folder and what was synced. */
+  async connect(again = false): Promise<void> {
     await this.run(async () => {
-      const { authUrl } = await this.notebook.api.driveConnect();
+      const { authUrl } = await this.notebook.api.driveConnect(again);
       this.authUrl.set(authUrl);
       this.pasted.set('');
       window.open(authUrl, '_blank', 'noopener,noreferrer');

@@ -106,6 +106,50 @@ describe('syncing through the app', () => {
   });
 });
 
+describe('signing in again', () => {
+  it('when Google refuses the sign-in, signs in again without disconnecting, keeping the folder and what was synced', async () => {
+    const { app, sync } = await connected();
+    await sync.syncNow();
+    const records = join(folder, 'state', 'notebook-state', 'default', 'drive', 'sync.json');
+    const folderId = (JSON.parse(readFileSync(records, 'utf8')) as { folderId: string }).folderId;
+    // Google withdraws the sign-in (a client in Testing, after seven days).
+    drive.refreshTokens.clear();
+    drive.accessTokens.clear();
+    await sync.syncNow();
+    const refused = await request(app).get('/api/drive').expect(200);
+    expect(refused.body).toMatchObject({ state: 'error', refused: true, account: 'robin.vale@example.com', sync: { state: 'error' } });
+    expect(refused.body.detail).toMatch(/Sign in again/);
+    // Connect is for when not connected; Sign in again is this.
+    await request(app).post('/api/drive/connect').send({}).expect(409);
+    const { body } = await request(app).post('/api/drive/connect').send({ again: true }).expect(200);
+    expect((await request(app).get('/api/drive').expect(200)).body).toMatchObject({ state: 'connecting', account: 'robin.vale@example.com' });
+    const back = await request(app).post('/api/drive/finish').send({ url: drive.consent(body.authUrl) }).expect(200);
+    expect(back.body).toMatchObject({ state: 'connected', refused: false });
+    // The same folder and records: the next sync carries on, uploading only what changed.
+    sync.stop();
+    writeFileSync(join(folder, 'Garden Journal', 'Welcome.md'), '# Welcome, edited while refused\n');
+    await sync.syncNow();
+    const after = await request(app).get('/api/drive').expect(200);
+    expect(after.body.sync).toMatchObject({ state: 'idle', last: { uploaded: 1, downloaded: 0 } });
+    expect((JSON.parse(readFileSync(records, 'utf8')) as { folderId: string }).folderId).toBe(folderId);
+    expect([...drive.items.values()].filter((i) => i.name === 'Markdown Notebook' && !i.trashed)).toHaveLength(1);
+    expect(drive.remoteRead('Welcome.md')).toBe('# Welcome, edited while refused\n');
+    expect(drive.leaks(logged.join('\n'))).toEqual([]);
+  });
+
+  it('can be cancelled, leaving the refused sign-in as it was', async () => {
+    const { app, sync } = await connected();
+    await sync.syncNow();
+    drive.refreshTokens.clear();
+    drive.accessTokens.clear();
+    await sync.syncNow();
+    await request(app).post('/api/drive/connect').send({ again: true }).expect(200);
+    const res = await request(app).post('/api/drive/cancel').expect(200);
+    expect(res.body).toMatchObject({ state: 'error', refused: true });
+    expect(readFileSync(join(folder, 'state', 'drive-token.json'), 'utf8')).toContain('refreshToken');
+  });
+});
+
 describe('the panel’s controls', () => {
   it('limits Sync now to once in ten seconds', async () => {
     const { app } = await connected();

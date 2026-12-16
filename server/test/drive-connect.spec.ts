@@ -153,7 +153,7 @@ describe('connecting through the API', () => {
   it('connects by pasting the address back, and keeps the token private', async () => {
     const { app } = setup();
     let res = await request(app).get('/api/drive').expect(200);
-    expect(res.body).toEqual({ state: 'not-connected', detail: null, account: null, folderName: 'Markdown Notebook', scope: 'file', folder: { name: 'Markdown Notebook', location: null, chosen: false }, sync: null });
+    expect(res.body).toEqual({ state: 'not-connected', detail: null, account: null, folderName: 'Markdown Notebook', scope: 'file', folder: { name: 'Markdown Notebook', location: null, chosen: false }, sync: null, refused: false });
     expect((await request(app).get('/api/health')).body.drive).toBe('not-connected');
 
     res = await request(app).post('/api/drive/connect').expect(200);

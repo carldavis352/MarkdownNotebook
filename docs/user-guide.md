@@ -479,6 +479,10 @@ The app can keep a copy of each notebook in your Google Drive, each in its own f
 - **Connect:** with `"drive": { "enabled": true }` in `config.json`, **◈** appears in the sidebar's tab row (pointing at it says how sync is going). Choose it, then **Connect…**. Google's sign-in page opens in a new tab: choose your account and allow access.
 - **On this computer** Google then sends the browser back to the app, which finishes connecting by itself.
 - **On a server** the browser ends on a page that can't be reached, at an address starting `http://127.0.0.1:`. Copy the whole address from the address bar, paste it into the box in the panel, and choose **Finish connecting**. The app accepts only that kind of address, from the sign-in it started.
+- **Sign in again:** if Google stops accepting the app's sign-in (it was withdrawn, or the OAuth client is still in *Testing*, where sign-ins last seven days), the panel says *Google is refusing this connection* and offers **Sign in again**. It connects the same way as **Connect…** (on a server, paste the address back), for the same access as before, without disconnecting first: each notebook keeps its Drive folder and what it had synced, and syncing carries on from where it stopped.
+
+  ![The Google Drive panel when Google refuses the sign-in, with Sign in again](images/drive-reauth.png)
+
 - **Disconnect…** forgets the app's access to your Drive, here and at Google. Your notes stay on the computer and in Drive.
 - **Every notebook:** you connect once, for the whole app. Then every notebook syncs with its own Drive folder, and the panel shows the notebook that is open: its folder, its last sync, its conflicts, and the deletes it is waiting to ask about. Nothing in one notebook's folder ever reaches another's. A notebook keeps the Drive folder it first synced with when you rename it. Notebooks that have synced before keep syncing while the app runs, even when they aren't open; a new notebook starts syncing when it is first opened.
 
@@ -497,6 +501,10 @@ To sync a notebook with a folder that is already in your Drive (in My Drive, sha
 Untick it to go back to access to only what the app makes; each notebook then syncs with the folder the app made for it. Full access lets the app (and its saved sign-in) see, change and delete every file in your Drive, and lets anyone who can open the app see your folders' names. [Full access](google-drive-setup.md#full-access-optional) explains the trade-off and what Google shows when you connect. With `"scope": "full"` in the `drive` settings of `config.json`, the app asks for full access from the first sign-in.
 
 ![The Google Drive panel, waiting for the address to be pasted back](images/drive-paste.png)
+
+**Read-only files:** a file someone shared with you to view only (with full access, in a folder you chose) still downloads, and Drive's changes keep coming down. Changes you make to it here stay on this computer; the panel names these files under **Read-only in Drive**, instead of trying to send them every time. If it changed on both sides, Drive's version is saved beside yours, as with any conflict. Deleting one here brings it back, since Drive won't let it go.
+
+![The Google Drive panel naming two files that are read-only in Drive](images/drive-read-only.png)
 
 Once connected, the app syncs every minute and a few seconds after you save, also while no browser is open. A delete is copied only when the other side hasn't changed the note; renames and moves are followed both ways. Notes the sync removes here (because they went from Drive) go to the app's own trash outside the notebook for 30 days. If one sync would delete many files at once, either way, it waits and asks first (see below). Folders whose names start with a dot (`.git`, `.obsidian`), and anything in `drive.exclude`, never sync. [How sync behaves](google-drive-setup.md#how-sync-behaves) has the details.
 

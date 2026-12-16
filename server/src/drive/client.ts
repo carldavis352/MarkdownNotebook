@@ -28,7 +28,8 @@ export interface DriveFile {
   trashed?: boolean;
   /** Asked for only by the folder chooser. */
   shortcutDetails?: { targetId?: string; targetMimeType?: string };
-  capabilities?: { canAddChildren?: boolean };
+  /** `canEdit: false`: the person may only view the file (shared with them so). Absent: may edit. */
+  capabilities?: { canEdit?: boolean; canAddChildren?: boolean };
 }
 
 /** A shortcut in Drive: the chooser follows one to the folder it points at. */
@@ -64,7 +65,8 @@ export interface ClientOptions {
   random?: () => number;
 }
 
-const FIELDS = 'id,name,mimeType,md5Checksum,size,parents,trashed';
+const BASE_FIELDS = 'id,name,mimeType,md5Checksum,size,parents,trashed';
+const FIELDS = `${BASE_FIELDS},capabilities(canEdit)`;
 /** Up to this size a file goes in one request; larger ones use a resumable upload. */
 export const MULTIPART_LIMIT = 5 * 1024 * 1024;
 const RATE_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded', 'backendError', 'internalError']);
@@ -134,7 +136,7 @@ export class DriveClient {
       const retry = !res || status === 429 || status >= 500 || (status === 403 && reason !== undefined && RATE_REASONS.has(reason));
       if (!retry || attempt + 1 >= this.attempts) {
         const what = res ? `HTTP ${status}${reason ? `, ${reason}` : ''}` : 'no answer';
-        const message = status === 401 ? 'Google no longer accepts the app’s sign-in. Disconnect, then connect again.' : `Google Drive refused a request (${what}).`;
+        const message = status === 401 ? 'Google no longer accepts the app’s sign-in. Choose Sign in again in the Google Drive panel.' : `Google Drive refused a request (${what}).`;
         throw new DriveApiError(message, 502, status, reason);
       }
       const after = Number(res?.headers.get('retry-after'));
@@ -171,7 +173,7 @@ export class DriveClient {
    * where it is, whether the app may add files to it), or null when it isn't there or can't be seen.
    */
   async folderInfo(id: string): Promise<DriveFile | null> {
-    const fields = `${FIELDS},shortcutDetails(targetId,targetMimeType),capabilities(canAddChildren)`;
+    const fields = `${BASE_FIELDS},shortcutDetails(targetId,targetMimeType),capabilities(canEdit,canAddChildren)`;
     const res = await this.request(`${this.api}/files/${encodeURIComponent(id)}?${new URLSearchParams({ fields })}`, {}, (s) => s === 404 || (s >= 200 && s < 300));
     return res.status === 404 ? null : ((await res.json()) as DriveFile);
   }

@@ -7,7 +7,9 @@ import type { Notebooks } from '../notebooks/runtime.js';
 /**
  * The list of notebooks, and each one's API.
  *
- *   GET    /api/notebooks                 { notebooks: [{ id, name, isDefault, root, notes, history }],
+ *   GET    /api/notebooks                 { notebooks: [{ id, name, isDefault, root, notes, history,
+ *                                         usage }], where usage is { files, bytes, historyBytes,
+ *                                         elsewhere, partial, measuredAt } or null (see usage.ts),
  *                                         max, canAdd }. `root` is for showing: `~/…` or the
  *                                         folder's own name, never the whole path.
  *   POST   /api/notebooks/check           { name, root? }: what adding would do, changing nothing:
@@ -24,6 +26,9 @@ import type { Notebooks } from '../notebooks/runtime.js';
  * JSON (a form on another site can't send JSON without asking first, and the guard refuses other
  * sites anyway), and the folder must pass every rule in notebooks/roots.ts.
  */
+/** How long the list waits for sizes being measured before it answers without them. */
+const USAGE_WAIT_MS = 300;
+
 export function notebooksRouter(notebooks: Notebooks): Router {
   const router = Router({ caseSensitive: true, strict: true });
 
@@ -50,9 +55,12 @@ export function notebooksRouter(notebooks: Notebooks): Router {
       }
     };
 
-  router.get('/notebooks', (_req, res) => {
+  router.get('/notebooks', (_req, res, next) => {
     const all = notebooks.all();
-    res.json({ notebooks: all.map((nb) => notebooks.info(nb)), max: MAX_NOTEBOOKS, canAdd: notebooks.enabled && all.length < MAX_NOTEBOOKS });
+    // Sizes are measured in the background; a measurement under way is waited for only briefly.
+    Promise.all(all.map((nb) => nb.usage.settle(USAGE_WAIT_MS)))
+      .then(() => res.json({ notebooks: all.map((nb) => notebooks.info(nb)), max: MAX_NOTEBOOKS, canAdd: notebooks.enabled && all.length < MAX_NOTEBOOKS }))
+      .catch(next);
   });
 
   router.post(

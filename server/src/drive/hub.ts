@@ -7,6 +7,7 @@ import type { Notebook } from '../notebooks/runtime.js';
 import type { ClientOptions } from './client.js';
 import type { DriveConnection } from './connection.js';
 import { defaultLog, type Log } from './google.js';
+import { validFolderId, type FolderChoice } from './chooser.js';
 import { DriveSync } from './runner.js';
 import { driveRouter } from '../routes/drive.js';
 
@@ -91,9 +92,11 @@ export class DriveHub {
     if (nb.id === DEFAULT_ID) this.migrate(dir);
     const sync = new DriveSync(nb.config, this.connection, {
       dir,
-      folderName: this.folderNameOf(nb),
-      // Another running notebook's folder is never this one's.
+      choice: this.choiceOf(nb),
+      saveChoice: (choice) => this.saveChoice(nb.id, choice),
+      // Another notebook's folder is never this one's.
       taken: (folderId) => [...this.syncs].some(([id, other]) => id !== nb.id && other.folderId() === folderId),
+      others: () => this.otherFolders(nb.id),
       log: nb.isDefault ? this.log : (m) => this.log(`notebook "${nb.id}": ${m}`),
       onLocalChange: (paths) => nb.changedOutside(paths),
       ...(this.opts.client ? { client: this.opts.client } : {}),
@@ -122,32 +125,61 @@ export class DriveHub {
   }
 
   /**
-   * The Drive folder a notebook syncs with: the name it was given when it first synced, or a new
-   * one, never another notebook's.
+   * The Drive folder a notebook syncs with: the name it was given when it first synced (or a new
+   * one, never another notebook's), and the folder chosen for it with full access, if any.
    */
-  private folderNameOf(nb: Notebook): string {
-    if (nb.isDefault) return this.connection.config.folderName;
+  private choiceOf(nb: Notebook): FolderChoice {
     const file = join(this.dirFor(nb.id), FOLDER_FILE);
-    const kept = readName(file);
-    if (kept) return kept;
-    const used = new Set([this.connection.config.folderName.toLowerCase(), ...this.namesInUse(nb.id).map((n) => n.toLowerCase())]);
+    const kept = readChoice(file);
+    if (nb.isDefault) return { ...kept, name: this.connection.config.folderName };
+    if (kept?.name) return kept as FolderChoice;
+    const used = new Set([this.connection.config.folderName.toLowerCase(), ...this.choices(nb.id).map((c) => c.name?.toLowerCase())]);
     const base = `${this.connection.config.folderName} - ${folderNameFor(nb.name)}`.slice(0, 120).trim();
     let name = base;
     for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base} ${n}`;
-    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    writeFileAtomic(file, `${JSON.stringify({ name })}\n`, { mode: 0o600 });
-    return name;
+    const choice: FolderChoice = { ...kept, name };
+    this.saveChoice(nb.id, choice);
+    return choice;
   }
 
-  /** The Drive folder names the other notebooks have taken. */
-  private namesInUse(except: string): string[] {
+  private saveChoice(id: string, choice: FolderChoice): void {
+    const file = join(this.dirFor(id), FOLDER_FILE);
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    writeFileAtomic(file, `${JSON.stringify(choice)}\n`, { mode: 0o600 });
+  }
+
+  /** What the other notebooks' folder.json files say. */
+  private choices(except: string): Partial<FolderChoice>[] {
     let ids: string[];
     try {
       ids = readdirSync(join(this.base, NOTEBOOK_STATE_DIR));
     } catch {
       return [];
     }
-    return ids.filter((id) => id !== except).flatMap((id) => readName(join(this.dirFor(id), FOLDER_FILE)) ?? []);
+    return ids.filter((id) => id !== except).flatMap((id) => readChoice(join(this.dirFor(id), FOLDER_FILE)) ?? []);
+  }
+
+  /** The Drive folders the other notebooks sync with, or were set to: running or not. */
+  private otherFolders(except: string): string[] {
+    const ids = new Set<string>();
+    for (const [id, sync] of this.syncs) if (id !== except) for (const f of sync.folderIds()) ids.add(f);
+    for (const c of this.choices(except)) if (c.chosen) ids.add(c.chosen.id);
+    let names: string[] = [];
+    try {
+      names = readdirSync(join(this.base, NOTEBOOK_STATE_DIR));
+    } catch {
+      // none yet
+    }
+    for (const id of names) {
+      if (id === except || this.syncs.has(id)) continue;
+      try {
+        const { folderId } = JSON.parse(readFileSync(join(this.dirFor(id), 'sync.json'), 'utf8')) as { folderId?: unknown };
+        if (validFolderId(folderId)) ids.add(folderId);
+      } catch {
+        // never synced
+      }
+    }
+    return [...ids];
   }
 
   /**
@@ -180,12 +212,19 @@ export class DriveHub {
   }
 }
 
-/** The folder name in a notebook's folder.json, or null. */
-function readName(file: string): string | null {
+/** A notebook's folder.json, checked, or null. */
+function readChoice(file: string): Partial<FolderChoice> | null {
+  let raw: { name?: unknown; chosen?: { id?: unknown; name?: unknown; location?: unknown } };
   try {
-    const { name } = JSON.parse(readFileSync(file, 'utf8')) as { name?: unknown };
-    return typeof name === 'string' && name.length <= 200 && nameProblem(name) === null ? name : null;
+    raw = JSON.parse(readFileSync(file, 'utf8')) as typeof raw;
   } catch {
     return null;
   }
+  const out: Partial<FolderChoice> = {};
+  if (typeof raw.name === 'string' && raw.name.length <= 200 && nameProblem(raw.name) === null) out.name = raw.name;
+  const c = raw.chosen;
+  if (c && validFolderId(c.id) && typeof c.name === 'string' && c.name.length <= 500 && typeof c.location === 'string' && c.location.length <= 2000) {
+    out.chosen = { id: c.id, name: c.name, location: c.location };
+  }
+  return out;
 }

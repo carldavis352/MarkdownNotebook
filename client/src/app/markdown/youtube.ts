@@ -53,9 +53,10 @@ export function embedUrl(id: string): string {
 export function showVideos(root: DocumentFragment | Element): void {
   const doc = document;
   let found = false;
-  for (const a of Array.from(root.querySelectorAll('a[href]'))) {
-    if (a.closest('.yt-embed, pre, code')) continue;
+  // Only links that could be to YouTube: a note full of other links costs next to nothing.
+  for (const a of Array.from(root.querySelectorAll('a[href*="youtu" i]'))) {
     const href = a.getAttribute('href') ?? '';
+    if (a.closest('.yt-embed, pre, code')) continue;
     const id = youTubeId(href);
     if (!id) continue;
     const caption = (a.textContent ?? '').trim();

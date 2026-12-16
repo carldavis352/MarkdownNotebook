@@ -67,6 +67,22 @@ describe('the Windows service step', () => {
     assert.doesNotMatch(xml, /password|LocalSystem/i);
   });
 
+  it('is recognised by the installer as this install’s, whatever the app folder’s name holds', () => {
+    // The installer looks for the <executable> line, escaped by its XmlEscape, in the definition it
+    // reads as UTF-8 text. Apply its replacements, in its order, to the folders the definition was made for.
+    const iss = readFileSync(join(root, 'installer/markdown-notebook.iss'), 'utf8');
+    const body = /function XmlEscape\(S: String\): String;[\s\S]*?\nend;/.exec(iss)?.[0] ?? '';
+    const steps = [...body.matchAll(/StringChangeEx\(Result, '((?:[^']|'')+)', '([^']+)', True\);/g)].map((m) => [m[1]!.replace(/''/g, "'"), m[2]!] as const);
+    const xmlEscape = (text: string) => steps.reduce((s, [from, to]) => s.replaceAll(from, to), text);
+    const ours = /function ServiceIsOurs: Boolean;[\s\S]*?\nend;/.exec(iss)?.[0] ?? '';
+    assert.match(ours, /LoadStringsFromFile\(/, 'the definition is UTF-8: read as text, not as bytes');
+    assert.match(ours, /'<executable>' \+ XmlEscape\(RemoveBackslashUnlessRoot\(ExpandConstant\('\{app\}'\)\)\) \+ '\\node\\node\.exe<\/executable>'/);
+    for (const app of ["D:\\Kit O'Harlow\\Programs\\Markdown Notebook", 'D:\\R&D <Vale>\\"Markdown Notebook"', 'D:\\Zoë\\Apps']) {
+      const line = serviceXml(app, 'C:\\s\\config.json', 'C:\\s').split('\r\n').find((l) => l.includes('<executable>'))!;
+      assert.ok(line.includes(`<executable>${xmlEscape(app)}\\node\\node.exe</executable>`), app);
+    }
+  });
+
   it('reaches PowerShell intact, whatever the paths hold', { skip: !windows }, () => {
     for (const path of awkward) {
       const d: ServiceDetails = { action: 'check', account: 'PC\\Kit Harlow', appDir: path, configFile: `${path}\\config.json`, stateDir: path, winswFrom: '-' };

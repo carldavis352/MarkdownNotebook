@@ -24,7 +24,10 @@
       <button type="button" class="primary" title="Saved automatically — close the editor (Esc or Ctrl+Enter)" (click)="done()" data-testid="block-done">Done</button>
     } @else {
       <button type="button" class="edit" title="Edit this block (or double-click it)" (click)="startEdit()" data-testid="block-edit">✎ Edit</button>
-      <ng-content select="[blockTools]" />
+      @if (boxed()) {
+        <button type="button" title="Smaller block text" (click)="font.emit(-1)" data-testid="block-smaller">A−</button>
+        <button type="button" title="Larger block text" (click)="font.emit(1)" data-testid="block-bigger">A+</button>
+      }
       <button type="button" title="Attach a file or image" (click)="picker.click()">📎 Attach</button>
       <span class="spacer"></span>
       <button type="button" class="danger" title="Delete block" (click)="remove.emit()" data-testid="block-delete">✕</button>
@@ -78,5 +81,4 @@
   @if (dragOver() || uploading()) {
     <div class="drop-overlay">{{ uploading() ? 'Uploading…' : 'Drop to attach' }}</div>
   }
-  <ng-content />
 </div>

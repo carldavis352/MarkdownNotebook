@@ -39,7 +39,7 @@ export function linksRouter(config: Config): Router {
       checkPath(from, folder ? 'folder' : 'note');
       checkPath(to, folder ? 'folder' : 'note');
       const moves = folder ? folderMoves(root, hidden, from, to) : new Map([[from, to]]);
-      res.json(planLinkChanges(root, hidden, moves).map((c) => ({ path: c.path, links: c.links })));
+      res.json(planLinkChanges(root, hidden, moves, folder ? { from, to } : undefined).map((c) => ({ path: c.path, links: c.links })));
     }),
   );
 

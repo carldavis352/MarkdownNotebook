@@ -1,9 +1,10 @@
+import { statSync } from 'node:fs';
 import { allNoteLinks, markdownNote, type NoteLinks } from './backlinks.js';
 import { moveFolder } from './folders.js';
 import { bodyOf } from './frontmatter.js';
-import { folderOf, indexNotes, resolveWikilink, type NoteIndex } from './links.js';
+import { decoded, folderOf, indexNotes, joinPath, resolveWikilink, type NoteIndex, type MarkdownLink } from './links.js';
 import { hashOf, moveNote, readNote, saveNote } from './notes.js';
-import { NotebookError } from './paths.js';
+import { locate, NotebookError } from './paths.js';
 
 /**
  * Keeping links right when notes are renamed or moved. Before the move, every note is read for
@@ -14,7 +15,8 @@ import { NotebookError } from './paths.js';
  *     wouldn't, or would find another note of the same name, is written as the note's path.
  *     Anything after the name (`#heading`, `|words to show`) stays as written.
  *   - `[Soup](../Recipes/Tomato%20soup.md)` gets the new relative path, written the same way.
- *   - A moved note's own relative Markdown links are changed so that they still lead where they did.
+ *   - A moved note's own relative Markdown links are changed so that they still lead where they did:
+ *     to notes, and to pictures and other files (`![](../attachments/seed-tray.png)`).
  *   - A new name a wikilink can't hold (with `[`, `]`, `#`, `|` or `^`) makes the wikilink a Markdown
  *     link instead: `[[Soup]]` → `[Soup [old]](Soup%20%5Bold%5D.md)`.
  *   - In the frontmatter, wikilinks are changed only to names that keep the YAML valid, and Markdown
@@ -55,8 +57,26 @@ function wikiTarget(after: NoteIndex, path: string, asPath: boolean): string {
   return !asPath && resolveWikilink(after, name) === path ? name : path.slice(0, -3);
 }
 
+/** Where a file that is not a note will be after the move, or null if there is no such file. */
+type FileAfter = (path: string) => string | null;
+
+/**
+ * A moved note's relative link to a file that is not a note (a picture, a PDF), changed to lead to
+ * the same file from the note's new folder; null to leave it as it is. A link that finds no file
+ * from the note's folder (written from the top of the notebook, or to nothing) is left alone.
+ */
+function movedFileHref(m: MarkdownLink, from: string, to: string, fileAfter: FileAfter): string | null {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(m.href) || m.href.startsWith('#') || m.href.startsWith('/')) return null;
+  const cut = m.href.search(/[?#]/);
+  const file = joinPath(folderOf(from), decoded(cut < 0 ? m.href : m.href.slice(0, cut)));
+  const target = file === null ? null : fileAfter(file);
+  if (target === null) return null;
+  const href = relativeHref(folderOf(to), target, m.angle) + (cut < 0 ? '' : m.href.slice(cut));
+  return href === m.href ? null : href;
+}
+
 /** The text of a note with its links to moved notes changed, and how many changed. */
-function rewrite(note: NoteLinks, moves: ReadonlyMap<string, string>, before: NoteIndex, after: NoteIndex): { text: string; links: number } {
+function rewrite(note: NoteLinks, moves: ReadonlyMap<string, string>, before: NoteIndex, after: NoteIndex, fileAfter: FileAfter): { text: string; links: number } {
   const edits: { from: number; to: number; text: string }[] = [];
   const newPath = moves.get(note.path) ?? note.path;
   const head = note.text.length - bodyOf(note.text).length;
@@ -82,7 +102,11 @@ function rewrite(note: NoteLinks, moves: ReadonlyMap<string, string>, before: No
     // Markdown links in the frontmatter are left alone: there they are YAML text, not links.
     if (m.from < head) continue;
     const found = markdownNote(before, m.href, note.path);
-    if (!found) continue;
+    if (!found) {
+      const href = newPath === note.path ? null : movedFileHref(m, note.path, newPath, fileAfter);
+      if (href !== null) edits.push({ from: m.from, to: m.to, text: href });
+      continue;
+    }
     const target = moves.get(found.path) ?? found.path;
     if (target === found.path && newPath === note.path) continue;
     const top = m.href.startsWith('/');
@@ -100,15 +124,26 @@ function rewrite(note: NoteLinks, moves: ReadonlyMap<string, string>, before: No
   return { text, links: edits.length };
 }
 
-/** The notes whose links a move would change, and how. Reads only; changes nothing. */
-export function planLinkChanges(root: string, hidden: string[], moves: ReadonlyMap<string, string>): LinkChange[] {
+/**
+ * The notes whose links a move would change, and how. Reads only; changes nothing. `folder`: the
+ * folder being moved, if it is one, so that links to the files in it follow them.
+ */
+export function planLinkChanges(root: string, hidden: string[], moves: ReadonlyMap<string, string>, folder?: { from: string; to: string }): LinkChange[] {
   const notes = allNoteLinks(root, hidden);
+  const fileAfter: FileAfter = (path) => {
+    try {
+      if (!statSync(locate(root, path, 'file')).isFile()) return null;
+    } catch {
+      return null; // not a file, or not a path in the notebook
+    }
+    return folder && path.startsWith(`${folder.from}/`) ? folder.to + path.slice(folder.from.length) : path;
+  };
   const paths = notes.map((n) => n.path);
   const before = indexNotes(paths);
   const after = indexNotes(paths.map((p) => moves.get(p) ?? p));
   const out: LinkChange[] = [];
   for (const note of notes) {
-    const { text, links } = rewrite(note, moves, before, after);
+    const { text, links } = rewrite(note, moves, before, after, fileAfter);
     if (links) out.push({ path: note.path, newPath: moves.get(note.path) ?? note.path, links, before: note.text, after: text });
   }
   return out;
@@ -172,7 +207,7 @@ export function moveNoteKeepingLinks(root: string, hidden: string[], from: strin
 /** Rename or move a folder, and update the links to the notes in it. */
 export function moveFolderKeepingLinks(root: string, hidden: string[], from: string, to: string, save: Save = saveNote): { updated: string[] } {
   if (from === to) return { updated: [] };
-  const changes = planLinkChanges(root, hidden, folderMoves(root, hidden, from, to));
+  const changes = planLinkChanges(root, hidden, folderMoves(root, hidden, from, to), { from, to });
   return {
     updated: applyAfter(
       root,

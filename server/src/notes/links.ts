@@ -356,7 +356,7 @@ export function suggestNotes(index: NoteIndex, query: string, limit: number): No
   });
 }
 
-function decoded(text: string): string {
+export function decoded(text: string): string {
   try {
     return decodeURIComponent(text);
   } catch {

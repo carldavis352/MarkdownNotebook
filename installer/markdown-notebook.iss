@@ -183,9 +183,29 @@ end;
 { An update: a notes folder was chosen before, and stays as it is. }
 function HasNotesFolder: Boolean;
 var
-  Text: AnsiString;
+  Lines: TArrayOfString;
+  Text: String;
+  I: Integer;
 begin
-  Result := LoadStringFromFile(ConfigPath, Text) and (Pos('"notesRoot": "', String(Text)) > 0);
+  Result := False;
+  if not LoadStringsFromFile(ConfigPath, Lines) then
+    exit;
+  Text := '';
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    Text := Text + Lines[I] + ' ';
+  { "notesRoot", a colon and a folder that isn't empty, however it is spaced (the file may be edited by hand). }
+  I := Pos('"notesRoot"', Text);
+  if I = 0 then
+    exit;
+  I := I + Length('"notesRoot"');
+  while (I <= Length(Text)) and ((Text[I] = ' ') or (Text[I] = #9)) do
+    I := I + 1;
+  if (I > Length(Text)) or (Text[I] <> ':') then
+    exit;
+  I := I + 1;
+  while (I <= Length(Text)) and ((Text[I] = ' ') or (Text[I] = #9)) do
+    I := I + 1;
+  Result := (I < Length(Text)) and (Text[I] = '"') and (Text[I + 1] <> '"');
 end;
 
 procedure InitializeWizard;

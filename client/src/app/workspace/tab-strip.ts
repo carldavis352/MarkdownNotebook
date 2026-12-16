@@ -1,17 +1,16 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { fileName, isNotePath } from '../files/files';
-import { noteTitle } from '../tree/tree-model';
+import { NotebookService } from '../notebook.service';
+import { findNode, noteTitle } from '../tree/tree-model';
 import { MAX_PANES, type Pane } from './layout';
 import { WorkspaceService } from './workspace.service';
 
-/** The tab being dragged, if any: drag data can't be read until the drop. */
-let dragging: { pane: number; tab: number } | null = null;
-
 /**
- * A pane's tabs, and the buttons to split the editor area or close the pane.
+ * A pane's tabs, as in the original app: ＋ opens a new tab, ◫ a new pane to the right.
  *
- * Mouse: click a tab to show it, middle-click or × to close it, drag it along the strip (or to
- * the other pane's strip) to move it. Keyboard: the strip is one stop for Tab; the arrow keys,
+ * Mouse: click a tab to show it, middle-click or × to close it, drag it along the strip or to
+ * another pane's strip to move it (or onto a pane's edge, for a pane of its own). A note dragged
+ * from the tree onto a strip opens in a new tab there. Keyboard: the strip is one stop for Tab; the arrow keys,
  * Home and End go along it, Delete closes the tab, and Shift with an arrow moves it.
  */
 @Component({
@@ -19,7 +18,7 @@ let dragging: { pane: number; tab: number } | null = null;
   host: { '[attr.data-pane]': 'index()' },
   template: `
     <div class="tabs" role="tablist" [attr.aria-label]="label()" (dragover)="dragOver($event)" (dragleave)="insertAt.set(null)" (drop)="drop($event)">
-      @for (tab of pane().tabs; track tab; let i = $index) {
+      @for (tab of pane().tabs; track tab.id; let i = $index) {
         <div
           class="tab"
           role="tab"
@@ -28,7 +27,7 @@ let dragging: { pane: number; tab: number } | null = null;
           [class.insert]="insertAt() === i"
           [attr.aria-selected]="i === pane().active"
           [attr.tabindex]="i === pane().active ? 0 : -1"
-          [title]="tab"
+          [title]="tab.path ?? 'New tab'"
           data-testid="tab"
           (click)="ws.activate(index(), i)"
           (mousedown)="middleDown($event)"
@@ -37,25 +36,22 @@ let dragging: { pane: number; tab: number } | null = null;
           (dragstart)="dragStart(i, $event)"
           (dragend)="dragEnd()"
         >
-          <span class="name">{{ title(tab) }}</span>
-          <button type="button" class="x" tabindex="-1" [attr.aria-label]="'Close ' + title(tab)" title="Close (Ctrl+W)" (click)="close(i, $event)">✕</button>
+          <span class="name">{{ title(tab.path) }}</span>
+          <button type="button" class="x" tabindex="-1" [attr.aria-label]="'Close ' + title(tab.path)" title="Close (Ctrl+W)" data-testid="tab-close" (click)="close(i, $event)">✕</button>
         </div>
       }
       <span class="end" [class.insert]="insertAt() === pane().tabs.length"></span>
     </div>
-    <div class="tools">
-      @if (panes() < max) {
-        <button type="button" title="Split right: show a second pane beside this one" aria-label="Split right" data-testid="split-right" (click)="ws.split('row')">◫</button>
-        <button type="button" class="down" title="Split down: show a second pane below this one" aria-label="Split down" data-testid="split-down" (click)="ws.split('column')">◫</button>
-      } @else {
-        <button type="button" title="Close this pane (its tabs move to the other pane)" aria-label="Close this pane" data-testid="close-pane" (click)="ws.closePane(index())">⊟</button>
-      }
-    </div>
+    <button type="button" class="tool" title="New tab" aria-label="New tab" data-testid="tab-new" (click)="ws.newTab(index())">＋</button>
+    <span class="gap"></span>
+    @if (panes() < max) {
+      <button type="button" class="tool" title="Split right" aria-label="Split right" data-testid="split-right" (click)="ws.split(index())">◫</button>
+    }
   `,
   styles: `
     /* The original app's tab strip: rounded tabs on the page colour, the one in front raised. */
     :host { display: flex; align-items: flex-end; gap: 2px; padding: 6px 6px 0; background: var(--bg); border-bottom: 1px solid var(--border); min-width: 0; }
-    .tabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+    .tabs { display: flex; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
     .tab {
       display: flex; align-items: center; gap: 4px; flex: 0 1 190px; min-width: 84px; box-sizing: border-box;
       padding: 6px 6px 6px 12px; border-radius: 8px 8px 0 0; border-left: 2px solid transparent;
@@ -70,14 +66,19 @@ let dragging: { pane: number; tab: number } | null = null;
     .x { flex: none; border: 0; background: none; color: inherit; padding: 2px 5px; font-size: 13px; line-height: 1; border-radius: 4px; visibility: hidden; }
     .tab:hover .x, .tab.active .x, .tab:focus-within .x { visibility: visible; }
     .x:hover { background: var(--toolbar-hover); color: var(--text); }
-    .tools { display: flex; gap: 2px; padding-bottom: 2px; }
-    .tools button { border: 0; background: none; color: var(--text-muted); padding: 5px 8px; font-size: 14px; border-radius: 4px; }
-    .tools button:hover { color: var(--text); background: var(--toolbar-hover); }
-    .tools .down { transform: rotate(90deg); }
+    .tool { flex: none; border: 0; background: none; color: var(--text-muted); padding: 5px 8px; margin-bottom: 2px; font: inherit; font-size: 13px; border-radius: 4px; }
+    .tool:hover { color: var(--text); background: var(--toolbar-hover); }
+    .gap { flex: 1; }
+    @media (max-width: 720px) {
+      .tab { min-height: 44px; }
+      .x { visibility: visible; min-width: 32px; min-height: 40px; }
+      .tool { min-width: 40px; min-height: 44px; }
+    }
   `,
 })
 export class TabStripComponent {
   readonly ws = inject(WorkspaceService);
+  private readonly notebook = inject(NotebookService);
   readonly pane = input.required<Pane>();
   readonly index = input.required<number>();
   readonly panes = input.required<number>();
@@ -85,8 +86,14 @@ export class TabStripComponent {
   readonly insertAt = signal<number | null>(null);
   readonly label = computed(() => (this.panes() > 1 ? `Tabs in pane ${this.index() + 1}` : 'Open notes'));
 
-  title(path: string): string {
-    return isNotePath(path) ? noteTitle(path) : fileName(path);
+  /** A tab's name: its note's title (or file name), the file's name, or "New tab". */
+  title(path: string | null): string {
+    if (path === null) return 'New tab';
+    if (!isNotePath(path)) return fileName(path);
+    const tree = this.notebook.tree();
+    const node = tree ? findNode(tree, path) : null;
+    const title = node && 'title' in node && typeof node.title === 'string' ? node.title : '';
+    return title || noteTitle(path);
   }
 
   close(tab: number, ev: Event): void {
@@ -126,18 +133,21 @@ export class TabStripComponent {
   }
 
   dragStart(tab: number, ev: DragEvent): void {
-    dragging = { pane: this.index(), tab };
-    ev.dataTransfer?.setData('text/plain', this.pane().tabs[tab] ?? '');
+    ev.dataTransfer?.setData('text/plain', this.pane().tabs[tab]?.path ?? '');
     if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
+    const drag = { tab: { pane: this.index(), tab } };
+    // A moment later: changing the page during dragstart cancels the drag in Chrome.
+    setTimeout(() => this.ws.drag.set(drag));
   }
 
   dragEnd(): void {
-    dragging = null;
+    this.ws.drag.set(null);
     this.insertAt.set(null);
   }
 
   dragOver(ev: DragEvent): void {
-    if (!dragging) return;
+    if (!this.ws.drag()) return;
+    ev.stopPropagation();
     ev.preventDefault();
     if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
     const tabs = Array.from((ev.currentTarget as HTMLElement).querySelectorAll('.tab'));
@@ -149,11 +159,12 @@ export class TabStripComponent {
   }
 
   drop(ev: DragEvent): void {
-    const from = dragging;
+    const drag = this.ws.drag();
     const at = this.insertAt();
     this.dragEnd();
-    if (!from) return;
+    if (!drag) return;
     ev.preventDefault();
-    this.ws.move(from, { pane: this.index(), index: at ?? this.pane().tabs.length });
+    ev.stopPropagation();
+    this.ws.dropInto(drag, this.index(), at ?? this.pane().tabs.length);
   }
 }

@@ -232,10 +232,23 @@ if (only !== 'drive') {
     await page.getByTestId('pane-divider').blur();
     await shot(page, 'tabs-split');
 
+    // A note dragged from the tree to a pane's right edge, to open it in a new pane there.
+    page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
+    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"] .label').click({ position: { x: 10, y: 8 } });
+    await page.locator('[data-testid=tree-note][data-path="Garden Journal/Seed swap.md"] .label').hover({ position: { x: 10, y: 8 } });
+    await page.mouse.down();
+    const pane = (await page.getByTestId('pane').boundingBox())!;
+    await page.mouse.move(pane.x + pane.width / 2, pane.y + 200, { steps: 5 });
+    await page.mouse.move(pane.x + pane.width - 60, pane.y + 220, { steps: 5 });
+    await page.locator('[data-testid=pane-drop][data-zone=right]').waitFor();
+    await shot(page, 'tabs-drop', { hover: true });
+    await page.mouse.up();
+
     // On a phone: the note with the bar above it, then the tree's drawer pulled out over it.
     page = await phone();
     // (Its header starts folded on a phone, so the note opens in the view it opens in: Blocks.)
     await page.goto(`${demo.base}/?note=${encodeURIComponent('Recipes/Tomato soup.md')}`);
+    // (Its header starts folded on a phone, so the note opens in the view it opens in: Blocks.)
     await page.getByTestId('block-rendered').first().waitFor();
     await shot(page, 'phone-note');
     await page.getByTestId('drawer-toggle').click();

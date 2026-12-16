@@ -9,6 +9,7 @@ import { historyRouter } from '../routes/history.js';
 import { journalRouter } from '../routes/journal.js';
 import { linksRouter } from '../routes/links.js';
 import { notebookRouter } from '../routes/notebook.js';
+import { resolveRouter } from '../routes/resolve.js';
 import { searchRouter } from '../routes/search.js';
 import { syncRouter } from '../routes/sync.js';
 import type { Notebook } from './runtime.js';
@@ -96,6 +97,7 @@ export function notebookApi(nb: Notebook): Router {
   router.use(journalRouter(config));
   router.use(filesRouter(config));
   router.use(linksRouter(config));
+  router.use(resolveRouter(config));
   router.use(exportRouter(config));
   router.use(historyRouter(config, nb));
   router.use('/sync', syncRouter(nb));

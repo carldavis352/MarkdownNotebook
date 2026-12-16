@@ -309,16 +309,51 @@ export function indexNotes(paths: readonly string[]): NoteIndex {
 
 /** The note a wikilink target names, or null. */
 export function resolveWikilink(index: NoteIndex, target: string): string | null {
+  return wikilinkCandidates(index, target)[0] ?? null;
+}
+
+/**
+ * Every note a wikilink target could mean, the one it names first (Obsidian's rule: the shortest
+ * path), then the others with that name, or with a path ending that way.
+ */
+export function wikilinkCandidates(index: NoteIndex, target: string): string[] {
   const key = normalizeTarget(target).toLowerCase();
-  if (!key) return null;
+  if (!key) return [];
   if (key.includes('/')) {
     const exact = index.byPath.get(key);
-    if (exact) return exact;
+    if (exact) return [exact];
     const tail = `/${key}`;
-    const ends = index.paths.filter((p) => stem(p).toLowerCase().endsWith(tail)).sort(byDepth);
-    return ends[0] ?? null;
+    return index.paths.filter((p) => stem(p).toLowerCase().endsWith(tail)).sort(byDepth);
   }
-  return index.byName.get(key)?.[0] ?? null;
+  return [...(index.byName.get(key) ?? [])];
+}
+
+/** A note offered for a half-typed `[[`, as the original's API gave it. */
+export interface NoteSuggestion {
+  /** Its name, without `.md`. */
+  name: string;
+  path: string;
+  /** Whether the name alone finds this note; when not, a link to it needs the path. */
+  unique: boolean;
+}
+
+/**
+ * Notes for a half-typed link, best first: names starting with it, then names holding it, then
+ * paths holding it; within each, the shortest path first.
+ */
+export function suggestNotes(index: NoteIndex, query: string, limit: number): NoteSuggestion[] {
+  const needle = normalizeTarget(query).toLowerCase();
+  const scored: { path: string; rank: number }[] = [];
+  for (const path of index.paths) {
+    const name = nameOf(path).toLowerCase();
+    const rank = !needle ? 1 : name.startsWith(needle) ? 0 : name.includes(needle) ? 1 : path.toLowerCase().includes(needle) ? 2 : -1;
+    if (rank >= 0) scored.push({ path, rank });
+  }
+  scored.sort((a, b) => a.rank - b.rank || byDepth(a.path, b.path));
+  return scored.slice(0, Math.max(0, limit)).map(({ path }) => {
+    const name = nameOf(path);
+    return { name, path, unique: index.byName.get(name.toLowerCase())?.length === 1 };
+  });
 }
 
 function decoded(text: string): string {

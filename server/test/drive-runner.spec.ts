@@ -77,7 +77,7 @@ describe('syncing through the app', () => {
     writeFileSync(join(folder, 'Garden Journal', 'Welcome.md'), '# Welcome, edited here\n');
     drive.remoteWrite('Welcome.md', '# Welcome, edited in Drive\n');
     const res = await request(app).post('/api/drive/sync').expect(200);
-    expect(res.body.sync.conflicts).toEqual([{ path: 'Welcome.md', copy: expect.stringMatching(/^Welcome \(conflict from Drive \d{4}-\d\d-\d\d \d\d-\d\d\)\.md$/), at: expect.any(String) }]);
+    expect(res.body.sync.conflicts).toEqual([{ path: 'Welcome.md', copy: expect.stringMatching(/^Welcome \(conflict \d{4}-\d\d-\d\d \d\d-\d\d\)\.md$/), at: expect.any(String), kept: 'drive' }]);
   });
 
   it('says when the sync fails, and refuses sync requests from other websites or when not connected', async () => {

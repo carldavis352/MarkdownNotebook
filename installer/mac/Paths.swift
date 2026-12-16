@@ -69,7 +69,8 @@ struct Paths {
     var address: String { "http://\(Paths.host(settings()["bind"])):\(port)" }
 
     /// The first loopback address in "bind" (127.x, ::1 or localhost); else 127.0.0.1 for one that
-    /// means every address (0.0.0.0, ::); else the first one, such as a Tailscale address.
+    /// means every address (0.0.0.0, ::); else the first one, such as a Tailscale address. Only IP
+    /// addresses and localhost are taken from it; with none of those, 127.0.0.1.
     static func host(_ bind: Any?) -> String {
         let list: [String]
         if let one = bind as? String {
@@ -83,13 +84,38 @@ struct Paths {
         var every = false
         for given in list {
             let a = given.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "[]")).lowercased()
-            if a.isEmpty { continue }
-            let host = a.contains(":") ? "[" + a + "]" : a
-            if a == "localhost" || a == "::1" || a.hasPrefix("127.") { return host }
-            if a == "0.0.0.0" || a == "::" { every = true }
-            if first == nil { first = host }
+            if a == "localhost" { return a }
+            guard let found = urlHost(a) else { continue }
+            if found.loopback { return found.host }
+            if found.every { every = true }
+            if first == nil { first = found.host }
         }
         return every ? "127.0.0.1" : (first ?? "127.0.0.1")
+    }
+
+    /// An IP address as the host of a URL (IPv6 in brackets, a zone id's % encoded), with whether it
+    /// is loopback or means every address; nil for anything else.
+    static func urlHost(_ text: String) -> (host: String, loopback: Bool, every: Bool)? {
+        let parts = text.split(separator: "%", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        let address = parts[0]
+        let zone: String? = parts.count > 1 ? parts[1] : nil
+        if address.contains(":") {
+            if let zone = zone {
+                let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789._-")
+                guard !zone.isEmpty, zone.count <= 64, zone.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+            }
+            var v6 = in6_addr()
+            guard inet_pton(AF_INET6, address, &v6) == 1 else { return nil }
+            var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+            guard inet_ntop(AF_INET6, &v6, &buffer, socklen_t(buffer.count)) != nil else { return nil }
+            let canonical = String(cString: buffer)
+            return ("[" + address + (zone.map { "%25" + $0 } ?? "") + "]", canonical == "::1", canonical == "::")
+        }
+        guard zone == nil, address.split(separator: ".", omittingEmptySubsequences: false).count == 4 else { return nil }
+        var v4 = in_addr()
+        guard inet_pton(AF_INET, address, &v4) == 1 else { return nil }
+        let value = UInt32(bigEndian: v4.s_addr)
+        return (address, value >> 24 == 127, value == 0)
     }
 
     var notesRoot: String? { settings()["notesRoot"] as? String }

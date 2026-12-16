@@ -20,6 +20,12 @@ const CASES: [bind: unknown, address: string][] = [
   [['100.64.0.10'], 'http://100.64.0.10:8899'],
   [['2001:db8::10'], 'http://[2001:db8::10]:8899'],
   ['0.0.0.0', 'http://127.0.0.1:8899'],
+  // Only IP addresses and localhost are taken from it.
+  [['example.com'], 'http://127.0.0.1:8899'],
+  [['127.1'], 'http://127.0.0.1:8899'],
+  [['x/@evil.example/', '100.64.0.10'], 'http://100.64.0.10:8899'],
+  [['2001:db8::10%eth0'], 'http://[2001:db8::10%25eth0]:8899'],
+  [['2001:db8::10%eth0/x'], 'http://127.0.0.1:8899'],
 ];
 
 /** Runs `program` with a settings file for each case, and returns what it printed for each. */

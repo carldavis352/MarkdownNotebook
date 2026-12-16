@@ -125,7 +125,7 @@ Each note you open has a tab above it, so you can keep several notes to hand and
 - **Drag to split:** drag a tab, or a note from the folder tree, onto a pane. The pane shows where it will land: near its left or right edge, in a new pane on that side; in the middle, in that pane. A note dragged onto a tab strip opens in a new tab there.
 - **The same note in two panes** stays in step: what you type in one appears in the other once it is saved. Changes from other programs, renames and moves reach every tab.
 - **With the keyboard:** Tab moves onto a pane's tab strip; the arrow keys, Home and End go along it, Shift with an arrow moves the tab, and Delete closes it. The bars between the panes take the arrow keys too.
-- **Remembered:** the tabs, the panes and their sizes are kept in this browser for each notebook, and come back when you open the app again. Tabs of notes deleted meanwhile are left out. The address bar names the note in front, so a link to a note still opens that note.
+- **Remembered:** the tabs, the panes and their sizes are kept in this browser for each notebook, and come back when you open the app again. Each browser window keeps its own: reloading a window brings back its tabs, two windows on the same notebook don't change each other's, and a new window starts with the tabs last used. Tabs of notes deleted meanwhile are left out. The address bar names the note in front, so a link to a note still opens that note.
 
 On a narrow screen such as a phone the panes are stacked one above the other, and with a single tab the strip is not shown.
 
@@ -154,7 +154,7 @@ If version history stops working (the disk is full, say, or git can't be found),
 
 The **Appearance** button at the top right opens a small panel. Changes apply at once and are remembered in this browser (each browser, and each computer, keeps its own).
 
-- **Theme:** **System** follows your computer's light or dark setting (the default); **Light** or **Dark** keeps that one whatever the system says. The chosen theme is in place before the page is drawn, so it doesn't flash the other.
+- **Theme:** **System** follows your computer's light or dark setting (the default); **Light** or **Dark** keeps that one whatever the system says. The chosen theme is in place before the page is drawn, so it doesn't flash the other. On a phone, the status bar takes the colour of the theme and colours chosen here.
 - **Colours:** **Classic** (the default: greys with an indigo accent) or **Sage** (warm greys with a green accent). Each has a light and a dark version, so the theme above still chooses between them.
 - **Text size:** **A−** and **A+** make the notes' text smaller or larger (13 to 22 pixels; 16 is usual), in every view. The rest of the app stays the same size; your browser's zoom (Ctrl and + or −) changes everything.
 - **Note width:** how wide a line of a note can be: **Narrow**, **Medium** (the usual), **Wide**, or **Full width** to use the whole pane.
@@ -164,6 +164,15 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 ![The Appearance panel](images/appearance.png)
 
 ![The same, in the Sage colours](images/appearance-sage.png)
+
+#### Links and settings from an older install
+
+Markdown Notebook replaces an earlier app that kept notes the same way. If you used it in this browser, at the same address:
+
+- **Its note links still work.** That app's address for a note was `/n/<Folder>/<Note>`, such as `http://127.0.0.1:8870/n/Garden%20Journal/Seed%20swap`. Opening one, from a bookmark or another note, opens that note here; the address then changes to this app's own (`?note=Garden+Journal/Seed+swap.md`). A link whose path could reach outside the notebook (a `..` in it, say) opens the app as its plain address does, without that note.
+- **Its settings in this browser come along, once.** The first time Markdown Notebook opens, it copies the theme, the sidebar's width, side and whether it was hidden, the folder sort, Auto-save, the folded note header, the live view, the notebook used last, the open folders and the open tabs, each where this app has no choice of its own yet. Each value is checked first; one this app doesn't know is left out. That app's own copies stay as they were.
+
+A browser keeps settings per address: at a different port than that app's, there is nothing to bring over, and the settings start fresh.
 
 ### Editing
 
@@ -176,8 +185,8 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 - **Saving:** click **Save** at the right of the header, or press **Ctrl+S** (Cmd+S on a Mac). **Save** is lit while there is something to save. Tick **Auto-save** in the header to save a moment after you stop typing instead (no Save button then); the app remembers the choice, for every note. It starts off. *Not saved* shows beside the note's name if a save failed. A note with Windows line endings keeps them. See [Saving and unsaved changes](#saving-and-unsaved-changes).
 - **Tasks:** `- [ ] Something to do` is a checkbox. Click it, in Preview or in Live mode, to tick it off; the note is saved straight away.
 - **Code:** a fenced code block that names its language (` ```ts `, ` ```python `, ` ```powershell ` and about twenty more) is coloured, with the language's name above it. **Copy** puts the code on the clipboard.
-- **Keys:** Ctrl+B for bold and Ctrl+I for italic (Cmd on a Mac), Tab to indent, Ctrl+Z to undo.
-- **Smart paste:** text copied from a web page, Word or Google Docs arrives as Markdown: headings, lists, bold, links and tables keep their shape. Code copied from a code editor, and anything pasted into a code block, arrives exactly as it was.
+- **Keys:** Ctrl+B for bold and Ctrl+I for italic (Cmd on a Mac), Tab to indent, Ctrl+Z to undo. **Ctrl+click** (Cmd+click) adds another cursor, to type in several places at once; a click without it goes back to one.
+- **Smart paste:** text copied from a web page, Word or Google Docs arrives as Markdown: headings, lists, bold, underline, links and tables keep their shape. Plain-text lists are tidied too: `•` bullets and Word's `o` sub-bullets (indented, or pasted from Word) become `- `, and `1)` becomes `1.`. In a block card, a pasted list or heading starts on a line of its own, so it shows as one. Code copied from a code editor, and anything pasted into a code block, arrives exactly as it was.
 
 ![Ticking off tasks in Preview](images/task-list.png)
 
@@ -285,10 +294,10 @@ A daily note is a note for one day, named by its date: `Daily/2026-03-14.md`. Th
 
 The sidebar's **Insights** tab keeps count of your journal:
 
-- **The streak** is how many days in a row have a daily note, up to today. It stays alive until today ends: until you write today's note, it counts the run up to yesterday. Below it, **longest** is the longest run there has been, and **entries** how many daily notes there are.
-- **This day last year** appears when there is a daily note for the same day a year ago (28 February, for 29 February). Click it to open that note.
+- **The streak** is how many days in a row have a note, up to today. It stays alive until today ends: until you write today's note, it counts the run up to yesterday. Below it, **longest** is the longest run there has been, and **entries** how many notes count.
+- **This day last year** appears when there is a note for the same day a year ago (28 February, for 29 February). Click it to open that note: the daily note, when there is one.
 
-Both are worked out from the names of the notes in the daily folder (`2026-03-14.md`), not from what is in them, so a note counts as soon as it exists. Notes in the daily folder's subfolders, and notes named any other way, don't count. The day is your browser's, so a server in another time zone counts the same days you do.
+A note counts for the day in its `date` property (`date: 2026-03-14`), or else, when it is named as a day (`2026-03-14.md`), for that day, wherever it is in the notebook. A daily note counts as soon as it exists. The day is your browser's, so a server in another time zone counts the same days you do.
 
 ![The streak and this day last year, in the Insights tab](images/sidebar-insights.png)
 
@@ -338,7 +347,7 @@ Placeholders are filled in as for a new note, with this note's name, and a daily
 
 Any file can go in a note: pictures, recordings, videos and PDFs show in it, and anything else (a Word document, a spreadsheet, a zip) is a link to the file. They are saved as ordinary files in the notebook's `attachments` folder (or the folder `attachmentsDir` in `config.json` names), and the note links to them with plain Markdown, so they show in other editors too.
 
-- **Attach a file:** click **Attach** above the note and pick one or more files, drag files from Explorer or Finder onto the note, or paste a picture (a screenshot, say) with **Ctrl+V**. In Live and Source the link goes where the cursor is (where you drop the file, when you drop one); in Preview it goes at the end of the note.
+- **Attach a file:** click **Attach** above the note and pick one or more files, drag files from Explorer or Finder onto the note, or paste a picture (a screenshot, say) with **Ctrl+V**, in the editor or in a block card. When the clipboard holds a picture and text together, the picture is what gets pasted. In Live and Source the link goes where the cursor is (where you drop the file, when you drop one); in Preview it goes at the end of the note.
 - **What can be attached:** any file but a note, up to 50 MB each (`maxUploadMB` in `config.json` changes the limit). Pictures (PNG, JPEG, GIF, WebP, AVIF, SVG), sound (MP3, M4A, Ogg, WAV), video (MP4, WebM) and PDFs show in the app, and for these the app checks that a file really is what its name says. Programs, scripts and shortcuts (such as `.exe`, `.msi`, `.bat`, `.ps1`, `.js`, `.sh`, `.lnk`, `.url`) can be attached too, but the app never opens them: they are only ever downloaded, as plain files, for you to decide what to do with. A file never replaces another: a second `photo.png` is saved as `photo 2.png`. A pasted picture is named by when it was pasted, such as `Pasted image 20260314090507.png`.
 - **What goes in the note:** a picture, recording or video is embedded, `![Seedlings](../attachments/seedlings.png)`, so it shows in place; anything else is a link with a paperclip, its name and its size, `[📎 Seed list.pdf (923 bytes)](../attachments/Seed%20list.pdf)`. Links are written from the note's own folder, which is what most Markdown editors expect.
 - **Obsidian's embeds work too:** `![[seedlings.png]]` shows the picture, found by its name anywhere in the notebook, and `![[seedlings.png|300]]` shows it 300 pixels wide (`|300x200` sets the height as well, and `|Seedlings|300` gives it alt text too). An embed that names no file is marked *Missing*.
@@ -382,7 +391,7 @@ Notes can link to each other the way Obsidian's do, with the note's name in doub
 - **In the note:** links show as links in Preview and in Live (the line the cursor is on shows the brackets). Click one to open its note; a link with a heading opens the note at that heading. A link to a note that doesn't exist yet is shown dashed. Clicking it asks under the note's header, *No note called Pea trellis yet. Create it at Pea trellis?*, naming the exact place: beside the note you are in, or the path written, when it has a folder. **Create note** makes it and opens it; **Cancel** leaves things as they are.
 
 ![Clicking a link to a note that doesn't exist yet asks first](images/link-create.png)
-- **Typing `[[`** lists the notebook's notes, closest names first. Keep typing to narrow the list, and press **Enter** to put the link in. If another note has the same name, the path is written instead, so the link finds the right one.
+- **Typing `[[`** lists the notebook's notes, the eight closest names first. Keep typing to narrow the list, and press **Enter** to put the link in. If another note has the same name, the path is written instead, so the link finds the right one.
 - **Linked from:** below each note, the notes that link to it, each with the line its link is on (the note's header lists them too, as chips). It counts `[[links]]` and Markdown links to the note's file. Click one to go there.
 
 ![The notes that link to Tomato soup, below it](images/backlinks.png)
@@ -415,9 +424,9 @@ The first search reads the whole notebook; later ones read only notes that chang
 
 #### Find or create a note
 
-Press **Ctrl+O** or **Ctrl+P** (Cmd on a Mac), or click **Find or create a note…** at the top of the window. Type part of a note's name or title: the closest are listed, best first, and **Enter** opens the one chosen (**↑** and **↓** move through them); **Ctrl+Enter**, or Ctrl+click, opens it in a new tab. Files that are not notes (PDFs, pictures, text) are found by their name too. With nothing typed it lists the notes and files you changed last.
+Press **Ctrl+O** or **Ctrl+P** (Cmd on a Mac), or click **Find or create a note…** at the top of the window. Type part of a note's name or title: the closest are listed, best first (up to 30), and **Enter** opens the one chosen (**↑** and **↓** move through them); **Ctrl+Enter**, or Ctrl+click, opens it in a new tab. Files that are not notes (PDFs, pictures, text) are found by their name too. With nothing typed it lists the notes and files you changed last.
 
-If no note has the name you typed, the last line offers to make it: choose it, or press **Shift+Enter**. A plain name is made in the folder of the note you have open (at the top of the notebook when a file is open); a name with a slash, such as `Recipes/Bread`, is a path from the top of the notebook, and any folders in it that aren't there yet are made too.
+If no note has the name you typed, the last line offers to make it: choose it, or press **Shift+Enter**. With **Ctrl** (**Ctrl+Enter** on it, **Ctrl+Shift+Enter**, or Ctrl+click) the new note opens in a new tab. A plain name is made in the folder of the note you have open (at the top of the notebook when a file is open); a name with a slash, such as `Recipes/Bread`, is a path from the top of the notebook, and any folders in it that aren't there yet are made too.
 
 ![Find or create a note](images/quick-open.png)
 
@@ -452,6 +461,19 @@ Because that file comes in from outside, it is checked before it is read (`git b
 ![With history off here, versions come from the history another computer shares](images/history-shared.png)
 
 ![Keep version history on this computer, at the bottom of the History panel](images/history-switch.png)
+
+#### Versions from an older install
+
+The app Markdown Notebook replaces kept its version history in a `.git` folder inside the notebook. Markdown Notebook doesn't use that folder as its history (a git folder's own settings can make git run programs, and one inside a synced notebook can come from anywhere), but it can bring its versions in, once:
+
+- When the notebook has a `.git` folder whose versions aren't in the history yet, the History panel shows **Versions from an older install**. Click **Bring in the older versions**. The older versions are then listed with each note's own, after them (they are older), and can be compared and restored like any other.
+- The `.git` folder is only read, and left as it was. Only its stored versions are copied, as files: never its settings, hooks, indexes or anything else, and no program in it is run. They go into a new, empty repository of the app's own, where git checks every one (a version holding a name git refuses, such as `.git`, stops the import and nothing is brought in), and from there into the history, kept apart from the app's own versions. An older history bigger than 2 GB is not brought in, nor one the disk hasn't room for.
+- If the older install kept the history outside the notebook (its `historyGitDir`; the notebook then has a `.git` file instead of a folder), the panel says so. Bring it in from a terminal: `npm run history:import -- --from "C:\Users\you\old-history"`, with the folder that history is in. `--notebook <id>` does it for another notebook. Markdown Notebook's own history must have started for that notebook first (open it once with history on).
+- The older versions are in the backup (`historyBackupPath`) with the rest of the history. A computer that reads the shared history (`historyShare`) lists only the app's own versions.
+
+![The History panel offers an older install's versions](images/history-older.png)
+
+![The older versions, after the app's own](images/history-older-versions.png)
 
 ### Export for AI tools
 
@@ -535,7 +557,7 @@ Untick it to go back to access to only what the app makes; each notebook then sy
 
 ![The Google Drive panel naming two files that are read-only in Drive](images/drive-read-only.png)
 
-Once connected, the app syncs every minute and a few seconds after you save, also while no browser is open. A delete is copied only when the other side hasn't changed the note; renames and moves are followed both ways. Notes the sync removes here (because they went from Drive) go to the app's own trash outside the notebook for 30 days. If one sync would delete many files at once, either way, it waits and asks first (see below). Folders whose names start with a dot (`.git`, `.obsidian`), and anything in `drive.exclude`, never sync. [How sync behaves](google-drive-setup.md#how-sync-behaves) has the details.
+Once connected, the app syncs every minute and a few seconds after you save, also while no browser is open. A delete is copied only when the other side hasn't changed the note; renames and moves are followed both ways. Notes the sync removes here (because they went from Drive) go to the app's own trash outside the notebook for 30 days. If one sync would delete many files at once, either way, it waits and asks first (see below). Folders whose names start with a dot (`.git`, say), and anything in `drive.exclude`, never sync, with one exception: as in the original app, Obsidian's settings (`.obsidian/app.json`, `hotkeys.json`, `appearance.json` and the other `.json` files directly in `.obsidian`, up to 1 MB each) sync, so Obsidian opens the notebook the same way everywhere. Obsidian's plugins, CSS snippets and themes, the list of plugins turned on (`community-plugins.json`) and the open panes (`workspace.json`) never sync: plugins are programs, and a file put in the Drive folder must never become one that runs on your computer. Settings that changed on both sides keep Drive's version, and yours is kept beside it in `.obsidian`, on this computer only. [How sync behaves](google-drive-setup.md#how-sync-behaves) has the details.
 
 #### The Google Drive panel
 
@@ -543,7 +565,7 @@ Point at **◈** in the sidebar's tab row to see how it is going: *synced*, *syn
 
 - **Last synced** says when, and what that sync did (uploaded, downloaded, moved, deleted).
 - **Sync now** syncs at once, instead of waiting for the next minute.
-- **Changed on both sides** lists notes that were edited here and in Drive between two syncs. Nothing is lost: your version kept its name (and went to Drive), and Drive's was saved beside it as `Note (conflict from Drive 2026-03-14 09-30).md`. Each line links to both, so you can compare them, keep what you want, and delete the copy.
+- **Changed on both sides** lists notes that were edited here and in Drive between two syncs. Nothing is lost: as in the original app, Drive's version keeps the note's name, and yours is saved beside it as `Note (conflict 2026-03-14 09-30).md` (and goes to Drive too). Each line links to both (**Your version** is the copy), so you can compare them, keep what you want, and delete the copy; the [⚠ conflicts list](#peer-sync) compares them side by side. If you were typing in the note at that moment, the sync leaves it until the next one.
 - **Not synced** lists what the sync left out: files over the size limit (`drive.maxFileMB`), names a notebook can't hold, and Google Docs or Sheets in the Drive folder.
 - **Waiting for you:** if one sync would delete many files at once (more than 20, or more than a tenth of the notebook), either here because they went from Drive, or in Drive because they went from here, nothing is deleted yet. The panel says how many and which, with **Keep them** (they are copied back to the side they went from) and **Allow**.
   ![The Google Drive panel asking before removing 24 files](images/drive-waiting.png)
@@ -593,16 +615,36 @@ Your laptops can keep a full copy of a notebook in step with your server over Ta
 
 - **The dot** beside the notebook's name shows that other computers sync this notebook: green while one of them is connected, grey when none has been heard from for a couple of minutes. Open the notebook menu (the notebook's name) to see, under **This notebook**, which computers sync it, whether each is connected now, and when each last sent a change. On a laptop whose app holds a [copy of a notebook on the server](peer-sync.md#a-copy-in-the-app-on-a-laptop), the dot is that copy's sync instead: green in sync, blue syncing, orange while the server can't be reached; the menu says which server it syncs with, and when it last synced.
   ![The computers that sync this notebook](images/sync-devices.png)
-- **Files only on another computer** (kinds the server lists but doesn't keep, such as CAD drawings) show dimmed in the folder tree, with the computer that has them.
+- **Files only on another computer** (kinds the server lists but doesn't keep, such as CAD drawings) show dimmed in the folder tree, with the computer that has them. Clicking one opens a tab that says where it is, since it can't be opened here; its **Copy path** (and **⧉** on its row in the tree) copies its full path on that computer, for an AI session or a terminal there.
+  ![A file kept only on another computer, opened from the tree](images/sync-file-away.png)
 - **⚠ and a number** beside it appear when notes were changed on two computers before they synced, in the same lines, so they could not be merged. Both versions are kept: the note itself, and a *conflict copy* beside it, `Note (conflict 2026-03-14 0930 Robin laptop).md`. (Copies from [Google Drive sync](#google-drive-sync) are listed here too.)
 - Choose **⚠** to see them. Choose one to compare it with the note side by side: lines in both are shown once (long unchanged stretches folded), and what differs is shown side by side. Then **Keep the current note** (the copy is deleted) or **Keep the conflict copy** (it replaces the note, then the copy is deleted). **Open note** and **Open copy** open either in a tab instead, to merge them by hand.
 - Either choice is an ordinary change: the version you don't keep stays in [version history](#history), and every synced computer gets the result.
 
 ![Comparing a note with its conflict copy](images/sync-conflicts.png)
 
+### Moving from an older install
+
+Markdown Notebook replaces an earlier app that kept its notes the same way, as Markdown files in a folder. Point Markdown Notebook at that folder (`notesRoot` in `config.json`, or **New notebook…**) and the notes open as they are. What that app kept beside the notes comes along too:
+
+- **Titles.** Notes the older app showed under a title, without a `title` property in the note, keep that title: it is read from the notebook's `migration-meta.json` (with the star, theme and tags kept there), wherever the tree, tabs, search, Insights and the export show a title. A note's own properties always win, and the notes themselves are never rewritten. Renaming or moving a note keeps its title. The file itself is not listed among the notebook's files. See [Titles kept by an older install](note-format.md#titles-kept-by-an-older-install).
+
 ### AI apps (MCP server)
 
 AI apps such as Claude Desktop and Claude Code can list, read, search and add to your notes through Markdown Notebook's MCP server, a separate program the AI app starts (`markdown-notebook-mcp`, installed with the app). It reads the notebook folder on this computer, or a folder in Google Drive. It never shows an AI app the [private folder](#private-notes), and writing can be limited to a few folders. There is nothing to see in the app itself: [Using your notes from AI apps](mcp-server.md) says how to set it up.
+
+### Read-only API for scripts
+
+Besides the MCP server, a script or an AI tool on the same computer (or on your Tailscale network, if the app listens there) can ask the app a few questions over HTTP. These only read; nothing is changed. They answer for the notebook in `config.json`; for another notebook put `/api/notebooks/<id>` in place of `/api`. Like every request to the app, they are refused from a web page on another site, and from an address the app doesn't listen on. Paths are relative to the notebook, with `.md`. The [private folder](#private-notes) is left out: a link to a private note reads as a link to no note, and private notes are never named.
+
+| Request | Answer |
+|---|---|
+| `GET /api/resolve?name=Soup%23Method` | Which note a wikilink target finds (`%23` is the `#` of `Soup#Method`), as the app does: `{ "target": "Soup", "heading": "Method", "path": "Recipes/Soup.md", "alternatives": ["Old/Soup.md"], "resolved": true, "ambiguous": true }`. `alternatives` are the other notes it could have meant; `path` is `null` when no note has that name. |
+| `GET /api/resolve/suggest?q=sou&limit=5` | Notes for a half-typed `[[`, best first: `[{ "name": "Soup", "path": "Recipes/Soup.md", "unique": true }]`. `unique` is false when another note has the same name, so a link needs the path. Up to 20. |
+| `GET /api/stats/recent?limit=20` | The notes changed last, newest first: `[{ "path", "name", "meta": { "title", "date", "theme", "tags", "starred" }, "mtime" }]`, from each note's properties (`date` also from a name such as `2026-03-14.md`). Up to 200; 20 when left out. Only the top of each note is read. |
+| `GET /api/attachments` | Every file in the attachments folder with the notes that mention it: `{ "files": [{ "file": "seed-tray.svg", "path": "attachments/seed-tray.svg", "size": 2048, "referencedBy": ["Garden Journal/Seedlings.md"], "privateRefs": 0 }], "scanned": 42, "skipped": [], "privateSkipped": 0 }`. A file with an empty `referencedBy` and `privateRefs` of 0 is used by no note. Notes in the private folder count but are never named: `privateRefs` says how many use the file. Notes over 4 MB are not read; they are listed in `skipped` (private ones only counted, in `privateSkipped`). |
+
+For a note's backlinks, `GET /api/backlinks?path=<note>` gives `[{ "path", "count", "snippet" }]`.
 
 ### Windows installer
 

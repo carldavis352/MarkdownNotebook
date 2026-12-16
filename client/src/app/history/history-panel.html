@@ -20,6 +20,17 @@
     @if (s.warning) {
       <p class="warning" role="status" data-testid="history-warning">{{ s.warning }}</p>
     }
+    @if (own() && s.older; as older) {
+      @if (older.found && !older.imported) {
+        <section class="older" aria-labelledby="history-older" data-testid="history-older">
+          <h3 id="history-older">Versions from an older install</h3>
+          <p class="detail">This notebook has a version history kept by an older install (its <code>.git</code> folder). Bring its versions in to see them here with each note's own. The folder is only read: nothing in it is run or changed.</p>
+          <div class="bar"><button type="button" [disabled]="busy()" (click)="importOlder()" data-testid="history-older-import">Bring in the older versions</button></div>
+        </section>
+      } @else if (older.elsewhere && !older.imported) {
+        <p class="detail older-elsewhere" data-testid="history-older-elsewhere">An older install kept this notebook's version history outside it. To see those versions here, run <code>npm run history:import -- --from &lt;that folder&gt;</code> (see the user guide).</p>
+      }
+    }
     @if (fromShared()) {
       <p class="shared" role="status" data-testid="history-shared">{{ s.message }}@if (s.shared?.problem) { {{ s.shared!.problem }}}</p>
     } @else {

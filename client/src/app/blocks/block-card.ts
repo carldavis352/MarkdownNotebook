@@ -2,7 +2,7 @@ import { afterNextRender, Component, DestroyRef, effect, ElementRef, inject, Inj
 import { AttachService } from '../files/attach.service';
 import { typedLink, type Suggestion } from '../links/wikilinks';
 import { renderMarkdown } from '../markdown/markdown';
-import { pasteAsMarkdown } from '../markdown/paste-markdown';
+import { clipboardFiles, onItsOwnLine, pasteAsMarkdown } from '../markdown/paste-markdown';
 import { toggleTask } from '../markdown/tasks';
 import { NotebookService } from '../notebook.service';
 import { clampPictureWidth } from '../markdown/picture-size';
@@ -211,7 +211,7 @@ export class BlockCardComponent {
     const typed = typedLink(before);
     if (!typed) return this.completions.set([]);
     this.completionFrom = ta.selectionStart - typed.query.length;
-    const items = this.notebook.noteIndex().suggest(typed.query, 8);
+    const items = this.notebook.noteIndex().suggest(typed.query);
     this.completions.set(items);
     if (this.active() >= items.length) this.active.set(0);
   }
@@ -280,7 +280,7 @@ export class BlockCardComponent {
   onPaste(ev: ClipboardEvent): void {
     const data = ev.clipboardData;
     if (!data) return;
-    const files = Array.from(data.files ?? []);
+    const files = clipboardFiles(data);
     if (files.length) {
       ev.preventDefault();
       void this.attach(files);
@@ -290,7 +290,7 @@ export class BlockCardComponent {
     if (md === null) return;
     ev.preventDefault();
     const ta = this.textarea()?.nativeElement;
-    if (ta) this.replaceRange(ta.selectionStart, ta.selectionEnd, md);
+    if (ta) this.replaceRange(ta.selectionStart, ta.selectionEnd, onItsOwnLine(md, ta.value.slice(0, ta.selectionStart)));
   }
 
   // ---- the drawn block ---------------------------------------------------------------------------

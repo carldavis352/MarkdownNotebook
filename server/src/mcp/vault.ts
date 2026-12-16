@@ -1,3 +1,4 @@
+import { MIGRATION_META_FILE } from '../notes/migration-meta.js';
 import { isPrivate } from '../notes/private.js';
 
 /**
@@ -143,6 +144,8 @@ export class VaultRules {
    */
   isHidden(path: string): boolean {
     if (isPrivate(path)) return true;
+    // An older install's titles file names notes, private ones included (see notes/migration-meta.ts).
+    if (ruleName(path.replace(/^\/+/, '')) === MIGRATION_META_FILE) return true;
     // Dot-folders and dot-files belong to tools and to the app (`.notebook`, `.layout`, `.git`); some
     // are named after notes, private ones too, so nothing in them is ever shown.
     return path.split('/').some((segment) => segment.trimStart().startsWith('.') || this.hidden.has(ruleName(segment)));

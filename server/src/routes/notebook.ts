@@ -4,6 +4,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { notesState, type Config } from '../config.js';
 import type { Changed } from '../live/events.js';
 import { createFolder, deleteFolder, moveFolder } from '../notes/folders.js';
+import { forgetMigratedFolder, MIGRATION_META_FILE, moveMigratedFolder, moveMigratedNote } from '../notes/migration-meta.js';
 import { readTreeWithMeta } from '../notes/note-meta.js';
 import { moveFolderKeepingLinks, moveNoteKeepingLinks } from '../notes/link-updates.js';
 import { createNote, deleteNote, freeNoteName, moveNote, readNote, saveBlock, saveNote } from '../notes/notes.js';
@@ -41,7 +42,9 @@ import { fromTemplate } from '../notes/templates.js';
  *                                         names to whoever can use the app (see SECURITY.md)
  *
  * A note's layout goes with it when it is renamed, moved or deleted (made private too), and with
- * its folder.
+ * its folder. So does its entry in `migration-meta.json`, when an older install left one (see
+ * notes/migration-meta.ts), except on a single note's delete, which leaves the entry as that
+ * install did.
  */
 
 /** The `*path` part of a URL, decoded, as one notebook-relative path. */
@@ -60,6 +63,11 @@ export function text(body: unknown, key: string, { optional = false } = {}): str
 /** The layout files of these notes changed too, for Google Drive sync (see notebooks/api.ts). */
 function layoutsWrote(res: Response, notes: string[]): void {
   res.locals['wrote'] = notes.map((note) => `${LAYOUT_DIR}/${layoutFileOf(note)}`);
+}
+
+/** `migration-meta.json` changed too (when `did`), for Google Drive sync. */
+function migrationWrote(res: Response, did: boolean): void {
+  if (did) res.locals['wrote'] = [...((res.locals['wrote'] as string[] | undefined) ?? []), MIGRATION_META_FILE];
 }
 
 /** Say what a request changed, for the other open pages (see `live/events.ts`). */
@@ -103,6 +111,7 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
         const note = moveNote(root, from, to);
         moveLayout(root, from, note.path);
         layoutsWrote(res, [from, note.path]);
+        migrationWrote(res, moveMigratedNote(root, from, note.path));
         changed(res, [from, note.path], [{ from, to: note.path }]);
         res.json(note);
         return;
@@ -110,6 +119,7 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
       const { updated } = moveNoteKeepingLinks(root, [config.attachmentsDir], from, to);
       moveLayout(root, from, to);
       layoutsWrote(res, [from, to]);
+      migrationWrote(res, moveMigratedNote(root, from, to));
       changed(res, [from, to, ...updated], [{ from, to }]);
       res.json({ ...readNote(root, to), updatedLinks: updated });
     }),
@@ -174,12 +184,14 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
       if ((req.body as Record<string, unknown>)['updateLinks'] !== true) {
         moveFolder(root, from, to);
         moveLayoutFolder(root, from, to);
+        migrationWrote(res, moveMigratedFolder(root, from, to));
         changed(res, [from, to], [{ from, to }]);
         res.json({ path: to });
         return;
       }
       const { updated } = moveFolderKeepingLinks(root, [config.attachmentsDir], from, to);
       moveLayoutFolder(root, from, to);
+      migrationWrote(res, moveMigratedFolder(root, from, to));
       changed(res, [from, to, ...updated], [{ from, to }]);
       res.json({ path: to, updatedLinks: updated });
     }),
@@ -202,7 +214,11 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
       if (kind === 'note') {
         moveLayout(root, from, to);
         layoutsWrote(res, [from, to]);
-      } else moveLayoutFolder(root, from, to);
+        migrationWrote(res, moveMigratedNote(root, from, to));
+      } else {
+        moveLayoutFolder(root, from, to);
+        migrationWrote(res, moveMigratedFolder(root, from, to));
+      }
       changed(res, [from, to, ...updated], [{ from, to }]);
       res.json({ from, to, updatedLinks: updated });
     }),
@@ -224,6 +240,7 @@ export function notebookRouter(config: Config, now: () => Date = () => new Date(
       const path = urlPath(req);
       const removed = deleteFolder(root, path);
       deleteLayoutFolder(root, path);
+      migrationWrote(res, forgetMigratedFolder(root, path));
       changed(res, [path]);
       res.json({ path, ...removed });
     }),

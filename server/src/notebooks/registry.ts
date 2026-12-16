@@ -208,6 +208,11 @@ export function readEntries(stateDir: string, log: (m: string) => void = () => u
     log(`${NOTEBOOKS_FILE} could not be read (${(err as Error).message}); only config.json's notebook is served`);
     return [];
   }
+  return entriesFrom(raw, log);
+}
+
+/** The usable entries of a parsed `notebooks.json` (each checked; what can't be used is logged). */
+export function entriesFrom(raw: unknown, log: (m: string) => void = () => undefined): NotebookEntry[] {
   const list = (raw as { notebooks?: unknown } | null)?.notebooks;
   if (!Array.isArray(list)) {
     log(`${NOTEBOOKS_FILE} has no "notebooks" list; only config.json's notebook is served`);

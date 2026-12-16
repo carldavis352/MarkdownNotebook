@@ -1,18 +1,15 @@
-import { readdirSync, statSync } from 'node:fs';
+import { datedNotes } from './note-meta.js';
 import { dailyPath, isDay } from './templates.js';
-import { locate, nameProblem } from './paths.js';
 
 /**
- * What the daily notes add up to, for the Insights tab, as in the original app: the streak (days
- * in a row with a daily note) and "this day last year". Worked out from the names of the daily
- * notes alone (`<dailyFolder>/YYYY-MM-DD.md`), never their text, in one pass over that folder.
- *
- * The days are kept per notebook and folder while the folder's time stays the same (adding,
- * removing or renaming a note in it changes that), so opening Insights again reads no folder.
+ * What the journal adds up to, for the Insights tab, as in the original app: the streak (days in a
+ * row with a note) and "this day last year". A note's day is its `date` property, or its name when
+ * it is named as a day. Only the top of each note is read (at most 64 KB, its frontmatter), and
+ * only when the file changed since the last time (see note-meta.ts), in one pass over the notebook.
  */
 
 export interface Streak {
-  /** Days in a row with a daily note, ending today (or yesterday, while today has none yet). */
+  /** Days in a row with a note, ending today (or yesterday, while today has none yet). */
   current: number;
   /** The longest such run there has been. */
   longest: number;
@@ -20,7 +17,7 @@ export interface Streak {
 
 export interface JournalStats {
   today: string;
-  /** How many daily notes there are. */
+  /** How many notes have a day. */
   totalDays: number;
   streak: Streak;
   /** The same day a year ago (28 February for 29 February), and its daily note if there is one. */
@@ -75,39 +72,24 @@ export function yearBefore(today: string): string {
   return isDay(day) ? day : `${month}28`;
 }
 
-/** What is known of each daily folder: the days, while the folder's time stays the same. */
-const known = new Map<string, { modifiedMs: number; days: string[] }>();
-
-/** The days that have a daily note in `folder` (its notes, not its subfolders), oldest first. */
-export function dailyDays(root: string, folder: string): string[] {
-  const dir = locate(root, folder, 'folder', { allowRoot: true });
-  const stat = statSync(dir, { throwIfNoEntry: false });
-  const key = `${root}\0${folder}`;
-  if (!stat?.isDirectory()) {
-    known.delete(key);
-    return [];
-  }
-  const hit = known.get(key);
-  if (hit && hit.modifiedMs === stat.mtimeMs) return hit.days;
-  const days: string[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (!entry.isFile() || nameProblem(entry.name)) continue;
-    const day = /^(\d{4}-\d{2}-\d{2})\.md$/i.exec(entry.name)?.[1];
-    if (day && isDay(day)) days.push(day);
-  }
-  days.sort();
-  known.set(key, { modifiedMs: stat.mtimeMs, days });
-  return days;
-}
-
-/** The streak and this day last year for a notebook's daily notes. */
+/**
+ * The streak and this day last year for a notebook: every note with a day counts (its `date`
+ * property, or a name such as `2026-03-14.md`, wherever it is), as in the original app. This day
+ * last year is a note from that day, the daily note first; when there is none, the daily note it
+ * would be.
+ */
 export function journalStats(root: string, folder: string, today: string): JournalStats {
-  const days = dailyDays(root, folder);
+  const notes = datedNotes(root);
   const lastYear = yearBefore(today);
+  const daily = dailyPath(folder, lastYear);
+  const then = notes.filter((n) => n.day === lastYear).map((n) => n.path);
   return {
     today,
-    totalDays: days.length,
-    streak: streakOf(days, today),
-    thisDayLastYear: { date: lastYear, exists: days.includes(lastYear), path: dailyPath(folder, lastYear) },
+    totalDays: notes.length,
+    streak: streakOf(
+      notes.map((n) => n.day),
+      today,
+    ),
+    thisDayLastYear: { date: lastYear, exists: then.length > 0, path: then.includes(daily) ? daily : (then.sort()[0] ?? daily) },
   };
 }

@@ -1,5 +1,5 @@
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, rmSync, writeSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, rmSync, statfsSync, writeSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { NotebookError } from '../notes/paths.js';
 import { git, type GitPlace } from './git.js';
 
@@ -13,10 +13,11 @@ import { git, type GitPlace } from './git.js';
  * arrive from anywhere. So git is never run in it, or pointed at it, at all.
  *
  * Instead its stored versions are copied as files, and only those: the object files
- * (`objects/xx/…` and `objects/pack/pack-….pack|.idx`, by name) and the commit its `HEAD` names
+ * (`objects/xx/…` and `objects/pack/pack-….pack`, by name: never an index, which git makes itself
+ * with `index-pack --strict`, checking every object) and the commit its `HEAD` names
  * (read as text: a branch name, then that branch's id from `refs/heads/` or `packed-refs`).
  * Nothing else is read: not its config, hooks, info or `alternates`, not its index, not its
- * working files. Links are not followed and the total is capped. The copy goes into a new,
+ * working files. Links are not followed, the total is capped (2 GB), and there must be room for it. The copy goes into a new,
  * empty repository of the app's own in its state folder (made and run by the hardened git of
  * git.ts), from which this app's history fetches that one commit, with every object checked
  * (`fsckObjects`), into its own ref, `refs/older/main`. The copy is then deleted.
@@ -29,12 +30,12 @@ import { git, type GitPlace } from './git.js';
 export const OLDER_REF = 'refs/older/main';
 
 /** The most copied from an older history. */
-export const MAX_OLDER_BYTES = 4 * 1024 * 1024 * 1024;
+export const MAX_OLDER_BYTES = 2 * 1024 * 1024 * 1024;
 
 const ID = /^[0-9a-f]{40}$/;
 const LOOSE_DIR = /^[0-9a-f]{2}$/;
 const LOOSE_FILE = /^[0-9a-f]{38}$/;
-const PACK_FILE = /^pack-[0-9a-f]{40}\.(pack|idx)$/;
+const PACK_FILE = /^pack-[0-9a-f]{40}\.pack$/;
 const BRANCH = /^refs\/heads\/[A-Za-z0-9._/-]{1,200}$/;
 
 export interface OlderHistoryStatus {
@@ -145,22 +146,45 @@ function namesIn(dir: string): string[] {
   }
 }
 
-/** Copy the old repository's object files, by name only, into `objects`. */
-function copyObjects(source: string, objects: string, maxBytes: number): void {
+/** The old repository's object files to copy, by name only: loose objects and packs (never their indexes). */
+function objectFiles(source: string): { rel: string[]; size: number }[] {
+  const from = join(source, 'objects');
+  const out: { rel: string[]; size: number }[] = [];
+  const add = (rel: string[]) => {
+    const stat = lstatSync(join(from, ...rel), { throwIfNoEntry: false });
+    if (stat?.isFile()) out.push({ rel, size: stat.size });
+  };
+  for (const dir of namesIn(from)) {
+    if (LOOSE_DIR.test(dir)) for (const f of namesIn(join(from, dir)).filter((n) => LOOSE_FILE.test(n))) add([dir, f]);
+    else if (dir === 'pack') for (const f of namesIn(join(from, 'pack')).filter((n) => PACK_FILE.test(n))) add(['pack', f]);
+    // Anything else (info/alternates above all, and every pack's .idx: git makes its own) is not read.
+  }
+  return out;
+}
+
+/** Room enough on the disk for the copy and for the history to take it in. */
+function checkRoom(dir: string, bytes: number): void {
+  let free: number;
+  try {
+    const fs = statfsSync(dir);
+    free = Number(fs.bavail) * Number(fs.bsize);
+  } catch {
+    return; // can't be told: the copy fails cleanly if the disk fills
+  }
+  if (free < bytes * 2 + 64 * 1024 * 1024) throw new NotebookError('NO_SPACE', 'There is not enough free space on this disk to bring in the older history.');
+}
+
+/** Copy the listed object files into `objects`, counting against `maxBytes` as they are read. */
+function copyObjects(source: string, objects: string, files: { rel: string[] }[], maxBytes: number): string[] {
   const from = join(source, 'objects');
   const budget = { left: maxBytes };
-  for (const dir of namesIn(from)) {
-    if (LOOSE_DIR.test(dir)) {
-      const files = namesIn(join(from, dir)).filter((f) => LOOSE_FILE.test(f));
-      if (files.length === 0) continue;
-      mkdirSync(join(objects, dir), { recursive: true });
-      for (const f of files) copyFile(join(from, dir, f), join(objects, dir, f), budget);
-    } else if (dir === 'pack') {
-      mkdirSync(join(objects, 'pack'), { recursive: true });
-      for (const f of namesIn(join(from, 'pack')).filter((n) => PACK_FILE.test(n))) copyFile(join(from, 'pack', f), join(objects, 'pack', f), budget);
-    }
-    // Anything else (info/alternates above all) is not read.
+  const packs: string[] = [];
+  for (const { rel } of files) {
+    mkdirSync(join(objects, ...rel.slice(0, -1)), { recursive: true });
+    copyFile(join(from, ...rel), join(objects, ...rel), budget);
+    if (rel[0] === 'pack' && existsSync(join(objects, ...rel))) packs.push(join(objects, ...rel));
   }
+  return packs;
 }
 
 /**
@@ -182,7 +206,13 @@ export async function importOlderHistory(place: GitPlace, source: string, { maxB
   try {
     mkdirSync(staging, { recursive: true });
     await git(stage, ['init', '--quiet', '--bare', '--initial-branch=main', staging], { bare: true });
-    copyObjects(source, join(staging, 'objects'), maxBytes);
+    const files = objectFiles(source);
+    const total = files.reduce((n, f) => n + f.size, 0);
+    if (total > maxBytes) throw new NotebookError('TOO_LARGE', 'The older history is too big to bring in.');
+    checkRoom(dirname(staging), total);
+    const packs = copyObjects(source, join(staging, 'objects'), files, maxBytes);
+    // Each pack is indexed by git here, checking every object in it, before anything reads it.
+    for (const pack of packs) await git(stage, ['index-pack', '--strict', pack], { bare: true });
     if (!(await hasCommit(stage, head))) throw new NotebookError('BAD_REQUEST', 'The older history is missing the version its HEAD names.');
     await git(stage, ['update-ref', 'refs/heads/main', head], { bare: true });
     // Every object that comes over is checked; nothing else of the copy is used.

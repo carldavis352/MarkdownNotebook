@@ -176,6 +176,38 @@ describe.skipIf(!hasGit)('versions from an older install', { timeout: 60_000 }, 
     expect(readdirSync(state).filter((n) => n.includes('older'))).toEqual([]);
   });
 
+  for (const name of ['..', '.git', '.GIT', 'git~1', '.Git ']) {
+    it(`refuses a version whose tree holds "${name}"`, async () => {
+      const h = await started();
+      // A commit, on top of the older history, with that name in its top folder (git's own checks refuse it).
+      const blob = oldGit(['hash-object', '-w', 'Plans/Spring planting.md']).trim();
+      const tree = execFileSync('git', ['-C', root, 'mktree'], { input: `100644 blob ${blob}\t${name}\n`, encoding: 'utf8' }).trim();
+      const commit = oldGit(['commit-tree', tree, '-p', 'HEAD', '-m', 'hostile']).trim();
+      oldGit(['update-ref', 'refs/heads/main', commit]);
+      await expect(h.importOlder(join(root, '.git'))).rejects.toThrow(/(fetch|index-pack) failed.*(dot|git|tree)/is);
+      expect(await listVersions(h.place, 'Plans/Spring planting.md')).toHaveLength(1);
+      expect(readdirSync(state).filter((n) => n.includes('older'))).toEqual([]);
+    });
+  }
+
+  it('never reads objects through alternates', async () => {
+    const h = await started();
+    // Move every object to another repository, and point the older .git at it with alternates.
+    const elsewhere = join(base, 'elsewhere.git');
+    execFileSync('git', ['clone', '--quiet', '--bare', join(root, '.git'), elsewhere]);
+    rmSync(join(root, '.git', 'objects'), { recursive: true, force: true });
+    mkdirSync(join(root, '.git', 'objects', 'info'), { recursive: true });
+    writeFileSync(join(root, '.git', 'objects', 'info', 'alternates'), `${slash(join(elsewhere, 'objects'))}\n`);
+    await expect(h.importOlder(join(root, '.git'))).rejects.toThrow(/missing/);
+    expect(await listVersions(h.place, 'Plans/Spring planting.md')).toHaveLength(1);
+  });
+
+  it('refuses one bigger than the limit, before copying anything', async () => {
+    const h = await started();
+    await expect(importOlderHistory(h.place, join(root, '.git'), { maxBytes: 10 })).rejects.toThrow(/too big/);
+    expect(readdirSync(state).filter((n) => n.includes('older'))).toEqual([]);
+  });
+
   it('does not follow a link to a .git elsewhere, or object files that are links', async () => {
     const h = await started();
     const other = join(base, 'Other');

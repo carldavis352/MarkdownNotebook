@@ -30,6 +30,8 @@ export class VersionSteps {
     return list !== null && this.cursor() + 1 < list.length;
   });
   readonly canRedo = computed(() => this.list() !== null && this.cursor() > 0);
+  /** The history keeps this note: what a change replaces can be stepped back to. */
+  readonly available = signal(false);
   private path: string | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private loads = 0;
@@ -42,6 +44,7 @@ export class VersionSteps {
   /** Read the note's versions, and see whether the note on disk is the newest of them. */
   async load(path: string): Promise<void> {
     this.cancelRefresh();
+    if (this.path !== path) this.available.set(false);
     this.path = path;
     this.list.set(null);
     this.cursor.set(0);
@@ -52,9 +55,13 @@ export class VersionSteps {
       if (load !== this.loads) return;
       this.list.set(list);
       this.cursor.set(cursor);
+      this.available.set(list.length > 0);
     } catch {
       // No history (turned off, or not a git notebook): nothing to step through, and nothing to say.
-      if (load === this.loads) this.list.set([]);
+      if (load === this.loads) {
+        this.list.set([]);
+        this.available.set(false);
+      }
     }
   }
 
@@ -115,6 +122,7 @@ export class VersionSteps {
   dispose(): void {
     this.cancelRefresh();
     this.path = null;
+    this.available.set(false);
     this.loads++;
   }
 

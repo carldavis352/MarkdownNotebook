@@ -279,6 +279,15 @@ weather:
 
 ![Choosing a template for a new note](images/new-from-template.png)
 
+**Applying a template to a note you already have:** **⧉ Template** in the note's header (there once the `Templates` folder holds a template) opens a bar under the tools. Choose a template, then:
+
+- **Append** keeps everything in the note. Properties the template has and the note doesn't are added to its frontmatter (a property the note already has keeps its own value), and the template's text goes below the note's. A template that brings nothing new changes nothing.
+- **Replace…** writes the template over the note, as a new note made from it would be. It asks first, in the bar; **Keep what's here** goes back. With version history on, **↶** brings the note back (see [History](#history)).
+
+Placeholders are filled in as for a new note, with this note's name, and a daily note's own day. The note is saved at once, with the same check as any save that it hasn't changed somewhere else meanwhile. **⧉ Template** waits while the note has unsaved changes: save them first.
+
+![Applying a template to a note that already exists](images/apply-template.png)
+
 ### Attachments
 
 Pictures, recordings, videos and PDFs can go in a note. They are saved as ordinary files in the notebook's `attachments` folder (or the folder `attachmentsDir` in `config.json` names), and the note links to them with plain Markdown, so they show in other editors too.

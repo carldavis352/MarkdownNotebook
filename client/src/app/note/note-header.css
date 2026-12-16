@@ -70,7 +70,22 @@
 .views button:hover { color: var(--text); }
 .views button[aria-pressed='true'] { background: var(--selected); color: var(--text); }
 
+/* The template bar: a row under the tools, holding a question with two answers. */
+.template-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; padding: 10px 12px;
+  border: 1px solid var(--accent); border-radius: 8px; background: var(--bg-sidebar); font-size: 13px;
+}
+.template-bar .from-label, .template-warn { color: var(--text-secondary); font-size: 12px; }
+.template-bar button, .template-bar select {
+  border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.template-bar select { flex: 1 1 12rem; min-width: 0; }
+.template-bar button.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-contrast); font-weight: 600; }
+.template-bar button.danger { border-color: var(--accent); color: var(--accent); }
+.template-bar button:disabled { opacity: 0.55; cursor: default; }
+
 @media (max-width: 720px), (pointer: coarse) {
+  .template-bar button, .template-bar select { min-height: 44px; }
   .views button, .page-sub .icon, .bl-item, .page-sub .autosave { min-height: 44px; }
   .props-view { min-height: 44px; padding: 8px 0 8px 12px; }
   .props-text { font-size: 13px; }

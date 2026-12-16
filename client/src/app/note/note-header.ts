@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import type { Backlink } from '../api/notebook-api';
+import type { Backlink, Template } from '../api/notebook-api';
+import type { TemplateMode } from './apply-template';
 import { DailyNavComponent } from '../daily/daily-nav';
 import { copyText } from '../markdown/clipboard';
 import { NotebookService } from '../notebook.service';
@@ -47,6 +48,11 @@ export class NoteHeaderComponent {
   readonly canUndo = input(false);
   readonly canRedo = input(false);
   readonly stepping = input(false);
+  /** The notebook's templates, for ⧉ Template (shown only when there are some). */
+  readonly templates = input<readonly Template[]>([]);
+  readonly templateBusy = input(false);
+  /** Version history keeps this note, so ↶ can bring back what a template replaced. */
+  readonly undoable = input(false);
 
   readonly modeChange = output<ViewMode>();
   readonly addBlock = output<void>();
@@ -55,6 +61,7 @@ export class NoteHeaderComponent {
   readonly save = output<void>();
   readonly undo = output<void>();
   readonly redo = output<void>();
+  readonly applyTemplate = output<{ name: string; mode: TemplateMode }>();
 
   readonly modes = MODES;
   readonly folded = this.prefs.folded;
@@ -84,6 +91,7 @@ export class NoteHeaderComponent {
         this.propsExpanded.set(false);
         this.fullPath.set(null);
         this.copied.set(false);
+        this.closeTemplates();
         void this.loadFullPath(path);
       });
     });
@@ -122,7 +130,41 @@ export class NoteHeaderComponent {
   }
 
   toggleFold(): void {
-    this.prefs.setFolded(!this.folded());
+    const folded = !this.folded();
+    this.prefs.setFolded(folded);
+    // A question left open would come back half-asked on unfolding.
+    if (folded) this.closeTemplates();
+  }
+
+  // ---- ⧉ Template: apply one of the notebook's templates to this note ----
+
+  readonly templateOpen = signal(false);
+  /** The template's name; '' is none chosen yet. */
+  readonly chosen = signal('');
+  /** Replace asks first, in the bar. */
+  readonly confirmingReplace = signal(false);
+
+  toggleTemplates(): void {
+    if (this.templateOpen()) this.closeTemplates();
+    else this.templateOpen.set(true);
+  }
+
+  pickTemplate(name: string): void {
+    this.chosen.set(name);
+    this.confirmingReplace.set(false);
+  }
+
+  apply(mode: TemplateMode): void {
+    const name = this.chosen();
+    if (!name) return;
+    this.applyTemplate.emit({ name, mode });
+    this.closeTemplates();
+  }
+
+  closeTemplates(): void {
+    this.templateOpen.set(false);
+    this.confirmingReplace.set(false);
+    this.chosen.set('');
   }
 
   toggleProps(): void {

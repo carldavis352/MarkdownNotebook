@@ -156,6 +156,12 @@ if (only !== 'drive') {
     await shot(page, 'new-from-template');
     await page.keyboard.press('Escape');
 
+    // Applying a template to a note that already exists.
+    page = await openNote(demo.base, 'Meetings/Acme Co kickoff.md', 'Blocks');
+    await page.getByTestId('template-toggle').click();
+    await page.getByTestId('template-select').selectOption('Meeting');
+    await shot(page, 'apply-template');
+
     // The properties panel above a note, a tag being added.
     page = await openNote(demo.base, 'Garden Journal/Seed swap.md', 'Live');
     await page.getByTestId('properties-toggle').click();

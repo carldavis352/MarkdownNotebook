@@ -2,6 +2,8 @@ import { Component, computed, effect, inject, input, output, signal } from '@ang
 import { DomSanitizer } from '@angular/platform-browser';
 import { copyText } from '../markdown/clipboard';
 import { NotebookService } from '../notebook.service';
+import { SyncService } from '../sync/sync.service';
+import { devicePathOf } from '../tree/tree-model';
 import { fileMeta, fileName, fileUrl, formatSize, isRunnable, KIND_ICON, kindOf } from './files';
 import { trustedPdfFrame } from './pdf-frame';
 
@@ -16,7 +18,9 @@ export const TEXT_PREVIEW_MAX = 2 * 1024 * 1024;
  *
  * As in the original, the head shows the file's icon, name, size and when it changed, with Copy path
  * (its full path on the computer running the app, asked for only when clicked), Open in new tab,
- * Download and ✕ to close the tab; below it, where the file is in the notebook.
+ * Download and ✕ to close the tab; below it, where the file is in the notebook. A file only another
+ * device keeps (peer sync lists it) opens too, to say where it is: Copy path then copies its path
+ * on that device.
  */
 @Component({
   selector: 'app-file-view',
@@ -31,15 +35,21 @@ export const TEXT_PREVIEW_MAX = 2 * 1024 * 1024;
           }
         </div>
         <button type="button" class="button" (click)="copyPath()" data-testid="file-copy-path">{{ copied() ? 'Copied' : 'Copy path' }}</button>
-        @if (kind() !== 'other' && !runnable()) {
-          <a class="button" [href]="url()" target="_blank" rel="noopener">Open in new tab</a>
+        @if (!away()) {
+          @if (kind() !== 'other' && !runnable()) {
+            <a class="button" [href]="url()" target="_blank" rel="noopener">Open in new tab</a>
+          }
+          <a class="button" [href]="download()" download>Download</a>
         }
-        <a class="button" [href]="download()" download>Download</a>
         <button type="button" class="close" title="Close" aria-label="Close" (click)="closed.emit()" data-testid="file-close">✕</button>
       </header>
-      <div class="where" [title]="p">{{ p }}</div>
+      <div class="where" [title]="away()?.path || p">{{ away()?.path || p }}</div>
       <div class="page" data-testid="file-view">
-        @if (!info()) {
+        @if (away(); as a) {
+          <p class="muted" data-testid="file-away">
+            This file stays on <strong>{{ a.device }}</strong>. The server lists it but does not store it, so it can't be opened here. Open it on {{ a.device }}, or copy its path for an AI session there.
+          </p>
+        } @else if (!info()) {
           <p class="muted">{{ notebook.files().length ? 'This file is not in the notebook.' : 'Loading…' }}</p>
         } @else {
           @switch (kind()) {
@@ -107,7 +117,14 @@ export class FileViewComponent {
   readonly closed = output<void>();
   /** Copy path was clicked a moment ago. */
   readonly copied = signal(false);
+  private readonly sync = inject(SyncService);
   readonly info = computed(() => this.notebook.fileIndex().get(this.path() ?? ''));
+  /** Where the file is when only another device keeps it (and its size, for the line under the name). */
+  readonly away = computed(() => {
+    const path = this.path() ?? '';
+    const there = this.info() ? undefined : this.sync.elsewhere().get(path);
+    return there ? { device: there.device, size: there.size, path: devicePathOf(there.root, path) } : null;
+  });
   readonly name = computed(() => fileName(this.path() ?? ''));
   /** What the server's listing says it is (a `.pdf` that doesn't start as one is `other`), else its name. */
   readonly kind = computed(() => this.info()?.kind ?? kindOf(this.path() ?? ''));
@@ -164,11 +181,17 @@ export class FileViewComponent {
 
   readonly meta = computed(() => {
     const info = this.info();
-    return info ? fileMeta(info) : '';
+    const away = this.away();
+    return info ? fileMeta(info) : away ? `${formatSize(away.size)} · only on ${away.device}` : '';
   });
 
   /** Copy the file's full path on the computer running the app: asked for only now, when wanted. */
   async copyPath(): Promise<void> {
+    const away = this.away();
+    if (away) {
+      if (away.path && (await copyText(away.path))) this.showCopied();
+      return;
+    }
     const path = this.info()?.path ?? this.path();
     if (!path) return;
     let full: string;
@@ -182,6 +205,10 @@ export class FileViewComponent {
       this.notebook.fail(new Error('Could not copy the path.'));
       return;
     }
+    this.showCopied();
+  }
+
+  private showCopied(): void {
     this.copied.set(true);
     setTimeout(() => this.copied.set(false), 1500);
   }

@@ -85,6 +85,15 @@ if (only !== 'drive') {
     await page.getByTestId('header-fold').click();
     await shot(page, 'note-header-folded');
 
+    // Leaving a note with unsaved changes (Auto-save off) asks first.
+    page = await openNote(demo.base, 'Tasks.md', 'Live');
+    await page.locator('.cm-line', { hasText: 'Fix the gate latch' }).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' and oil the hinge');
+    await page.getByText('Welcome', { exact: true }).first().click();
+    await page.getByTestId('unsaved-prompt').waitFor();
+    await shot(page, 'unsaved-prompt');
+
     // Blocks: a note as cards, one being edited.
     page = await openNote(demo.base, 'Garden Journal/Bed board.md', 'Blocks');
     await shot(page, 'blocks');
@@ -161,6 +170,12 @@ if (only !== 'drive') {
     await page.getByTestId('new-note-input').focus();
     await shot(page, 'new-from-template');
     await page.keyboard.press('Escape');
+
+    // Applying a template to a note that already exists.
+    page = await openNote(demo.base, 'Meetings/Acme Co kickoff.md', 'Blocks');
+    await page.getByTestId('template-toggle').click();
+    await page.getByTestId('template-select').selectOption('Meeting');
+    await shot(page, 'apply-template');
 
     // The properties panel above a note, a tag being added.
     page = await openNote(demo.base, 'Garden Journal/Seed swap.md', 'Live');

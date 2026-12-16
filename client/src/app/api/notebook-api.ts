@@ -308,6 +308,11 @@ export class NotebookApi {
     return this.call('GET', `${this.base}/templates`);
   }
 
+  /** A template's text, its placeholders filled in for `note`, to apply to that note. */
+  fillTemplate(name: string, note: string): Promise<{ content: string }> {
+    return this.call('GET', `${this.base}/templates/fill?${new URLSearchParams({ name, note }).toString()}`);
+  }
+
   /** The daily note for a day (`YYYY-MM-DD`), made if it isn't there yet. */
   daily(date: string): Promise<{ note: Note; created: boolean }> {
     return this.call('POST', `${this.base}/daily`, { date });

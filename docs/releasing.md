@@ -17,6 +17,7 @@ The version of a release is its tag. `package.json` stays at `0.0.0-development`
 
 - `markdown-notebook-setup-X.Y.Z.exe`: the Windows installer, with Node.js 26
 - `markdown-notebook-vX.Y.Z.tar.gz`: the built app for Linux and macOS
+- `markdown-notebook-sync-client-vX.Y.Z.zip`: the [sync client](peer-sync.md) for laptops (one JavaScript file, its Windows installer, an example settings file)
 - `SHA256SUMS`, and a build provenance attestation for each file
 
 The workflow's jobs are **test**, **version** (a dry run that finds the next version), **installer** and **archive** (the files), and **release**.
@@ -30,6 +31,7 @@ semantic-release and its plugins are not dependencies of the app. They are insta
 ```sh
 npm run build
 npm run package                      # release-assets/markdown-notebook-v0.0.0-development.tar.gz
+npm run package:sync-client          # release-assets/markdown-notebook-sync-client-v0.0.0-development.zip
 node scripts/build-installer.ts      # on Windows: installer/output/markdown-notebook-setup-….exe
 ```
 

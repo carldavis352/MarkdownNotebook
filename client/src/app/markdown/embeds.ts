@@ -41,7 +41,7 @@ const escapeHtml = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 /** The marked extension for embeds of files (not of notes, which stay as written). */
-export function embedExtension(stamp: () => string): TokenizerAndRendererExtension {
+export function embedExtension(stamp: () => string, mark: (raw: string) => string | null = () => null): TokenizerAndRendererExtension {
   return {
     name: 'embed',
     level: 'inline',
@@ -60,7 +60,8 @@ export function embedExtension(stamp: () => string): TokenizerAndRendererExtensi
       const { alt: text, width, height } = splitEmbedLabel(label);
       const alt = text || fileName(target);
       const dims = width ? ` width="${width}"${height ? ` height="${height}"` : ''}` : '';
-      return `<img src="${escapeHtml(target)}" alt="${escapeHtml(alt)}"${dims} data-embed="${stamp()}">`;
+      const pic = mark(token.raw);
+      return `<img src="${escapeHtml(target)}" alt="${escapeHtml(alt)}"${dims} data-embed="${stamp()}"${pic ? ` data-pic="${pic}"` : ''}>`;
     },
   };
 }
@@ -88,6 +89,8 @@ export function showFiles(root: DocumentFragment, stamp: string, ctx?: FileConte
     const kind = kindOf(path);
     if (el.nodeName !== 'IMG' || kind === 'image') {
       el.setAttribute('src', fileUrl(path));
+      // Which file a picture is, for sizing it by dragging in a block card (blocks/picture-resize.ts).
+      if (el.nodeName === 'IMG' && ctx.files.get(path)) el.setAttribute('data-file', path);
     } else if (kind === 'audio' || kind === 'video') {
       const media = doc.createElement(kind);
       media.controls = true;

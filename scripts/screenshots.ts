@@ -224,6 +224,18 @@ if (only !== 'drive') {
     await page.locator('.lp-embed img').first().evaluate((img: HTMLImageElement) => img.decode());
     await shot(page, 'picture-sizes');
 
+    // Sizing a picture in a block card: its corner grip, dragged.
+    page = await openNote(demo.base, 'Garden Journal/Seedlings.md', 'Blocks');
+    const grip = page.locator('[data-grip]').first();
+    await page.locator('.img-wrap img').first().evaluate((img: HTMLImageElement) => img.decode());
+    const corner = (await grip.boundingBox())!;
+    await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(corner.x - 60, corner.y - 30, { steps: 6 });
+    await page.mouse.up();
+    await page.locator('.img-wrap img').first().hover();
+    await shot(page, 'blocks-picture-resize', { hover: true });
+
     page = await openNote(demo.base, 'Garden Journal/Seedlings.md', 'Preview');
     // A YouTube link, drawn as a player that loads nothing until it is clicked.
     await page.locator('[data-yt-play]').scrollIntoViewIfNeeded();

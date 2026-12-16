@@ -2,7 +2,7 @@ import { Router } from 'express';
 import type { Config } from '../config.js';
 import { backlinks } from '../notes/backlinks.js';
 import { folderMoves, planLinkChanges } from '../notes/link-updates.js';
-import { checkPath, NotebookError } from '../notes/paths.js';
+import { checkPath, NotebookError, spelledOnDisk } from '../notes/paths.js';
 import { rootHandler } from './notebook.js';
 
 /**
@@ -34,8 +34,10 @@ export function linksRouter(config: Config): Router {
   router.get(
     '/link-changes',
     withRoot((req, res, root) => {
-      const [from, to] = [query(req.query['from'], 'from'), query(req.query['to'], 'to')];
       const folder = req.query['folder'] === '1';
+      // As on disk, like the move itself, so another letter case previews the links the move changes.
+      const from = spelledOnDisk(root, query(req.query['from'], 'from'));
+      const to = query(req.query['to'], 'to');
       checkPath(from, folder ? 'folder' : 'note');
       checkPath(to, folder ? 'folder' : 'note');
       const moves = folder ? folderMoves(root, hidden, from, to) : new Map([[from, to]]);

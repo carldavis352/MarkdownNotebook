@@ -134,8 +134,9 @@ runs:
         if kill -0 "$pid" 2>/dev/null; then echo '::error::the menu bar program did not quit'; exit 1; fi
         for _ in $(seq 1 20); do curl -fs -o /dev/null http://127.0.0.1:8934/api/health || break; sleep 0.5; done
         if curl -fs -o /dev/null http://127.0.0.1:8934/api/health; then echo '::error::the server is still running'; exit 1; fi
-        # With nothing running, --quit says so, and the log was kept, not started afresh.
-        if HOME="$home" "$app/Contents/MacOS/MarkdownNotebook" --quit; then echo '::error::--quit found a copy that is not running'; exit 1; fi
+        # With nothing running, --quit has nothing to do (as on Windows). Started again, with a port
+        # out of range: 8870 instead, and the log is kept, not started afresh.
+        HOME="$home" "$app/Contents/MacOS/MarkdownNotebook" --quit
         printf '{ "notesRoot": "%s", "port": 80 }\n' "$RUNNER_TEMP/notes2" > "$support/config.json"
         HOME="$home" "$app/Contents/MacOS/MarkdownNotebook" --background > "$RUNNER_TEMP/menu-bar2.log" 2>&1 &
         pid=$!

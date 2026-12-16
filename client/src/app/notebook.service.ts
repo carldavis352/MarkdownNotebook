@@ -8,6 +8,8 @@ import { NoteIndex, notePaths } from './links/wikilinks';
 import { noteHref, openFromSearch } from './note-link';
 import { DialogService } from './shared/dialog';
 import { join, nameOf, noteTitle, parentOf, PRIVATE_DIR } from './tree/tree-model';
+import { PendingLink } from './links/pending-link';
+import type { Layout } from './workspace/layout';
 import { WorkspaceService } from './workspace/workspace.service';
 
 /** A note open in a pane, as the notebook sees it (see NoteViewComponent). */
@@ -18,6 +20,10 @@ export interface OpenNote {
   restore(text: string): void;
   /** In the focused pane. */
   focused(): boolean;
+  /** Its name, when it has typing that waits for Save (Auto-save off); else null. */
+  unsaved?(): string | null;
+  /** Hold back a change to the tabs that would stop showing it with unsaved text: true when held. */
+  holdLeave?(next: Layout, go: () => void): boolean;
 }
 
 /**
@@ -70,6 +76,8 @@ export class NotebookService {
   private replaceUrl = true;
 
   constructor() {
+    // A note with unsaved text (Auto-save off) asks before its tab shows something else or closes.
+    this.workspace.leaveGuard = (next, go) => ![...this.views].some((v) => v.holdLeave?.(next, go));
     // A note, or another file in the notebook, dragged from the tree can be dropped on a pane.
     this.workspace.isOpenable = (path) => /\.md$/i.test(path) || this.fileIndex().get(path) !== undefined;
     if (typeof window === 'undefined') return;
@@ -96,6 +104,17 @@ export class NotebookService {
     else window.history.pushState(null, '', url);
   }
 
+  /** A [[link]] to a note not made yet, clicked: "Create it at …?" waits for an answer. */
+  private readonly pending = new PendingLink();
+  readonly pendingLink = this.pending.asked;
+
+  /** "Create note": made only in the notebook the question was asked in. */
+  async createPending(): Promise<void> {
+    if (this.leaving) return this.pending.clear();
+    const path = this.pending.take(this.settings().notebookId);
+    if (path) await this.createAt(path);
+  }
+
   /** A note view in a pane comes and goes. */
   register(view: OpenNote): () => void {
     this.views.add(view);
@@ -105,6 +124,32 @@ export class NotebookService {
   /** Save whatever is pending in every open note, before a change could affect them. */
   async flushOpen(): Promise<void> {
     await Promise.all([...this.views].map((v) => v.flush()));
+  }
+
+  /** The page is about to be left on purpose (another notebook): the browser need not ask again. */
+  leaving = false;
+
+  /**
+   * Before the page goes to another notebook: save what is open, as before, except typing that
+   * waits for Save (Auto-save off), which is asked about first and never saved unasked. False: stay.
+   * The typing is kept in the browser as a draft either way.
+   */
+  async readyToLeave(): Promise<boolean> {
+    const names = [...this.views].map((v) => v.unsaved?.() ?? null).filter((n): n is string => !!n);
+    if (names.length) {
+      const ok = await this.dialogs.confirm({
+        title: 'Leave without saving?',
+        message: `“${names.join('”, “')}” ${names.length === 1 ? 'has' : 'have'} text that isn’t saved. It stays in this browser and is offered again when you open the note.`,
+        confirm: 'Leave without saving',
+        danger: true,
+      });
+      if (!ok) return false;
+    } else {
+      await this.flushOpen();
+    }
+    this.leaving = true;
+    this.pending.clear();
+    return true;
   }
 
   /** Replace the text of the note in front and save it (restoring a version). */
@@ -130,6 +175,8 @@ export class NotebookService {
   async load(): Promise<void> {
     try {
       this.settings.set(await this.api.settings());
+      // A question asked about another notebook's link is not one for this notebook.
+      this.pending.clear();
     } catch (err) {
       this.fail(err);
     } finally {
@@ -326,14 +373,12 @@ export class NotebookService {
   /** Follow a `[[wikilink]]`: open its note (at its heading); for a note not made yet, offer to make it. */
   async openLink(link: { path: string; heading?: string } | { create: string }, newTab = false): Promise<void> {
     if ('create' in link) {
-      const ok = await this.dialogs.confirm({
-        title: `Make "${noteTitle(link.create)}"?`,
-        message: `There is no note called that yet. It will be made at ${link.create}.`,
-        confirm: 'Make note',
-      });
-      if (ok) await this.createAt(link.create);
+      // Asked under the note's header (the file is written on the answer, not on the click), naming
+      // the exact place, so the folder it goes in is seen before it is made.
+      this.pending.ask(link.create, noteTitle(link.create), this.settings().notebookId);
       return;
     }
+    this.pendingLink.set(null);
     if (link.heading) this.pendingHeading.set({ path: link.path, heading: link.heading });
     this.open(link.path, { newTab });
   }

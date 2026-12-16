@@ -4,8 +4,9 @@ import type { DraftStore } from './drafts';
 /**
  * One open note and its saving, without Angular so it can be tested on its own.
  *
- * Typing calls `edit`; the note is saved a moment after typing stops (`delayMs`), at once on
- * `saveNow` (Ctrl+S), and before the note is closed (`flush`). Each save sends the hash of the
+ * Typing calls `edit`; with Auto-save on (`autoSave`) the note is saved a moment after typing stops
+ * (`delayMs`). It is saved at once on `saveNow` (Save, Ctrl+S), and by `flush` before a change that
+ * affects it (a rename, say). With Auto-save off, typing waits for `saveNow`, or `discard`. Each save sends the hash of the
  * text it replaces. If the file changed elsewhere meanwhile the server refuses it, and the session
  * stops in the `conflict` state until the person chooses: reload the file, or keep their text.
  *
@@ -46,6 +47,8 @@ export class NoteSession {
     private readonly events: SessionEvents,
     private readonly delayMs = 800,
     private readonly drafts: DraftStore = NO_DRAFTS,
+    /** Save while typing; read each time, so turning it off or on applies at once. */
+    private readonly autoSave: () => boolean = () => true,
   ) {
     this.saved = note;
     this.current = note.content;
@@ -80,7 +83,7 @@ export class NoteSession {
 
   private schedule(): void {
     if (this.timer) clearTimeout(this.timer);
-    this.timer = this.dirty ? setTimeout(() => void this.saveNow(), this.delayMs) : null;
+    this.timer = this.dirty && this.autoSave() ? setTimeout(() => void this.saveNow(), this.delayMs) : null;
   }
 
   /** Save now if there is anything to save. Resolves once the text on disk is the text here. */
@@ -113,9 +116,9 @@ export class NoteSession {
         this.set('gone', 'This note was deleted or moved outside the app.');
       } else {
         this.set('error', err instanceof Error ? err.message : String(err));
-        // Try again a little later; typing tries sooner.
+        // Try again a little later; typing tries sooner. (With Auto-save off, Save tries again.)
         if (this.timer) clearTimeout(this.timer);
-        this.timer = setTimeout(() => void this.saveNow(), 5000);
+        this.timer = this.autoSave() ? setTimeout(() => void this.saveNow(), 5000) : null;
       }
     }
   }
@@ -123,6 +126,29 @@ export class NoteSession {
   /** Save what is pending before the note is closed or renamed. */
   flush(keepalive = false): Promise<void> {
     return this.saveNow(keepalive);
+  }
+
+  /** Drop the unsaved text: the note is as it was last saved. */
+  discard(): void {
+    if (!this.dirty) return;
+    if (this.status === 'conflict' || this.status === 'gone') return;
+    this.show(this.saved);
+  }
+
+  /**
+   * Make `text` the note's text and save it at once, whatever Auto-save says: stepping back or
+   * forward through saved versions (↶ ↷). Saved with the hash of the file as this page last saw
+   * it, so a change made elsewhere meanwhile stops it, as it would stop typing.
+   */
+  async replaceAndSave(text: string): Promise<boolean> {
+    if (this.status === 'conflict' || this.status === 'gone') return false;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.current = text;
+    this.events.replaced(text);
+    this.set(this.dirty ? 'unsaved' : 'saved');
+    await this.saveNow();
+    return !this.dirty && this.status === 'saved';
   }
 
   /** After a conflict: replace the file with this text. */

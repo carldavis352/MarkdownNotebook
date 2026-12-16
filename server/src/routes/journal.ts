@@ -5,7 +5,7 @@ import { Router } from 'express';
 import type { Config } from '../config.js';
 import { journalStats, localDay } from '../notes/journal-stats.js';
 import { createNote, readNote, type Note } from '../notes/notes.js';
-import { NotebookError } from '../notes/paths.js';
+import { checkPath, nameOf, NotebookError, parentOf } from '../notes/paths.js';
 import { dailyPath, DAILY_TEMPLATE, fromTemplate, isDay, listTemplates, readTemplate } from '../notes/templates.js';
 import { changed, rootHandler, text } from './notebook.js';
 
@@ -15,6 +15,9 @@ import { changed, rootHandler, text } from './notebook.js';
  *   GET  /api/settings                    { dailyFolder, templatesFolder, attachmentsDir, maxUploadMB,
  *                                         notebookId }
  *   GET  /api/templates                   [{ name, path }] in the templates folder
+ *   GET  /api/templates/fill?name=&note=  { content }: a template's text with its placeholders
+ *                                         filled in for that note (its name; a daily note's own
+ *                                         day), to apply to a note that already exists
  *   POST /api/daily                       { date: 'YYYY-MM-DD' }: that day's note, made if it isn't
  *                                         there yet (from the Daily template, when there is one).
  *                                         { note, created }
@@ -66,6 +69,21 @@ export function journalRouter(config: Config, now: () => Date = () => new Date()
       const asked = req.query['today'];
       if (asked !== undefined && !isDay(asked)) throw new NotebookError('BAD_REQUEST', '"today" is not a date written YYYY-MM-DD.');
       res.json(journalStats(root, config.dailyFolder, asked ?? localDay(now())));
+    }),
+  );
+
+  router.get(
+    '/templates/fill',
+    withRoot((req, res, root) => {
+      const name = req.query['name'];
+      const note = req.query['note'];
+      if (typeof name !== 'string' || !name) throw new NotebookError('BAD_REQUEST', '"name" is required, as text.');
+      if (typeof note !== 'string') throw new NotebookError('BAD_REQUEST', '"note" is required, as text.');
+      checkPath(note, 'note');
+      const path: string = note;
+      const day = nameOf(path).replace(/\.md$/i, '');
+      const daily = parentOf(path) === config.dailyFolder && isDay(day) ? day : undefined;
+      res.json({ content: fromTemplate(root, config.templatesFolder, name, path, now(), daily) });
     }),
   );
 

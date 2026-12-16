@@ -70,6 +70,8 @@ describe('YouTube links', () => {
     expect(drawn(`https://www.youtube.com/watch?v=${ID}`).querySelector('a.yt-open')?.textContent).toBe('Watch on YouTube');
     const page = drawn(`![Seedlings](https://youtu.be/${ID})`);
     expect(page.querySelector('.yt-embed')?.getAttribute('data-yt')).toBe(ID);
+    expect(page.querySelector('a.yt-open')?.textContent).toBe('Watch on YouTube');
+    expect(page.querySelector('[data-yt-play]')?.getAttribute('aria-label')).toBe('Play video');
     expect(page.querySelector('img')).toBeNull();
   });
 
@@ -90,7 +92,7 @@ describe('YouTube links', () => {
     play.click();
     const frame = page.querySelector('iframe')!;
     expect(frame.getAttribute('src')).toBe(`https://www.youtube-nocookie.com/embed/${ID}?autoplay=1`);
-    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox');
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-popups');
     expect(frame.getAttribute('referrerpolicy')).toBe('strict-origin-when-cross-origin');
     expect(page.querySelector('[data-yt-play]')).toBeNull();
   });

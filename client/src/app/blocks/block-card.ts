@@ -12,8 +12,9 @@ const NOT_FOR_EDITING = 'a, input[data-task], [data-code-copy], audio, video, bu
 
 /**
  * One block of a note, as a card: the block drawn as it reads, and a plain text editor for it after
- * a double-click or ✎ Edit. Typing is saved a moment after it stops, like everywhere in the app;
- * Done (or Esc, or Ctrl+Enter) closes the editor.
+ * a double-click or ✎ Edit. With Auto-save on, typing is saved a moment after it stops and Done (or
+ * Esc, or Ctrl+Enter) closes the editor; off, Save (Ctrl+Enter) saves and Cancel (Esc) puts the
+ * block back as it was.
  *
  * The card knows only its own text. The list of blocks (blocks-view.ts) puts the text back into the
  * note and saves the note.
@@ -37,6 +38,8 @@ export class BlockCardComponent {
   readonly fontSize = input(16);
   /** Changes when the note's text was replaced from outside (a reload): an open editor closes. */
   readonly revision = input(0);
+  /** Auto-save on: typing is saved as it goes and Done closes the editor. Off: Save or Cancel. */
+  readonly autoSave = input(true);
 
   /** The edited text, as it is typed. */
   readonly edited = output<string>();
@@ -91,7 +94,8 @@ export class BlockCardComponent {
       revision = r;
     });
     inject(DestroyRef).onDestroy(() => {
-      if (this.editing()) this.commit.emit();
+      // With Auto-save off the typing stays in the note, unsaved, for Save or the note's prompt.
+      if (this.editing() && this.autoSave()) this.commit.emit();
     });
   }
 
@@ -113,10 +117,21 @@ export class BlockCardComponent {
     );
   }
 
+  /** Done, or Save with Auto-save off: close the editor and save the note. */
   done(): void {
     if (!this.editing()) return;
     this.close();
     this.commit.emit();
+  }
+
+  /** Cancel (Auto-save off): the block goes back to what it was when the editor opened. */
+  cancel(): void {
+    if (!this.editing()) return;
+    this.close();
+    if (this.draft !== this.base) {
+      this.draft = this.base;
+      this.edited.emit(this.base);
+    }
   }
 
   private close(): void {
@@ -135,7 +150,7 @@ export class BlockCardComponent {
 
   onBlur(): void {
     this.completions.set([]);
-    this.commit.emit();
+    if (this.autoSave()) this.commit.emit();
   }
 
   /** The editor is as tall as its text, so the page scrolls rather than the card (not on the board). */
@@ -170,7 +185,11 @@ export class BlockCardComponent {
         return;
       }
     }
-    if (ev.key === 'Escape' || (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey))) {
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      if (this.autoSave()) this.done();
+      else this.cancel();
+    } else if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
       ev.preventDefault();
       this.done();
     }

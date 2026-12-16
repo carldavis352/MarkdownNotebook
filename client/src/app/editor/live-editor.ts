@@ -5,7 +5,7 @@ import { EditorSelection, EditorState, StateField, Transaction, type Extension, 
 import { Decoration, drawSelection, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { fileDrops, fileEmbeds, redrawFiles } from './file-embeds';
 import type { NoteIndex } from '../links/wikilinks';
-import { firstEditable, frontmatterEnd, FromFile, hiddenFrontmatter } from './hidden-frontmatter';
+import { firstEditable, frontmatterEnd, FromFile } from './frontmatter';
 import { wikilinks } from './wikilinks-live';
 
 /**
@@ -373,7 +373,7 @@ export function createNoteEditor(o: EditorOptions): NoteEditor {
           ...historyKeymap,
           indentWithTab,
         ]),
-        live ? [blocks(o.render), drawing, fileEmbeds(o.render), hiddenFrontmatter()] : [],
+        live ? [blocks(o.render), drawing, fileEmbeds(o.render)] : [],
         fileDrops(o.onFiles),
         wikilinks({ notes: o.notes, notePath: o.notePath, open: o.onOpenWikilink }, live),
         events(o),
@@ -384,7 +384,7 @@ export function createNoteEditor(o: EditorOptions): NoteEditor {
     }),
   });
 
-  // In Live mode the cursor starts below the frontmatter, which is hidden.
+  // In Live mode the cursor starts below the frontmatter, at the note's own text.
   if (live) view.dispatch({ selection: { anchor: firstEditable(view.state) } });
 
   return {

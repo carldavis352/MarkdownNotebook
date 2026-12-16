@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import type { Backlink } from '../api/notebook-api';
+import type { Backlink, Template } from '../api/notebook-api';
+import type { TemplateMode } from './apply-template';
 import { DailyNavComponent } from '../daily/daily-nav';
 import { copyText } from '../markdown/clipboard';
 import { NotebookService } from '../notebook.service';
@@ -42,11 +43,25 @@ export class NoteHeaderComponent {
   /** Saving now, or why the note is not saved: shown beside the name; '' when all is well. */
   readonly status = input('');
   readonly statusBad = input(false);
+  /** There is typing not saved yet (Save is on offer when Auto-save is off). */
+  readonly dirty = input(false);
+  readonly canUndo = input(false);
+  readonly canRedo = input(false);
+  readonly stepping = input(false);
+  /** The notebook's templates, for ⧉ Template (shown only when there are some). */
+  readonly templates = input<readonly Template[]>([]);
+  readonly templateBusy = input(false);
+  /** Version history keeps this note, so ↶ can bring back what a template replaced. */
+  readonly undoable = input(false);
 
   readonly modeChange = output<ViewMode>();
   readonly addBlock = output<void>();
   readonly toggleFreeform = output<void>();
   readonly attach = output<void>();
+  readonly save = output<void>();
+  readonly undo = output<void>();
+  readonly redo = output<void>();
+  readonly applyTemplate = output<{ name: string; mode: TemplateMode }>();
 
   readonly modes = MODES;
   readonly folded = this.prefs.folded;
@@ -62,8 +77,6 @@ export class NoteHeaderComponent {
   readonly propsExpanded = signal(false);
   readonly propsClipped = computed(() => this.propsFoldable() && !this.propsExpanded());
 
-  /** Where the note is on the server's disk, for Copy path; null until known. */
-  readonly fullPath = signal<string | null>(null);
   readonly copied = signal(false);
   readonly backlinks = signal<Backlink[]>([]);
   private asked = 0;
@@ -74,9 +87,8 @@ export class NoteHeaderComponent {
       untracked(() => {
         // Another note: its frontmatter starts folded again.
         this.propsExpanded.set(false);
-        this.fullPath.set(null);
         this.copied.set(false);
-        void this.loadFullPath(path);
+        this.closeTemplates();
       });
     });
     // The notes that link here, asked again whenever the tree is re-read.
@@ -85,15 +97,6 @@ export class NoteHeaderComponent {
       this.notebook.tree();
       untracked(() => void this.loadBacklinks(path));
     });
-  }
-
-  private async loadFullPath(path: string): Promise<void> {
-    try {
-      const { path: full } = await this.notebook.api.fullPath(path, 'note');
-      if (this.path() === path) this.fullPath.set(full);
-    } catch {
-      // Not there yet, or the server is away: Copy path asks again when pressed.
-    }
   }
 
   private async loadBacklinks(path: string): Promise<void> {
@@ -106,8 +109,49 @@ export class NoteHeaderComponent {
     }
   }
 
+  setAutoSave(ev: Event): void {
+    const on = (ev.target as HTMLInputElement).checked;
+    this.prefs.setAutoSave(on);
+    // Turned on: what is waiting is saved now.
+    if (on && this.dirty()) this.save.emit();
+  }
+
   toggleFold(): void {
-    this.prefs.setFolded(!this.folded());
+    const folded = !this.folded();
+    this.prefs.setFolded(folded);
+    // A question left open would come back half-asked on unfolding.
+    if (folded) this.closeTemplates();
+  }
+
+  // ---- ⧉ Template: apply one of the notebook's templates to this note ----
+
+  readonly templateOpen = signal(false);
+  /** The template's name; '' is none chosen yet. */
+  readonly chosen = signal('');
+  /** Replace asks first, in the bar. */
+  readonly confirmingReplace = signal(false);
+
+  toggleTemplates(): void {
+    if (this.templateOpen()) this.closeTemplates();
+    else this.templateOpen.set(true);
+  }
+
+  pickTemplate(name: string): void {
+    this.chosen.set(name);
+    this.confirmingReplace.set(false);
+  }
+
+  apply(mode: TemplateMode): void {
+    const name = this.chosen();
+    if (!name) return;
+    this.applyTemplate.emit({ name, mode });
+    this.closeTemplates();
+  }
+
+  closeTemplates(): void {
+    this.templateOpen.set(false);
+    this.confirmingReplace.set(false);
+    this.chosen.set('');
   }
 
   toggleProps(): void {
@@ -125,13 +169,15 @@ export class NoteHeaderComponent {
 
   /** Copy the note's full path on the server: what to hand a program running there. */
   async copyPath(): Promise<void> {
-    const path = this.path();
-    let full = this.fullPath();
-    if (!full) {
-      await this.loadFullPath(path);
-      full = this.fullPath();
+    // Asked for only when wanted: opening a note never sends the computer's folder names.
+    let full: string;
+    try {
+      full = (await this.notebook.api.fullPath(this.path(), 'note')).path;
+    } catch (err) {
+      this.notebook.fail(err);
+      return;
     }
-    if (!full || !(await copyText(full))) {
+    if (!(await copyText(full))) {
       this.notebook.fail(new Error('Could not copy the path.'));
       return;
     }

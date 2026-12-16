@@ -1,4 +1,4 @@
-import { Component, computed, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { CURRENT_NOTEBOOK, DEFAULT_NOTEBOOK, NotebooksApi, notebookHome, rememberNotebook, type NotebookInfo, type NotebookPlan, type NotebookUsage } from '../api/notebooks';
 import { formatSize } from '../files/files';
 
@@ -12,6 +12,10 @@ export function usageLine(u: NotebookUsage): string {
 import { NotebookService } from '../notebook.service';
 import { DialogService } from '../shared/dialog';
 import { NotebookSettingsComponent } from './notebook-settings';
+import type { SyncDevice } from '../api/notebook-api';
+import { ConflictsComponent } from '../sync/conflicts';
+import { deviceLine, online, syncDot } from '../sync/sync-text';
+import { SyncService } from '../sync/sync.service';
 
 /**
  * The notebook menu in the header: which notebook this is, the others to switch to, and adding,
@@ -24,7 +28,7 @@ import { NotebookSettingsComponent } from './notebook-settings';
  */
 @Component({
   selector: 'app-notebook-switcher',
-  imports: [NotebookSettingsComponent],
+  imports: [NotebookSettingsComponent, ConflictsComponent],
   host: { '(document:click)': 'menuOpen.set(false)', '(document:keydown.escape)': 'menuOpen.set(false)' },
   template: `
     <div class="switcher">
@@ -36,8 +40,17 @@ import { NotebookSettingsComponent } from './notebook-settings';
         title="Switch notebook, or add one"
         (click)="toggle($event)"
       >
-        <span class="name">{{ currentName() }}</span><span class="caret" aria-hidden="true">▾</span>
+        <span class="name">{{ currentName() }}</span>
+        @if (syncDot(); as dot) {
+          <span class="dot" [attr.data-state]="dot.state" [title]="dot.text" data-testid="sync-dot"></span>
+        }
+        <span class="caret" aria-hidden="true">▾</span>
       </button>
+      @if (sync.conflicts().length) {
+        <button type="button" class="conflicts" (click)="showConflicts.set(true)" title="Notes edited in two places at once — compare and choose" data-testid="conflicts-toggle">
+          ⚠ {{ sync.conflicts().length }}
+        </button>
+      }
       @if (menuOpen()) {
         <div class="menu" role="menu" aria-label="Notebooks" (click)="$event.stopPropagation()">
           @for (nb of notebooks(); track nb.id) {
@@ -49,6 +62,20 @@ import { NotebookSettingsComponent } from './notebook-settings';
               }
             </button>
           }
+          <div class="sync-section" data-testid="notebook-sync">
+            <div class="section-label">This notebook</div>
+            @if (sync.status(); as st) {
+              @for (d of st.hub.devices; track d.device) {
+                <div class="line device">
+                  <span class="dot" [attr.data-state]="isOnline(d) ? 'ok' : 'off'"></span>
+                  <span>{{ deviceText(d) }}</span>
+                </div>
+              }
+              @if (!st.hub.devices.length) {
+                <div class="line muted">No other machine has synced this notebook since the server started.</div>
+              }
+            }
+          </div>
           <hr />
           @if (canAdd()) {
             <button type="button" role="menuitem" (click)="startAdd()">New notebook…</button>
@@ -99,11 +126,30 @@ import { NotebookSettingsComponent } from './notebook-settings';
         </div>
       </form>
     </dialog>
+    @if (showConflicts()) {
+      <app-conflicts (closed)="showConflicts.set(false)" />
+    }
   `,
   styles: `
     :host { position: relative; z-index: 30; display: flex; align-items: center; align-self: center; }
-    /* (z-index: the menu opens over the sidebar's tabs below it. The sidebar's notebook row is bold; the menu and the dialog are not.) */
+    /* (z-index: the menu opens over the sidebar's tabs below it.) */
+    /* The sidebar's notebook row is bold; the menu and the dialog are not. */
     .menu, dialog { font-weight: 400; }
+    .switcher { display: flex; align-items: center; gap: 0.3rem; }
+    .dot { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--text-muted); flex: none; align-self: center; }
+    .dot[data-state='ok'] { background: var(--ok); }
+    .dot[data-state='busy'] { background: var(--accent); }
+    .dot[data-state='warn'] { background: var(--warn); }
+    .dot[data-state='off'] { background: var(--text-muted); }
+    .conflicts { border: 1px solid var(--warn); color: var(--warn); background: none; border-radius: 6px; padding: 0.15rem 0.45rem; cursor: pointer; font: inherit; font-size: 0.85rem; }
+    .conflicts:hover { background: var(--warn-bg); }
+    .sync-section { border-top: 1px solid var(--border); margin-top: 0.25rem; padding: 0.4rem 0.6rem 0.2rem; }
+    .section-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.25rem; }
+    .line { font-size: 0.85rem; color: var(--text); margin: 0.2rem 0; display: flex; align-items: baseline; gap: 0.35rem; flex-wrap: wrap; }
+    .line.device { flex-wrap: nowrap; }
+    .line.device .dot { position: relative; top: 0.05rem; }
+    .muted { color: var(--text-secondary); }
+    .warn { color: var(--danger); }
     .current { display: flex; align-items: baseline; gap: 0.4rem; border: 0; background: none; font: inherit; color: var(--text); padding: 0.15rem 0.45rem; border-radius: 4px; cursor: pointer; }
     .current:hover, .current:focus-visible { background: var(--hover); }
     .name { font-size: 0.95rem; max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -148,6 +194,12 @@ export class NotebookSwitcherComponent {
   readonly notebooks = signal<NotebookInfo[]>([]);
   readonly canAdd = signal(false);
   readonly menuOpen = signal(false);
+  // Peer sync (see sync/): the dot, the ⚠ button and the "This notebook" part of the menu.
+  readonly sync = inject(SyncService);
+  readonly showConflicts = signal(false);
+  /** Ticks every 30 s, so "connected" and "3 min ago" move on between refreshes. */
+  private readonly now = signal(Date.now());
+  readonly syncDot = computed(() => syncDot(this.sync.status(), this.now()));
   readonly currentName = computed(() => this.notebooks().find((nb) => nb.id === this.current)?.name ?? this.fallbackName() ?? 'Notebook');
 
   // The "New notebook" dialog.
@@ -162,6 +214,9 @@ export class NotebookSwitcherComponent {
 
   constructor() {
     void this.load();
+    this.sync.start();
+    const tick = setInterval(() => this.now.set(Date.now()), 30_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(tick));
     // The name field gets the focus whenever the first step shows.
     effect(() => {
       const field = this.nameField();
@@ -182,7 +237,11 @@ export class NotebookSwitcherComponent {
   toggle(ev: Event): void {
     ev.stopPropagation();
     this.menuOpen.set(!this.menuOpen());
-    if (this.menuOpen()) void this.load().then(() => this.loadSizesLater());
+    if (this.menuOpen()) {
+      this.now.set(Date.now());
+      void this.load().then(() => this.loadSizesLater());
+      void this.sync.refreshStatus();
+    }
   }
 
   /** Sizes are measured in the background: ask again once, shortly, for any not there yet. */
@@ -193,12 +252,21 @@ export class NotebookSwitcherComponent {
     }, 1500);
   }
 
+  isOnline(d: SyncDevice): boolean {
+    return online(d, this.now());
+  }
+
+  deviceText(d: SyncDevice): string {
+    return deviceLine(d, this.now());
+  }
+
+
   /** Open another notebook: save what is open, then load the page for it. */
   async switchTo(id: string): Promise<void> {
     this.menuOpen.set(false);
     if (id === this.current) return;
     try {
-      await this.notebook.flushOpen();
+      if (!(await this.notebook.readyToLeave())) return;
     } catch (err) {
       this.notebook.fail(err);
       return;
@@ -289,7 +357,7 @@ export class NotebookSwitcherComponent {
     });
     if (!ok) return;
     try {
-      await this.notebook.flushOpen();
+      if (!(await this.notebook.readyToLeave())) return;
       await this.api.remove(nb.id);
       rememberNotebook(DEFAULT_NOTEBOOK);
       window.location.assign(notebookHome(DEFAULT_NOTEBOOK));

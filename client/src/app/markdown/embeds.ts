@@ -88,6 +88,8 @@ export function showFiles(root: DocumentFragment, stamp: string, ctx?: FileConte
     const kind = kindOf(path);
     if (el.nodeName !== 'IMG' || kind === 'image') {
       el.setAttribute('src', fileUrl(path));
+      // Which file a picture is, for sizing it by dragging in a block card (blocks/picture-resize.ts).
+      if (el.nodeName === 'IMG' && ctx.files.get(path)) el.setAttribute('data-file', path);
     } else if (kind === 'audio' || kind === 'video') {
       const media = doc.createElement(kind);
       media.controls = true;

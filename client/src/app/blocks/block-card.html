@@ -80,6 +80,10 @@
       (click)="onRenderedClick($event)"
       (auxclick)="onRenderedClick($event)"
       (dblclick)="onRenderedDblClick($event)"
+      (pointerdown)="gripDown($event)"
+      (pointermove)="gripMove($event)"
+      (pointerup)="gripUp($event)"
+      (pointercancel)="gripCancel()"
     ></div>
   }
 

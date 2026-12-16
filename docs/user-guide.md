@@ -183,12 +183,15 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 - **Delete a block:** **✕** on its card. The `<!-- block N -->` lines that are left are numbered 2, 3, 4… again. Version history keeps the old note, if you change your mind.
 - **Split or join blocks:** type a `<!-- block N -->` line (on its own, with a blank line before and after) in a block, or in Source mode, to split it; delete one in Source mode to join two blocks. The number in the line doesn't matter: blocks go in the order of the file, and the app numbers them again the next time it adds or removes one. Such a line inside a fenced code block is just code.
 - **Click** a task's box to tick it, a link to follow it, a code block's **Copy** to copy it, and **📎 Attach** (or drop files on a card) to add pictures or files to the end of that block.
+- **Size a picture:** drag the small handle at a picture's bottom-right corner. Let go and the new width is written into the note and saved at once: `{width=300}` after a Markdown picture, or `|300` at the end of an Obsidian embed (`![[seedlings.png|300]]`), so other editors that read those sizes show it the same. Widths are kept between 16 and 4000 pixels, and a picture can't be dragged wider than its card. See [picture sizes](#attachments).
 
 Properties are not part of any block: the properties panel above the cards shows them, as in the other views.
 
 ![A note in Blocks view: one card per block](images/blocks.png)
 
 ![Editing one block, with its formatting buttons](images/blocks-edit.png)
+
+![Sizing a picture in a block by dragging its corner](images/blocks-picture-resize.png)
 
 #### Freeform board
 

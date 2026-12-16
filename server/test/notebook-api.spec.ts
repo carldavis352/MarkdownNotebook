@@ -55,6 +55,15 @@ describe('the tree', () => {
     expect(note).not.toHaveProperty('starred');
   });
 
+  it('reads a title from frontmatter longer than the first look, and stops at the frontmatter', async () => {
+    const long = Array.from({ length: 300 }, (_, i) => `key${i}: ${'x'.repeat(20)}`).join('\n');
+    writeFileSync(join(root, 'Long.md'), `---\n${long}\ntitle: Found late\nstarred: true\n---\nBody\n`);
+    writeFileSync(join(root, 'Big.md'), `---\ntitle: Early\n---\n${'body text\n'.repeat(20_000)}`);
+    const tree = (await request(server).get('/api/tree').expect(200)).body as TreeFolder;
+    expect(tree.children.find((n) => n.path === 'Long.md')).toMatchObject({ title: 'Found late', starred: true });
+    expect(tree.children.find((n) => n.path === 'Big.md')).toMatchObject({ title: 'Early' });
+  });
+
   it('answers 503 when the notes folder is missing', async () => {
     const lost = createApp(normalizeConfig({ notesRoot: join(root, 'gone') }, root));
     expect((await request(lost).get('/api/tree').expect(503)).body.code).toBe('NO_NOTEBOOK');

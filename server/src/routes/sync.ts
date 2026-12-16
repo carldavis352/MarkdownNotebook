@@ -272,6 +272,8 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
         throw err;
       }
       hub.seen(who, address(req));
+      // The notebook menu's size line says what each device keeps that this app only lists.
+      nb.usage.changed();
       res.locals['unchanged'] = true;
       res.json({ device: who, listed: listed.length });
     }),

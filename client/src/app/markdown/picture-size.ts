@@ -62,13 +62,16 @@ export const pictureSizeExtension: TokenizerAndRendererExtension = {
   },
 };
 
-/** marked's own `<img>`, with the width the note gave it. */
-export function sizedImage(renderer: Renderer, token: Tokens.Image): string | false {
+/**
+ * marked's own `<img>`, with the width the note gave it, and `mark` (see `PictureMarks`) to find its
+ * Markdown again.
+ */
+export function sizedImage(renderer: Renderer, token: Tokens.Image, mark: string | null): string {
   const width = (token as SizedImage).width;
-  if (!width) return false;
   const html = Renderer.prototype.image.call(renderer, token);
   // marked's picture always starts `<img `; anything else (an address it refused) is left alone.
-  return html.startsWith('<img ') ? `<img width="${width}" ${html.slice(5)}` : html;
+  if (!html.startsWith('<img ')) return html;
+  return `<img${width ? ` width="${width}"` : ''}${mark ? ` data-pic="${mark}"` : ''} ${html.slice(5)}`;
 }
 
 /** A picture written in a note's Markdown: where it is, and what it names. */
@@ -90,6 +93,56 @@ export interface PictureRef {
 const MARKDOWN_PICTURE = /!\[([^[\]\n]{0,1000})\]\([ \t]*(<[^<>\n]{0,2000}>|[^\s()<>]{1,2000})(?:[ \t]+(?:"[^"\n]{0,500}"|'[^'\n]{0,500}'))?[ \t]*\)(\{width=\d{1,4}\})?/y;
 /** `![[target#part|label]]`, as the embeds are read (embeds.ts); sticky too. */
 const EMBED_PICTURE = /!\[\[([^[\]\n|#]{1,500})(#[^[\]\n|]{0,200})?(?:\|([^[\]\n]{0,200}))?\]\]/y;
+
+/** Whether `raw` is all one picture, written as `pictureRefs` finds them. */
+function isPictureMarkdown(raw: string): boolean {
+  return matchAt(EMBED_PICTURE, raw, 0)?.[0].length === raw.length || matchAt(MARKDOWN_PICTURE, raw, 0)?.[0].length === raw.length;
+}
+
+/** An embed of a file, not of a note: what embeds.ts draws. */
+const FILE_TARGET = /\.[a-z0-9]{1,8}$/i;
+const isFileEmbed = (target: string): boolean => FILE_TARGET.test(target) && !/\.md$/i.test(target);
+
+/**
+ * Where in the Markdown each drawn picture was written, so a block card can change exactly that one
+ * (picture-resize.ts). While a note is drawn, each picture marked draws gets a mark (`stamp-N`, kept
+ * through sanitizing like a task's); afterwards the pictures drawn, in order, are matched against
+ * the pictures `pictureRefs` finds in the text. Only when the two lists agree exactly, picture for
+ * picture, do the marks get places: an escaped `\![…]`, a picture in indented code or in an HTML
+ * block, a reference-style `![a][r]` or anything else the two read differently gives no places at
+ * all, rather than a guess.
+ */
+export class PictureMarks {
+  private stamp = '';
+  private drawn: string[] = [];
+
+  start(stamp: string): void {
+    this.stamp = stamp;
+    this.drawn = [];
+  }
+
+  /** A mark for a picture marked is drawing (its Markdown, `raw`), or null for one not written as `pictureRefs` reads. */
+  mark(raw: string): string | null {
+    if (!isPictureMarkdown(raw)) {
+      this.drawn.push('');
+      return null;
+    }
+    this.drawn.push(raw);
+    return `${this.stamp}-${this.drawn.length - 1}`;
+  }
+
+  /** Each mark's place in `markdown` (by mark), or an empty map when the pictures can't be matched up. */
+  places(markdown: string): Map<string, number> {
+    const refs = pictureRefs(markdown).filter((ref) => ref.form === 'markdown' || isFileEmbed(ref.target));
+    const out = new Map<string, number>();
+    if (refs.length !== this.drawn.length) return out;
+    for (let i = 0; i < refs.length; i++) {
+      if (markdown.slice(refs[i]!.start, refs[i]!.end) !== this.drawn[i]) return new Map();
+    }
+    refs.forEach((ref, i) => out.set(`${this.stamp}-${i}`, ref.start));
+    return out;
+  }
+}
 
 /** A sticky pattern's match at `at` in `text`. */
 function matchAt(pattern: RegExp, text: string, at: number): RegExpExecArray | null {
@@ -160,6 +213,13 @@ export function pictureRefs(markdown: string): PictureRef[] {
         while (span < spans.length && spans[span]![1] <= at) span++;
         if (span < spans.length && spans[span]![0] <= at) {
           at = line.indexOf('![', spans[span]![1]);
+          continue;
+        }
+        // `\![…]` is text, not a picture (an even number of backslashes is escaped backslashes).
+        let slashes = 0;
+        while (at - slashes > 0 && line[at - slashes - 1] === '\\') slashes++;
+        if (slashes % 2 === 1) {
+          at = line.indexOf('![', at + 2);
           continue;
         }
         const embed = matchAt(EMBED_PICTURE, line, at);

@@ -5,9 +5,8 @@ import { FileIndex, kindOf } from '../files/files';
 import { renderMarkdown } from '../markdown/markdown';
 import { addPictureGrips, resizePicture } from './picture-resize';
 
-const files = new FileIndex(['attachments/seed-tray.svg', 'attachments/seedlings.png', 'attachments/Robin.m4a'].map((path): NotebookFile => ({ path, size: 1, kind: kindOf(path) })));
+const files = new FileIndex(['attachments/seed-tray.svg', 'attachments/seedlings.png', 'attachments/Robin.m4a', 'a.png'].map((path): NotebookFile => ({ path, size: 1, kind: kindOf(path) })));
 const NOTE = 'Garden Journal/Spring planting.md';
-const TRAY = 'attachments/seed-tray.svg';
 
 function drawn(markdown: string): HTMLElement {
   const el = document.createElement('div');
@@ -16,44 +15,75 @@ function drawn(markdown: string): HTMLElement {
   return el;
 }
 
+/** Drag the grip of the `n`th picture with one to `width`, as a block card does. */
+function resize(markdown: string, n: number, width: number): string | null {
+  const img = drawn(markdown).querySelectorAll('.img-wrap > img')[n];
+  if (!img) return null;
+  return resizePicture(markdown, Number(img.getAttribute('data-src-at')), width);
+}
+
 describe('grips on pictures in a block card', () => {
   it('wraps each picture from the notebook with a grip, and nothing else', () => {
-    const el = drawn('![a](../attachments/seed-tray.svg) ![[seedlings.png]] ![[Robin.m4a]] ![gone](../attachments/none.png) [tray](../attachments/seed-tray.svg)');
+    const el = drawn('![a](../attachments/seed-tray.svg) ![[seedlings.png]] ![[Robin.m4a]] ![gone](../attachments/none.png) [tray](../attachments/seed-tray.svg) ![[Seed swap]]');
     expect(el.querySelectorAll('.img-wrap')).toHaveLength(2);
-    expect(Array.from(el.querySelectorAll('.img-wrap > img')).map((i) => i.getAttribute('data-file'))).toEqual([TRAY, 'attachments/seedlings.png']);
+    expect(Array.from(el.querySelectorAll('.img-wrap > img')).map((i) => i.getAttribute('data-src-at'))).toEqual(['0', '35']);
     expect(el.querySelectorAll('.img-wrap > [data-grip]')).toHaveLength(2);
   });
 
-  it('never takes data-file from the note itself', () => {
-    const el = drawn('<img src="https://example.com/x.png" data-file="attachments/seed-tray.svg">');
-    expect(el.querySelectorAll('[data-file]')).toHaveLength(0);
-    expect(el.querySelectorAll('[data-grip]')).toHaveLength(0);
+  it('never takes data-file, data-src-at or a mark from the note itself', () => {
+    const el = drawn('<img src="../attachments/seed-tray.svg" data-file="a.png" data-src-at="0" data-pic="x-0">');
+    expect(el.querySelectorAll('[data-src-at], [data-pic], [data-grip]')).toHaveLength(0);
   });
 });
 
 describe('writing the new size', () => {
   it('adds or replaces {width=N} on a Markdown picture', () => {
-    expect(resizePicture('Tray: ![Tray](../attachments/seed-tray.svg) here', NOTE, files, TRAY, 0, 1, 240)).toBe('Tray: ![Tray](../attachments/seed-tray.svg){width=240} here');
-    expect(resizePicture('![Tray](../attachments/seed-tray.svg){width=100}', NOTE, files, TRAY, 0, 1, 300.4)).toBe('![Tray](../attachments/seed-tray.svg){width=300}');
+    expect(resize('Tray: ![Tray](../attachments/seed-tray.svg) here', 0, 240)).toBe('Tray: ![Tray](../attachments/seed-tray.svg){width=240} here');
+    expect(resize('![Tray](../attachments/seed-tray.svg){width=100}', 0, 300.4)).toBe('![Tray](../attachments/seed-tray.svg){width=300}');
   });
 
   it("writes an embed's size its own way, keeping its alt text", () => {
-    expect(resizePicture('![[seed-tray.svg]]', NOTE, files, TRAY, 0, 1, 200)).toBe('![[seed-tray.svg|200]]');
-    expect(resizePicture('![[attachments/seed-tray.svg|Tray|120x80]]', NOTE, files, TRAY, 0, 1, 200)).toBe('![[attachments/seed-tray.svg|Tray|200]]');
+    expect(resize('![[seed-tray.svg]]', 0, 200)).toBe('![[seed-tray.svg|200]]');
+    expect(resize('![[attachments/seed-tray.svg|Tray|120x80]]', 0, 200)).toBe('![[attachments/seed-tray.svg|Tray|200]]');
   });
 
-  it('sizes the right one of several pictures of the same file, skipping code', () => {
-    const text = '`![x](../attachments/seed-tray.svg)`\n\n```\n![[seed-tray.svg]]\n```\n\n![a](../attachments/seed-tray.svg) ![[seedlings.png]] ![b](../attachments/seed-tray.svg)';
-    expect(resizePicture(text, NOTE, files, TRAY, 1, 2, 64)).toBe(text.replace('![b](../attachments/seed-tray.svg)', '![b](../attachments/seed-tray.svg){width=64}'));
-    expect(resizePicture(text, NOTE, files, TRAY, 0, 2, 64)).toBe(text.replace('![a](../attachments/seed-tray.svg)', '![a](../attachments/seed-tray.svg){width=64}'));
+  it('sizes exactly the picture dragged, among several of the same file, skipping code', () => {
+    const text = '`![x](../attachments/seed-tray.svg)`\n\n```\n![[seed-tray.svg]]\n```\n\n![a](../attachments/seed-tray.svg) ![[seedlings.png]] ![b](../attachments/seed-tray.svg)\n\n- in a list ![c](../attachments/seed-tray.svg)\n\n> ![d](../attachments/seed-tray.svg)';
+    expect(resize(text, 2, 64)).toBe(text.replace('![b](../attachments/seed-tray.svg)', '![b](../attachments/seed-tray.svg){width=64}'));
+    expect(resize(text, 0, 64)).toBe(text.replace('![a](../attachments/seed-tray.svg)', '![a](../attachments/seed-tray.svg){width=64}'));
+    expect(resize(text, 3, 64)).toBe(text.replace('![c]', '![c]').replace('![c](../attachments/seed-tray.svg)', '![c](../attachments/seed-tray.svg){width=64}'));
+    expect(resize(text, 4, 64)).toBe(text.replace('![d](../attachments/seed-tray.svg)', '![d](../attachments/seed-tray.svg){width=64}'));
   });
 
-  it('keeps widths in range, and writes nothing when it cannot tell which picture it is', () => {
-    expect(resizePicture('![a](../attachments/seed-tray.svg)', NOTE, files, TRAY, 0, 1, 2)).toBe('![a](../attachments/seed-tray.svg){width=16}');
-    expect(resizePicture('![a](../attachments/seed-tray.svg)', NOTE, files, TRAY, 0, 1, 99_999)).toBe('![a](../attachments/seed-tray.svg){width=4000}');
-    // An HTML picture of the same file is drawn too: which Markdown is which is not certain.
-    expect(resizePicture('<img src="../attachments/seed-tray.svg"> ![a](../attachments/seed-tray.svg)', NOTE, files, TRAY, 1, 2, 100)).toBeNull();
-    expect(resizePicture('![a](../attachments/seed-tray.svg){width=100}', NOTE, files, TRAY, 0, 1, 100)).toBeNull();
-    expect(resizePicture('nothing here', NOTE, files, TRAY, 0, 1, 100)).toBeNull();
+  it('keeps widths in range', () => {
+    expect(resize('![a](../attachments/seed-tray.svg)', 0, 2)).toBe('![a](../attachments/seed-tray.svg){width=16}');
+    expect(resize('![a](../attachments/seed-tray.svg)', 0, 99_999)).toBe('![a](../attachments/seed-tray.svg){width=4000}');
+    expect(resize('![a](../attachments/seed-tray.svg){width=100}', 0, 100)).toBeNull();
+  });
+
+  it('never sizes the wrong picture: an escaped one beside a reference-style one', () => {
+    const text = '\\![e](a.png) ![b][r]\n\n[r]: a.png';
+    const el = drawn(text);
+    expect(el.querySelectorAll('img')).toHaveLength(1);
+    // The reference-style picture is drawn but has no grip; the escaped one is text.
+    expect(el.querySelectorAll('[data-grip]')).toHaveLength(0);
+    expect(resizePicture(text, 1, 100)).toBeNull();
+  });
+
+  it('never sizes the wrong picture: one in indented code beside an HTML picture', () => {
+    const text = 'Notes\n\n    ![c](a.png)\n\n<img src="a.png">';
+    const el = drawn(text);
+    expect(el.querySelectorAll('img')).toHaveLength(1);
+    expect(el.querySelectorAll('[data-grip], [data-src-at]')).toHaveLength(0);
+  });
+
+  it('gives an escaped picture no place, and the real one beside it its own', () => {
+    const text = '\\![e](a.png) ![e](a.png)';
+    expect(resize(text, 0, 50)).toBe('\\![e](a.png) ![e](a.png){width=50}');
+  });
+
+  it('writes nothing where no picture starts (the text changed since it was drawn)', () => {
+    expect(resizePicture('![a](a.png)', 3, 100)).toBeNull();
+    expect(resizePicture('![a](a.png)', Number.NaN, 100)).toBeNull();
   });
 });

@@ -5,7 +5,7 @@ import type { NoteIndex } from '../links/wikilinks';
 import { embedExtension, showFiles } from './embeds';
 import { highlightCode } from './highlight';
 import { highlightExtension } from './highlight-mark';
-import { pictureSizeExtension, sizedImage } from './picture-size';
+import { PictureMarks, pictureSizeExtension, sizedImage } from './picture-size';
 import { showWikilinks, wikilinkExtension } from './wikilinks-render';
 import { showVideos, youTubeId } from './youtube';
 
@@ -60,14 +60,18 @@ const checkbox = ({ checked }: Tokens.Checkbox): string => `<input type="checkbo
  * (`false`).
  */
 function image(this: Renderer, token: Tokens.Image): string | false {
-  return youTubeId(token.href) ? `<a href="${escapeHtml(token.href)}"></a>` : sizedImage(this, token);
+  const mark = pictures.mark(token.raw);
+  return youTubeId(token.href) ? `<a href="${escapeHtml(token.href)}"></a>` : sizedImage(this, token, mark);
 }
+
+/** Where each picture is written in the Markdown being drawn (see picture-size.ts). */
+const pictures = new PictureMarks();
 
 const marked = new Marked({
   gfm: true,
   breaks: true,
   renderer: { code, checkbox, image },
-  extensions: [embedExtension(() => stamp), pictureSizeExtension, wikilinkExtension(() => stamp), highlightExtension()],
+  extensions: [embedExtension(() => stamp, (raw) => pictures.mark(raw)), pictureSizeExtension, wikilinkExtension(() => stamp), highlightExtension()],
 });
 
 /**
@@ -142,6 +146,19 @@ function numberTasks(root: DocumentFragment): void {
   }
 }
 
+/**
+ * Each picture marked drew gets `data-src-at`, where its Markdown starts in the text, when that is
+ * certain (see `PictureMarks`); a block card sizes it there. A mark the note wrote itself, or one
+ * without a place, is dropped.
+ */
+function placePictures(root: DocumentFragment, places: Map<string, number>): void {
+  for (const el of Array.from(root.querySelectorAll('[data-pic]'))) {
+    const at = el.nodeName === 'IMG' ? places.get(el.getAttribute('data-pic') ?? '') : undefined;
+    el.removeAttribute('data-pic');
+    if (at !== undefined) el.setAttribute('data-src-at', String(at));
+  }
+}
+
 /** Links to other sites open in a new tab, without telling them which page they came from. */
 function externalLinks(root: DocumentFragment): void {
   for (const a of Array.from(root.querySelectorAll('a'))) {
@@ -192,6 +209,7 @@ function decorateCodeBlocks(root: DocumentFragment): void {
  */
 export function renderMarkdown(markdown: string, ctx?: RenderContext): string {
   stamp = `t${Math.random().toString(36).slice(2)}`;
+  pictures.start(stamp);
   const raw = marked.parse(markdown, { async: false });
   const clean = sanitizer().sanitize(raw, {
     // `data-task` is a checkbox's number and `data-lang` a code block's language; the app writes
@@ -200,7 +218,8 @@ export function renderMarkdown(markdown: string, ctx?: RenderContext): string {
     // `data-embed` marks an `![[embed]]` and `data-wikilink` a [[wikilink]], with the same stamp as a task.
     // `data-fs` sizes text (`<span data-fs="1.3em">`, written by a block card's A+ and A-): only
     // the stylesheet reads it, for the values it lists.
-    ADD_ATTR: ['data-task', 'data-lang', 'data-embed', 'data-wikilink', 'data-fs'],
+    // `data-pic` marks a picture marked drew, with the same stamp, for where it is written (`placePictures`).
+    ADD_ATTR: ['data-task', 'data-lang', 'data-embed', 'data-wikilink', 'data-fs', 'data-pic'],
     ALLOW_DATA_ATTR: false,
     ADD_TAGS: ['mark', 'u'],
     FORBID_TAGS: ['style', 'form', 'textarea', 'select', 'button'],
@@ -210,6 +229,7 @@ export function renderMarkdown(markdown: string, ctx?: RenderContext): string {
   });
   if (!clean) return ''; // DOMPurify can't run here: show nothing rather than unsanitized HTML
   numberTasks(clean);
+  placePictures(clean, pictures.places(markdown));
   showFiles(clean, stamp, ctx?.files ? { note: ctx.note, files: ctx.files } : undefined);
   showWikilinks(clean, stamp, ctx?.notes ? { note: ctx.note, notes: ctx.notes } : undefined);
   externalLinks(clean);

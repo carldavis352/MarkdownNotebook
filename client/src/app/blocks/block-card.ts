@@ -358,10 +358,8 @@ export class BlockCardComponent {
     }
     if (!s.moved) return; // a click on the grip, not a drag
     const width = clampPictureWidth(Number.parseFloat(s.img.style.width) || s.img.getBoundingClientRect().width);
-    const path = s.img.getAttribute('data-file') ?? '';
-    const root = this.rendered()?.nativeElement;
-    const same = root ? Array.from(root.querySelectorAll<HTMLImageElement>('img[data-file]')).filter((i) => i.getAttribute('data-file') === path) : [];
-    const next = resizePicture(this.content(), this.path(), this.notebook.fileIndex(), path, Math.max(0, same.indexOf(s.img)), same.length, width);
+    // Exactly where this picture is written (set while drawing, only when certain).
+    const next = resizePicture(this.content(), Number(s.img.getAttribute('data-src-at')), width);
     if (next === null) {
       s.img.style.width = '';
       return;

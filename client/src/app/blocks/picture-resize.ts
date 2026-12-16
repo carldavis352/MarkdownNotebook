@@ -1,4 +1,3 @@
-import type { FileIndex } from '../files/files';
 import { clampPictureWidth, pictureRefs, setPictureWidth } from '../markdown/picture-size';
 
 /**
@@ -7,10 +6,13 @@ import { clampPictureWidth, pictureRefs, setPictureWidth } from '../markdown/pic
  * Obsidian embed; see markdown/picture-size.ts) and saved like typing.
  */
 
-/** Put a grip on each picture from the notebook (`img[data-file]`, set after sanitizing). DOM calls only. */
+/**
+ * Put a grip on each picture from the notebook whose Markdown is known (`img[data-file][data-src-at]`,
+ * both set by the app after sanitizing). DOM calls only.
+ */
 export function addPictureGrips(root: HTMLElement): void {
   const doc = root.ownerDocument;
-  for (const img of Array.from(root.querySelectorAll<HTMLImageElement>('img[data-file]'))) {
+  for (const img of Array.from(root.querySelectorAll<HTMLImageElement>('img[data-file][data-src-at]'))) {
     if (img.parentElement?.classList.contains('img-wrap')) continue;
     const wrap = doc.createElement('span');
     wrap.className = 'img-wrap';
@@ -25,17 +27,14 @@ export function addPictureGrips(root: HTMLElement): void {
 }
 
 /**
- * The block's text with the `occurrence`-th picture of file `path` (counted among the pictures
- * drawn for that file) `width` pixels wide; null when it can't be told which Markdown that picture
- * is (the block also has an HTML `<img>` of the same file, say), so nothing is written.
+ * The block's text with the picture written at `at` (its `data-src-at`, set while drawing only when
+ * certain; see markdown/picture-size.ts) `width` pixels wide. Null when no picture starts there
+ * (the text changed since it was drawn), so nothing is written.
  */
-export function resizePicture(content: string, note: string, files: FileIndex, path: string, occurrence: number, drawn: number, width: number): string | null {
+export function resizePicture(content: string, at: number, width: number): string | null {
   const w = clampPictureWidth(width);
-  if (!w) return null;
-  const refs = pictureRefs(content).filter((ref) => (ref.form === 'embed' ? files.embed(ref.target, note) : files.link(ref.target, note)) === path);
-  // The pictures drawn for this file must be exactly the ones written as Markdown here.
-  if (refs.length !== drawn) return null;
-  const ref = refs[occurrence];
+  if (!w || !Number.isSafeInteger(at) || at < 0) return null;
+  const ref = pictureRefs(content).find((r) => r.start === at);
   if (!ref) return null;
   const next = setPictureWidth(content, ref, w);
   return next === content ? null : next;

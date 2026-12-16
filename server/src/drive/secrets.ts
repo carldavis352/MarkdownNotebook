@@ -71,8 +71,8 @@ export interface LoadOptions {
 
 export function loadClient(path: string, { forSignIn = false, env = process.env, log = (m) => console.log(m) }: LoadOptions = {}): OAuthClient {
   // The browser is told the file's name; the full path goes to the server's log.
-  const file = `the OAuth client file (${basename(path)}, set by "drive.secretsPath"; by default in the settings folder beside config.json)`;
-  const problem = (message: string) => new DriveProblem(message.replace('THE_FILE', file), 400, undefined, undefined, message.replace('THE_FILE', path));
+  const file = `OAuth client file (${basename(path)}, set by "drive.secretsPath"; by default in the settings folder beside config.json)`;
+  const problem = (message: string) => new DriveProblem(message.replace('THE_FILE', file), 400, undefined, undefined, message.replace('THE_FILE', `OAuth client file ${path}`));
   const fromEnv = (): OAuthClient | null => {
     const clientId = text(env['GOOGLE_CLIENT_ID']);
     const clientSecret = text(env['GOOGLE_CLIENT_SECRET']);
@@ -90,27 +90,27 @@ export function loadClient(path: string, { forSignIn = false, env = process.env,
     throw problem(
       code === 'ENOENT'
         ? 'There is no THE_FILE. Make one in Google Cloud and save it there: see "Setting up Google Drive sync" in the docs.'
-        : `THE_FILE can't be read (${code ?? 'error'}).`,
+        : `The THE_FILE can't be read (${code ?? 'error'}).`,
     );
   }
   let raw: unknown;
   try {
     raw = JSON.parse(content.charCodeAt(0) === 0xfeff ? content.slice(1) : content);
   } catch {
-    throw problem('THE_FILE is not valid JSON. Download it from Google Cloud again.');
+    throw problem('The THE_FILE is not valid JSON. Download it from Google Cloud again.');
   }
   const o = (typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
   const found = fromFile(o);
   if (!found) {
     const environment = fromEnv();
     if (environment) return environment;
-    throw problem('THE_FILE has no "installed" client_id and client_secret. Download the Desktop app client\'s JSON from Google Cloud again.');
+    throw problem('The THE_FILE has no "installed" client_id and client_secret. Download the Desktop app client\'s JSON from Google Cloud again.');
   }
   if (found.client.clientId.startsWith('YOUR_')) {
-    throw problem('THE_FILE is still the example. Put the one you downloaded from Google Cloud there.');
+    throw problem('The THE_FILE is still the example. Put the one you downloaded from Google Cloud there.');
   }
   if (found.shape === 'web' && forSignIn) {
-    throw problem('The client in THE_FILE is a "Web application" client. It keeps a saved sign-in working, but signing in needs one of type "Desktop app": make one and save its JSON there.');
+    throw problem('The client in the THE_FILE is a "Web application" client. It keeps a saved sign-in working, but signing in needs one of type "Desktop app": make one and save its JSON there.');
   }
   notice(found.shape, path, log);
   return found.client;

@@ -108,7 +108,14 @@ export class FileIndex {
   private readonly byPath = new Map<string, NotebookFile>();
   private readonly byName = new Map<string, string[]>();
 
-  constructor(readonly files: readonly NotebookFile[] = []) {
+  /** `attachments` (the notebook's attachments folder): a link starting with it means the top one. */
+  private readonly attachments: string;
+
+  constructor(
+    readonly files: readonly NotebookFile[] = [],
+    attachmentsDir = 'attachments',
+  ) {
+    this.attachments = attachmentsDir.replace(/^\/+|\/+$/g, '').toLowerCase();
     for (const f of files) {
       this.byPath.set(f.path.toLowerCase(), f);
       const name = fileName(f.path).toLowerCase();
@@ -132,7 +139,10 @@ export class FileIndex {
   /**
    * The file a Markdown link in `note` points at (`../attachments/a%20b.png`). When no file is
    * there, the path it names from the note's folder (so a missing picture shows as missing), or
-   * null for a link that is not a path in the notebook.
+   * null for a link that is not a path in the notebook. A link that starts with the attachments
+   * folder (`attachments/a.png`, as the original app wrote them) means the one at the top, as it
+   * did there, when the note's folder has no such file: also before the files are listed, so the
+   * picture is asked for at the right place the first time.
    */
   link(href: string, note: string): string | null {
     const raw = href.trim().replace(/^<|>$/g, '');
@@ -141,7 +151,9 @@ export class FileIndex {
     if (!ref) return null;
     if (ref.startsWith('/')) return this.found(normalize('', ref)) ?? normalize('', ref);
     const near = normalize(folderOf(note), ref);
-    return this.found(near) ?? this.found(normalize('', ref)) ?? this.named(ref) ?? near;
+    const top = normalize('', ref);
+    const fromTop = this.attachments !== '' && top !== null && top.toLowerCase().startsWith(`${this.attachments}/`) && !/^\.\.?\//.test(ref);
+    return this.found(near) ?? this.found(top) ?? this.named(ref) ?? (fromTop ? top : near);
   }
 
   /** The file an embed in `note` names (`seed-tray.svg`, `attachments/seed-tray.svg`), or null. */

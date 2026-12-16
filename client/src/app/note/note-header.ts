@@ -4,10 +4,10 @@ import type { TemplateMode } from './apply-template';
 import { DailyNavComponent } from '../daily/daily-nav';
 import { copyText } from '../markdown/clipboard';
 import { NotebookService } from '../notebook.service';
-import { noteTitle } from '../tree/tree-model';
+import { findNode, noteTitle } from '../tree/tree-model';
 import { wantsNewTab } from '../workspace/new-tab';
 import { HeaderPrefs } from './header-prefs';
-import { frontmatterText, lineCount, PROPS_FOLD_LINES, textProperty } from './header-text';
+import { frontmatterText, headerProperty, lineCount, PROPS_FOLD_LINES } from './header-text';
 
 export type ViewMode = 'blocks' | 'preview' | 'live' | 'source';
 
@@ -68,8 +68,14 @@ export class NoteHeaderComponent {
   readonly title = computed(() => noteTitle(this.path()));
   /** The note's place, as the original shows it: its path without `.md`. */
   readonly where = computed(() => this.path().replace(/\.md$/i, ''));
-  readonly subname = computed(() => textProperty(this.text(), 'title'));
-  readonly theme = computed(() => textProperty(this.text(), 'theme'));
+  /** The note in the tree: its title and theme there come from an older install's records too. */
+  private readonly node = computed(() => {
+    const tree = this.notebook.tree();
+    const node = tree ? findNode(tree, this.path()) : null;
+    return node?.type === 'note' ? node : null;
+  });
+  readonly subname = computed(() => headerProperty(this.text(), 'title', this.node()?.title));
+  readonly theme = computed(() => headerProperty(this.text(), 'theme', this.node()?.theme));
 
   readonly frontmatter = computed(() => frontmatterText(this.text()));
   readonly propsLines = computed(() => lineCount(this.frontmatter()));

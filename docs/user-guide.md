@@ -34,10 +34,11 @@ With the notes folder ready, the app opens straight to your notes. When no folde
 
 ### Notes
 
-A note is a Markdown file (`.md`) in the notebook. The folder tree on the left lists them; click one to open it. The note's place in the notebook is shown above it, and the address in the browser names it, so a bookmark or a reload opens the same note, and Back returns to the one before.
+A note is a Markdown file (`.md`) in the notebook. The folder tree on the left lists them; click one to open it. The address in the browser names the open note, so a bookmark or a reload opens the same note, and Back returns to the one before.
 
-- **Four views.** The buttons at the top right switch between **Blocks** (the note as separate cards: see [Blocks](#blocks)), **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). The app remembers your choice. See [Editing](#editing).
-- **Properties** (YAML frontmatter, between `---` lines at the top) are shown in a panel above the note, where you can change them. See [Properties and tags](#properties-and-tags).
+- **Four views.** The buttons in the note's header switch between **Blocks** (the note as separate cards: see [Blocks](#blocks)), **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). Notes open in Blocks at first; the app remembers Blocks, Preview or Live as your choice, while Source is only for the note you opened it on. See [Editing](#editing).
+- **The header** above the note: see [The note header](#the-note-header).
+- **Properties** (YAML frontmatter, between `---` lines at the top) are shown in the header as written, and **Edit properties** opens a panel to change them. See [Properties and tags](#properties-and-tags).
 - **Links** to web pages open in a new tab. A link to another note, such as `[[Tomato soup]]` or `[Soup](../Recipes/Tomato%20soup.md)`, opens that note here (with Ctrl, in a new tab: see [Tabs and split panes](#tabs-and-split-panes)), and a link to a picture or PDF in the notebook opens that file. See [Links and backlinks](#links-and-backlinks) and [Attachments](#attachments).
 - **Pictures from other websites** (`![](https://…)`) are not shown, so opening a note never tells someone else's server that you read it.
 - **New note:** click **+ Note**, type a name and press Enter. It is made in the folder of the note you have open (or at the top of the notebook). To make one in a particular folder, use **New note here** in that folder's **⋯** menu.
@@ -46,6 +47,21 @@ A note is a Markdown file (`.md`) in the notebook. The folder tree on the left l
 The app writes every change as a whole new file and then swaps it in, so a crash or a sync program never sees half a note. It never overwrites a change made somewhere else, and a note changed in another program refreshes by itself: see [Changes from other programs](#changes-from-other-programs).
 
 ![A note open in Preview, beside the folder tree](images/notes-preview.png)
+
+#### The note header
+
+The header above a note says what it is and holds the note's tools:
+
+- **The first line:** the note's name, its place in the notebook, **⧉ Copy path**, and the note's `title` property when it has one. On a daily note, **‹** and **›** step to the daily notes before and after it. A `theme` property (`theme: Planting out`) is shown at the right, in italics.
+- **⧉ Copy path** copies where the note's file is on the computer running the app, such as `C:\Users\you\Notes\Garden Journal\Spring planting.md`, ready to paste into another program or an AI tool that reads the file itself. On a server it is the path on the server.
+- **The frontmatter,** exactly as the file has it, `---` lines and all, under a line down its left side. A long one shows its first eight lines with **Show all N lines** to see the rest. Clicking it opens **Source**, where it can be changed as written; **Edit properties** opens the panel that changes one property at a time (see [Properties and tags](#properties-and-tags)). It is not shown in Source, which has the file itself.
+- **Linked from:** the notes that link to this one, one chip each. Click one to open it (with Ctrl, in a new tab). The full list, with the line each link is on, is below the note (see [Links and backlinks](#links-and-backlinks)).
+- **The tools:** **⠿ Freeform** (in Blocks), the four views, and **＋ Add block** in Blocks or **📎 Attach** in the other views.
+- **▾** folds the header to its first line, leaving more room for the note; **▸** opens it again. Folded, **＋ Add block** stays. The app remembers it, for every note; on a phone the header starts folded.
+
+![A daily note's header: its place, Copy path, the frontmatter as written, the theme and the notes that link to it](images/note-header.png)
+
+![The header folded to one line](images/note-header-folded.png)
 
 ### Folders
 
@@ -126,7 +142,7 @@ The **Appearance** button at the top right opens a small panel. Changes apply at
 
 ![Source mode: the file as it is](images/editor-source.png)
 
-- **Saving is automatic,** a moment after you stop typing; **Ctrl+S** (Cmd+S on a Mac) saves at once. The word beside the view buttons says *Editing…*, *Saving…* or *Saved*. A note with Windows line endings keeps them.
+- **Saving is automatic,** a moment after you stop typing; **Ctrl+S** (Cmd+S on a Mac) saves at once. *Not saved* shows beside the note's name if it could not be saved. A note with Windows line endings keeps them.
 - **Tasks:** `- [ ] Something to do` is a checkbox. Click it, in Preview or in Live mode, to tick it off; the note is saved straight away.
 - **Code:** a fenced code block that names its language (` ```ts `, ` ```python `, ` ```powershell ` and about twenty more) is coloured, with the language's name above it. **Copy** puts the code on the clipboard.
 - **Keys:** Ctrl+B for bold and Ctrl+I for italic (Cmd on a Mac), Tab to indent, Ctrl+Z to undo.
@@ -194,7 +210,7 @@ date: 2026-03-02
 ---
 ```
 
-The panel above each note shows them, one row each, in every view:
+The note's header shows them exactly as written (see [The note header](#the-note-header)); a click there opens Source. **Edit properties**, under them, opens a panel above the note that shows them one row each, in every view, to change them one at a time (**Hide properties** closes it; the app remembers which):
 
 - **Text** (`title`, `status`, anything else): click the value, type, and press **Enter** or click away.
 - **Dates** (a property called `date`, `day` or `due`, holding a date such as `2026-03-02`) get a date picker.
@@ -202,7 +218,7 @@ The panel above each note shows them, one row each, in every view:
 - **+ Add property** adds one by name; the **×** at the end of a row removes it.
 - Anything more complicated (a nested list of settings, several lines of text) is shown as written; change it in **Source** view. So are lines in the frontmatter that aren't a property the panel can show (a comment, a property written twice, a very long line), marked **(as written)**, so nothing in the frontmatter is out of sight.
 
-A change rewrites only that property's own lines and saves at once, like typing does, including the check that the note hasn't changed somewhere else meanwhile. Everything else in the file stays exactly as it was: other properties and their order, comments, quoting, Windows line endings, and the note below. In **Live** view the frontmatter itself is hidden, since the panel shows it; **Source** view shows the file as it is.
+A change rewrites only that property's own lines and saves at once, like typing does, including the check that the note hasn't changed somewhere else meanwhile. Everything else in the file stays exactly as it was: other properties and their order, comments, quoting, Windows line endings, and the note below. In **Live** view the frontmatter itself is hidden from the text, since the header shows it; **Source** view shows the file as it is.
 
 Tags can be searched: `tag:garden` in the search box finds every note tagged `garden` (see [Search](#search)).
 
@@ -295,7 +311,7 @@ Notes can link to each other the way Obsidian's do, with the note's name in doub
 - **Finding the note:** capital letters don't matter. When two notes have the same name, the one nearest the top of the notebook wins; write more of the path to pick the other.
 - **In the note:** links show as links in Preview and in Live (the line the cursor is on shows the brackets). Click one to open its note; a link with a heading opens the note at that heading. A link to a note that doesn't exist yet is shown dashed: clicking it offers to make the note, beside the note you are in (or at the path written, when it has a folder).
 - **Typing `[[`** lists the notebook's notes, closest names first. Keep typing to narrow the list, and press **Enter** to put the link in. If another note has the same name, the path is written instead, so the link finds the right one.
-- **Linked from:** below each note, the notes that link to it, each with the line its link is on. It counts `[[links]]` and Markdown links to the note's file. Click one to go there.
+- **Linked from:** below each note, the notes that link to it, each with the line its link is on (the note's header lists them too, as chips). It counts `[[links]]` and Markdown links to the note's file. Click one to go there.
 
 ![The notes that link to Tomato soup, below it](images/backlinks.png)
 
@@ -352,7 +368,13 @@ The app keeps earlier versions of your notes, so a change you regret, or a note 
 
 **Turning it off on this computer.** At the bottom of the History panel, **Keep version history on this computer** turns it off or on again. The choice is remembered for this notebook on this computer (in `history-enabled.json`, in the app's own folder) and wins over `"history"` in `config.json`, which only says what a computer that was never asked does. Turning it off keeps the history saved so far: nothing is deleted, and turning it on again carries on from it. Notes still save and sync as before.
 
-When the same notebook is open on two computers (a synced folder on a laptop and a desktop, say), each would keep a history of its own: two partial histories, both full of changes the other made. Keep it on one computer and turn it off on the others. Sharing that one history with the others is planned with [sync between your own computers](roadmap.md).
+When the same notebook is open on two computers (a synced folder on a laptop and a desktop, say), each would keep a history of its own: two partial histories, both full of changes the other made. Keep it on one computer and turn it off on the others.
+
+**Shared history.** The other computers can still see and restore versions, from the one history: set `historyShare` in `config.json` on every computer to a file inside the notebook, such as `".history/notebook.bundle"` (a path from the top of the notebook; a folder starting with a dot keeps it out of the tree). The computer that keeps the history writes the whole history there as one file (a *git bundle*), on the same schedule as the backup (`historyBackupMinutes`) and when its history is turned off, and whatever syncs the notes (OneDrive, Google Drive for desktop) carries it to the others. The app's own [Google Drive sync](#google-drive-sync) leaves out names starting with a dot, so with it use a folder without one, such as `"History/notebook.bundle"`. A computer with history turned off reads versions from it: the History panel says so, lists the versions and what changed, and restores them; it can't save versions itself. It copies the file into a private repository in its own folder (`history-shared.git`, never in the notebook) and reads that. It does that in the background, so the app never waits for it (the first time, the panel says it is reading and looks again a moment later), and now and then it clears out what older copies left in that repository. A file that arrives broken or half-synced is not used: the last good copy is, and the broken file is tried again only when it changes.
+
+Because that file comes in from outside, it is checked before it is read (`git bundle verify`, and every object in it), it must be a plain file, not a link, and is copied with a size limit (2 GB) checked as it is read, and git reads it with none of your own git settings, no hooks, no filters and no other programs, and checks nothing out. Nothing in it can run a program or write anywhere but that private repository.
+
+![With history off here, versions come from the history another computer shares](images/history-shared.png)
 
 ![Keep version history on this computer, at the bottom of the History panel](images/history-switch.png)
 
@@ -372,6 +394,20 @@ npm run export -- --notebook acme-co --out acme.md          # another notebook, 
 Without npm, `node server/dist/export-cli.js` takes the same options. It uses the same `config.json` as the app (or the one `MARKDOWN_NOTEBOOK_CONFIG` names). Without `--out` it prints the document. Nothing is sent anywhere unless you add **`--send`**: then the document goes to LM Studio's server on this computer (`http://127.0.0.1:1234`), with `--prompt` as the question (a summary of themes and open questions by default) and `--model` naming the model, and the answer is printed. To send it to another address, give it after `--send` (`--send http://100.64.0.10:1234/v1/chat/completions`): the address is printed before anything is sent. At most 16 MB is sent; narrow a bigger export with `--from`, `--to`, `--tag` or `--folder`. `npm run export -- --help` lists every option.
 
 **From the app's address:** `GET /api/export` gives the same document, with the same filters as query parameters (`?from=2026-01-01&to=2026-03-31&tag=garden&folder=Meetings&format=json`); JSON is `{ "markdown", "noteCount", "truncated" }`. For another notebook: `/api/notebooks/<id>/export`. It is written a note at a time (only the start of each note is read to choose it), and stops at 200 MB or 100,000 notes, saying so at its end.
+
+### On a phone
+
+On a narrow screen, such as a phone, the app rearranges itself so the note has the whole screen:
+
+- **A bar at the top** holds **☰**, the name of the note in front, and **⌕** (Find or create a note), with History and Appearance beside them.
+- **The sidebar is a drawer.** **☰**, or a swipe from the left edge of the screen, pulls it out over the note, whichever side it is on on a computer; a swipe to the left, a tap on the dimmed note beside it, or opening a note, a file or today's note puts it away. Making a folder or opening one leaves it out, so you can carry on.
+- **Rows in the tree** are taller, for a finger, and each has **⋯** for its buttons, since there is no pointer to show them.
+- **Round a notch:** installed as an app (see [Install as an app](#install-as-an-app)), the app keeps clear of the status bar, the notch and the home bar.
+- **Panes** are stacked one above the other (see [Tabs and split panes](#tabs-and-split-panes)).
+
+![A note on a phone](images/phone-note.png)
+
+![The tree's drawer on a phone](images/phone-drawer.png)
 
 ### Install as an app
 
@@ -466,7 +502,7 @@ The app keeps checking: if a notebook's folder is later replaced by a link, or m
 
 ### Windows installer
 
-The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).
+The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in, or, as an option for an administrator, run it as a [Windows service](install.md#as-a-windows-service) from start-up; the tray icon then shows whether the service is running. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).
 
 ### Linux server
 

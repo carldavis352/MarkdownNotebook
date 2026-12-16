@@ -4,6 +4,11 @@
 // once it answers, and stops the server when you quit. The server watches a pipe held by this
 // program, so it stops too if this program is ended some other way.
 //
+// When Markdown Notebook is installed as a Windows service (an installer option), the service runs
+// the server instead: this program then starts none, and shows whether the service is running.
+// Only a service that is this person's own counts: it runs as them, and runs this install's files
+// (another person on the same computer may have installed one).
+//
 //   MarkdownNotebook.exe                start, or if already running just open the browser
 //   MarkdownNotebook.exe --background   start without opening the browser (start at sign-in)
 //   MarkdownNotebook.exe --quit         ask a running one to quit, and wait for it (the installer uses it)
@@ -15,6 +20,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Reflection;
+using System.ServiceProcess;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -76,6 +82,8 @@ static class Program
 sealed class Tray : IDisposable
 {
     const string Name = "Markdown Notebook";
+    /// <summary>The Windows service's name (server/src/service.ts).</summary>
+    const string ServiceId = "MarkdownNotebook";
     static readonly string settingsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Name);
     readonly string home = AppDomain.CurrentDomain.BaseDirectory;
     readonly string logPath = Path.Combine(settingsDir, "server.log");
@@ -90,6 +98,8 @@ sealed class Tray : IDisposable
     volatile bool ready;
     Process server;
     StreamWriter log;
+    bool serviceMode;
+    System.Windows.Forms.Timer serviceTimer;
 
     public Tray(EventWaitHandle open, EventWaitHandle stop, bool openWhenReady)
     {
@@ -131,6 +141,8 @@ sealed class Tray : IDisposable
             return false;
         }
         Directory.CreateDirectory(settingsDir);
+        serviceMode = ServiceIsOurs();
+        if (serviceMode) return StartForService();
         log = new StreamWriter(logPath, false) { AutoFlush = true };
 
         var menu = new ContextMenuStrip();
@@ -154,9 +166,105 @@ sealed class Tray : IDisposable
         return true;
     }
 
+    /// <summary>Whether the Windows service is this person's, running this install (see installer/service.ps1).</summary>
+    bool ServiceIsOurs()
+    {
+        try
+        {
+            using (var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + ServiceId))
+            {
+                if (key == null) return false;
+                string account = key.GetValue("ObjectName") as string;
+                string image = key.GetValue("ImagePath", "", Microsoft.Win32.RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Markdown Notebook Service");
+                if (account == null || image != "\"" + Path.Combine(dir, "MarkdownNotebookService.exe") + "\"") return false;
+                if (account.StartsWith(@".\")) account = Environment.MachineName + account.Substring(1);
+                var sid = new System.Security.Principal.NTAccount(account).Translate(typeof(System.Security.Principal.SecurityIdentifier));
+                if (!sid.Equals(System.Security.Principal.WindowsIdentity.GetCurrent().User)) return false;
+                var xml = new System.Xml.XmlDocument();
+                xml.Load(Path.Combine(dir, "MarkdownNotebookService.xml"));
+                var node = xml.SelectSingleNode("/service/executable");
+                return node != null && string.Equals(node.InnerText, Path.Combine(home, @"node\node.exe"), StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>The Windows service's state, or null when it is not installed.</summary>
+    static ServiceControllerStatus? ServiceStatus()
+    {
+        try
+        {
+            foreach (var service in ServiceController.GetServices())
+                using (service)
+                    if (string.Equals(service.ServiceName, ServiceId, StringComparison.OrdinalIgnoreCase)) return service.Status;
+        }
+        catch (InvalidOperationException) { }
+        catch (System.ComponentModel.Win32Exception) { }
+        return null;
+    }
+
+    /// <summary>The service runs the server: this shows its state, and opens the app when it answers.</summary>
+    bool StartForService()
+    {
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Open Markdown Notebook", null, delegate { OpenApp(); }).Font = new System.Drawing.Font(menu.Font, System.Drawing.FontStyle.Bold);
+        menu.Items.Add("Open notes folder", null, delegate { OpenFolder(); });
+        menu.Items.Add(new ToolStripSeparator());
+        startStop = new ToolStripMenuItem("Windows service: checking...") { Enabled = false };
+        menu.Items.Add(startStop);
+        menu.Items.Add("Open Services (to start or stop it)", null, delegate { Run("services.msc", null); });
+        menu.Items.Add("Show log", null, delegate { Run("explorer.exe", "\"" + Path.Combine(settingsDir, "service-logs") + "\""); });
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Quit", null, delegate { Quit(); });
+        icon.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        icon.Text = Name;
+        icon.ContextMenuStrip = menu;
+        icon.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) OpenApp(); };
+        icon.Visible = true;
+
+        serviceTimer = new System.Windows.Forms.Timer { Interval = 5000 };
+        serviceTimer.Tick += delegate { InBackground(CheckService); };
+        serviceTimer.Start();
+        InBackground(CheckService);
+        InBackground(delegate { while (open.WaitOne()) Later(OpenApp); });
+        InBackground(delegate { stop.WaitOne(); Later(Quit); });
+        return true;
+    }
+
+    /// <summary>Whether the service is running and the app answers; shown in the menu and the icon's tip.</summary>
+    void CheckService()
+    {
+        var status = ServiceStatus();
+        bool answers = false;
+        if (status == ServiceControllerStatus.Running)
+        {
+            try
+            {
+                using (var web = new WebClient { Proxy = null })
+                    answers = web.DownloadString(Address() + "/api/health").Contains("\"markdown-notebook\"");
+            }
+            catch (WebException) { }
+        }
+        string state = status == null ? "not installed" : status == ServiceControllerStatus.Running ? (answers ? "running" : "starting") : status.Value.ToString().ToLowerInvariant();
+        Later(delegate
+        {
+            if (quitting) return;
+            bool was = ready;
+            ready = answers;
+            startStop.Text = "Windows service: " + state;
+            icon.Text = answers ? Name : Name + " (service " + state + ")";
+            if (answers && !was && openWhenReady)
+            {
+                openWhenReady = false;
+                Run(Address(), null);
+            }
+        });
+    }
+
     void StartServer()
     {
-        if (server != null || quitting) return;
+        if (server != null || quitting || serviceMode) return;
         var info = new ProcessStartInfo(Node, "\"" + Script + "\"")
         {
             WorkingDirectory = Path.Combine(home, "app"),
@@ -249,6 +357,11 @@ sealed class Tray : IDisposable
     {
         // Asked for before the server answers: opened as soon as it does.
         if (ready) Run(Address(), null);
+        else if (serviceMode)
+        {
+            openWhenReady = true;
+            icon.ShowBalloonTip(10000, Name, "The Markdown Notebook service is not answering yet. It opens when it does; if the service is stopped, start it in Services.", ToolTipIcon.Info);
+        }
         else
         {
             openWhenReady = true;
@@ -268,6 +381,7 @@ sealed class Tray : IDisposable
         if (quitting) return;
         quitting = true;
         icon.Visible = false;
+        if (serviceTimer != null) serviceTimer.Stop();
         StopServer();
         Application.Exit();
     }
@@ -308,6 +422,7 @@ sealed class Tray : IDisposable
     {
         icon.Dispose();
         ui.Dispose();
+        if (serviceTimer != null) serviceTimer.Dispose();
         if (log != null) lock (logLock) log.Dispose();
     }
 }

@@ -11,6 +11,7 @@ Only the latest release gets fixes.
 - It has no sign-in. It listens on `127.0.0.1` unless you change that, and anyone who can reach its port can read and change your notes. Don't put it on the internet.
 - Requests from other websites, and by unknown host names, are refused.
 - File names in requests are kept inside your notes folder.
+- **⧉ Copy path** shows where a note is on the disk of the computer running the app (`GET /api/full-path`), so the folder names on that computer, which can include a user name, are visible to whoever can use the app. Only the app's own pages and programs on the computer can ask for it, never another website.
 - Your notes never leave your computer unless you turn on Google Drive sync, or put the folder in a folder another program syncs.
 
 ## What leaves the computer when you play a YouTube video

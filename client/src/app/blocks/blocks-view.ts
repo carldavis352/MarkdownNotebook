@@ -87,6 +87,14 @@ export class BlocksViewComponent {
     this.textChange.emit(text);
   }
 
+  /**
+   * The note's text now has changes made elsewhere to other blocks (see NoteSession): edits from
+   * here on go into it, even before the `text` input catches up.
+   */
+  merged(text: string): void {
+    this.latest = text;
+  }
+
   started(index: number): void {
     this.edits.start(this.latest, index);
   }

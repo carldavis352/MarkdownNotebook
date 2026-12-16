@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, type Note } from '../api/notebook-api';
 import { memoryDrafts, type DraftStore } from './drafts';
+import { parseNote, replaceBlock } from '../blocks/blocks';
 import { NoteSession, type SaveState } from './note-session';
 
 const hash = (text: string): string => `h${text.length}:${text}`;
@@ -275,3 +276,130 @@ describe('replacing the text with a saved version', () => {
   });
 });
 
+
+describe('saving block by block (the Blocks view)', () => {
+  const NOTE = 'North\n\n<!-- block 2 -->\n\nSouth\n';
+
+  /** A pretend server that also saves one block, checked against that block alone. */
+  function blocks(initial = NOTE) {
+    const s = server(initial);
+    const blockSaves: { index: number; content: string; base: string }[] = [];
+    const api = {
+      ...s.api,
+      saveBlock: vi.fn(async (path: string, index: number, content: string, base: string): Promise<Note> => {
+        blockSaves.push({ index, content, base });
+        const parts = parseNote(s.disk.content).blocks;
+        const block = parts[index];
+        if (block?.content !== content && block?.content !== base) throw new ApiError('changed', 409, 'CONFLICT', { hash: hash(s.disk.content) });
+        s.disk.content = replaceBlock(s.disk.content, index, content);
+        return { path, content: s.disk.content, hash: hash(s.disk.content), modifiedMs: 3 };
+      }),
+    };
+    const states: SaveState[] = [];
+    const replaced: string[] = [];
+    const merged: string[] = [];
+    const note: Note = { path: 'Plans/Beds.md', content: initial, hash: hash(initial), modifiedMs: 0 };
+    const session = new NoteSession(note, api, { state: (st) => states.push(st), replaced: (t) => replaced.push(t), merged: (t) => merged.push(t) }, 500, undefined, () => true, () => true);
+    return { ...s, api, blockSaves, session, states, replaced, merged };
+  }
+  const outside = (t: { disk: { content: string } }, text: string) => (t.disk.content = text);
+
+  it('saves an edit to one block as that block, against its own text', async () => {
+    const t = blocks();
+    t.session.edit(NOTE.replace('North', 'North bed'));
+    await t.session.saveNow();
+    expect(t.blockSaves).toEqual([{ index: 0, content: 'North bed', base: 'North' }]);
+    expect(t.saves).toHaveLength(0);
+    expect(t.disk.content).toBe(NOTE.replace('North', 'North bed'));
+    expect(t.session.state).toBe('saved');
+  });
+
+  it('keeps a change made elsewhere to another block, and merges it in without a conflict', async () => {
+    const t = blocks();
+    outside(t, NOTE.replace('South', 'South (sown)'));
+    t.session.edit(NOTE.replace('North', 'North bed'));
+    await t.session.saveNow();
+    expect(t.session.state).toBe('saved');
+    expect(t.disk.content).toBe('North bed\n\n<!-- block 2 -->\n\nSouth (sown)\n');
+    expect(t.session.text).toBe(t.disk.content);
+    expect(t.merged).toEqual([t.disk.content]);
+    expect(t.replaced).toEqual([]);
+  });
+
+  it('keeps typing done while the save was on its way', async () => {
+    const t = blocks();
+    outside(t, NOTE.replace('South', 'South (sown)'));
+    t.session.edit(NOTE.replace('North', 'North b'));
+    const saving = t.session.saveNow();
+    t.session.edit(NOTE.replace('North', 'North bed'));
+    await saving;
+    expect(t.session.text).toBe('North bed\n\n<!-- block 2 -->\n\nSouth (sown)\n');
+    expect(t.session.state).toBe('unsaved');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(t.disk.content).toBe('North bed\n\n<!-- block 2 -->\n\nSouth (sown)\n');
+    expect(t.session.state).toBe('saved');
+  });
+
+  it('is a conflict when the same block changed elsewhere, and keep mine writes the whole text', async () => {
+    const t = blocks();
+    outside(t, NOTE.replace('North', 'North (theirs)'));
+    t.session.edit(NOTE.replace('North', 'North (mine)'));
+    await t.session.saveNow();
+    expect(t.session.state).toBe('conflict');
+    expect(t.disk.content).toContain('North (theirs)');
+    await t.session.keepMine();
+    expect(t.saves).toHaveLength(1);
+    expect(t.disk.content).toBe(NOTE.replace('North', 'North (mine)'));
+    expect(t.session.state).toBe('saved');
+  });
+
+  it('keeps the open edit when another block changes on disk, and saves it on top', async () => {
+    const t = blocks();
+    t.session.edit(NOTE.replace('South', 'South bed'));
+    outside(t, NOTE.replace('North', 'North (from an AI assistant)'));
+    await t.session.check();
+    expect(t.session.state).toBe('unsaved');
+    expect(t.session.text).toBe('North (from an AI assistant)\n\n<!-- block 2 -->\n\nSouth bed\n');
+    expect(t.merged).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(t.disk.content).toBe('North (from an AI assistant)\n\n<!-- block 2 -->\n\nSouth bed\n');
+  });
+
+  it('shows a change on disk without closing editors when nothing is unsaved', async () => {
+    const t = blocks();
+    outside(t, `${NOTE}\n\n<!-- block 3 -->\n\nAdded elsewhere\n`);
+    await t.session.check();
+    expect(t.session.state).toBe('saved');
+    expect(t.merged).toEqual([t.disk.content]);
+    expect(t.replaced).toEqual([]);
+  });
+
+  it('stops with a conflict when the block being edited changed on disk', async () => {
+    const t = blocks();
+    t.session.edit(NOTE.replace('South', 'South bed'));
+    outside(t, NOTE.replace('South', 'South (theirs)'));
+    await t.session.check();
+    expect(t.session.state).toBe('conflict');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(t.disk.content).toContain('South (theirs)');
+  });
+
+  it('saves the whole note, against the whole file, when more than one block changed', async () => {
+    const t = blocks();
+    t.session.edit('North bed\n\n<!-- block 2 -->\n\nSouth bed\n');
+    await t.session.saveNow();
+    expect(t.blockSaves).toHaveLength(0);
+    expect(t.saves).toHaveLength(1);
+  });
+
+  it('saves the whole note outside the Blocks view', async () => {
+    const s = server(NOTE);
+    const saveBlock = vi.fn();
+    const note: Note = { path: 'Plans/Beds.md', content: NOTE, hash: hash(NOTE), modifiedMs: 0 };
+    const session = new NoteSession(note, { ...s.api, saveBlock }, { state: () => undefined, replaced: () => undefined }, 500, undefined, () => true, () => false);
+    session.edit(NOTE.replace('North', 'North bed'));
+    await session.saveNow();
+    expect(saveBlock).not.toHaveBeenCalled();
+    expect(s.saves).toHaveLength(1);
+  });
+});

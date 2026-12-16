@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bestTime, timeLimit } from '../../testing/timing';
-import { appendBlock, blockCount, forEditing, lineBreakOf, parseNote, withLineBreaksOf, removeBlock, renumberMarkers, replaceBlock, serializeNote } from './blocks';
+import { BlockEdits } from './block-edits';
+import { appendBlock, blockChange, blockCount, rebaseBlock, forEditing, lineBreakOf, parseNote, withLineBreaksOf, removeBlock, renumberMarkers, replaceBlock, serializeNote } from './blocks';
 
 const contents = (text: string): string[] => parseNote(text).blocks.map((b) => b.content);
 
@@ -128,5 +129,60 @@ describe('timing', () => {
     for (const text of inputs) {
       expect(bestTime(() => removeBlock(renumberMarkers(appendBlock(text, 'x').text), 0))).toBeLessThan(timeLimit());
     }
+  });
+});
+
+describe('one block edited', () => {
+  const NOTE = '---\ntitle: Beds\n---\nNorth\n\n<!-- block 2 -->\n\nSouth\n';
+
+  it('tells which block changed, and nothing when more did', () => {
+    expect(blockChange(NOTE, NOTE.replace('South', 'South bed'))).toEqual({ index: 1, base: 'South\n', content: 'South bed\n' });
+    expect(blockChange(NOTE, NOTE)).toBeNull();
+    expect(blockChange(NOTE, NOTE.replace('North', 'N').replace('South', 'S'))).toBeNull();
+    expect(blockChange(NOTE, NOTE.replace('title: Beds', 'title: B'))).toBeNull();
+    expect(blockChange(NOTE, `${NOTE}\n\n<!-- block 3 -->\n\nmore`)).toBeNull();
+    expect(blockChange(NOTE, NOTE.replace('<!-- block 2 -->', '<!-- block 7 -->'))).toBeNull();
+  });
+
+  it('puts it into a newer text that changed elsewhere, but not over the same block', () => {
+    const mine = NOTE.replace('South', 'South bed');
+    expect(rebaseBlock(NOTE, mine, NOTE.replace('North', 'North (theirs)').replace('Beds', 'All beds'))).toBe('---\ntitle: All beds\n---\nNorth (theirs)\n\n<!-- block 2 -->\n\nSouth bed\n');
+    expect(rebaseBlock(NOTE, mine, NOTE.replace('South', 'South (theirs)'))).toBeNull();
+    expect(rebaseBlock(NOTE, mine, 'North only')).toBeNull();
+    expect(rebaseBlock(NOTE, NOTE, 'anything')).toBe('anything');
+  });
+
+  it('compares 100 KB+ notes built to be slow in linear time', () => {
+    for (const text of ['<!-- block 2 -->\n'.repeat(20_000), '```\n'.repeat(40_000), '\n'.repeat(200_000), `${'a\n\n<!-- block 2 -->\n\n'.repeat(8_000)}`]) {
+      const mine = `${text}x`;
+      expect(bestTime(() => rebaseBlock(text, mine, `y${text}`))).toBeLessThan(timeLimit());
+    }
+  });
+});
+
+describe('filling an empty block next to a marker', () => {
+  it('adds the line breaks it needs instead of running into the marker', () => {
+    const tight = 'One\n\n<!-- block 2 -->\n<!-- block 3 -->\n\nThree';
+    const filled = replaceBlock(tight, 1, 'X');
+    expect(filled).toBe('One\n\n<!-- block 2 -->\nX\n\n<!-- block 3 -->\n\nThree');
+    expect(contents(filled)).toEqual(['One', 'X', 'Three']);
+    expect(replaceBlock('One\r\n\r\n<!-- block 2 -->', 1, 'Two')).toBe('One\r\n\r\n<!-- block 2 -->\r\n\r\nTwo');
+    expect(replaceBlock('---\ntitle: T\n---', 0, 'Body')).toBe('---\ntitle: T\n---\nBody');
+    expect(replaceBlock(tight, 1, '')).toBe(tight);
+  });
+
+  it('keeps doing so keystroke by keystroke, and takes it back when the block is emptied', () => {
+    const tight = 'One\n\n<!-- block 2 -->\n<!-- block 3 -->\n\nThree';
+    const edits = new BlockEdits();
+    edits.start(tight, 1);
+    const x = edits.apply(tight, 1, 'X')!;
+    const xy = edits.apply(x, 1, 'XY')!;
+    expect(contents(xy)).toEqual(['One', 'XY', 'Three']);
+    expect(edits.apply(xy, 1, '')).toBe(tight);
+  });
+
+  it('is one block changed, for a block save', () => {
+    const tight = 'One\n\n<!-- block 2 -->\n<!-- block 3 -->\n\nThree';
+    expect(blockChange(tight, replaceBlock(tight, 1, 'X'))).toEqual({ index: 1, base: '', content: 'X' });
   });
 });

@@ -39,6 +39,16 @@ describe('rendering Markdown', () => {
     expect(toggleTask(md, 2)).toContain('- [x] Three');
   });
 
+  it('skips task look-alikes in code in a quote or a nested list, as the preview does', () => {
+    const md = '> ```\n> - [ ] quoted code\n> ```\n\n- [ ] One\n  - [ ] Two\n\n        ```\n        - [ ] nested code\n        ```\n\n- [ ] Three';
+    const boxes = [...renderMarkdown(md).matchAll(/data-task="\d+"/g)];
+    expect(boxes.length).toBe(3);
+    expect(toggleTask(md, 0)).toContain('- [x] One');
+    expect(toggleTask(md, 1)).toContain('- [x] Two');
+    expect(toggleTask(md, 2)).toContain('- [x] Three');
+    expect(toggleTask(md, 2)).toContain('> - [ ] quoted code');
+  });
+
   it('leaves the frontmatter to the properties panel', () => {
     const html = renderNote('---\ntitle: <b>Soup</b>\ntags: [recipe]\n---\n# Soup\n');
     expect(html).toBe('<h1>Soup</h1>\n');

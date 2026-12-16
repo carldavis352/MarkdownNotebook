@@ -8,6 +8,7 @@ import { ChangeHub, type ChangeEvent } from '../live/events.js';
 import { NotebookError, requireExactRoot } from '../notes/paths.js';
 import { notesChanged } from '../notes/search.js';
 import { SyncHub } from '../remote/hub.js';
+import type { SyncRules } from '../remote/manifest.js';
 import { notebookApi } from './api.js';
 import { UsageMeter, type NotebookUsage } from './usage.js';
 import {
@@ -234,7 +235,22 @@ export class Notebook {
    */
   get syncHub(): SyncHub | null {
     if (!this.config.notesRoot) return null;
-    return (this.syncHubRef ??= new SyncHub(this.config.notesRoot, this.stateDir ? join(this.stateDir, 'sync') : null, this.config.sync));
+    return (this.syncHubRef ??= new SyncHub(this.config.notesRoot, this.stateDir ? join(this.stateDir, 'sync') : null, this.syncRules()));
+  }
+
+  /**
+   * What peer sync leaves out here: config.json's `sync` block, and the notebook's own
+   * `syncExclude` (its settings), read each time so a change there applies at once.
+   */
+  syncRules(): SyncRules {
+    const config = this.config;
+    return {
+      exclude: config.sync.exclude,
+      allowPluginFiles: config.sync.allowPluginFiles,
+      get patterns() {
+        return config.syncExclude;
+      },
+    };
   }
 
   /**

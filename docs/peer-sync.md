@@ -47,6 +47,7 @@ Optional, in `config.json`:
 | Setting | What it does |
 | --- | --- |
 | `sync.exclude` | Folders or files (from the top of the notebook) that devices can never read or write through peer sync. |
+| `syncExclude` | The patterns a notebook never syncs to other places (its settings, as for Google Drive sync) are left out of peer sync too. |
 | `sync.maxFileMB` | The largest file a device may send. Default 512. |
 | `sync.maxNotebookMB` | The most a notebook may hold after a device's file is written; past it the server answers *507*. Default 20480 (20 GB). |
 | `sync.minFreeMB` | Space that must stay free on the server's disk after a device's file is written. Default 1024. |

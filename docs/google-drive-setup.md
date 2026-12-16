@@ -126,6 +126,7 @@ Full access is convenient, and riskier:
 
 - The refresh token in `drive-token.json` can then read, change and delete **every file in your Drive**, not only the notebook folders. Anyone who gets that file, or control of the computer or server the app runs on, gets that too.
 - The app has no sign-in of its own. Anyone who can open the app (on this computer, or over your private network if it listens there) can browse the names of your Drive's folders in the chooser, and point a notebook at any folder you may edit. Keep the app on `127.0.0.1` or a private network such as Tailscale, as [the server guide](server-setup.md) describes.
+- A folder other people can edit (one shared with you, or that you share) syncs their changes too: anyone who can edit it can add any file to your notebook, and remove notes from it. Removals still go to the app's own trash outside the notebook, where you can restore them for 30 days, and more than `drive.maxDeletesPerPass` (20) in one sync wait for you to allow them.
 - A mistake has more reach. The sync still never deletes in bulk without asking, and still sends Drive deletes to Drive's trash, but the folder it syncs with is now one you also use for other things.
 
 With access to only what the app makes, none of this reaches beyond the notebook folders. Choose full access only if you need a notebook in a folder you already have.

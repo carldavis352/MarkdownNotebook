@@ -38,7 +38,11 @@ export interface FolderChoice {
 /** Drive ids are letters, digits, `-` and `_`. */
 export const validFolderId = (id: unknown): id is string => typeof id === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(id);
 
-const MAX_DEPTH = 12;
+/**
+ * Folders deeper than this are refused when checking a choice: past it, the app couldn't tell
+ * whether one notebook's folder is inside another's. (Drive itself allows about 100 levels.)
+ */
+const MAX_DEPTH = 200;
 const UNREACHABLE = 'Shared with me, or a Computers backup';
 
 export class FolderChooser {
@@ -58,11 +62,20 @@ export class FolderChooser {
     return this.cache.get(id)!;
   }
 
-  /** The folders above one, nearest first (as far as this account can see). */
-  private async ancestors(id: string): Promise<DriveFile[]> {
+  /**
+   * The folders above one, nearest first, up to the top this account can see. A loop (which Drive
+   * shouldn't have) ends the walk; so does MAX_DEPTH, where `strict` refuses instead of guessing.
+   */
+  private async ancestors(id: string, strict = false): Promise<DriveFile[]> {
     const out: DriveFile[] = [];
+    const seen = new Set([id]);
     let parent = (await this.info(id))?.parents?.[0];
-    for (let depth = 0; parent && depth < MAX_DEPTH; depth++) {
+    while (parent && !seen.has(parent)) {
+      if (out.length >= MAX_DEPTH) {
+        if (strict) throw new DriveProblem(`That folder is more than ${MAX_DEPTH} folders deep. Choose one nearer the top of your Drive.`);
+        break;
+      }
+      seen.add(parent);
       const file = await this.info(parent);
       if (!file) break;
       out.push(file);
@@ -116,9 +129,9 @@ export class FolderChooser {
     if (file.trashed) throw new DriveProblem('That folder is in the Drive trash.');
     if (file.id === (await this.root())) throw new DriveProblem('Choose a folder in My Drive, not the whole of it.');
     if (file.capabilities?.canAddChildren === false) throw new DriveProblem('You can only view that folder, so the app couldn’t add notes to it. Choose one you can edit.');
-    const above = (await this.ancestors(file.id)).map((f) => f.id);
+    const above = (await this.ancestors(file.id, true)).map((f) => f.id);
     for (const other of others) {
-      if (other === file.id || above.includes(other) || (await this.ancestors(other)).some((f) => f.id === file.id)) {
+      if (other === file.id || above.includes(other) || (await this.ancestors(other, true)).some((f) => f.id === file.id)) {
         throw new DriveProblem('Another notebook syncs with that folder, or with one inside it or around it. Choose another.', 409);
       }
     }

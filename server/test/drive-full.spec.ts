@@ -218,6 +218,30 @@ describe('choosing a folder, with full access', () => {
     expect((await request(app).post('/api/drive/folder').send({ id: f.docs.id }).expect(409)).body.error).toMatch(/Another notebook/);
   });
 
+  it('lets only one of two notebooks choosing the same folder at once have it', async () => {
+    const { app, notebooks } = setup('full');
+    const acme = notebooks.add({ name: 'Acme Co', root: join(home, 'Acme Co') });
+    await connect(app);
+    const f = theirDrive();
+    drive.delayMs = 5; // the two checks overlap unless they take turns
+    const results = await Promise.all([
+      request(app).post('/api/drive/folder').send({ id: f.notes.id }),
+      request(app).post(`/api/notebooks/${acme.id}/drive/folder`).send({ id: f.notes.id }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
+
+  it('sees a notebook folder nested deeper than a dozen folders', async () => {
+    const { app, notebooks } = setup('full');
+    const acme = notebooks.add({ name: 'Acme Co', root: join(home, 'Acme Co') });
+    await connect(app);
+    let at = drive.userFolder('Level 0');
+    const top = at;
+    for (let i = 1; i <= 20; i++) at = drive.userFolder(`Level ${i}`, at.id);
+    await request(app).post('/api/drive/folder').send({ id: at.id }).expect(200);
+    expect((await request(app).post(`/api/notebooks/${acme.id}/drive/folder`).send({ id: top.id }).expect(409)).body.error).toMatch(/Another notebook/);
+  });
+
   it('goes back to the app’s own folder with access to only its files, and keeps the choice for later', async () => {
     const { app, hub } = setup('full');
     await connect(app);

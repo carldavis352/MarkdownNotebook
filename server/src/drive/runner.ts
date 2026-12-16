@@ -57,6 +57,8 @@ export interface RunnerOptions {
 }
 
 const MAX_BACKOFF_MS = 30 * 60_000;
+/** The folder choice being checked and saved now, in any notebook (see chooseFolder). */
+let choosing: Promise<unknown> = Promise.resolve();
 /** "Sync now" no more often than this. */
 const MANUAL_GAP_MS = 10_000;
 const LIST_LIMIT = 100;
@@ -120,10 +122,17 @@ export class DriveSync {
    * is set aside: the first sync compares both sides afresh, and deletes nothing either way.
    */
   async chooseFolder(id: unknown): Promise<ChosenFolder> {
-    const chosen = await this.chooser().check(id, this.options.others?.() ?? []);
+    // One choice at a time, app-wide: the check sees every choice made before it, so two notebooks
+    // choosing the same folder at once can't both pass.
+    const turn = choosing.then(async () => {
+      const picked = await this.chooser().check(id, this.options.others?.() ?? []);
+      this.choice = { ...this.choice, chosen: picked };
+      this.options.saveChoice?.(this.choice);
+      return picked;
+    });
+    choosing = turn.catch(() => undefined);
+    const chosen = await turn;
     await this.halt();
-    this.choice = { ...this.choice, chosen };
-    this.options.saveChoice?.(this.choice);
     this.log(`syncing with the chosen Drive folder "${chosen.name}" from now on`);
     this.lastError = null;
     this.last = null;

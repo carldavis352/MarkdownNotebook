@@ -12,6 +12,7 @@ A note-taking app for plain Markdown files, on your own computer or your own ser
 - **Attachments:** any file; pictures, recordings, videos and PDFs show in the note.
 - **Version history** with git, kept outside the notes folder: see and restore earlier versions, deleted notes included.
 - **Several notebooks**, each in its own folder, with its own settings and history.
+- **A recommended layout, if you want one:** `Atlas` for knowledge, `Calendar` for daily notes and what was done when, `Efforts` for things to do, `AIOS` for templates, your AI's instruction notes and skills, and `private` for what no AI sees. A new notebook can start with it; see [the user guide](docs/user-guide.md#the-recommended-layout).
 - **Sync, three ways:** a folder OneDrive, Dropbox or Google Drive for desktop already syncs; the built-in Google Drive sync; or between your own computers over Tailscale, with no cloud in between.
 - **For AI tools:** export your notes as one document (optionally to LM Studio on your computer), and an MCP server for AI apps. The private folder is never included.
 - **Anywhere:** install it as an app, use it on a phone, in light or dark.
@@ -32,7 +33,8 @@ The [user guide](docs/user-guide.md) shows each of these, and the [roadmap](docs
 ## Install
 
 - **Windows:** the installer from [Releases](../../releases), with a tray icon and, optionally, a Windows service. See [Installing](docs/install.md).
-- **macOS and Linux:** the `.tar.gz` from [Releases](../../releases), with Node.js 24 or newer. See [Installing](docs/install.md).
+- **Mac:** the app (`.dmg`) from [Releases](../../releases), with a menu bar icon. It is built and tested automatically on GitHub's macOS machines, but hasn't been tried by hand on a real Mac yet. See [Installing](docs/install.md#mac).
+- **Linux (and macOS without the app):** the `.tar.gz` from [Releases](../../releases), with Node.js 24 or newer. See [Installing](docs/install.md).
 - **A Linux server:** [Running on a Linux server](docs/server-setup.md), with a systemd unit and an update script.
 - **Syncing:** [with OneDrive, Dropbox and others](docs/cloud-folder-sync.md), [with Google Drive](docs/google-drive-setup.md), or [between your own computers](docs/peer-sync.md).
 

@@ -36,7 +36,7 @@ A change people can see updates the [user guide](docs/user-guide.md). Its pictur
 1. Branch from `master`.
 2. Add tests. They use no network, no Google account and no real notes.
 3. Commit with [conventional commits](https://www.conventionalcommits.org), such as `feat: …` or `fix: …`. The type decides the [next version](docs/releasing.md).
-4. Open a pull request. Every CI check must pass, and the maintainer reviews it before it is squash-merged.
+4. Open a pull request. Every CI check must pass, and the maintainer reviews it before it is merged. Pull requests are rebase-merged, so keep each commit small and focused.
 
 `npm run docs:check` finds broken links and missing pictures in the documentation.
 

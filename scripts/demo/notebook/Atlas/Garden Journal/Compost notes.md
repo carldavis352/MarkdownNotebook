@@ -9,4 +9,4 @@ tags: [garden]
 - Browns to greens about **2 : 1** by volume.
 - Too wet: add shredded cardboard. Too dry: water it, and add grass clippings.
 
-The bay by the shed is ready to spread on the [[Garden Journal/Spring planting|south bed]].
+The bay by the shed is ready to spread on the [[Atlas/Garden Journal/Spring planting|south bed]].

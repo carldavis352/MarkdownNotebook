@@ -13,9 +13,12 @@ const notebook = join(dev, 'notebook');
 
 mkdirSync(dev, { recursive: true });
 if (!existsSync(notebook)) cpSync(join(root, 'scripts/demo/notebook'), notebook, { recursive: true });
-if (!existsSync(config)) {
-  // Paths relative to this file: data/dev/notebook and data/dev/history.git.
-  writeFileSync(config, `${JSON.stringify({ notesRoot: 'notebook', historyGitDir: 'history.git' }, null, 2)}\n`);
+// Paths relative to this file: data/dev/notebook and data/dev/history.git. The demo notebook uses
+// the recommended layout: daily notes in Calendar. Written only when there is none ('wx').
+try {
+  writeFileSync(config, `${JSON.stringify({ notesRoot: 'notebook', historyGitDir: 'history.git', dailyFolder: 'Calendar' }, null, 2)}\n`, { flag: 'wx' });
+} catch (err) {
+  if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
 }
 
 const tsx = join(root, 'node_modules/tsx/dist/cli.mjs');

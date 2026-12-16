@@ -13,9 +13,10 @@ import type { Notebooks } from '../notebooks/runtime.js';
  *                                         max, canAdd }. `root` is for showing: `~/…` or the
  *                                         folder's own name, never the whole path.
  *   POST   /api/notebooks/check           { name, root? }: what adding would do, changing nothing:
- *                                         { id, name, root, create }. `root` is the folder's real
+ *                                         { id, name, root, create, empty }. `root` is the folder's real
  *                                         full path, shown to the person before they confirm.
- *   POST   /api/notebooks                 { name, root? }: add it. Without root, a new folder is
+ *   POST   /api/notebooks                 { name, root?, layout? }: add it; `layout: true` (a new or
+ *                                         empty folder only) starts it with the recommended layout. Without root, a new folder is
  *                                         made for it (in `notebooksDir`). 201 { notebook }
  *                                         { name, remote: { url, notebook } }: a new folder that is a
  *                                         copy of a notebook on another server, kept in step with it
@@ -27,6 +28,11 @@ import type { Notebooks } from '../notebooks/runtime.js';
  *                                         templatesFolder, attachmentsDir, syncExclude }
  *   POST   /api/notebooks/<id>/config     change any of those (JSON), checked as config.json's are;
  *                                         saved in notebooks.json and used at once. 200 as GET
+ *   GET    /api/notebooks/<id>/layout     { empty, missing }: what the recommended layout would add
+ *   POST   /api/notebooks/<id>/layout     { settings? }: add the missing folders and starter templates,
+ *                                         never changing a file; `settings: true` (an empty notebook
+ *                                         only) also takes the layout's settings. 200 { made, settings,
+ *                                         empty, missing }
  *   *      /api/notebooks/<id>/…          that notebook's API: the same routes as /api/… (which is
  *                                         config.json's notebook, id "default")
  *
@@ -85,7 +91,7 @@ export function notebooksRouter(notebooks: Notebooks): Router {
     json,
     run((req, res) => {
       const b = body(req);
-      res.status(201).json({ notebook: notebooks.info(notebooks.add({ name: b['name'], root: b['root'], remote: b['remote'] })) });
+      res.status(201).json({ notebook: notebooks.info(notebooks.add({ name: b['name'], root: b['root'], remote: b['remote'], layout: b['layout'] })) });
     }),
   );
 
@@ -119,6 +125,24 @@ export function notebooksRouter(notebooks: Notebooks): Router {
     run(async (req, res) => {
       const nb = await notebooks.updateSettings(id(req), body(req));
       res.json(notebooks.settings(nb.id));
+    }),
+  );
+
+  router.get('/notebooks/:id/layout', (req, res, next) => {
+    try {
+      res.json(notebooks.layout(id(req)));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post(
+    '/notebooks/:id/layout',
+    json,
+    run(async (req, res) => {
+      const nb = id(req);
+      const done = await notebooks.applyLayout(nb, body(req));
+      res.json({ ...done, ...notebooks.layout(nb) });
     }),
   );
 

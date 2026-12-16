@@ -13,6 +13,7 @@ import type { ReplicaSync } from '../remote/replica.js';
 import { startReplica } from './replica.js';
 import type { SyncRules } from '../remote/manifest.js';
 import { notebookApi } from './api.js';
+import { applyLayout, defaultTemplatesFolder, isEmptyNotebook, LAYOUT_DAILY, LAYOUT_TEMPLATES, missingFromLayout } from './layout.js';
 import { UsageMeter, type NotebookUsage } from './usage.js';
 import {
   checkExcludes,
@@ -410,6 +411,13 @@ function settingsOf(entry: NotebookEntry | undefined): Partial<NotebookSettings>
   return out;
 }
 
+/** The templates folder a notebook uses: its setting, else `AIOS/templates` when it has that and no `Templates`. */
+function withTemplatesDefault(config: Config, entry: NotebookEntry | undefined, base: Config): Config {
+  const explicit = entry?.templatesFolder !== undefined || (base.older ? base.older.templatesFolderSet : true);
+  config.templatesFolder = defaultTemplatesFolder(config.notesRoot, config.templatesFolder, explicit);
+  return config;
+}
+
 export interface NotebooksOptions {
   /** The app's state folder: notebooks.json and each notebook's history. Null: only config.json's notebook. */
   stateDir: string | null;
@@ -431,6 +439,8 @@ export interface NotebookPlan {
   root: string;
   /** No folder was chosen: this new one will be made for it. */
   create: boolean;
+  /** The folder is new or has nothing in it, so the recommended layout can be offered. */
+  empty: boolean;
   /** A copy of a notebook on another server, kept in step with it. */
   remote?: RemoteSpec;
 }
@@ -451,7 +461,7 @@ export class Notebooks {
     const own = this.entries.find((e) => e.id === DEFAULT_ID);
     const name = own?.name ?? (base.notesRoot ? basename(base.notesRoot) || 'Notes' : 'Notes');
     // Its own copy of the settings, so what its settings dialog changes is its own.
-    this.default = new Notebook(DEFAULT_ID, name, { ...base, ...overrides(own) }, opts.stateDir, opts.services ?? {}, opts.defaultHub, null, this.log);
+    this.default = new Notebook(DEFAULT_ID, name, withTemplatesDefault({ ...base, ...overrides(own) }, own, base), opts.stateDir, opts.services ?? {}, opts.defaultHub, null, this.log);
     this.list.push(this.default);
     for (const entry of this.entries) {
       if (entry.id === DEFAULT_ID || !entry.root) continue;
@@ -477,15 +487,19 @@ export class Notebooks {
 
   private build(entry: NotebookEntry & { root: string }): Notebook {
     const stateDir = join(this.opts.stateDir!, NOTEBOOK_STATE_DIR, entry.id);
-    const config: Config = {
-      ...this.base,
-      notesRoot: entry.root,
-      ...overrides(entry),
-      historyGitDir: join(stateDir, 'history.git'),
-      // One backup file names one notebook: config.json's.
-      historyBackupPath: null,
-      historyShare: null,
-    };
+    const config: Config = withTemplatesDefault(
+      {
+        ...this.base,
+        notesRoot: entry.root,
+        ...overrides(entry),
+        historyGitDir: join(stateDir, 'history.git'),
+        // One backup file names one notebook: config.json's.
+        historyBackupPath: null,
+        historyShare: null,
+      },
+      entry,
+      this.base,
+    );
     const root = entry.root;
     requireExactRoot(root);
     const nb = new Notebook(entry.id, entry.name, config, stateDir, this.opts.services ?? {}, undefined, () => verifyRoot(root, this.rules(entry.id)), this.log);
@@ -587,7 +601,8 @@ export class Notebooks {
           'This app can be reached from other computers, so it adds existing folders only from the folders "notebookRoots" in config.json lists. Set it (see the user guide, Notebooks), or leave the folder empty for a new notebook.',
         );
       }
-      return { id, name, root: checkNotebookRoot(input.root, this.rules()), create: false };
+      const root = checkNotebookRoot(input.root, this.rules());
+      return { id, name, root, create: false, empty: isEmptyNotebook(root) };
     }
     if (input.root !== undefined && typeof input.root !== 'string') throw new NotebookError('BAD_REQUEST', 'The folder must be given as text.');
 
@@ -602,22 +617,34 @@ export class Notebooks {
     const clash = this.list.find((nb) => nb.config.notesRoot && rootsOverlap(nb.config.notesRoot, root));
     if (clash) throw new NotebookError('EXISTS', `New notebooks' folder (${dir}) overlaps the notebook "${clash.name}". Set "notebooksDir" in config.json to somewhere else.`);
     checkRootByName(root, this.rules());
-    return { id, name, root, create: true, ...(remote ? { remote } : {}) };
+    return { id, name, root, create: true, empty: true, ...(remote ? { remote } : {}) };
   }
 
   /** Add a notebook: an existing folder (checked by roots.ts), or a new one made for it. */
-  add(input: { name?: unknown; root?: unknown; remote?: unknown }): Notebook {
+  add(input: { name?: unknown; root?: unknown; remote?: unknown; layout?: unknown }): Notebook {
     const plan = this.plan(input);
+    if (input.layout !== undefined && typeof input.layout !== 'boolean') throw new NotebookError('BAD_REQUEST', '"layout" must be true or false.');
+    const layout = input.layout === true;
+    if (layout && (plan.remote || !plan.empty)) {
+      throw new NotebookError('BAD_REQUEST', 'The recommended layout is offered only for a new, empty notebook. For one with notes, use “Add the recommended folders” in the notebook menu.');
+    }
     if (plan.create) mkdirSync(plan.root, { recursive: true });
-    const nb = this.build({ id: plan.id, name: plan.name, root: plan.root, ...(plan.remote ? { remote: plan.remote } : {}) });
+    // A notebook that starts with the layout uses its folders for daily notes and templates.
+    const own: Partial<NotebookEntry> = layout ? { dailyFolder: LAYOUT_DAILY, templatesFolder: LAYOUT_TEMPLATES } : {};
+    if (layout) {
+      applyLayout(plan.root);
+      this.entries = [...this.entries.filter((e) => e.id !== plan.id), { id: plan.id, name: plan.name, root: plan.root, ...own }];
+    }
+    const nb = this.build({ id: plan.id, name: plan.name, root: plan.root, ...own, ...(plan.remote ? { remote: plan.remote } : {}) });
     this.list.push(nb);
     try {
       this.save();
     } catch (err) {
       this.list.pop();
+      this.entries = this.entries.filter((e) => e.id !== nb.id);
       throw err;
     }
-    this.log(`notebook "${nb.id}" added`);
+    this.log(`notebook "${nb.id}" added${layout ? ', with the recommended layout' : ''}`);
     // A copy of a notebook on another server starts filling at once, not when first opened.
     if (nb.remote) nb.start();
     return nb;
@@ -735,6 +762,46 @@ export class Notebooks {
       throw err;
     }
     this.log(`settings of notebook "${nb.id}" changed: ${Object.keys(changes).join(', ')}`);
+  }
+
+  /** What the recommended layout would add to a notebook, and whether it has nothing in it yet. */
+  layout(id: string): { empty: boolean; missing: string[] } {
+    const nb = this.need(id);
+    const root = this.usableRoot(nb);
+    return { empty: isEmptyNotebook(root), missing: missingFromLayout(root) };
+  }
+
+  /**
+   * Add the recommended folders a notebook lacks (never changing a file that is there). With
+   * `settings`, for a notebook that had nothing in it, it also takes the layout's settings: daily
+   * notes in Calendar and templates in AIOS/templates.
+   */
+  async applyLayout(id: string, input: Record<string, unknown>): Promise<{ made: string[]; settings: boolean }> {
+    const nb = this.need(id);
+    for (const key of Object.keys(input)) if (key !== 'settings') throw new NotebookError('BAD_REQUEST', `There is no option "${key}".`);
+    if (input['settings'] !== undefined && typeof input['settings'] !== 'boolean') throw new NotebookError('BAD_REQUEST', '"settings" must be true or false.');
+    const root = this.usableRoot(nb);
+    const settings = input['settings'] === true;
+    if (settings && !isEmptyNotebook(root)) {
+      throw new NotebookError('BAD_REQUEST', 'This notebook already has files, so its settings are left as they are. Only the missing folders can be added.');
+    }
+    if (settings && !this.enabled) throw new NotebookError('BAD_REQUEST', 'Notebook settings need the app’s state folder, which this app does not have.');
+    const made = applyLayout(root);
+    if (settings) {
+      await this.updateSettings(id, { dailyFolder: LAYOUT_DAILY, templatesFolder: LAYOUT_TEMPLATES });
+    } else {
+      const entry = this.entries.find((e) => e.id === id);
+      nb.config.templatesFolder = defaultTemplatesFolder(root, nb.config.templatesFolder, entry?.templatesFolder !== undefined || (this.base.older ? this.base.older.templatesFolderSet : true));
+    }
+    if (made.length) this.log(`notebook "${id}": added the recommended folders (${made.length})`);
+    return { made, settings };
+  }
+
+  /** The notebook's folder, when it can be used now. */
+  private usableRoot(nb: Notebook): string {
+    const root = nb.config.notesRoot;
+    if (!root || nb.rootProblem() || !existsSync(root)) throw new NotebookError('NO_NOTEBOOK', "This notebook's folder is not available.");
+    return root;
   }
 
   /** Take a notebook off the list. Its folder and every file in it stay where they are, and so does its history. */

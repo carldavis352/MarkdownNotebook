@@ -30,7 +30,9 @@ export async function startDemo({ port = Number(process.env.DEMO_PORT) || 8871, 
   cpSync(join(root, 'scripts/demo/notebook'), notes, { recursive: true });
   mkdirSync(join(folder, 'settings'));
   const config = join(folder, 'settings', 'config.json');
-  const settings: Record<string, unknown> = { notesRoot: notes, historyGitDir: join(folder, 'settings', 'history.git') };
+  // The demo notebook uses the recommended layout: daily notes in Calendar (templates in AIOS/templates
+  // are found without a setting).
+  const settings: Record<string, unknown> = { notesRoot: notes, historyGitDir: join(folder, 'settings', 'history.git'), dailyFolder: 'Calendar' };
   if (share) settings['historyShare'] = '.history/notebook.bundle';
   if (drive) {
     const client = { client_id: 'demo-client.apps.googleusercontent.com', client_secret: 'demo-not-a-secret', redirect_uris: ['http://127.0.0.1'] };

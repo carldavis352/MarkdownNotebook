@@ -6,8 +6,8 @@ What Markdown Notebook does and how it works. The pictures are taken from an inv
 
 - **Your notes are plain files.** A notebook is a folder you choose. Each note is a Markdown (`.md`) file in it, with optional properties (YAML frontmatter) at the top. Subfolders are folders. Nothing is kept in a database or a private format, so the notes open in any editor, and stay yours if you stop using the app.
 - **A small server and your browser.** Markdown Notebook is one program that runs on your computer. It reads and writes the notes folder, and serves the app to your browser at <http://127.0.0.1:8870>. It listens only on this computer, works offline, and sends nothing anywhere unless you turn on a feature that says it does.
-- **On Windows it lives in the notification area.** The installer adds a tray icon: click it to open the app. Its menu also opens the notes folder, stops or starts the server, shows the log, and quits.
-- **Settings are in `config.json`.** The Windows installer writes it to `%LOCALAPPDATA%\Markdown Notebook\config.json`. On Linux and macOS it is `~/.config/markdown-notebook/config.json`, or `config.json` beside the app. [`config.example.json`](../config.example.json) lists every setting; `notesRoot` is the notes folder. [Version history](#history) is kept in the app's own folder (`%LOCALAPPDATA%\Markdown Notebook` on Windows, `~/.local/state/markdown-notebook` elsewhere), outside the notes folder.
+- **On Windows it lives in the notification area, on a Mac in the menu bar.** The Windows installer adds a tray icon: click it to open the app. The Mac app puts a note icon in the menu bar: click it for its menu. Either menu also opens the notes folder, stops or starts the server, shows the log, and quits.
+- **Settings are in `config.json`.** The Windows installer writes it to `%LOCALAPPDATA%\Markdown Notebook\config.json`, and the Mac app to `~/Library/Application Support/Markdown Notebook/config.json`. Otherwise, on Linux and macOS, it is `~/.config/markdown-notebook/config.json`, or `config.json` beside the app. [`config.example.json`](../config.example.json) lists every setting; `notesRoot` is the notes folder. [Version history](#history) is kept in the app's own folder (`%LOCALAPPDATA%\Markdown Notebook` on Windows, `~/Library/Application Support/Markdown Notebook` with the Mac app, `~/.local/state/markdown-notebook` elsewhere), outside the notes folder.
 
 ### Light and dark
 
@@ -282,7 +282,7 @@ Tags can be searched: `tag:garden` in the search box finds every note tagged `ga
 
 ### Daily notes and templates
 
-A daily note is a note for one day, named by its date: `Daily/2026-03-14.md`. They are ordinary notes in an ordinary folder (`Daily`, unless `dailyFolder` in `config.json` names another), so they sort, search and sync like the rest.
+A daily note is a note for one day, named by its date: `Calendar/2026-03-14.md`. They are ordinary notes in an ordinary folder (`Daily`, unless `dailyFolder` in `config.json` or the notebook's settings names another; a notebook started with the [recommended layout](#the-recommended-layout) uses `Calendar`), so they sort, search and sync like the rest.
 
 - **Today**, above the folder tree, opens today's note, and makes it first if there isn't one yet.
 - **The calendar** button beside it shows a month. Days that have a note are bold, with a dot; today is outlined; the day open now is filled in. Click any day to open its note, or make it. **‹** and **›** change the month.
@@ -303,7 +303,7 @@ A note counts for the day in its `date` property (`date: 2026-03-14`), or else, 
 
 #### Templates
 
-A template is an ordinary note in the `Templates` folder (or the folder `templatesFolder` in `config.json` names; a notebook from an [older install](install.md#moving-from-an-older-install) keeps a `templates` folder inside a top-level folder, as older installs used). A new note can start as a copy of one, with these filled in:
+A template is an ordinary note in the `Templates` folder (or the folder `templatesFolder` in `config.json` or the notebook's settings names). A notebook with an `AIOS/templates` folder and no `Templates` folder uses `AIOS/templates`, as in the [recommended layout](#the-recommended-layout); a notebook from an [older install](install.md#moving-from-an-older-install) keeps a `templates` folder inside a top-level folder, as older installs used. A new note can start as a copy of one, with these filled in:
 
 | Placeholder | Becomes |
 | --- | --- |
@@ -316,7 +316,7 @@ In the template's properties (its frontmatter), a placeholder is written as YAML
 - **A new daily note** starts from the template called `Daily`, when there is one. Without it, a daily note starts empty.
 - **A new note** (a folder's **＋**) can start from any template: once the `Templates` folder holds one, a **From** list under the name box offers a blank note or a template. Pick one and press **Enter** or click **Create**.
 
-The demo notebook's `Templates/Daily.md`, for example:
+The demo notebook's `AIOS/templates/Daily.md`, for example:
 
 ```markdown
 ---
@@ -609,6 +609,30 @@ The app keeps checking: if a notebook's folder is later replaced by a link, or m
 
 **Where the list is kept.** In `notebooks.json` in the app's own folder (beside `history.git`), never in `config.json` or a notes folder. Each notebook's version history is in `notebook-state/<id>/history.git` there. Up to 20 notebooks; each one starts watching its folder only when it is first opened. With [Google Drive sync](#google-drive-sync) on, each notebook syncs with its own Drive folder, and keeps its records in `notebook-state/<id>/drive`. On a Linux server, see [More than one notebook](server-setup.md#more-than-one-notebook).
 
+### The recommended layout
+
+A notebook can be any folders you like. If you don't know where to start, the app suggests five, each for one kind of note. It is only a suggestion: nothing in the app needs it, and any folder works as before.
+
+| Folder | What goes in it |
+| --- | --- |
+| `Atlas` | Knowledge: what you know and want to keep, such as `Atlas/Garden Journal/Spring planting.md` or `Atlas/Recipes/Tomato soup.md` |
+| `Calendar` | Time: daily notes (`Calendar/2026-03-14.md`), and what was done when |
+| `Efforts` | Things to do: projects and tasks, such as `Efforts/Acme Co kickoff.md` |
+| `AIOS` | For AI: `AIOS/templates` (the note templates), instruction notes your AI reads, such as a `me.md` where you tell it what it may and may not edit, or `Daily brief.md` with how to write your morning brief, and skills it can use |
+| `private` | Yours alone: AI tools never see it (see [Private notes](#private-notes)) |
+
+**Why:** knowledge, time and plans are kept apart, so each stays easy to find, and everything meant for your AI is in one place. What an AI app may read or edit is up to you: say it in your AI's own instructions (the `me.md` in `AIOS`, say). The app doesn't restrict it beyond the `private` folder, which AI tools never see, as before.
+
+- **A new notebook:** when **New notebook…** makes a new folder (or uses an empty one), the last step has **Use the recommended layout**, ticked. Leave it ticked and the notebook starts with the five folders, two starter templates in `AIOS/templates` (`Daily`, for daily notes, and `Effort`, for a project), daily notes in `Calendar` and templates from `AIOS/templates`. Untick it for an empty notebook.
+- **The first time a notebook is empty** (the one the installer made, say), the app offers the same once: **Use the recommended layout**, then **Continue**. **Not now** doesn't ask again in this browser.
+- **A notebook you already have:** **Add the recommended folders…** in the notebook menu lists the folders (and starter templates) it lacks, and adds them when you click **Add folders**. Nothing already there is moved, renamed or changed, a folder that is there in another letter case (`atlas`) counts, and the starter templates are added only when `AIOS/templates` is missing or empty. Its daily notes folder stays as it is: change it in its settings if you like. Templates come from `AIOS/templates` once it exists, unless the notebook has a `Templates` folder or a setting says otherwise.
+
+![A new, empty notebook is offered the layout](images/layout-first-run.png)
+
+![The folders and starter templates it makes](images/layout-tree.png)
+
+![Adding the folders a notebook lacks](images/layout-add.png)
+
 ### Peer sync
 
 Your laptops can keep a full copy of a notebook in step with your server over Tailscale, with no cloud in between, and keep working while they are offline: see [Peer sync](peer-sync.md) to set it up. In the app:
@@ -631,7 +655,7 @@ Markdown Notebook replaces an earlier app that kept its notes the same way, as M
 
 ### AI apps (MCP server)
 
-AI apps such as Claude Desktop and Claude Code can list, read, search and add to your notes through Markdown Notebook's MCP server, a separate program the AI app starts (`markdown-notebook-mcp`, installed with the app). It reads the notebook folder on this computer, or a folder in Google Drive. It never shows an AI app the [private folder](#private-notes), and writing can be limited to a few folders. There is nothing to see in the app itself: [Using your notes from AI apps](mcp-server.md) says how to set it up.
+AI apps such as Claude Desktop and Claude Code can list, read, search and add to your notes through Markdown Notebook's MCP server, a separate program the AI app starts (`markdown-notebook-mcp`, installed with the app). It reads the notebook folder on this computer, or a folder in Google Drive. It never shows an AI app the [private folder](#private-notes), and writing can be limited to a few folders. With the [recommended layout](#the-recommended-layout), your AI's instructions live in `AIOS`. There is nothing to see in the app itself: [Using your notes from AI apps](mcp-server.md) says how to set it up.
 
 ### Read-only API for scripts
 
@@ -649,6 +673,10 @@ For a note's backlinks, `GET /api/backlinks?path=<note>` gives `[{ "path", "coun
 ### Windows installer
 
 The installer needs no administrator rights and bundles its own Node.js. It asks where your notes should live, and suggests choosing a folder inside OneDrive or Dropbox to have them in the cloud. It can start Markdown Notebook when you sign in, or, as an option for an administrator, run it as a [Windows service](install.md#as-a-windows-service) from start-up; the tray icon then shows whether the service is running. Updating keeps the folder you chose, and uninstalling never deletes your notes, settings or history. See [Installing](install.md).
+
+### Mac app
+
+The Mac app comes as a disk image: drag it to Applications. It bundles its own Node.js and runs on Apple silicon and Intel Macs. The first time it starts it asks where your notes should live (Documents/Notes, or a folder you choose, such as one inside iCloud Drive, Dropbox or OneDrive), then waits in the menu bar. Its menu opens the app and the notes folder, shows the address, stops or starts the server, shows the log, and turns **Start at login** on or off. It is not notarized by Apple, so macOS asks you to allow it the first time: [Installing](install.md#mac) says how, and how to check the download. It is built and tested automatically on GitHub's macOS machines, but hasn't been tried by hand on a real Mac yet. There is no picture of it here: a screenshot would have to come from a real Mac.
 
 ### Linux server
 

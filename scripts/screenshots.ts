@@ -99,31 +99,31 @@ if (only !== 'drive') {
     await page.getByText('cannot be found').waitFor();
     await shot(page, 'start-page');
 
-    page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
-    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"] .label').click({ position: { x: 10, y: 8 } });
+    page = await openNote(demo.base, 'Atlas/Recipes/Tomato soup.md', 'Preview');
+    await page.locator('[data-testid=tree-folder][data-path="Atlas/Garden Journal"] .label').click({ position: { x: 10, y: 8 } });
     await shot(page, 'notes-preview');
 
-    page = await openNote(demo.base, 'Meetings/Acme Co kickoff.md', 'Live');
+    page = await openNote(demo.base, 'Efforts/Acme Co kickoff.md', 'Live');
     // The cursor on one line shows its Markdown; the rest reads as the note.
     await page.locator('.cm-line', { hasText: 'Robin Vale (Acme Co)' }).click();
     await page.keyboard.press('End');
     await shot(page, 'editor-live');
 
-    page = await openNote(demo.base, 'Garden Journal/Spring planting.md', 'Source');
+    page = await openNote(demo.base, 'Atlas/Garden Journal/Spring planting.md', 'Source');
     await shot(page, 'editor-source');
 
-    page = await openNote(demo.base, 'Tasks.md', 'Preview');
+    page = await openNote(demo.base, 'Efforts/Tasks.md', 'Preview');
     await shot(page, 'task-list');
 
     // The note header: place, Copy path, the frontmatter as written, the theme, Linked from; then folded.
-    page = await openNote(demo.base, 'Daily/2026-03-13.md', 'Blocks');
+    page = await openNote(demo.base, 'Calendar/2026-03-13.md', 'Blocks');
     await page.getByTestId('header-backlinks').waitFor();
     await shot(page, 'note-header');
     await page.getByTestId('header-fold').click();
     await shot(page, 'note-header-folded');
 
     // Closing a tab with unsaved changes (Auto-save off) asks first.
-    page = await openNote(demo.base, 'Tasks.md', 'Live');
+    page = await openNote(demo.base, 'Efforts/Tasks.md', 'Live');
     await page.locator('.cm-line', { hasText: 'Fix the gate latch' }).click();
     await page.keyboard.press('End');
     await page.keyboard.type(' and oil the hinge');
@@ -132,13 +132,13 @@ if (only !== 'drive') {
     await shot(page, 'tab-close');
 
     // A link to a note not made yet asks before making it.
-    page = await openNote(demo.base, 'Tasks.md', 'Blocks');
+    page = await openNote(demo.base, 'Efforts/Tasks.md', 'Blocks');
     await page.getByText('Pea trellis').first().click();
     await page.getByTestId('wikilink-create-prompt').waitFor();
     await shot(page, 'link-create');
 
     // Blocks: a note as cards, one being edited.
-    page = await openNote(demo.base, 'Garden Journal/Bed board.md', 'Blocks');
+    page = await openNote(demo.base, 'Atlas/Garden Journal/Bed board.md', 'Blocks');
     await shot(page, 'blocks');
     await page.getByTestId('block-rendered').nth(2).dblclick();
     await page.locator('.block-editor').press('End');
@@ -146,7 +146,7 @@ if (only !== 'drive') {
     await shot(page, 'blocks-edit');
 
     // The same note as a freeform board: two cards dragged beside the first.
-    page = await openNote(demo.base, 'Garden Journal/Bed board.md', 'Blocks');
+    page = await openNote(demo.base, 'Atlas/Garden Journal/Bed board.md', 'Blocks');
     await page.getByTestId('view-toggle').click();
     await page.getByTestId('board').waitFor();
     for (const [i, dx, dy] of [[1, 460, -216], [2, 0, -216], [3, 460, -432]] as const) {
@@ -160,14 +160,14 @@ if (only !== 'drive') {
     await page.locator('.page').evaluate((el) => el.scrollTo(0, 0));
     await shot(page, 'blocks-freeform');
 
-    page = await openNote(demo.base, 'Snippets/Rename photos.md', 'Preview');
+    page = await openNote(demo.base, 'Atlas/Snippets/Rename photos.md', 'Preview');
     await page.locator('.hljs-keyword').first().waitFor();
     await shot(page, 'code-block');
 
     // The tree: a folder's buttons, shown on pointing at it; a starred note; the sort orders.
-    page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
-    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"] .label').click({ position: { x: 10, y: 8 } });
-    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"]').hover();
+    page = await openNote(demo.base, 'Atlas/Recipes/Tomato soup.md', 'Preview');
+    await page.locator('[data-testid=tree-folder][data-path="Atlas/Garden Journal"] .label').click({ position: { x: 10, y: 8 } });
+    await page.locator('[data-testid=tree-folder][data-path="Atlas/Garden Journal"]').hover();
     await shot(page, 'tree-row-actions', { hover: true });
     await page.getByTestId('sort-button').click();
     await page.getByTestId('sort-menu').waitFor();
@@ -181,15 +181,15 @@ if (only !== 'drive') {
     await page.keyboard.press('Escape');
 
     // Deleting a folder says what it holds first.
-    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"]').hover();
-    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"] [data-testid=delete-folder]').click();
+    await page.locator('[data-testid=tree-folder][data-path="Atlas/Garden Journal"]').hover();
+    await page.locator('[data-testid=tree-folder][data-path="Atlas/Garden Journal"] [data-testid=delete-folder]').click();
     await page.getByTestId('delete-folder-confirm').waitFor();
     await shot(page, 'delete-folder');
     await page.getByTestId('delete-folder-no').click();
 
     // Making a note private asks first (and is cancelled here: later pictures need the note).
-    await page.locator('[data-testid=tree-note][data-path="Recipes/Tomato soup.md"]').hover();
-    await page.locator('[data-testid=tree-note][data-path="Recipes/Tomato soup.md"] [data-testid=make-private]').click();
+    await page.locator('[data-testid=tree-note][data-path="Atlas/Recipes/Tomato soup.md"]').hover();
+    await page.locator('[data-testid=tree-note][data-path="Atlas/Recipes/Tomato soup.md"] [data-testid=make-private]').click();
     await page.getByTestId('make-private-confirm').waitFor();
     await shot(page, 'make-private');
     await page.getByTestId('make-private-no').click();
@@ -197,7 +197,7 @@ if (only !== 'drive') {
     // A daily note, with the calendar open on its month. The browser's clock says 16 March 2026.
     page = await fresh();
     await page.clock.setFixedTime(new Date(2026, 2, 16, 9, 0));
-    await page.goto(`${demo.base}/?note=${encodeURIComponent('Daily/2026-03-13.md')}`);
+    await page.goto(`${demo.base}/?note=${encodeURIComponent('Calendar/2026-03-13.md')}`);
     await page.getByRole('button', { name: 'Live', exact: true }).click();
     await page.locator('[data-ready="live"] .cm-content').waitFor();
     await page.getByRole('button', { name: 'Pick a day' }).click();
@@ -205,9 +205,9 @@ if (only !== 'drive') {
     await shot(page, 'daily-note');
 
     // A new note can start from a template.
-    page = await openNote(demo.base, 'Meetings/Acme Co kickoff.md', 'Preview');
-    await page.locator('[data-testid=tree-folder][data-path="Meetings"]').hover();
-    await page.locator('[data-testid=tree-folder][data-path="Meetings"] [data-testid=new-note]').click();
+    page = await openNote(demo.base, 'Efforts/Acme Co kickoff.md', 'Preview');
+    await page.locator('[data-testid=tree-folder][data-path="Efforts"]').hover();
+    await page.locator('[data-testid=tree-folder][data-path="Efforts"] [data-testid=new-note]').click();
     await page.getByTestId('new-note-input').fill('Seed group');
     await page.getByTestId('template-picker').selectOption('Meeting');
     await page.getByTestId('new-note-input').focus();
@@ -215,20 +215,20 @@ if (only !== 'drive') {
     await page.keyboard.press('Escape');
 
     // Applying a template to a note that already exists.
-    page = await openNote(demo.base, 'Meetings/Acme Co kickoff.md', 'Blocks');
+    page = await openNote(demo.base, 'Efforts/Acme Co kickoff.md', 'Blocks');
     await page.getByTestId('template-toggle').click();
     await page.getByTestId('template-select').selectOption('Meeting');
     await shot(page, 'apply-template');
 
     // The properties panel above a note, a tag being added.
-    page = await openNote(demo.base, 'Garden Journal/Seed swap.md', 'Live');
+    page = await openNote(demo.base, 'Atlas/Garden Journal/Seed swap.md', 'Live');
     await page.getByTestId('properties-toggle').click();
     await page.getByTestId('properties').waitFor();
     await page.getByLabel('Add to tags').fill('swap');
     await shot(page, 'properties');
 
     // Search: results in place of the tree, with the words found marked.
-    page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
+    page = await openNote(demo.base, 'Atlas/Recipes/Tomato soup.md', 'Preview');
     await page.getByLabel('Search notes').fill('seed');
     await page.getByTestId('search-results').locator('mark').first().waitFor();
     // Scrolled down to the files found, below the notes.
@@ -237,7 +237,7 @@ if (only !== 'drive') {
     await shot(page, 'search');
 
     // Find or create: part of a name, the closest notes, and the offer to make a new one.
-    page = await openNote(demo.base, 'Garden Journal/Spring planting.md', 'Preview');
+    page = await openNote(demo.base, 'Atlas/Garden Journal/Spring planting.md', 'Preview');
     await page.keyboard.press('Control+o');
     await page.getByTestId('quick-open').waitFor();
     await page.waitForTimeout(150);
@@ -246,12 +246,12 @@ if (only !== 'drive') {
     await shot(page, 'quick-open');
 
     // A note with a picture, a recording and a PDF attached.
-    page = await openNote(demo.base, 'Garden Journal/Seedlings.md', 'Preview');
+    page = await openNote(demo.base, 'Atlas/Garden Journal/Seedlings.md', 'Preview');
     await page.locator('[data-testid=preview] img').evaluate((img: HTMLImageElement) => img.decode());
     await shot(page, 'attachments');
 
     // A picture's size, `{width=N}`: in Live, the line being edited shows it, the picture still drawn after it.
-    page = await openNote(demo.base, 'Garden Journal/Seedlings.md', 'Live');
+    page = await openNote(demo.base, 'Atlas/Garden Journal/Seedlings.md', 'Live');
     await page.locator('.lp-embed img').first().evaluate((img: HTMLImageElement) => img.decode());
     await page.locator('.cm-line', { hasText: 'Photo from the kitchen windowsill' }).click();
     await page.keyboard.press('ArrowDown');
@@ -261,7 +261,7 @@ if (only !== 'drive') {
     await shot(page, 'picture-sizes');
 
     // Sizing a picture in a block card: its corner grip, dragged.
-    page = await openNote(demo.base, 'Garden Journal/Seedlings.md', 'Blocks');
+    page = await openNote(demo.base, 'Atlas/Garden Journal/Seedlings.md', 'Blocks');
     const grip = page.locator('[data-grip]').first();
     await page.locator('.img-wrap img').first().evaluate((img: HTMLImageElement) => img.decode());
     const corner = (await grip.boundingBox())!;
@@ -272,14 +272,14 @@ if (only !== 'drive') {
     await page.locator('.img-wrap img').first().hover();
     await shot(page, 'blocks-picture-resize', { hover: true });
 
-    page = await openNote(demo.base, 'Garden Journal/Seedlings.md', 'Preview');
+    page = await openNote(demo.base, 'Atlas/Garden Journal/Seedlings.md', 'Preview');
     // A YouTube link, drawn as a player that loads nothing until it is clicked.
     await page.locator('[data-yt-play]').scrollIntoViewIfNeeded();
     await shot(page, 'youtube');
 
     // Files that are not notes, in the tree beside the notes: a CSV open as text.
     page = await fresh();
-    await page.goto(`${demo.base}/?file=${encodeURIComponent('Garden Journal/Bed sizes.csv')}`);
+    await page.goto(`${demo.base}/?file=${encodeURIComponent('Atlas/Garden Journal/Bed sizes.csv')}`);
     await page.getByTestId('file-text').waitFor();
     await page.locator('[data-testid=tree-folder][data-path="attachments"] .label').click({ position: { x: 10, y: 8 } });
     await page.locator('[data-testid=tree-file][data-path="attachments/Seed list.pdf"]').waitFor();
@@ -303,14 +303,14 @@ if (only !== 'drive') {
     await shot(page, 'unused-attachments');
 
     // Wikilinks and backlinks: the notes that link to the soup, below it.
-    page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
+    page = await openNote(demo.base, 'Atlas/Recipes/Tomato soup.md', 'Preview');
     await page.getByTestId('backlinks').locator('li').first().waitFor();
     await page.getByTestId('backlinks').evaluate((el) => el.scrollIntoView({ block: 'end' }));
     await shot(page, 'backlinks');
 
     // Renaming a note that others link to: asked first, then every link is changed.
-    await page.locator('[data-testid=tree-note][data-path="Recipes/Tomato soup.md"]').hover();
-    await page.locator('[data-testid=tree-note][data-path="Recipes/Tomato soup.md"] [data-testid=rename-note]').click();
+    await page.locator('[data-testid=tree-note][data-path="Atlas/Recipes/Tomato soup.md"]').hover();
+    await page.locator('[data-testid=tree-note][data-path="Atlas/Recipes/Tomato soup.md"] [data-testid=rename-note]').click();
     await page.getByTestId('rename-input').fill('Roast tomato soup');
     await page.getByTestId('rename-input').press('Enter');
     await page.locator('app-dialog dialog h2', { hasText: 'Update' }).waitFor();
@@ -318,12 +318,12 @@ if (only !== 'drive') {
     await page.keyboard.press('Escape');
 
     // Tabs and split panes: three notes in tabs on the left, a fourth beside them.
-    page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
+    page = await openNote(demo.base, 'Atlas/Recipes/Tomato soup.md', 'Preview');
     await page.locator('[data-testid=tree-note]', { hasText: 'Basil pesto' }).locator('.label').click({ position: { x: 10, y: 8 }, modifiers: ['Control'] });
     await page.locator('[data-testid=tree-note]', { hasText: 'Welcome' }).locator('.label').click({ position: { x: 10, y: 8 }, modifiers: ['Control'] });
     await page.getByRole('tab', { name: 'Tomato soup' }).click();
     await page.getByTestId('split-right').click();
-    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"] .label').click({ position: { x: 10, y: 8 } });
+    await page.locator('[data-testid=tree-folder][data-path="Atlas/Garden Journal"] .label').click({ position: { x: 10, y: 8 } });
     await page.locator('[data-testid=tree-note]', { hasText: 'Spring planting' }).locator('.label').click({ position: { x: 10, y: 8 } });
     await page.getByTestId('pane').nth(1).getByRole('button', { name: 'Live', exact: true }).click();
     await page.locator('[data-ready="live"] .cm-content').waitFor();
@@ -333,9 +333,9 @@ if (only !== 'drive') {
     await shot(page, 'tabs-split');
 
     // A note dragged from the tree to a pane's right edge, to open it in a new pane there.
-    page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
-    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"] .label').click({ position: { x: 10, y: 8 } });
-    await page.locator('[data-testid=tree-note][data-path="Garden Journal/Seed swap.md"] .label').hover({ position: { x: 10, y: 8 } });
+    page = await openNote(demo.base, 'Atlas/Recipes/Tomato soup.md', 'Preview');
+    await page.locator('[data-testid=tree-folder][data-path="Atlas/Garden Journal"] .label').click({ position: { x: 10, y: 8 } });
+    await page.locator('[data-testid=tree-note][data-path="Atlas/Garden Journal/Seed swap.md"] .label').hover({ position: { x: 10, y: 8 } });
     await page.mouse.down();
     const pane = (await page.getByTestId('pane').boundingBox())!;
     await page.mouse.move(pane.x + pane.width / 2, pane.y + 200, { steps: 5 });
@@ -347,7 +347,7 @@ if (only !== 'drive') {
     // On a phone: the note with the bar above it, then the tree's drawer pulled out over it.
     page = await phone();
     // (Its header starts folded on a phone, so the note opens in the view it opens in: Blocks.)
-    await page.goto(`${demo.base}/?note=${encodeURIComponent('Recipes/Tomato soup.md')}`);
+    await page.goto(`${demo.base}/?note=${encodeURIComponent('Atlas/Recipes/Tomato soup.md')}`);
     await page.getByTestId('block-rendered').first().waitFor();
     await shot(page, 'phone-note');
     await page.getByTestId('drawer-toggle').click();
@@ -372,13 +372,13 @@ if (only !== 'drive') {
     page = await openNote(demo.base, 'Welcome.md', 'Preview');
     await page.getByTestId('tab-insights').click();
     await page.getByTestId('recent').locator('li').first().waitFor();
-    utimesSync(join(demo.notes, 'Daily', '2026-03-13.md'), new Date(), new Date());
+    utimesSync(join(demo.notes, 'Calendar', '2026-03-13.md'), new Date(), new Date());
     await page.getByTestId('recent-theme').first().waitFor();
     await page.getByTestId('recent').scrollIntoViewIfNeeded();
     await shot(page, 'recent-theme');
 
     // The Appearance panel: theme, text size, note width and the sidebar.
-    page = await openNote(demo.base, 'Garden Journal/Spring planting.md', 'Preview');
+    page = await openNote(demo.base, 'Atlas/Garden Journal/Spring planting.md', 'Preview');
     await page.getByTestId('appearance').click();
     await page.locator('#appearance-panel').waitFor();
     await shot(page, 'appearance');
@@ -386,7 +386,7 @@ if (only !== 'drive') {
     // The same in the Sage palette.
     page = await fresh();
     await page.addInitScript(() => localStorage.setItem('markdown-notebook.palette', 'sage'));
-    await page.goto(`${demo.base}/?note=${encodeURIComponent('Garden Journal/Spring planting.md')}`);
+    await page.goto(`${demo.base}/?note=${encodeURIComponent('Atlas/Garden Journal/Spring planting.md')}`);
     await page.getByRole('button', { name: 'Preview', exact: true }).click();
     await page.getByTestId('preview').waitFor();
     await page.getByTestId('appearance').click();
@@ -404,12 +404,12 @@ if (only !== 'drive') {
 
     // A note changed by another program while it has unsaved edits here. (Saves are held back, so
     // the edit stays unsaved.)
-    page = await openNote(demo.base, 'Garden Journal/Spring planting.md', 'Live');
+    page = await openNote(demo.base, 'Atlas/Garden Journal/Spring planting.md', 'Live');
     await page.route('**/api/notes/**', (route) => (route.request().method() === 'PUT' ? route.abort() : route.continue()));
     await page.locator('.cm-line', { hasText: 'The beds dried out' }).click();
     await page.keyboard.press('Home');
     await page.keyboard.type('Watered on Sunday. ');
-    const spring = join(demo.notes, 'Garden Journal', 'Spring planting.md');
+    const spring = join(demo.notes, 'Atlas', 'Garden Journal', 'Spring planting.md');
     writeFileSync(spring, readFileSync(spring, 'utf8').replace('the sunflowers', 'the sunflowers and beans'));
     await page.getByText('This note changed outside this window').waitFor();
     await shot(page, 'changed-elsewhere');
@@ -419,7 +419,7 @@ if (only !== 'drive') {
       fetch(`${demo.base}/api/${path}`, { ...init, headers: { 'Content-Type': 'application/json' } }).then((r) => (r.status === 204 ? {} : (r.json() as Promise<Record<string, unknown>>)));
     // History starts with a first version of everything; the edits below come after it.
     for (let i = 0; i < 100 && !(await api('history'))['lastCommit']; i++) await new Promise((r) => setTimeout(r, 100));
-    const compost = 'Garden Journal/Compost notes.md';
+    const compost = 'Atlas/Garden Journal/Compost notes.md';
     const url = `notes/${compost.split('/').map(encodeURIComponent).join('/')}`;
     for (const [from, to] of [
       ['every two weeks', 'every week in summer'],
@@ -442,17 +442,17 @@ if (only !== 'drive') {
     await page.keyboard.press('Escape');
 
     // A deleted note, ready to bring back.
-    await api(`notes/${['Recipes', 'Basil pesto.md'].map(encodeURIComponent).join('/')}`, { method: 'DELETE' });
+    await api(`notes/${['Atlas', 'Recipes', 'Basil pesto.md'].map(encodeURIComponent).join('/')}`, { method: 'DELETE' });
     await api('history/save', { method: 'POST', body: '{}' });
-    page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
+    page = await openNote(demo.base, 'Atlas/Recipes/Tomato soup.md', 'Preview');
     await page.getByRole('button', { name: 'History', exact: true }).click();
     await page.getByRole('tab', { name: 'Deleted notes' }).click();
     await page.getByTestId('deleted').locator('li').first().waitFor();
     await shot(page, 'history-deleted');
 
     // An older install's history in the notebook (its .git folder): offered, then brought in.
-    olderHistory(demo.notes, 'Garden Journal/Seedlings.md');
-    page = await openNote(demo.base, 'Garden Journal/Seedlings.md', 'Preview');
+    olderHistory(demo.notes, 'Atlas/Garden Journal/Seedlings.md');
+    page = await openNote(demo.base, 'Atlas/Garden Journal/Seedlings.md', 'Preview');
     await page.getByRole('button', { name: 'History', exact: true }).click();
     await page.getByTestId('history-older').waitFor();
     await shot(page, 'history-older');
@@ -493,7 +493,7 @@ if (only !== 'drive') {
     await api('notebooks', { method: 'POST', body: JSON.stringify({ name: 'Garden Journal' }) });
     page = await openNote(demo.base, 'Welcome.md', 'Preview');
     await page.route('**/api/notebooks/check', (route) =>
-      route.fulfill({ json: { id: 'acme-co', name: 'Acme Co', root: 'C:\\Users\\you\\Documents\\Acme Co', create: false } }),
+      route.fulfill({ json: { id: 'acme-co', name: 'Acme Co', root: 'C:\\Users\\you\\Documents\\Acme Co', create: false, empty: true } }),
     );
     await page.locator('app-notebook-switcher button.current').click();
     await page.getByRole('menuitem', { name: 'New notebook…' }).click();
@@ -523,6 +523,27 @@ if (only !== 'drive') {
     await page.getByTestId('settings-exclude').fill('Private/**');
     await shot(page, 'notebook-settings');
     await page.keyboard.press('Escape');
+
+    // The recommended folders, added to a notebook that has notes already: what will be made, first.
+    await page.locator('app-notebook-switcher button.current').click();
+    await page.getByTestId('notebook-layout-open').click();
+    await page.getByTestId('layout-dialog').getByText('Add the recommended folders?').waitFor();
+    await shot(page, 'layout-add');
+    await page.keyboard.press('Escape');
+
+    // A new, empty notebook is offered the layout once, when it is first opened.
+    await api('notebooks', { method: 'POST', body: JSON.stringify({ name: 'Allotment' }) });
+    page = await fresh();
+    await page.goto(`${demo.base}/?notebook=allotment`);
+    await page.getByTestId('layout-use').waitFor();
+    await shot(page, 'layout-first-run');
+    await page.getByTestId('layout-confirm').click();
+    await page.locator('[data-testid=tree-folder][data-path="AIOS"]').waitFor();
+    await page.locator('[data-testid=tree-folder][data-path="AIOS"] .label').click({ position: { x: 10, y: 8 } });
+    await page.locator('[data-testid=tree-folder][data-path="AIOS/templates"] .label').click({ position: { x: 10, y: 8 } });
+    await page.locator('[data-testid=tree-note][data-path="AIOS/templates/Effort.md"]').waitFor();
+    await shot(page, 'layout-tree');
+
   } finally {
     await demo.stop();
   }
@@ -533,8 +554,8 @@ if (only !== 'drive') {
 if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices') || wanted.has('sync-file-away') || wanted.has('notebook-copy')) {
   const demo = await startDemo();
   try {
-    const note = 'Garden Journal/Spring planting.md';
-    const copy = 'Garden Journal/Spring planting (conflict 2026-03-14 0930 Robin laptop).md';
+    const note = 'Atlas/Garden Journal/Spring planting.md';
+    const copy = 'Atlas/Garden Journal/Spring planting (conflict 2026-03-14 0930 Robin laptop).md';
     const text = ((await (await fetch(`${demo.base}/api/notes/${note.split('/').map(encodeURIComponent).join('/')}`)).json()) as { content: string }).content;
     const theirs = text
       .replace('| South | Tomatoes | Plant out after the last frost |', '| South | Tomatoes, basil | Plant out after the last frost, basil between |')
@@ -548,7 +569,7 @@ if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices') || wan
     await fetch(`${demo.base}/api/sync/listing`, {
       method: 'PUT',
       headers: { 'X-Sync-Device': 'Robin laptop', 'X-Sync-Protocol': '2', 'Content-Type': 'application/octet-stream' },
-      body: JSON.stringify({ root: 'C:\\Users\\you\\Notes', files: [{ path: 'Garden Journal/Shed plan.dwg', size: 2_400_000, mtimeMs: 1, hash: 'a'.repeat(64) }] }),
+      body: JSON.stringify({ root: 'C:\\Users\\you\\Notes', files: [{ path: 'Atlas/Garden Journal/Shed plan.dwg', size: 2_400_000, mtimeMs: 1, hash: 'a'.repeat(64) }] }),
     });
     let page = await openNote(demo.base, note, 'Preview');
     await page.getByTestId('conflicts-toggle').click();
@@ -564,7 +585,7 @@ if (!wanted || wanted.has('sync-conflicts') || wanted.has('sync-devices') || wan
 
     // The laptop's drawing, opened from the tree: where it is, and its path there.
     page = await openNote(demo.base, note, 'Preview');
-    await page.locator('[data-testid=tree-file][data-path="Garden Journal/Shed plan.dwg"]').click();
+    await page.locator('[data-testid=tree-file][data-path="Atlas/Garden Journal/Shed plan.dwg"]').click();
     await page.getByTestId('file-away').waitFor();
     await shot(page, 'sync-file-away');
 
@@ -620,7 +641,7 @@ try {
   // Connected, with a note that changed on both sides. The account and the sync are invented;
   // the conflict copy is a real note in the demo, so its link opens it.
   // As in the original, Drive's version kept the name and this computer's is the copy.
-  const copy = 'Recipes/Tomato soup (conflict 2026-03-14 09-30).md';
+  const copy = 'Atlas/Recipes/Tomato soup (conflict 2026-03-14 09-30).md';
   const made = await fetch(`${driveDemo.base}/api/notes`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -644,21 +665,21 @@ try {
           lastSync: '2026-03-14T09:30:00Z',
           lastError: null,
           last: { full: false, uploaded: 2, downloaded: 3, deletedLocal: 0, trashedRemote: 0, moved: 1 },
-          conflicts: [{ path: 'Recipes/Tomato soup.md', copy, at: '2026-03-14T09:30:00Z', kept: 'drive' }],
+          conflicts: [{ path: 'Atlas/Recipes/Tomato soup.md', copy, at: '2026-03-14T09:30:00Z', kept: 'drive' }],
           skipped: { tooLarge: [], badNames: [], duplicates: [], native: 1, failed: [], clashes: [] },
           waiting: waitingNow,
-          removed: [{ id: '2026-03-13T18-02-11-000Z/Garden Journal/Old seed list.md', path: 'Garden Journal/Old seed list.md', removedAt: '2026-03-13T18:02:11Z' }],
+          removed: [{ id: '2026-03-13T18-02-11-000Z/Garden Journal/Old seed list.md', path: 'Atlas/Garden Journal/Old seed list.md', removedAt: '2026-03-13T18:02:11Z' }],
         },
       },
     }),
   );
-  await connected.goto(`${driveDemo.base}/?note=${encodeURIComponent('Recipes/Tomato soup.md')}`);
+  await connected.goto(`${driveDemo.base}/?note=${encodeURIComponent('Atlas/Recipes/Tomato soup.md')}`);
   await connected.getByTestId('drive-toggle').click();
   await connected.getByTestId('drive-conflicts').waitFor();
   await shot(connected, 'drive-panel');
 
   // Many deletes at once wait for the person (invented: a Drive folder trashed by mistake).
-  waitingNow = [{ direction: 'local', count: 24, paths: ['Garden Journal/Beans.md', 'Garden Journal/Peas.md', 'Garden Journal/Seed swap.md'] }];
+  waitingNow = [{ direction: 'local', count: 24, paths: ['Atlas/Garden Journal/Beans.md', 'Atlas/Garden Journal/Peas.md', 'Atlas/Garden Journal/Seed swap.md'] }];
   await connected.getByTestId('drive-panel').getByRole('button', { name: 'Close', exact: true }).click();
   await connected.getByTestId('drive-toggle').click();
   await connected.getByTestId('drive-waiting').waitFor();

@@ -12,6 +12,7 @@ export function usageLine(u: NotebookUsage): string {
 import { NotebookService } from '../notebook.service';
 import { DialogService } from '../shared/dialog';
 import { NotebookSettingsComponent } from './notebook-settings';
+import { dismissLayoutOffer, LAYOUT_LINES, NotebookLayoutComponent } from './notebook-layout';
 import type { SyncDevice } from '../api/notebook-api';
 import { ConflictsComponent } from '../sync/conflicts';
 import { ago, deviceLine, online, replicaLabel, syncDot } from '../sync/sync-text';
@@ -28,7 +29,7 @@ import { SyncService } from '../sync/sync.service';
  */
 @Component({
   selector: 'app-notebook-switcher',
-  imports: [NotebookSettingsComponent, ConflictsComponent],
+  imports: [NotebookSettingsComponent, NotebookLayoutComponent, ConflictsComponent],
   host: { '(document:click)': 'menuOpen.set(false)', '(document:keydown.escape)': 'menuOpen.set(false)' },
   template: `
     <div class="switcher">
@@ -98,6 +99,7 @@ import { SyncService } from '../sync/sync.service';
             <button type="button" role="menuitem" (click)="startAdd()">New notebook…</button>
           }
           <button type="button" role="menuitem" (click)="openSettings()" data-testid="notebook-settings-open">Settings for “{{ currentName() }}”…</button>
+          <button type="button" role="menuitem" (click)="addLayout()" data-testid="notebook-layout-open">Add the recommended folders…</button>
           <button type="button" role="menuitem" (click)="rename()">Rename “{{ currentName() }}”…</button>
           @if (current !== defaultId) {
             <button type="button" role="menuitem" class="danger" (click)="remove()">Remove “{{ currentName() }}” from the list…</button>
@@ -107,6 +109,7 @@ import { SyncService } from '../sync/sync.service';
     </div>
 
     <app-notebook-settings #settings />
+    <app-notebook-layout #layout />
 
     <dialog #addBox class="add" aria-labelledby="add-title" (cancel)="closeAdd($event)">
       <form method="dialog" (submit)="submitAdd($event)">
@@ -123,6 +126,17 @@ import { SyncService } from '../sync/sync.service';
             <p class="message">“{{ p.name }}” will use this folder on the server. Markdown Notebook will be able to read and change every file in it:</p>
           }
           <p class="path" data-testid="notebook-path">{{ p.root }}</p>
+          @if (p.empty && !p.remote) {
+            <label class="check">
+              <input type="checkbox" name="useLayout" [checked]="useLayout()" (change)="useLayout.set(checked($event))" data-testid="notebook-layout" />
+              Use the recommended layout
+            </label>
+            <ul class="layout" [class.off]="!useLayout()">
+              @for (line of layoutLines; track line.folder) {
+                <li><strong>{{ line.folder }}/</strong> {{ line.what }}</li>
+              }
+            </ul>
+          }
           <p class="message">Removing it from the list later never deletes its files.</p>
         } @else {
           <label>
@@ -204,6 +218,11 @@ import { SyncService } from '../sync/sync.service';
     .path { margin: 0 0 0.75rem; padding: 0.5rem 0.6rem; font-family: var(--mono, monospace); font-size: 0.85rem; word-break: break-all; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
     label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.9rem; }
     .folder { margin-top: 0.85rem; }
+    label.check { flex-direction: row; align-items: center; gap: 0.5rem; cursor: pointer; margin: 0 0 0.4rem; }
+    .layout { margin: 0 0 0.75rem; padding: 0.45rem 0.6rem 0.45rem 1.6rem; font-size: 0.85rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
+    .layout li { margin: 0.1rem 0; color: var(--text-secondary); }
+    .layout strong { color: var(--text); font-weight: 600; }
+    .layout.off { opacity: 0.5; }
     .remote { margin-top: 0.85rem; font-size: 0.9rem; color: var(--text-secondary); }
     .remote input { display: block; width: 100%; box-sizing: border-box; margin-top: 0.4rem; }
     .remote summary { cursor: pointer; }
@@ -242,11 +261,17 @@ export class NotebookSwitcherComponent {
   readonly remoteUrl = signal('');
   readonly remoteId = signal('');
   readonly plan = signal<NotebookPlan | null>(null);
+  /** A new, empty notebook starts with the recommended layout unless this is unticked. */
+  readonly useLayout = signal(true);
+  readonly layoutLines = LAYOUT_LINES;
   readonly problem = signal<string | null>(null);
   readonly busy = signal(false);
   private readonly addBox = viewChild.required<ElementRef<HTMLDialogElement>>('addBox');
   private readonly nameField = viewChild<ElementRef<HTMLInputElement>>('nameField');
   private readonly settingsDialog = viewChild.required<NotebookSettingsComponent>('settings');
+  private readonly layoutDialog = viewChild.required<NotebookLayoutComponent>('layout');
+  /** The layout is offered for an empty notebook once, when the page first has the list. */
+  private offered = false;
 
   constructor() {
     void this.load();
@@ -265,6 +290,11 @@ export class NotebookSwitcherComponent {
       const list = await this.api.list();
       this.notebooks.set(list.notebooks);
       this.canAdd.set(list.canAdd);
+      const here = list.notebooks.find((nb) => nb.id === this.current);
+      if (!this.offered && here?.notes === 'ready' && !here.remote) {
+        this.offered = true;
+        void this.layoutDialog().offerIfEmpty(here.id, here.name);
+      }
     } catch (err) {
       this.notebook.fail(err);
     }
@@ -328,6 +358,7 @@ export class NotebookSwitcherComponent {
     this.remoteUrl.set('');
     this.remoteId.set('');
     this.plan.set(null);
+    this.useLayout.set(true);
     this.problem.set(null);
     this.addBox().nativeElement.showModal();
   }
@@ -354,7 +385,8 @@ export class NotebookSwitcherComponent {
         return;
       }
       // The folder (or other server) confirmed is the one added, as the server gave it.
-      const added = await this.api.add(plan.name, plan.create ? '' : plan.root, plan.remote);
+      const added = await this.api.add(plan.name, plan.create ? '' : plan.root, plan.remote, plan.empty && !plan.remote && this.useLayout());
+      if (plan.empty && !this.useLayout()) dismissLayoutOffer(added.id);
       this.addBox().nativeElement.close();
       await this.switchTo(added.id);
     } catch (err) {
@@ -362,6 +394,15 @@ export class NotebookSwitcherComponent {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  checked(ev: Event): boolean {
+    return (ev.target as HTMLInputElement).checked;
+  }
+
+  addLayout(): void {
+    this.menuOpen.set(false);
+    void this.layoutDialog().addMissing(this.current, this.currentName());
   }
 
   openSettings(): void {

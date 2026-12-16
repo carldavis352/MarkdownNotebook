@@ -123,6 +123,12 @@ export function bringInOlderSettings(store: Store): string[] {
   return set;
 }
 
+/** A path inside the notebook: relative, `/` between names, none empty, `.`, `..` or with a backslash or control character. */
+function goodTabPath(path: unknown): path is string {
+  if (typeof path !== 'string' || path.length === 0 || path.length > 4096 || /^[A-Za-z]:/.test(path)) return false;
+  return path.split('/').every((part) => part !== '' && part !== '.' && part !== '..' && !BAD_PART.test(part));
+}
+
 /**
  * That app's open tabs for a notebook, as this app saves them (see workspace/layout.ts), or null.
  * Its notes were named without `.md`; its other files (`file: true`) with their own names.
@@ -135,7 +141,7 @@ export function olderTabs(store: Pick<Store, 'getItem'>, notebook: string): stri
     if (!Array.isArray(old.panes)) return null;
     const panes = old.panes.slice(0, 4).map((p: { active?: unknown; grow?: unknown; tabs?: unknown }) => ({
       tabs: (Array.isArray(p?.tabs) ? p.tabs : [])
-        .filter((t: { path?: unknown }) => typeof t?.path === 'string' && t.path.length > 0)
+        .filter((t: { path?: unknown }) => goodTabPath(t?.path))
         .map((t: { path: string; file?: unknown }) => (t.file === true || /\.md$/i.test(t.path) ? t.path : `${t.path}.md`)),
       active: p?.active,
       grow: p?.grow,

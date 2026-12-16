@@ -361,6 +361,8 @@ export function createNoteEditor(o: EditorOptions): NoteEditor {
         o.text.includes('\r\n') ? EditorState.lineSeparator.of('\r\n') : [],
         history(),
         drawSelection(),
+        // Several cursors (Ctrl+click, Cmd+click on a Mac), as in the original.
+        EditorState.allowMultipleSelections.of(true),
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ spellcheck: live ? 'true' : 'false', 'aria-label': live ? 'Note' : 'Markdown source' }),
         EditorView.editorAttributes.of({ class: live ? 'mn-live' : 'mn-source' }),

@@ -211,7 +211,7 @@ export class BlockCardComponent {
     const typed = typedLink(before);
     if (!typed) return this.completions.set([]);
     this.completionFrom = ta.selectionStart - typed.query.length;
-    const items = this.notebook.noteIndex().suggest(typed.query, 8);
+    const items = this.notebook.noteIndex().suggest(typed.query);
     this.completions.set(items);
     if (this.active() >= items.length) this.active.set(0);
   }

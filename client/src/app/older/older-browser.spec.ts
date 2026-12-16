@@ -108,5 +108,9 @@ describe('tabs from an older install', () => {
     expect(parseLayout(olderTabs(store, 'acme-co'))!.panes[0]!.tabs[0]!.path).toBe('Kickoff.md');
     expect(olderTabs(store, 'other')).toBeNull();
     expect(olderTabs(new MemoryStore({ 'ui.tabs': 'nope' }), 'default')).toBeNull();
+    // Paths that could leave the notebook, or aren't paths, are dropped.
+    const bad = { focused: 0, panes: [{ active: 0, grow: 1, tabs: ['../secret', '/etc/passwd', 'C:/x', 'a\\b', 'a//b', './x', 'ok\u0001', 'Garden/../x', 'Welcome'].map((path) => ({ path })) }] };
+    const kept = parseLayout(olderTabs(new MemoryStore({ 'ui.tabs': JSON.stringify(bad) }), 'default'))!;
+    expect(kept.panes[0]!.tabs.map((t) => t.path)).toEqual(['Welcome.md']);
   });
 });

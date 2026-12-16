@@ -13,7 +13,8 @@ import { changed, rootHandler } from './notebook.js';
 /**
  * Files that are not notes, and attachments.
  *
- *   GET  /api/files                        [{ path, size, kind }]: every file that is not a note
+ *   GET  /api/files                        [{ path, size, kind, modifiedMs, createdMs }]: every file
+ *                                          that is not a note (kind: image, audio, video, pdf, text, other)
  *   GET  /api/files/<path>                 the file, read-only (?download=1: as a download).
  *                                          Range requests work, for audio and video.
  *   POST /api/attachments                  multipart/form-data with one file, field "file": saved

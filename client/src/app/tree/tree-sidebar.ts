@@ -1,11 +1,27 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { afterNextRender, Component, computed, Directive, effect, ElementRef, inject, signal, untracked } from '@angular/core';
-import type { TreeFolder, TreeNode } from '../api/notebook-api';
 import { perNotebook } from '../api/notebooks';
 import { HistoryHealthService } from '../history/history-health';
 import { NotebookService } from '../notebook.service';
 import { wantsNewTab } from '../workspace/new-tab';
-import { findNode, folderContents, folderPaths, isPrivate, isTreeSort, join, nameProblem, nodeLabel, parentOf, sortTree, TREE_SORTS, type TreeSort } from './tree-model';
+import { KIND_ICON, formatSize } from '../files/files';
+import {
+  findNode,
+  folderPaths,
+  isPrivate,
+  isTreeSort,
+  join,
+  nameProblem,
+  nodeLabel,
+  parentOf,
+  sortTree,
+  TREE_SORTS,
+  withFiles,
+  type DisplayFolder,
+  type DisplayNode,
+  type TreeFile,
+  type TreeSort,
+} from './tree-model';
 
 const SORT_KEY = 'markdown-notebook.tree-sort';
 /** Which folders are open, per notebook. */
@@ -15,6 +31,8 @@ const DRAG_SCROLL_EDGE_PX = 48;
 const DRAG_SCROLL_STEP_PX = 24;
 
 type Kind = 'note' | 'folder';
+/** A note or folder row: what the row's buttons act on. */
+type Row = { type: Kind; path: string; name: string };
 
 /** Puts the cursor in a box as it appears, at the end of what it holds. */
 @Directive({ selector: '[appFocus]' })
@@ -55,9 +73,10 @@ export class TreeSidebarComponent {
   readonly label = nodeLabel;
   readonly isPrivate = isPrivate;
   readonly parentOf = parentOf;
+  /** The tree as drawn: the notes and folders, with the other files placed in them, in order. */
   readonly root = computed(() => {
     const tree = this.notebook.tree();
-    return tree ? { ...tree, children: sortTree(tree.children, this.sort()) } : null;
+    return tree ? { children: sortTree(withFiles(tree, this.notebook.files()), this.sort()) } : null;
   });
   /** Every folder, for the move picker. */
   readonly folders = computed(() => {
@@ -87,7 +106,7 @@ export class TreeSidebarComponent {
   /** On a touch screen: the row whose buttons are showing (⋯). */
   readonly actionsFor = signal<string | null>(null);
   /** What is being dragged, and the folder it is over. */
-  readonly dragging = signal<TreeNode | null>(null);
+  readonly dragging = signal<Row | null>(null);
   readonly dropTarget = signal<string | null>(null);
 
   constructor() {
@@ -217,7 +236,7 @@ export class TreeSidebarComponent {
   // ---- renaming ----
 
   /** Renaming changes the file's name (a note's title is its `title` property, changed in the note). */
-  startRename(node: TreeNode, ev: Event): void {
+  startRename(node: Row, ev: Event): void {
     ev.stopPropagation();
     this.closeAll();
     this.newTitle.set(node.name);
@@ -267,8 +286,9 @@ export class TreeSidebarComponent {
   }
 
   /** The end of "Delete <folder>…": how many notes go with it. */
-  folderQuestion(folder: TreeFolder): string {
-    const n = folderContents(folder).notes;
+  folderQuestion(folder: DisplayFolder): string {
+    const count = (list: readonly DisplayNode[]): number => list.reduce((n, c) => n + (c.type === 'note' ? 1 : c.type === 'folder' ? count(c.children) : 0), 0);
+    const n = count(folder.children);
     return n ? ` and its ${n} note${n === 1 ? '' : 's'}?` : '? It is empty.';
   }
 
@@ -278,9 +298,26 @@ export class TreeSidebarComponent {
     await this.notebook.deleteFolder(path);
   }
 
+  // ---- files ----
+
+  fileIcon(file: TreeFile): string {
+    return KIND_ICON[file.kind];
+  }
+
+  fileTitle(file: TreeFile): string {
+    const size = formatSize(file.size);
+    return file.onServer === false ? `${file.name}: ${size}, only on ${file.device ?? 'another device'}. Open it there.` : `${file.name}: ${size}`;
+  }
+
+  /** Open a file in a tab: with Ctrl or the middle button, a new one. One only another device has opens nothing. */
+  openFile(file: TreeFile, ev?: MouseEvent): void {
+    if (file.onServer === false) return;
+    this.openNote(file.path, ev);
+  }
+
   // ---- moving ----
 
-  startMove(node: TreeNode, ev: Event): void {
+  startMove(node: Row, ev: Event): void {
     ev.stopPropagation();
     const open = this.moving() === node.path;
     this.closeAll();
@@ -291,17 +328,17 @@ export class TreeSidebarComponent {
   }
 
   /** The folders a row can move into: not itself, nor a folder inside it. */
-  moveOptions(node: TreeNode): string[] {
+  moveOptions(node: Row): string[] {
     return this.folders().filter((p) => node.type === 'note' || (p !== node.path && !p.startsWith(`${node.path}/`)));
   }
 
-  async commitMove(node: TreeNode, ev: Event): Promise<void> {
+  async commitMove(node: Row, ev: Event): Promise<void> {
     ev.stopPropagation();
     this.moving.set(null);
     await this.moveInto(node, this.moveTarget());
   }
 
-  private async moveInto(node: TreeNode, folder: string): Promise<void> {
+  private async moveInto(node: Row, folder: string): Promise<void> {
     if (parentOf(node.path) === folder) return;
     const to = NotebookService.movedInto(node.path, folder);
     if (folder) this.reveal(`${folder}/x`);
@@ -318,7 +355,7 @@ export class TreeSidebarComponent {
     if (!asking) this.confirmPrivate.set(path);
   }
 
-  async confirmMakePrivate(node: TreeNode, ev: Event): Promise<void> {
+  async confirmMakePrivate(node: Row, ev: Event): Promise<void> {
     ev.stopPropagation();
     this.confirmPrivate.set(null);
     await this.notebook.makePrivate(node.path, node.type);
@@ -335,7 +372,7 @@ export class TreeSidebarComponent {
 
   // ---- dragging a row onto a folder ----
 
-  dragStart(ev: DragEvent, node: TreeNode): void {
+  dragStart(ev: DragEvent, node: Row): void {
     // Not stopped here: the panes hear the drag start too, so a note can be dropped beside them.
     ev.dataTransfer?.setData('text/plain', node.path);
     if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
@@ -372,7 +409,7 @@ export class TreeSidebarComponent {
     if (node && this.canDropOnNode(node, folder)) await this.moveInto(node, folder);
   }
 
-  private canDropOnNode(node: TreeNode, folder: string): boolean {
+  private canDropOnNode(node: Row, folder: string): boolean {
     return parentOf(node.path) !== folder && (node.type === 'note' || (folder !== node.path && !folder.startsWith(`${node.path}/`)));
   }
 

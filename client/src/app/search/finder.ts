@@ -1,4 +1,4 @@
-import type { TreeFolder } from '../api/notebook-api';
+import type { NotebookFile, TreeFolder } from '../api/notebook-api';
 
 /**
  * Ranking for the find-or-create box (Ctrl+O): type part of a note's name and the note you mean
@@ -8,9 +8,13 @@ import type { TreeFolder } from '../api/notebook-api';
 export interface Findable {
   /** Notebook-relative, with `.md`. */
   path: string;
-  /** The file name without `.md`. */
+  /** The file name (without `.md` for a note). */
   name: string;
+  /** A note's `title` property, when it has one: found by it too, and shown. */
+  title?: string;
   modifiedMs: number;
+  /** A file that is not a note (a PDF, a picture): its kind, for its icon. */
+  file?: NotebookFile['kind'];
 }
 
 /** Every note in the tree. */
@@ -19,11 +23,16 @@ export function allNotes(tree: TreeFolder | null): Findable[] {
   const walk = (folder: TreeFolder): void => {
     for (const child of folder.children) {
       if (child.type === 'folder') walk(child);
-      else out.push({ path: child.path, name: child.name, modifiedMs: child.modifiedMs });
+      else out.push({ path: child.path, name: child.name, modifiedMs: child.modifiedMs, ...(child.title ? { title: child.title } : {}) });
     }
   };
   if (tree) walk(tree);
   return out;
+}
+
+/** The files that are not notes, as things to find by name. */
+export function allFiles(files: readonly NotebookFile[]): Findable[] {
+  return files.map((f) => ({ path: f.path, name: f.path.slice(f.path.lastIndexOf('/') + 1), modifiedMs: f.modifiedMs ?? 0, file: f.kind }));
 }
 
 /** Whether every letter of `q` is in `name`, in order. */
@@ -39,10 +48,15 @@ function inOrder(name: string, q: string): boolean {
  * name with all its words, then the folder path, then the letters merely in order.
  */
 export function score(item: Findable, query: string): number {
+  const byName = nameScore(item, item.name, query);
+  return item.title ? Math.max(byName, nameScore(item, item.title, query)) : byName;
+}
+
+function nameScore(item: Findable, name: string, query: string): number {
   const q = query.trim().toLowerCase().replace(/\.md$/, '');
   if (!q) return 1;
   const words = q.split(/\s+/);
-  const n = item.name.toLowerCase();
+  const n = name.toLowerCase();
   const path = item.path.toLowerCase().replace(/\.md$/, '');
   if (n === q || path === q) return 100;
   const at = n.indexOf(q);

@@ -80,7 +80,10 @@ export interface Settings {
 export interface NotebookFile {
   path: string;
   size: number;
-  kind: 'image' | 'audio' | 'video' | 'pdf' | 'other';
+  kind: 'image' | 'audio' | 'video' | 'pdf' | 'text' | 'other';
+  /** When it last changed and when it was made (ms). */
+  modifiedMs?: number;
+  createdMs?: number;
 }
 
 export interface Template {

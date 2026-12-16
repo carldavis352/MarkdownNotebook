@@ -88,7 +88,9 @@ Files that are not notes are listed too, after the notes in their folder, each w
 
 A PDF opens in the page, in your browser's own PDF viewer, with its pages, zoom, search and printing: click it in the tree, find it with **Ctrl+O**, or click a link to it in a note. **Open in a new tab** shows it on its own, and **Download** saves a copy.
 
-The PDF is shown read-only from the notebook. Your browser's viewer shows the pages and runs none of the PDF's own scripts, and no other website can show the notebook's PDFs in its pages.
+The PDF is shown read-only from the notebook, and no other website can show the notebook's PDFs in its pages. A file is shown as a PDF only if it really is one (it starts with `%PDF-`): anything else named `.pdf` is offered as a download, with the 📦 icon.
+
+A PDF is shown by your browser's own viewer, which the app can't fully fence in. Nothing in a PDF can act as the app, but Chrome runs a PDF's own scripts (one can pop up a message box), and a link in a PDF opens in the whole tab. So while a PDF is shown, your browser asks before the tab leaves the app (**Leave site?**), whether for a link in the PDF or for closing or reloading the tab. Choose **Cancel** to stay. Open PDFs you don't trust with **Download** instead.
 
 ![A PDF shown in the page](images/file-pdf.png)
 

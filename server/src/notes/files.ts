@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from 'node:fs';
+import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { nameProblem } from './paths.js';
 
@@ -116,8 +116,9 @@ export function sniffed(ext: string, head: Buffer): boolean {
     case 'webm':
       return head.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
     case 'pdf':
-      // The format allows a little junk before the header.
-      return head.subarray(0, 1024).includes('%PDF-', 0, 'latin1');
+      // At the very start: readers allow junk before the header, which is how a page of HTML can
+      // also pass for a PDF. Such a file is not taken as one.
+      return ascii(head, 0, '%PDF-');
     case 'svg': {
       if (head.includes(0)) return false;
       const text = head.toString('utf8').replace(/^﻿/, '').trimStart();
@@ -125,6 +126,20 @@ export function sniffed(ext: string, head: Buffer): boolean {
     }
     default:
       return false;
+  }
+}
+
+/** The first `n` bytes of a file (fewer when it is shorter; none when it can't be read). */
+export function firstBytes(full: string, n: number): Buffer {
+  let fd: number | null = null;
+  try {
+    fd = openSync(full, 'r');
+    const buf = Buffer.alloc(n);
+    return buf.subarray(0, readSync(fd, buf, 0, n, 0));
+  } catch {
+    return Buffer.alloc(0);
+  } finally {
+    if (fd !== null) closeSync(fd);
   }
 }
 
@@ -138,29 +153,36 @@ export interface Serving {
 }
 
 /**
- * A PDF's own policy. Chrome and Edge show nothing for a PDF sent with `sandbox` (their viewer is a
- * plugin a sandboxed page may not load), so a PDF is the one file served without it. What keeps it
- * safe instead: `default-src 'none'` and no `script-src`, so no script the file holds runs as this
- * app (the browsers' viewers run none of a PDF's script anyway, and Firefox's pdf.js runs it in its
- * own sandbox); `object-src 'self'` lets the viewer load this one file and nothing from elsewhere;
- * and `frame-ancestors 'self'` lets only this app's own pages frame it (the file view shows a PDF
- * in the page), never another site's.
+ * A PDF's own policy. `sandbox` puts the document in an origin of its own, so nothing in it acts as
+ * this app; Chrome and Edge still show it (only a `sandbox` attribute on the frame stops their
+ * viewers). `default-src 'none'` with no `script-src` lets no page script run; `object-src 'self'`
+ * lets the viewer load this one file and nothing from elsewhere; `frame-ancestors 'self'` lets only
+ * this app's pages frame it (the file view shows a PDF in the page), never another site's.
+ *
+ * What no header changes (checked in Chrome and Edge): the browser's viewer runs inside the
+ * browser, not the page, so Chrome's still runs a PDF's own JavaScript (`app.alert` shows a box)
+ * and still follows a link in the PDF in the whole tab, to another site too. Edge showed no PDF
+ * that holds script at all. The file view asks before the app's tab is taken away (file-view.ts).
  */
-export const PDF_POLICY = "default-src 'none'; object-src 'self'; frame-ancestors 'self'";
+export const PDF_POLICY = "default-src 'none'; object-src 'self'; frame-ancestors 'self'; sandbox";
 
 /**
- * Pictures, sound and film show in the page; a PDF in the browser's own viewer. An SVG is a
- * document that could hold script, so it gets a policy that runs none and loads nothing, and
- * opened on its own it is sandboxed away from the app. Anything else downloads, sandboxed too.
+ * Pictures, sound and film show in the page; a PDF in the browser's own viewer, but only when its
+ * first bytes (`head`) say it is one: anything else named `.pdf` downloads. An SVG is a document
+ * that could hold script, so it gets a policy that runs none and loads nothing, and opened on its
+ * own it is sandboxed away from the app. Anything else downloads, sandboxed too.
  */
-export function serving(name: string, download = false): Serving {
+export function serving(name: string, download = false, head?: Buffer): Serving {
   const type = fileType(name);
   const sandboxed = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
   // Text is only ever text: a page of HTML in the notebook shows as its source, and runs nothing.
   if (!type && kindOf(name) === 'text') return { contentType: 'text/plain; charset=utf-8', inline: !download, policy: sandboxed };
   if (!type) return { contentType: 'application/octet-stream', inline: false, policy: sandboxed };
   if (type.mime === 'image/svg+xml') return { contentType: type.mime, inline: !download, policy: sandboxed };
-  if (type.kind === 'pdf') return { contentType: type.mime, inline: !download, policy: PDF_POLICY };
+  if (type.kind === 'pdf') {
+    if (!head || !sniffed('pdf', head)) return { contentType: 'application/octet-stream', inline: false, policy: sandboxed };
+    return { contentType: type.mime, inline: !download, policy: PDF_POLICY };
+  }
   return { contentType: type.mime, inline: !download, policy: "default-src 'none'; sandbox" };
 }
 
@@ -199,7 +221,10 @@ export function listFiles(dir: string, folder: string): NotebookFile[] {
         const modifiedMs = Math.round(stat.mtimeMs);
         // Some disks don't record when a file was made; then the older time is the honest one.
         const createdMs = Math.round(Math.min(stat.birthtimeMs || stat.mtimeMs, stat.mtimeMs));
-        out.push({ path: child, size: stat.size, kind: kindOf(entry.name), modifiedMs, createdMs });
+        let kind = kindOf(entry.name);
+        // A PDF only when it starts as one: anything else named .pdf is offered as a download.
+        if (kind === 'pdf' && !sniffed('pdf', firstBytes(join(at, entry.name), 8))) kind = 'other';
+        out.push({ path: child, size: stat.size, kind, modifiedMs, createdMs });
       }
     }
   };

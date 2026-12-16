@@ -79,7 +79,7 @@ const KIND_LABEL = { image: 'Picture', audio: 'Recording', video: 'Video', pdf: 
     .button:hover { border-color: var(--accent); }
     .page { flex: 1; overflow: auto; padding: 1.5rem 2rem; display: flex; flex-direction: column; align-items: center; gap: 1rem; }
     img, video { max-width: 100%; max-height: 75vh; border-radius: 6px; }
-    .doc { flex: 1 1 auto; align-self: stretch; min-height: 70vh; width: 100%; border: 1px solid var(--border); border-radius: 6px; }
+    .doc { flex: 1 1 auto; align-self: stretch; box-sizing: border-box; min-height: 70vh; width: 100%; border: 1px solid var(--border); border-radius: 6px; }
     audio { width: min(32rem, 100%); }
     .muted { color: var(--text-secondary); max-width: 36rem; }
     .text {
@@ -97,7 +97,8 @@ export class FileViewComponent {
   readonly info = computed(() => this.notebook.fileIndex().get(this.path() ?? ''));
   readonly name = computed(() => fileName(this.path() ?? ''));
   readonly folders = computed(() => (this.path() ?? '').split('/').slice(0, -1));
-  readonly kind = computed(() => kindOf(this.path() ?? ''));
+  /** What the server's listing says it is (a `.pdf` that doesn't start as one is `other`), else its name. */
+  readonly kind = computed(() => this.info()?.kind ?? kindOf(this.path() ?? ''));
   readonly url = computed(() => fileUrl(this.info()?.path ?? this.path() ?? ''));
   readonly download = computed(() => fileUrl(this.info()?.path ?? this.path() ?? '', true));
   /** A listed PDF's path alone, so a refreshed file list does not reload the PDF being read. */
@@ -115,6 +116,16 @@ export class FileViewComponent {
   readonly textNote = signal('Loading…');
 
   constructor() {
+    // A link in a PDF opens in the whole tab, even from the frame (the browser's viewer does that,
+    // and no header stops it: see PDF_POLICY in server/src/notes/files.ts). While one is shown, the
+    // browser asks before the app's tab goes anywhere else, so a PDF can't quietly replace the app
+    // with another site.
+    effect((onCleanup) => {
+      if (!this.frameUrl()) return;
+      const ask = (ev: BeforeUnloadEvent) => ev.preventDefault();
+      window.addEventListener('beforeunload', ask);
+      onCleanup(() => window.removeEventListener('beforeunload', ask));
+    });
     effect((onCleanup) => {
       const info = this.info();
       this.text.set(null);

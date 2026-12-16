@@ -248,7 +248,6 @@ if (only !== 'drive') {
     page = await phone();
     // (Its header starts folded on a phone, so the note opens in the view it opens in: Blocks.)
     await page.goto(`${demo.base}/?note=${encodeURIComponent('Recipes/Tomato soup.md')}`);
-    // (Its header starts folded on a phone, so the note opens in the view it opens in: Blocks.)
     await page.getByTestId('block-rendered').first().waitFor();
     await shot(page, 'phone-note');
     await page.getByTestId('drawer-toggle').click();

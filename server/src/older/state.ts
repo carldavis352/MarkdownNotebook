@@ -1,4 +1,4 @@
-import { closeSync, cpSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, statSync } from 'node:fs';
+import { closeSync, constants, cpSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { Config } from '../config.js';
 import { TokenStore } from '../drive/auth.js';
@@ -59,16 +59,21 @@ export function importOlderState(config: Config, { settingsDir, stateDir, log }:
       log(`not reading ${path}: it is inside a notebook folder`);
       return null;
     }
-    const link = lstatSync(path, { throwIfNoEntry: false });
-    if (!link) return null;
-    if (!link.isFile() || link.size > MAX_BYTES) {
-      log(`not reading ${path}: it is not a plain file of a usable size`);
-      return null;
-    }
     let fd: number | null = null;
     try {
-      fd = openSync(path, 'r');
-      const buf = Buffer.alloc(Math.min(fstatSync(fd).size, MAX_BYTES));
+      // Opened first (not following a link where the system can say so), then checked.
+      try {
+        fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      } catch {
+        log(`not reading ${path}: it can't be opened, or is a link`);
+        return null;
+      }
+      const stat = fstatSync(fd);
+      if (!stat.isFile() || stat.size > MAX_BYTES || lstatSync(path).isSymbolicLink()) {
+        log(`not reading ${path}: it is not a plain file of a usable size`);
+        return null;
+      }
+      const buf = Buffer.alloc(stat.size);
       const n = readSync(fd, buf, 0, buf.length, 0);
       const text = buf.subarray(0, n).toString('utf8');
       return JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text) as unknown;

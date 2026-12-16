@@ -1,0 +1,71 @@
+import { closeSync, openSync, readSync } from 'node:fs';
+import { readTree, type TreeFolder } from './folders.js';
+import { propertyText, readProperties } from './frontmatter.js';
+
+/**
+ * What the tree shows of a note besides its name: the `title` property (shown instead of the file
+ * name) and `starred: true` (a ★ beside it). Only the top of each note is read, and what was read
+ * is kept while the file's time and size stay the same, so drawing the tree again costs a look at
+ * each file's time and size.
+ */
+
+export interface NoteMeta {
+  title: string | null;
+  starred: boolean;
+}
+
+/** Frontmatter longer than this is not read for the tree (the note still opens). */
+export const META_BYTES = 64 * 1024;
+
+interface Known extends NoteMeta {
+  modifiedMs: number;
+  size: number;
+}
+
+/** Per notebook folder: what is known of each note, by path. */
+const cache = new Map<string, Map<string, Known>>();
+
+/** The top of a file, as text; '' when it can't be read (gone since it was listed). */
+function head(full: string, size: number): string {
+  let fd: number | null = null;
+  try {
+    fd = openSync(full, 'r');
+    const buf = Buffer.alloc(Math.min(size, META_BYTES));
+    const read = readSync(fd, buf, 0, buf.length, 0);
+    return buf.subarray(0, read).toString('utf8');
+  } catch {
+    return '';
+  } finally {
+    if (fd !== null) closeSync(fd);
+  }
+}
+
+/** A note's title and star, from its frontmatter text. */
+export function metaOf(text: string): NoteMeta {
+  if (!text.startsWith('---')) return { title: null, starred: false };
+  const properties = readProperties(text);
+  const title = propertyText(properties, 'title')?.trim() || null;
+  const starred = (propertyText(properties, 'starred') ?? '').trim().toLowerCase() === 'true';
+  return { title, starred };
+}
+
+/**
+ * The tree, with each note's `title` (when it has one) and `starred` (when it is). `hidden` lists
+ * folders the app keeps for itself, as for readTree.
+ */
+export function readTreeWithMeta(root: string, name: string, hidden: string[] = []): TreeFolder {
+  const known = cache.get(root);
+  const seen = new Map<string, Known>();
+  const tree = readTree(root, name, hidden, (note, size, full) => {
+    let meta = known?.get(note.path);
+    if (!meta || meta.modifiedMs !== note.modifiedMs || meta.size !== size) {
+      meta = { ...metaOf(head(full, size)), modifiedMs: note.modifiedMs, size };
+    }
+    seen.set(note.path, meta);
+    if (meta.title) note.title = meta.title;
+    if (meta.starred) note.starred = true;
+  });
+  // Rebuilt each time, so deleted notes are let go.
+  cache.set(root, seen);
+  return tree;
+}

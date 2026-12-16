@@ -53,6 +53,9 @@ describe('this day last year', () => {
     expect(yearBefore('2026-03-14')).toBe('2025-03-14');
     expect(yearBefore('2024-02-29')).toBe('2023-02-28');
     expect(yearBefore('2025-01-01')).toBe('2024-01-01');
+    // Years before 100 are not days the app can name: the earliest stays a real day.
+    expect(yearBefore('0100-03-01')).toBe('0100-03-01');
+    expect(yearBefore('0101-02-28')).toBe('0100-02-28');
     expect(localDay(new Date(2026, 2, 14, 23, 59))).toBe('2026-03-14');
   });
 });
@@ -119,6 +122,11 @@ describe('GET /api/daily/stats', () => {
     const res = await request(app({ dailyFolder: 'Journal' })).get('/api/daily/stats').set('Host', HOST).expect(200);
     expect(res.body.totalDays).toBe(1);
     expect(res.body.today).toBe(localDay());
+  });
+
+  it('answers for the earliest days too', async () => {
+    const res = await request(app()).get('/api/daily/stats?today=0100-03-01').set('Host', HOST).expect(200);
+    expect(res.body.thisDayLastYear).toEqual({ date: '0100-03-01', exists: false, path: 'Daily/0100-03-01.md' });
   });
 
   it('refuses a day that is not one', async () => {

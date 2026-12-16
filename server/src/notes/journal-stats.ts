@@ -64,9 +64,13 @@ export function streakOf(days: readonly string[], today: string): Streak {
   return { current, longest };
 }
 
-/** The same day a year before `today`; 29 February becomes 28 February. */
+/** The earliest year isDay takes (JavaScript dates read years 0 to 99 as 1900 to 1999). */
+const FIRST_YEAR = 100;
+
+/** The same day a year before `today`; 29 February becomes 28 February. Never before the year 100. */
 export function yearBefore(today: string): string {
-  const day = `${String(Number(today.slice(0, 4)) - 1).padStart(4, '0')}${today.slice(4)}`;
+  const year = Math.max(FIRST_YEAR, Number(today.slice(0, 4)) - 1);
+  const day = `${String(year).padStart(4, '0')}${today.slice(4)}`;
   const month = day.slice(0, 8);
   return isDay(day) ? day : `${month}28`;
 }

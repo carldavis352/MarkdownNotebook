@@ -56,7 +56,7 @@ if (only !== 'drive') {
     await shot(page, 'start-page');
 
     page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
-    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"] .label').click();
+    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"] .label').click({ position: { x: 10, y: 8 } });
     await shot(page, 'notes-preview');
 
     page = await openNote(demo.base, 'Meetings/Acme Co kickoff.md', 'Live');
@@ -100,7 +100,7 @@ if (only !== 'drive') {
 
     // The tree: a folder's buttons, shown on pointing at it; a starred note; the sort orders.
     page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
-    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"] .label').click();
+    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"] .label').click({ position: { x: 10, y: 8 } });
     await page.locator('[data-testid=tree-folder][data-path="Garden Journal"]').hover();
     await shot(page, 'tree-row-actions', { hover: true });
     await page.getByTestId('sort-button').click();
@@ -200,12 +200,12 @@ if (only !== 'drive') {
 
     // Tabs and split panes: three notes in tabs on the left, a fourth beside them.
     page = await openNote(demo.base, 'Recipes/Tomato soup.md', 'Preview');
-    await page.locator('[data-testid=tree-note]', { hasText: 'Basil pesto' }).locator('.label').click({ modifiers: ['Control'] });
-    await page.locator('[data-testid=tree-note]', { hasText: 'Welcome' }).locator('.label').click({ modifiers: ['Control'] });
+    await page.locator('[data-testid=tree-note]', { hasText: 'Basil pesto' }).locator('.label').click({ position: { x: 10, y: 8 }, modifiers: ['Control'] });
+    await page.locator('[data-testid=tree-note]', { hasText: 'Welcome' }).locator('.label').click({ position: { x: 10, y: 8 }, modifiers: ['Control'] });
     await page.getByRole('tab', { name: 'Tomato soup' }).click();
     await page.getByTestId('split-right').click();
-    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"] .label').click();
-    await page.locator('[data-testid=tree-note]', { hasText: 'Spring planting' }).locator('.label').click();
+    await page.locator('[data-testid=tree-folder][data-path="Garden Journal"] .label').click({ position: { x: 10, y: 8 } });
+    await page.locator('[data-testid=tree-note]', { hasText: 'Spring planting' }).locator('.label').click({ position: { x: 10, y: 8 } });
     await page.getByTestId('pane').nth(1).getByRole('button', { name: 'Live', exact: true }).click();
     await page.locator('[data-ready="live"] .cm-content').waitFor();
     await page.getByTestId('pane-divider').focus();

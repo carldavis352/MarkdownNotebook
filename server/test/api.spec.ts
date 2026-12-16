@@ -99,6 +99,9 @@ describe('where requests may come from', () => {
     expect(CONTENT_SECURITY_POLICY).toContain("img-src 'self' data: blob:");
     expect(CONTENT_SECURITY_POLICY).toContain("frame-ancestors 'none'");
     expect(CONTENT_SECURITY_POLICY).toContain("object-src 'none'");
+    // Frames: the app's own, and YouTube's privacy-enhanced player (made only when ▶ is clicked).
+    expect(CONTENT_SECURITY_POLICY).toContain("frame-src 'self' https://www.youtube-nocookie.com;");
+    expect(CONTENT_SECURITY_POLICY).not.toMatch(/img-src[^;]*https:/);
   });
 
   it('reads host names', () => {

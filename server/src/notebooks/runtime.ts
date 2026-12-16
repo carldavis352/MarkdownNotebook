@@ -3,6 +3,7 @@ import { basename, isAbsolute, join, relative } from 'node:path';
 import type { Router } from 'express';
 import { listensBeyondThisComputer, notesState, type Config, type NotesState } from '../config.js';
 import type { History } from '../history/history.js';
+import { SharedHistory } from '../history/shared.js';
 import { readHistoryChoice, writeHistoryChoice } from '../history/switch.js';
 import { ChangeHub, type ChangeEvent } from '../live/events.js';
 import { NotebookError, requireExactRoot } from '../notes/paths.js';
@@ -116,6 +117,28 @@ export class Notebook {
     this.historyChoice = readHistoryChoice(stateDir);
   }
 
+  private sharedRef: SharedHistory | null = null;
+  /** History is being turned off here: it is writing its last shared copy. */
+  private handingOver = false;
+
+  /** The folder the shared history's mirror is kept in (history/shared.ts), in the state folder. */
+  static readonly SHARED_MIRROR = 'history-shared.git';
+
+  /**
+   * The history another computer shares through the notebook (`historyShare`), when this one keeps
+   * none of its own; null otherwise. Read-only.
+   */
+  get shared(): SharedHistory | null {
+    if (this.historyRef || this.handingOver || !this.config.historyShare || !this.config.notesRoot || !this.stateDir) return null;
+    return (this.sharedRef ??= new SharedHistory({
+      bundle: this.config.historyShare,
+      mirrorDir: join(this.stateDir, Notebook.SHARED_MIRROR),
+      workTree: this.config.notesRoot,
+      stateDir: this.stateDir,
+      log: (m) => this.log(m),
+    }));
+  }
+
   /** Whether this computer keeps the notebook's version history: the choice made in the app, else the settings. */
   get historyEnabled(): boolean {
     return this.historyChoice ?? this.config.history;
@@ -138,7 +161,13 @@ export class Notebook {
       if (!enabled && this.historyRef) {
         const history = this.historyRef;
         this.historyRef = null;
-        await history.close();
+        // Not read from the shared copy while this one is still writing its last copy there.
+        this.handingOver = true;
+        try {
+          await history.close();
+        } finally {
+          this.handingOver = false;
+        }
       } else if (enabled && this.started && !this.historyRef) {
         this.historyRef = this.plug.history?.(this) ?? null;
       }
@@ -405,6 +434,7 @@ export class Notebooks {
       historyGitDir: join(stateDir, 'history.git'),
       // One backup file names one notebook: config.json's.
       historyBackupPath: null,
+      historyShare: null,
     };
     const root = entry.root;
     requireExactRoot(root);

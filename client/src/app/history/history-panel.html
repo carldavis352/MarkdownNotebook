@@ -20,9 +20,13 @@
     @if (s.warning) {
       <p class="warning" role="status" data-testid="history-warning">{{ s.warning }}</p>
     }
-    <div class="bar">
-      <button type="button" [disabled]="busy()" (click)="saveNow()" title="Save a version of every note as it is now">Save a version now</button>
-    </div>
+    @if (fromShared()) {
+      <p class="shared" role="status" data-testid="history-shared">{{ s.message }}@if (s.shared?.problem) { {{ s.shared!.problem }}}</p>
+    } @else {
+      <div class="bar">
+        <button type="button" [disabled]="busy()" (click)="saveNow()" title="Save a version of every note as it is now">Save a version now</button>
+      </div>
+    }
     @if (error()) {
       <p class="problem" role="alert">{{ error() }}</p>
     }

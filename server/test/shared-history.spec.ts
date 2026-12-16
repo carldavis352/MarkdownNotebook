@@ -120,6 +120,29 @@ describe('the historyShare setting', () => {
   });
 });
 
+describe('handing the history over', () => {
+  it('does not read the shared copy while this computer is still writing its last one', async () => {
+    mkdirSync(rootB, { recursive: true });
+    let release: () => void = () => undefined;
+    const config = normalizeConfig({ notesRoot: rootB, historyShare: SHARE, notebookRoots: [base] }, base);
+    nbs = new Notebooks(config, {
+      stateDir: stateB,
+      log: () => undefined,
+      services: { history: () => ({ close: () => new Promise<void>((r) => (release = r)), record: () => undefined }) as never },
+    });
+    const nb = nbs.default;
+    nb.start();
+    expect(nb.shared).toBeNull();
+    const off = nb.setHistoryEnabled(false);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(nb.history).toBeNull();
+    expect(nb.shared).toBeNull();
+    release();
+    await off;
+    expect(nb.shared).not.toBeNull();
+  });
+});
+
 describe.skipIf(!hasGit)('shared history', () => {
   it('is written into the notebook by the computer that keeps it, and left out of the history itself', async () => {
     const h = await keeper();

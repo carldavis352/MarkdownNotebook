@@ -93,6 +93,8 @@ export class Notebook {
   }
 
   private sharedRef: SharedHistory | null = null;
+  /** History is being turned off here: it is writing its last shared copy. */
+  private handingOver = false;
 
   /** The folder the shared history's mirror is kept in (history/shared.ts), in the state folder. */
   static readonly SHARED_MIRROR = 'history-shared.git';
@@ -102,7 +104,7 @@ export class Notebook {
    * none of its own; null otherwise. Read-only.
    */
   get shared(): SharedHistory | null {
-    if (this.historyRef || !this.config.historyShare || !this.config.notesRoot || !this.stateDir) return null;
+    if (this.historyRef || this.handingOver || !this.config.historyShare || !this.config.notesRoot || !this.stateDir) return null;
     return (this.sharedRef ??= new SharedHistory({
       bundle: this.config.historyShare,
       mirrorDir: join(this.stateDir, Notebook.SHARED_MIRROR),
@@ -134,7 +136,13 @@ export class Notebook {
       if (!enabled && this.historyRef) {
         const history = this.historyRef;
         this.historyRef = null;
-        await history.close();
+        // Not read from the shared copy while this one is still writing its last copy there.
+        this.handingOver = true;
+        try {
+          await history.close();
+        } finally {
+          this.handingOver = false;
+        }
       } else if (enabled && this.started && !this.historyRef) {
         this.historyRef = this.plug.history?.(this) ?? null;
       }

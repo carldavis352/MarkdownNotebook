@@ -60,8 +60,8 @@ export class HistoryPanelComponent {
     this.diff.set([]);
     try {
       this.status.set(await this.notebook.api.historyStatus());
-      // The shared history is being read in the background: look again shortly.
-      if (this.status()?.shared?.reading) setTimeout(() => void this.load(), 1500);
+      // The shared history is being read for the first time, in the background: look again shortly.
+      if (this.status()?.shared?.reading && !this.status()?.shared?.available) setTimeout(() => void this.load(), 1500);
       if (!this.working()) return;
       this.loading.set(true);
       if (tab === 'deleted') {

@@ -1,7 +1,7 @@
-import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { registerArrival } from '../live/writeRegistry.js';
-import { TEMP_MARK } from '../notes/atomicWrite.js';
+import { renameRetrying, TEMP_MARK } from '../notes/atomicWrite.js';
 import { git, gitVersion, type GitPlace } from './git.js';
 import { ignoreLine, scanNotebook } from './scan.js';
 
@@ -279,7 +279,8 @@ export class History {
           copyFileSync(built, temp);
           // The app's own file, not a change for the open pages (when it is in the notebook).
           registerArrival(target);
-          renameSync(temp, target);
+          // A sync program, or this app reading the last copy, may hold it for a moment.
+          renameRetrying(temp, target);
         } finally {
           rmSync(temp, { force: true });
         }

@@ -19,6 +19,7 @@ let server: Server;
 let url: string;
 let app: ReturnType<typeof createApp>;
 let replicas: ReplicaSync[];
+let notebooks: Notebooks;
 
 beforeEach(async () => {
   base = realpathSync.native(mkdtempSync(join(tmpdir(), 'sync-replica-')));
@@ -28,7 +29,7 @@ beforeEach(async () => {
   writeFileSync(join(hubRoot, 'Welcome.md'), '# Welcome\n');
   writeFileSync(join(hubRoot, 'Plans', 'Spring planting.md'), '# Spring planting\n\nTomatoes\nBeans\nPeas\n\n## Notes\nWater daily\n');
   const config = normalizeConfig({ notesRoot: hubRoot, history: false }, base);
-  app = createApp(config, '1.2.3', { notebooks: new Notebooks(config, { stateDir: join(base, 'hub-state'), log: () => undefined }) });
+  app = createApp(config, '1.2.3', { notebooks: (notebooks = new Notebooks(config, { stateDir: join(base, 'hub-state'), log: () => undefined })) });
   server = app.listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
@@ -74,6 +75,18 @@ describe('a replica', () => {
     expect(existsSync(join(here, 'Plans'))).toBe(false);
     const day = readdirSync(r.trashDir)[0]!;
     expect(readFileSync(join(r.trashDir, day, 'Plans', 'Spring planting.md'), 'utf8')).toContain('Tomatoes');
+  });
+
+  it('leaves its own copy of what the server stops syncing (the notebook’s "leave out of sync")', async () => {
+    const r = replica();
+    await r.syncNow();
+    notebooks.default.config.syncExclude = ['Plans'];
+    await r.syncNow();
+    await r.syncNow();
+    expect(readHere('Plans/Spring planting.md')).toContain('Tomatoes');
+    expect(readHub('Plans/Spring planting.md')).toContain('Tomatoes');
+    expect(r.status().waiting).toEqual([]);
+    expect(existsSync(r.trashDir) ? readdirSync(r.trashDir) : []).toEqual([]);
   });
 
   it('deletes on the server what was deleted here', async () => {
@@ -130,7 +143,7 @@ describe('a replica', () => {
     expect(r.status().listed).toBe(1);
     // A restarted server has forgotten it; the replica sends it again.
     const config = normalizeConfig({ notesRoot: hubRoot, history: false }, base);
-    const again = createApp(config, '1.2.3', { notebooks: new Notebooks(config, { stateDir: join(base, 'hub-state'), log: () => undefined }) });
+    const again = createApp(config, '1.2.3', { notebooks: (notebooks = new Notebooks(config, { stateDir: join(base, 'hub-state'), log: () => undefined })) });
     await new Promise((res) => server.close(res));
     server = again.listen(Number(new URL(url).port), '127.0.0.1');
     await new Promise((res) => server.once('listening', res));

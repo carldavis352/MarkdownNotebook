@@ -26,6 +26,11 @@ export interface Manifest {
   held?: FileEntry[];
   /** What the hub stores. */
   policy?: StoragePolicy;
+  /**
+   * What the hub leaves out of sync (its notebook's `syncExclude` patterns, and its own folders),
+   * so missing from `files`: a device leaves its own copies of those alone.
+   */
+  exclude?: { patterns?: string[]; paths?: string[] };
 }
 
 /** A hub's address for a notebook, checked: `http(s)://host[:port]` and the notebook's API path. */

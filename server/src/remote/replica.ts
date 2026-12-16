@@ -26,6 +26,11 @@ function validEntry(f: unknown): f is FileEntry {
   );
 }
 
+/** Text items from the hub, kept only if they look like the person's patterns or folders. */
+function validList(list: unknown): string[] {
+  return Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string' && p.length > 0 && p.length <= 200).slice(0, 100) : [];
+}
+
 /** The hub's storage policy, if it is one; this side never stores more text than its own allows. */
 function validPolicy(p: unknown): StoragePolicy | null {
   const t = (p as Partial<StoragePolicy> | null)?.textMaxBytes;
@@ -336,15 +341,22 @@ export class ReplicaSync {
         if (manifest.files.includes(f) && f.size > this.maxFileBytes) skipped.push({ path: f.path, reason: 'larger than this client takes (maxFileMB)' });
       }
     }
+    // What the hub leaves out is missing from its list without being deleted there: left alone here too.
+    const hubExclude = manifest.exclude;
+    const rules: SyncRules = {
+      ...this.rules,
+      patterns: [...(this.rules.patterns ?? []), ...validList(hubExclude?.patterns)],
+      exclude: [...(this.rules.exclude ?? []), ...validList(hubExclude?.paths)],
+    };
     const local = new Map<string, FileEntry>();
     const listed = new Map<string, FileEntry>();
-    const scanned = await scanTree(this.opts.root, this.cache, this.rules, (path, reason) => skipped.push({ path, reason: `can't be synced: ${reason}` }));
+    const scanned = await scanTree(this.opts.root, this.cache, rules, (path, reason) => skipped.push({ path, reason: `can't be synced: ${reason}` }));
     for (const [path, entry] of scanned) (policy && !isStoredOnHub(path, entry.size, policy) ? listed : local).set(path, entry);
     const paths = [...new Set([...local.keys(), ...listed.keys(), ...remote.keys(), ...this.base.keys()])].sort();
 
     // Many deletes at once (or a hub that suddenly lists nothing) wait to be allowed: a hub that
     // lost its disk, or one that means harm, must not empty this folder. Edits still sync.
-    const hold = this.holdDeletes(paths, local, remote, held, listed);
+    const hold = this.holdDeletes(paths, local, remote, held, listed, rules);
 
     // The hub's counter as it stands after OUR writes; any other move is someone else's.
     let generation = manifest.generation;
@@ -358,7 +370,7 @@ export class ReplicaSync {
     const changedHere: string[] = [];
     for (const path of paths) {
       if (this.stopped) break;
-      if (isSyncExcluded(path, this.rules)) continue;
+      if (isSyncExcluded(path, rules)) continue;
       if (hold.has(path)) continue;
       const problem = syncPathProblem(path);
       if (problem) {
@@ -408,10 +420,10 @@ export class ReplicaSync {
    * The paths whose deletes this pass holds back. Counted per direction before anything is done;
    * a direction allowed (by `decide`, or `allowAllDeletes`) goes ahead, once.
    */
-  private holdDeletes(paths: string[], local: Map<string, FileEntry>, remote: Map<string, FileEntry>, held: Set<string>, listed: Map<string, FileEntry>): Set<string> {
+  private holdDeletes(paths: string[], local: Map<string, FileEntry>, remote: Map<string, FileEntry>, held: Set<string>, listed: Map<string, FileEntry>, rules: SyncRules): Set<string> {
     const plan: Record<'local' | 'remote', string[]> = { local: [], remote: [] };
     for (const path of paths) {
-      if (held.has(path) || listed.has(path) || isSyncExcluded(path, this.rules)) continue;
+      if (held.has(path) || listed.has(path) || isSyncExcluded(path, rules)) continue;
       const b = this.base.get(path);
       if (b === undefined) continue;
       const here = local.get(path);

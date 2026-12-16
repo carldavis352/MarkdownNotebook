@@ -20,7 +20,7 @@ import { conflictsRouter } from './sync-conflicts.js';
  * service in the middle. See docs/peer-sync.md.
  *
  *   GET    sync/state                 { epoch, generation }: the cheap "anything new?" poll
- *   GET    sync/manifest              { notebook, epoch, generation, policy, files, held }
+ *   GET    sync/manifest              { notebook, epoch, generation, policy, files, held, exclude }
  *   GET    sync/file?path=…           the file's bytes; X-Content-Hash, X-Mtime
  *   PUT    sync/file?path=…           the new bytes (application/octet-stream), with X-Base-Hash
  *                                     (the hash it replaces, or "none" for a new file),
@@ -276,7 +276,10 @@ export function syncRouter(nb: Notebook, rate: RateLimit = limit): Router {
       const files: FileEntry[] = [];
       const held: FileEntry[] = [];
       for (const f of await hub.manifest()) (isStoredOnHub(f.path, f.size, policy) ? files : held).push(f);
-      res.json({ notebook: nb.id, epoch: hub.epoch, generation, policy, files, held });
+      // What this side leaves out is missing from `files` too, and is not a deletion either.
+      const rules = nb.syncRules();
+      const exclude = { patterns: [...(rules.patterns ?? [])], paths: [...(rules.exclude ?? [])] };
+      res.json({ notebook: nb.id, epoch: hub.epoch, generation, policy, files, held, exclude });
     }),
   );
 

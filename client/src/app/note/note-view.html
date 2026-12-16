@@ -25,17 +25,22 @@
   />
   <input #picker class="picker" type="file" multiple hidden [accept]="accepted" (change)="attachChosen(picker)" />
 
-  @if (leaving(); as ask) {
-    <div class="banner ask" role="alertdialog" data-testid="unsaved-prompt">
-      @if (ask.closing) {
-        <p>“{{ title() }}” has text that isn’t saved.</p>
-      } @else {
-        <p>This note has changes that aren’t saved.</p>
-      }
+  @if (leaving()) {
+    <div class="banner ask" role="alertdialog" data-testid="tab-close-warning">
+      <p>“{{ title() }}” has text that isn’t saved.</p>
       <div class="banner-buttons">
-        <button type="button" class="primary" (click)="saveAndLeave()" data-testid="unsaved-save">Save</button>
-        <button type="button" (click)="discardAndLeave()" data-testid="unsaved-discard">{{ ask.closing ? 'Close without saving' : 'Discard' }}</button>
-        <button type="button" (click)="leaving.set(null)" data-testid="unsaved-stay">Keep editing</button>
+        <button type="button" (click)="leaving.set(null)" data-testid="tab-close-keep">Keep editing</button>
+        <button type="button" class="danger" (click)="discardAndLeave()" data-testid="tab-close-discard">Close without saving</button>
+      </div>
+    </div>
+  }
+
+  @if (focused() && notebook.pendingLink(); as link) {
+    <div class="link-prompt" role="alertdialog" data-testid="wikilink-create-prompt">
+      <p>No note called <strong>{{ link.name }}</strong> yet. Create it at <code>{{ link.where }}</code>?</p>
+      <div class="banner-buttons">
+        <button type="button" class="primary" (click)="notebook.createPending()" data-testid="wikilink-create-yes">Create note</button>
+        <button type="button" (click)="notebook.pendingLink.set(null)" data-testid="wikilink-create-no">Cancel</button>
       </div>
     </div>
   }
@@ -51,6 +56,10 @@
         <button type="button" (click)="reload()">Show the file and drop my edits</button>
         <button type="button" class="primary" (click)="keepMine()">Keep my version</button>
       </div>
+      <details class="attempted" data-testid="conflict-attempted">
+        <summary>Show what you wrote</summary>
+        <pre>{{ text() }}</pre>
+      </details>
     </div>
   } @else if (message()) {
     <div class="banner" role="alert"><p>{{ message() }}</p></div>

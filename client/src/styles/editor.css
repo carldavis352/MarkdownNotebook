@@ -30,7 +30,7 @@
 .lp-code, .cm-line.lp-codeline { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 0.9em; }
 .lp-code { background: var(--code-inline-bg); border-radius: 4px; padding: 0.1em 0.3em; }
 .cm-line.lp-codeline { background: var(--code-bg); padding: 0 0.9em; }
-.cm-line.lp-frontmatter { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 0.82em; color: var(--text-secondary); padding-left: 0.9em; border-left: 3px solid var(--border); }
+.cm-line.lp-frontmatter { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; color: var(--text-secondary); padding-left: 12px; border-left: 2px solid var(--border-strong); }
 .cm-line.lp-quote { border-left: 3px solid var(--accent); padding-left: 1em; color: var(--text-secondary); }
 .cm-line.lp-rule { position: relative; }
 .cm-line.lp-rule::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--border); }

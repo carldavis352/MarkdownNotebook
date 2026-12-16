@@ -14,7 +14,7 @@
     <button
       type="button"
       class="copy-path"
-      [title]="'Copy the full path on the server — ' + (fullPath() ?? '')"
+      title="Copy the full path on the server"
       (click)="copyPath()"
       data-testid="copy-path"
     >{{ copied() ? '✓ Copied' : '⧉ Copy path' }}</button>
@@ -32,14 +32,14 @@
     @if (folded()) {
       @if (mode() === 'blocks') {
         <button type="button" class="add" title="Add a block at the end of the note" (click)="addBlock.emit()" data-testid="add-block">＋ Add block</button>
-      } @else if (!prefs.autoSave()) {
+      } @else if (!prefs.autoSave() && mode() !== 'preview') {
         <button type="button" class="add" [disabled]="!dirty()" title="Save (Ctrl+S)" (click)="save.emit()" data-testid="save">Save</button>
       }
     }
   </div>
 
   @if (!folded()) {
-    @if (mode() !== 'source' && frontmatter()) {
+    @if ((mode() === 'blocks' || mode() === 'preview') && frontmatter()) {
       <div class="props" data-testid="property-strip">
         <button type="button" class="props-view" [class.clipped]="propsClipped()" title="Edit this in Source mode" (click)="openSource()" data-testid="property-text">
           <span class="props-text">{{ frontmatter() }}</span>
@@ -130,7 +130,7 @@
           (click)="attach.emit()"
           data-testid="attach"
         >{{ uploading() ? 'Attaching…' : '📎 Attach' }}</button>
-        @if (!prefs.autoSave()) {
+        @if (!prefs.autoSave() && mode() !== 'preview') {
           <button type="button" class="add" [disabled]="!dirty()" title="Save (Ctrl+S)" (click)="save.emit()" data-testid="save">Save</button>
         }
       }

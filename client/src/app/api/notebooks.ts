@@ -73,6 +73,8 @@ export interface NotebookInfo {
   history: boolean;
   /** How much room it takes on this computer, as last measured; null until then. */
   usage?: NotebookUsage | null;
+  /** A copy of a notebook on another server (peer sync). */
+  remote?: RemoteSpec;
 }
 
 export interface NotebookUsage {
@@ -83,6 +85,12 @@ export interface NotebookUsage {
   elsewhere: { device: string; files: number; bytes: number }[];
   partial: boolean;
   measuredAt: string;
+}
+
+/** Another Markdown Notebook's address, and the id of its notebook that a copy here follows. */
+export interface RemoteSpec {
+  url: string;
+  notebook: string;
 }
 
 export interface NotebookList {
@@ -97,6 +105,7 @@ export interface NotebookPlan {
   name: string;
   root: string;
   create: boolean;
+  remote?: RemoteSpec;
 }
 
 /** A notebook's own settings (the notebook settings dialog). */
@@ -154,12 +163,12 @@ export class NotebooksApi {
   }
 
   /** What adding would do, changing nothing. */
-  check(name: string, root: string): Promise<NotebookPlan> {
-    return this.call('POST', '/api/notebooks/check', root ? { name, root } : { name });
+  check(name: string, root: string, remote?: RemoteSpec): Promise<NotebookPlan> {
+    return this.call('POST', '/api/notebooks/check', remote ? { name, remote } : root ? { name, root } : { name });
   }
 
-  async add(name: string, root: string): Promise<NotebookInfo> {
-    return (await this.call<{ notebook: NotebookInfo }>('POST', '/api/notebooks', root ? { name, root } : { name })).notebook;
+  async add(name: string, root: string, remote?: RemoteSpec): Promise<NotebookInfo> {
+    return (await this.call<{ notebook: NotebookInfo }>('POST', '/api/notebooks', remote ? { name, remote } : root ? { name, root } : { name })).notebook;
   }
 
   async rename(id: string, name: string): Promise<NotebookInfo> {

@@ -160,7 +160,7 @@ export class ReplicaSync {
   /** Deletes allowed for the next pass (from `decide`). */
   private readonly allowed = new Set<'local' | 'remote'>();
   /** The paths each held direction stood for, at the last pass. */
-  private heldPaths: Record<'local' | 'remote', string[]> = { local: [], remote: [] };
+  private readonly heldPaths = new Map<'local' | 'remote', string[]>();
   private readonly now: () => Date;
   private readonly log: (message: string) => void;
   private readonly hub: HubClient;
@@ -443,7 +443,8 @@ export class ReplicaSync {
       }
     }
     this.status_.waiting = waiting;
-    this.heldPaths = { local: waiting.some((w) => w.direction === 'local') ? plan.local : [], remote: waiting.some((w) => w.direction === 'remote') ? plan.remote : [] };
+    this.heldPaths.set('local', waiting.some((w) => w.direction === 'local') ? plan.local : []);
+    this.heldPaths.set('remote', waiting.some((w) => w.direction === 'remote') ? plan.remote : []);
     return out;
   }
 
@@ -452,9 +453,10 @@ export class ReplicaSync {
    * that lost them gets them back: sent again to the hub, or fetched again from it).
    */
   decide(direction: 'local' | 'remote', allow: boolean): void {
-    if (allow) this.allowed.add(direction);
-    else for (const path of this.heldPaths[direction]) this.base.delete(path);
-    this.heldPaths[direction] = [];
+    const which = direction === 'local' ? 'local' : 'remote';
+    if (allow) this.allowed.add(which);
+    else for (const path of this.heldPaths.get(which) ?? []) this.base.delete(path);
+    this.heldPaths.set(which, []);
     this.status_.waiting = this.status_.waiting.filter((w) => w.direction !== direction);
     this.saveState();
     this.dirty = true;

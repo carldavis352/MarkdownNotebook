@@ -56,8 +56,21 @@ export interface Dot {
   text: string;
 }
 
+/** A copy's sync in a word: "in sync", "syncing", "offline"… */
+export function replicaLabel(state: string): string {
+  return ({ idle: 'in sync', syncing: 'syncing', starting: 'starting', offline: 'offline', error: 'error' } as Record<string, string>)[state] ?? state;
+}
+
 /** One dot for the whole notebook's sync, or none when nothing syncs it. */
 export function syncDot(status: SyncStatus | null, now = Date.now()): Dot | null {
+  const s = status?.replica;
+  if (s) {
+    const where = status?.remote?.url ?? s.remote;
+    if (s.state === 'offline') return { state: 'warn', text: `Offline — changes will sync when ${where} is reachable` };
+    if (s.state === 'error') return { state: 'warn', text: s.lastError ?? 'Sync error' };
+    if (s.state === 'syncing' || s.state === 'starting') return { state: 'busy', text: 'Syncing…' };
+    return { state: 'ok', text: `Synced ${ago(s.lastSync, now)}` };
+  }
   const devices = status?.hub.devices ?? [];
   if (!devices.length) return null;
   const live = devices.filter((d) => online(d, now));

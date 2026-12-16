@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { notesState, type Config } from '../config.js';
 import { DriveClient, type ClientOptions } from './client.js';
 import type { DriveConnection } from './connection.js';
@@ -33,6 +33,12 @@ export interface SyncStatus {
 }
 
 export interface RunnerOptions {
+  /** This notebook's own folder for Drive's records: its sync state and its local trash. */
+  dir: string;
+  /** The notebook's folder in Google Drive (made in My Drive when it is not there). */
+  folderName: string;
+  /** Whether another notebook already syncs with this Drive folder (by id): then it is not used. */
+  taken?: (folderId: string) => boolean;
   log?: Log;
   /** Told the notebook paths a sync changed here. */
   onLocalChange?: (paths: string[]) => void;
@@ -69,15 +75,20 @@ export class DriveSync {
   constructor(
     private readonly config: Config,
     private readonly connection: DriveConnection,
-    private readonly options: RunnerOptions = {},
+    private readonly options: RunnerOptions,
   ) {
     this.log = options.log ?? defaultLog;
-    // `notebook-state/default`: one notebook now; one folder each when there are several.
-    this.trash = new LocalTrash(join(dirname(config.drive.tokenPath), 'notebook-state', 'default', 'drive-trash'), options.now);
-    connection.onChange = async (connected) => {
-      if (connected) this.start();
-      else await this.halt();
-    };
+    this.trash = new LocalTrash(join(options.dir, 'trash'), options.now);
+  }
+
+  /** The notebook's folder in Google Drive, by name. */
+  get folderName(): string {
+    return this.options.folderName;
+  }
+
+  /** The Drive id of the folder it syncs with, once it has found or made it. */
+  folderId(): string | null {
+    return this.engine?.state.folderId ?? null;
   }
 
   /** Stop, and wait for a sync that is running to give up (it stops at its next request to Google). */
@@ -269,8 +280,9 @@ export class DriveSync {
     const client = new DriveClient(tokens, { fetcher: this.connection.fetcher, endpoints: this.connection.endpoints, ...this.options.client });
     return new SyncEngine(client, {
       root,
-      folderName: drive.folderName,
-      statePath: join(dirname(drive.tokenPath), 'drive-sync.json'),
+      folderName: this.options.folderName,
+      statePath: join(this.options.dir, 'sync.json'),
+      ...(this.options.taken ? { taken: this.options.taken } : {}),
       exclusions: new Exclusions(drive.exclude, root, [this.config.historyGitDir, this.config.historyBackupPath]),
       trash: this.trash,
       maxDeletes: drive.maxDeletesPerPass,

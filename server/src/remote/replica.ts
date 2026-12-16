@@ -381,6 +381,8 @@ export class ReplicaSync {
 
     this.cache.save();
     this.saveState();
+    // The hub keeps listings in memory only: after it restarts (a new epoch), send ours again.
+    if (manifest.epoch !== this.lastEpoch) this.lastListing = null;
     if (policy) await this.sendListing([...listed.values()]);
     this.status_.listed = listed.size;
     if (++this.passesSinceGc >= 20) {

@@ -29,6 +29,9 @@ beforeEach(() => {
   note('Private/Other.md', 'more-secret-words\n');
   note('attachments/readme.md', 'not a note');
   note('.obsidian/x.md', 'tool file');
+  // The app's own folders (block layouts) name notes by path, the private ones too.
+  note('.layout/private/Diary.md', 'layout-of-a-private-note');
+  note('.layout/Recipes/Tomato soup.json.md', 'layout-file');
   server = createApp(normalizeConfig({ notesRoot: root, history: false }, base), '1');
 });
 
@@ -43,6 +46,9 @@ describe('GET /api/export', () => {
     expect(text).not.toContain('secret-words');
     expect(text).not.toContain('not a note');
     expect(text).not.toContain('tool file');
+    expect(text).not.toContain('layout-');
+    expect(text).not.toContain('.layout');
+    expect(text).not.toContain('Diary');
     const titles = [...text.matchAll(/^# (.+)$/gm)].map((m) => m[1]);
     expect(titles).toEqual(['Tomato soup', '2026-03-02', '2026-03-14', 'Saturday', 'Welcome']);
     expect(text).toContain('# Tomato soup\n*2026-02-01*\n**Tags:** recipe, Garden\n**Note:** Recipes/Tomato soup.md\n\nServes 4.');

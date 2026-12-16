@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { checkExcludes } from './notebooks/registry.js';
 import { nameProblem } from './notes/paths.js';
 
 /**
@@ -41,8 +42,21 @@ export interface Config {
   historyBackupPath: string | null;
   /** The shortest time between two backups, in minutes (default 60). A quiet notebook writes none. */
   historyBackupMinutes: number;
+  /**
+   * Shared history: a file inside the notebook (absolute here; a path from the top of the notebook
+   * in config.json, such as `.history/notebook.bundle`). The computer that keeps the history writes
+   * it there as one git bundle, beside the notes, so whatever syncs the notes carries it; computers
+   * that don't keep history read versions from it. See history/shared.ts. Null: not shared.
+   */
+  historyShare: string | null;
   /** Google Drive sync, through the Drive API with the user's own OAuth client. Off by default. */
   drive: DriveConfig;
+  /**
+   * Paths or patterns in the notebook never synced to other places (Google Drive sync, and sync
+   * between your own computers), on top of `drive.exclude`. Each notebook can have its own list
+   * (the notebook settings).
+   */
+  syncExclude: string[];
   /** Files bigger than this many megabytes are left out of the history. */
   historyMaxFileMB: number;
   /**
@@ -188,7 +202,9 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
     historyGitDir: optionalPath(o, 'historyGitDir', baseDir),
     historyBackupPath: optionalPath(o, 'historyBackupPath', baseDir),
     historyBackupMinutes: backupMinutes as number,
+    historyShare: shareFile(o['historyShare'], notesRoot),
     drive: driveConfig(o.drive, baseDir, notesRoot),
+    syncExclude: excludeList(o.syncExclude),
     historyMaxFileMB: maxMB as number,
     notebookRoots: (rawRoots as string[]).map((r) => absolute(r.trim(), baseDir)),
     notebookRootsSet: Array.isArray(o.notebookRoots),
@@ -206,6 +222,31 @@ export function normalizeConfig(raw: unknown, baseDir: string): Config {
   const clientDir = optionalPath(o, 'clientDir', baseDir);
   if (clientDir) config.clientDir = clientDir;
   return config;
+}
+
+/**
+ * `historyShare`: a file in the notebook, given from its top with `/` (`.history/notebook.bundle`).
+ * Each name in it is checked; it can't leave the notebook or be the notebook itself.
+ */
+function shareFile(raw: unknown, notesRoot: string | null): string | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const bad = (): never => fail('"historyShare" must be a file inside the notebook, from its top, such as ".history/notebook.bundle"');
+  if (typeof raw !== 'string' || raw.length > 200 || raw.includes('\\') || raw.startsWith('/') || /^[A-Za-z]:/.test(raw)) bad();
+  const names = (raw as string).split('/');
+  for (const name of names) {
+    // eslint-disable-next-line no-control-regex
+    if (name === '' || name === '.' || name === '..' || /[\u0000-\u001f:*?"<>|]/.test(name) || /[. ]$/.test(name)) bad();
+  }
+  if (!notesRoot) return null;
+  const full = resolve(notesRoot, ...names);
+  if (!within(notesRoot, full) || full === resolve(notesRoot)) bad();
+  return full;
+}
+
+function excludeList(raw: unknown): string[] {
+  if (raw === undefined || raw === null) return [];
+  const { list, problem } = checkExcludes(raw);
+  return list ?? fail(`"syncExclude" can't be used: ${problem}`);
 }
 
 /** Whether `path` is `dir` or inside it. */

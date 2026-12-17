@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { layoutFromSearch, layoutQuery } from './layout-address';
-import { emptyLayout, openTab, parseLayout, serializeLayout, show, split } from './layout';
+import { emptyLayout, MAX_TABS, openTab, parseLayout, serializeLayout, show, split } from './layout';
 
 type Saved = { panes: { tabs: (string | null)[]; active: number; grow: number }[]; focus: number };
 const saved = (l: ReturnType<typeof emptyLayout> | null): Saved | null => (l ? (JSON.parse(serializeLayout(l)) as Saved) : null);
@@ -51,5 +51,15 @@ describe('the tabs in the address', () => {
     expect(layoutFromSearch('?pane=50&front=a%0Ab.md')).toBeNull();
     const l = layoutFromSearch('?pane=abc&tab=A.md&tab=A.md&front=B.md&focus=9')!;
     expect(saved(l)).toEqual({ panes: [{ tabs: ['A.md', 'B.md'], active: 1, grow: 1 }], focus: 0 });
+  });
+
+  it('puts in front the tab a link names, even when it names it twice', () => {
+    const l = layoutFromSearch('?pane=100&tab=A.md&front=A.md&tab=B.md')!;
+    expect(saved(l)).toEqual({ panes: [{ tabs: ['A.md', 'B.md'], active: 0, grow: 100 }], focus: 0 });
+  });
+
+  it('keeps no more tabs in a pane than the app does', () => {
+    const many = Array.from({ length: 5000 }, (_, i) => `tab=${i}.md`).join('&');
+    expect(layoutFromSearch(`?pane=100&${many}`)!.panes[0]!.tabs).toHaveLength(MAX_TABS);
   });
 });

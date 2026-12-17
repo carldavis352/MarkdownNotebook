@@ -81,8 +81,9 @@ export class NotebookService {
   private readonly moves = new Map<string, string>();
   /** The next change of the note in front replaces the address instead of adding to Back. */
   private replaceUrl = true;
-  /** The tabs the address named when the page opened, for load() to bring back. */
-  private addressLayout: Layout | null = null;
+  /** Whether the address follows the tabs yet (from load(), once they are back). */
+  private addressOn = false;
+  private urlTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     // A note with unsaved text (Auto-save off) asks before its tab shows something else or closes.
@@ -91,13 +92,15 @@ export class NotebookService {
     this.workspace.isOpenable = (path) => /\.md$/i.test(path) || this.fileIndex().get(path) !== undefined;
     if (typeof window === 'undefined') return;
     const fromUrl = () => openFromSearch(window.location.search);
-    // Read now: the address is rewritten to follow the tabs before load() brings them back.
-    this.addressLayout = layoutFromSearch(window.location.search);
     const first = fromUrl();
     if (first) this.workspace.show(first);
     window.addEventListener('popstate', () => {
       const path = fromUrl();
       if (path) this.workspace.show(path);
+      // The address names the tabs as they are, whether Back changed them or not (an entry with
+      // no note in front, or a note with unsaved text that stays): a reload then keeps them.
+      this.replaceUrl = true;
+      this.syncUrl(this.openPath(), this.workspace.layout());
     });
     // The address follows the note in front, however it came to the front, and names the other
     // tabs and panes (see workspace/layout-address.ts).
@@ -109,14 +112,24 @@ export class NotebookService {
   }
 
   private syncUrl(path: string | null, layout: Layout): void {
+    // Until load() has brought the tabs back, the address still holds the ones a link asked for.
+    if (!this.addressOn) return;
     const replace = this.replaceUrl;
     this.replaceUrl = false;
     const tabs = layoutQuery(layout);
     const url = path ? noteHref(path) + tabs : tabs ? `${notebookQuery()}${tabs.slice(1)}` : notebookHome();
+    if (this.urlTimer) clearTimeout(this.urlTimer);
+    this.urlTimer = null;
     if (new URL(url, window.location.href).search === window.location.search) return;
+    if (replace) return window.history.replaceState(null, '', url);
     // Back goes to the note before, not to every change of the tabs.
-    if (replace || openFromSearch(window.location.search) === path) window.history.replaceState(null, '', url);
-    else window.history.pushState(null, '', url);
+    if (openFromSearch(window.location.search) !== path) return window.history.pushState(null, '', url);
+    // The tabs alone changed: written once they settle, as dragging a divider changes them on
+    // every step and browsers refuse an address changed too often.
+    this.urlTimer = setTimeout(() => {
+      this.urlTimer = null;
+      window.history.replaceState(null, '', url);
+    }, 300);
   }
 
   /** A [[link]] to a note not made yet, clicked: "Create it at …?" waits for an answer. */
@@ -202,8 +215,9 @@ export class NotebookService {
     }
     this.replaceUrl = true;
     const wanted = openFromSearch(window.location.search);
-    this.workspace.restore(this.settings().notebookId, wanted, this.addressLayout);
-    this.addressLayout = null;
+    this.workspace.restore(this.settings().notebookId, wanted, layoutFromSearch(window.location.search));
+    this.addressOn = true;
+    this.syncUrl(this.openPath(), this.workspace.layout());
     await this.refresh();
     // Tabs from last time whose notes have gone since; a note asked for in the address stays,
     // so a broken link says so.

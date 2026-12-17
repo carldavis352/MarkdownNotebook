@@ -8,7 +8,8 @@ const KEY = 'markdown-notebook.workspace.';
 const GOOD_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /**
- * The open tabs and panes (see layout.ts), remembered per notebook in this browser.
+ * The open tabs and panes (see layout.ts), remembered per notebook in this browser and named in
+ * the address (see layout-address.ts).
  *
  * NotebookService is the only caller that opens and moves notes here; the workspace view calls
  * the rest (tabs, panes, the divider).
@@ -62,13 +63,14 @@ export class WorkspaceService {
   }
 
   /**
-   * Bring back this notebook's tabs from last time, then show `wanted` (the note in the address)
-   * on top of them. Without a usable notebook id nothing is remembered.
+   * Bring back this notebook's tabs: the ones the address names (see layout-address.ts), or else
+   * the ones from last time; then show `wanted` (the note in the address) on top of them. Without
+   * a usable notebook id nothing is remembered.
    */
-  restore(notebookId: string | undefined, wanted: string | null): void {
+  restore(notebookId: string | undefined, wanted: string | null, fromAddress: L.Layout | null = null): void {
     this.key = notebookId && GOOD_ID.test(notebookId) ? KEY + notebookId : null;
     // Nothing saved here yet: the tabs an older install had open (they are then saved as this app's).
-    const saved = this.key ? (savedLayout(this.key) ?? olderLayout()) : null;
+    const saved = fromAddress ?? (this.key ? (savedLayout(this.key) ?? olderLayout()) : null);
     if (!saved) return;
     let next = saved;
     if (wanted) {

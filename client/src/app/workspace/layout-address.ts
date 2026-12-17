@@ -44,8 +44,11 @@ export function layoutFromSearch(search: string): L.Layout | null {
       panes.push({ tabs: [], active: 0, grow: Number.isFinite(grow) && grow > 0 ? grow : 1 });
     } else if ((key === 'tab' || key === 'front') && panes.length) {
       const pane = panes[panes.length - 1]!;
-      if (key === 'front') pane.active = pane.tabs.length;
-      pane.tabs.push(value === '' ? null : value);
+      const path = value === '' ? null : value;
+      // A tab named twice is one tab (as parseLayout keeps it), and `front=` finds it.
+      let at = path === null ? -1 : pane.tabs.indexOf(path);
+      if (at < 0 && pane.tabs.length < L.MAX_TABS) at = pane.tabs.push(path) - 1;
+      if (key === 'front' && at >= 0) pane.active = at;
     } else if (key === 'focus') {
       focus = Number(value);
     }

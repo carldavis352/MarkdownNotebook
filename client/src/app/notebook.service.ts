@@ -1,5 +1,5 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
-import { notebookHome } from './api/notebooks';
+import { notebookHome, notebookQuery } from './api/notebooks';
 import { NotebookApi, type NotebookFile, type Settings, type Template, type TreeFolder } from './api/notebook-api';
 import { dailyPath } from './daily/dates';
 import { LiveChanges, type Heard } from './live/live-changes';
@@ -12,6 +12,7 @@ import { linkQuestion } from './links/link-question';
 import { PendingLink } from './links/pending-link';
 import type { Layout } from './workspace/layout';
 import { WorkspaceService } from './workspace/workspace.service';
+import { layoutFromSearch, layoutQuery } from './workspace/layout-address';
 
 /** A note open in a pane, as the notebook sees it (see NoteViewComponent). */
 export interface OpenNote {
@@ -80,6 +81,8 @@ export class NotebookService {
   private readonly moves = new Map<string, string>();
   /** The next change of the note in front replaces the address instead of adding to Back. */
   private replaceUrl = true;
+  /** The tabs the address named when the page opened, for load() to bring back. */
+  private addressLayout: Layout | null = null;
 
   constructor() {
     // A note with unsaved text (Auto-save off) asks before its tab shows something else or closes.
@@ -88,25 +91,31 @@ export class NotebookService {
     this.workspace.isOpenable = (path) => /\.md$/i.test(path) || this.fileIndex().get(path) !== undefined;
     if (typeof window === 'undefined') return;
     const fromUrl = () => openFromSearch(window.location.search);
+    // Read now: the address is rewritten to follow the tabs before load() brings them back.
+    this.addressLayout = layoutFromSearch(window.location.search);
     const first = fromUrl();
     if (first) this.workspace.show(first);
     window.addEventListener('popstate', () => {
       const path = fromUrl();
       if (path) this.workspace.show(path);
     });
-    // The address follows the note in front, however it came to the front.
+    // The address follows the note in front, however it came to the front, and names the other
+    // tabs and panes (see workspace/layout-address.ts).
     effect(() => {
       const path = this.openPath();
-      untracked(() => this.syncUrl(path));
+      const layout = this.workspace.layout();
+      untracked(() => this.syncUrl(path, layout));
     });
   }
 
-  private syncUrl(path: string | null): void {
+  private syncUrl(path: string | null, layout: Layout): void {
     const replace = this.replaceUrl;
     this.replaceUrl = false;
-    if (openFromSearch(window.location.search) === path) return;
-    const url = path ? noteHref(path) : notebookHome();
-    if (replace) window.history.replaceState(null, '', url);
+    const tabs = layoutQuery(layout);
+    const url = path ? noteHref(path) + tabs : tabs ? `${notebookQuery()}${tabs.slice(1)}` : notebookHome();
+    if (new URL(url, window.location.href).search === window.location.search) return;
+    // Back goes to the note before, not to every change of the tabs.
+    if (replace || openFromSearch(window.location.search) === path) window.history.replaceState(null, '', url);
     else window.history.pushState(null, '', url);
   }
 
@@ -193,7 +202,8 @@ export class NotebookService {
     }
     this.replaceUrl = true;
     const wanted = openFromSearch(window.location.search);
-    this.workspace.restore(this.settings().notebookId, wanted);
+    this.workspace.restore(this.settings().notebookId, wanted, this.addressLayout);
+    this.addressLayout = null;
     await this.refresh();
     // Tabs from last time whose notes have gone since; a note asked for in the address stays,
     // so a broken link says so.

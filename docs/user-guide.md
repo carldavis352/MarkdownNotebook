@@ -35,7 +35,7 @@ With the notes folder ready, the app opens straight to your notes. When no folde
 
 ### Notes
 
-A note is a Markdown file (`.md`) in the notebook. The folder tree on the left lists them; click one to open it. The address in the browser names the open note, so a bookmark or a reload opens the same note, and Back returns to the one before.
+A note is a Markdown file (`.md`) in the notebook. The folder tree on the left lists them; click one to open it. The address in the browser names the open note (and your other tabs: see [Tabs and split panes](#tabs-and-split-panes)), so a bookmark or a reload opens the same note, and Back returns to the one before.
 
 - **Four views.** The buttons in the note's header switch between **Blocks** (the note as separate cards: see [Blocks](#blocks)), **Preview** (the note as it reads, for reading), **Live** (edit it while it looks like the preview) and **Source** (edit the file's text exactly). Notes open in Blocks at first; the app remembers Blocks, Preview or Live as your choice, while Source is only for the note you opened it on. See [Editing](#editing).
 - **The header** above the note: see [The note header](#the-note-header).
@@ -125,7 +125,8 @@ Each note you open has a tab above it, so you can keep several notes to hand and
 - **Drag to split:** drag a tab, or a note from the folder tree, onto a pane. The pane shows where it will land: near its left or right edge, in a new pane on that side; in the middle, in that pane. A note dragged onto a tab strip opens in a new tab there.
 - **The same note in two panes** stays in step: what you type in one appears in the other once it is saved. Changes from other programs, renames and moves reach every tab.
 - **With the keyboard:** Tab moves onto a pane's tab strip; the arrow keys, Home and End go along it, Shift with an arrow moves the tab, and Delete closes it. The bars between the panes take the arrow keys too.
-- **Remembered:** the tabs, the panes and their sizes are kept in this browser for each notebook, and come back when you open the app again. Each browser window keeps its own: reloading a window brings back its tabs, two windows on the same notebook don't change each other's, and a new window starts with the tabs last used. Tabs of notes deleted meanwhile are left out. The address bar names the note in front, so a link to a note still opens that note.
+- **Remembered:** the tabs, the panes and their sizes are kept in this browser for each notebook, and come back when you open the app again. Each browser window keeps its own: reloading a window brings back its tabs, two windows on the same notebook don't change each other's, and a new window starts with the tabs last used. Tabs of notes deleted meanwhile are left out.
+- **In the address:** the address bar names the note in front and, once you have more than one tab, every tab and pane too: which tabs are in which pane, the one in front of each, the panes' widths and the pane you were working in. Copy the address to open the same tabs and panes in another window, another browser or on another device (one that can reach the app), or bookmark it to come back to them. An address with tabs in it opens those tabs instead of the ones last used there; tabs of notes that aren't in the notebook are left out. Back goes to the note in front before, without closing tabs.
 
 On a narrow screen such as a phone the panes are stacked one above the other, and with a single tab the strip is not shown.
 
